@@ -28,7 +28,7 @@ import { probeNativeStatus, resolveNativeOwner } from './nativeOwner';
 const mainModule = { getVersion: () => 11 } as unknown as WatershedNativeModule;
 
 function decide(backend: SweSimBackend) {
-  vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend, reason: 'native-webgpu' });
+  vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend, reason: 'query-wgsl' });
 }
 
 afterEach(() => {

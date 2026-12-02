@@ -971,11 +971,14 @@ SWE step. **Phase B (shipped):** the river router and the water forces. Later: p
 HUD chores (C) and an opt-in Atomics/SharedArrayBuffer fast path (D). Rapier stays in its own
 worker: two workers, one for rigid bodies, one for the field.
 
-**Backend (`sweBackend.ts`, once per session):** `wgsl` on a native-WebGPU boot (stays on the
-main thread — it needs the renderer's `GPUDevice`, and the worker must never request a second
-one); otherwise `wasm-worker` (default) or `wasm-main` (`?simWorker=0`, no `Worker`, or a
-failed handshake → `demoteSweSimBackendToWasmMain`). `wasm-main` and `wgsl` keep the whole
-pre-worker path on the main thread (router, forces) unchanged.
+**Backend (`sweBackend.ts`, once per session):** `wasm-worker` (default, on every renderer
+backend), or `wasm-main` (`?simWorker=0`, no `Worker`, a scripted / replay run, or a failed
+handshake → `demoteSweSimBackendToWasmMain`). `wgsl` is opt-in: `?swe=wgsl` on a native-WebGPU
+boot (it stays on the main thread — it needs the renderer's `GPUDevice`, and the worker must
+never request a second one). The renderer backend never picks the gameplay solver (#594 D.2b):
+ghosts, splits and `test:campaign` all come from the bit-exact WASM stepper, and the GPU's
+place is a visual field over it (#595 C). `wasm-main` and `wgsl` keep the whole pre-worker
+path on the main thread (router, forces) unchanged.
 
 **Clock:** the main thread still decides when to step and with what — `WaterForceSystem`
 sends the same dt, splashes and hydro events it would hand the main-thread stepper, in the

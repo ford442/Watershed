@@ -9,21 +9,34 @@ import {
 } from './sweBackend';
 import * as gate from '../../rendering/nativeWebgpuGate';
 import * as chores from '../../rendering/gpuChores/device';
+import * as queryFlags from '../../config/queryFlags';
 
 const device = (limits: Partial<GPUSupportedLimits> = {}) => ({
   limits: { maxStorageBuffersPerShaderStage: 8, maxComputeWorkgroupSizeX: 256, ...limits } as GPUSupportedLimits,
 });
 
 describe('chooseSweSimBackend', () => {
-  it('runs the WGSL twin only on a native-WebGPU device behind an open gate', () => {
-    expect(chooseSweSimBackend({ nativeWebgpuGate: true, device: device() })).toEqual({
-      backend: 'wgsl',
-      reason: 'native-webgpu',
+  it('keeps the gameplay field on WASM on a native-WebGPU device unless ?swe=wgsl asks (#594 D.2b)', () => {
+    expect(chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true })).toEqual({
+      backend: 'wasm-worker',
+      reason: 'default-wasm',
+    });
+    expect(chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: false })).toEqual({
+      backend: 'wasm-main',
+      reason: 'no-worker',
     });
   });
 
-  it('keeps WASM — in the sim worker — on a WebGL2 session (no registered device)', () => {
-    expect(chooseSweSimBackend({ nativeWebgpuGate: true, device: null, workerAvailable: true })).toEqual({
+  it('runs the WGSL twin on ?swe=wgsl, a native-WebGPU device and an open gate', () => {
+    expect(
+      chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true, search: '?swe=wgsl' }),
+    ).toEqual({ backend: 'wgsl', reason: 'query-wgsl' });
+  });
+
+  it('keeps WASM — in the sim worker — when ?swe=wgsl lands on a WebGL2 session (no registered device)', () => {
+    expect(
+      chooseSweSimBackend({ nativeWebgpuGate: true, device: null, workerAvailable: true, search: '?swe=wgsl' }),
+    ).toEqual({
       backend: 'wasm-worker',
       reason: 'no-webgpu-device',
     });
@@ -41,7 +54,14 @@ describe('chooseSweSimBackend', () => {
 
   it('steps a scripted or replay run on the main thread, whatever the device and worker', () => {
     for (const search of ['?input=script:/run.json', '?replay=./run.wsghost']) {
-      expect(chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true, search })).toEqual({
+      expect(
+        chooseSweSimBackend({
+          nativeWebgpuGate: true,
+          device: device(),
+          workerAvailable: true,
+          search: `${search}&swe=wgsl`,
+        }),
+      ).toEqual({
         backend: 'wasm-main',
         reason: 'scripted-run',
       });
@@ -50,12 +70,14 @@ describe('chooseSweSimBackend', () => {
 
   it('never moves the WGSL twin into the worker — it needs the renderer’s device', () => {
     expect(
-      chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true, search: '?simWorker=1' }),
-    ).toEqual({ backend: 'wgsl', reason: 'native-webgpu' });
+      chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true, search: '?swe=wgsl&simWorker=1' }),
+    ).toEqual({ backend: 'wgsl', reason: 'query-wgsl' });
   });
 
   it('keeps WASM while the native gate is closed, even with a device', () => {
-    expect(chooseSweSimBackend({ nativeWebgpuGate: false, device: device(), workerAvailable: true }).reason).toBe('gate-closed');
+    expect(
+      chooseSweSimBackend({ nativeWebgpuGate: false, device: device(), workerAvailable: true, search: '?swe=wgsl' }).reason,
+    ).toBe('gate-closed');
   });
 
   it('keeps WASM on a device below the kernels’ limits', () => {
@@ -64,6 +86,7 @@ describe('chooseSweSimBackend', () => {
         nativeWebgpuGate: true,
         device: device({ maxStorageBuffersPerShaderStage: 2 }),
         workerAvailable: true,
+        search: '?swe=wgsl',
       }).reason,
     ).toBe('device-limits');
     expect(
@@ -71,6 +94,7 @@ describe('chooseSweSimBackend', () => {
         nativeWebgpuGate: true,
         device: device({ maxComputeWorkgroupSizeX: 32 }),
         workerAvailable: true,
+        search: '?swe=wgsl',
       }).reason,
     ).toBe('device-limits');
   });
@@ -121,10 +145,17 @@ describe('resolveSweSimBackend', () => {
     expect(resolveSweSimBackend()).toBe('wasm-main');
   });
 
-  it('picks WGSL on a native-WebGPU session, and can be demoted before anything steps', () => {
+  it('keeps WASM on a native-WebGPU session with no ?swe=wgsl', () => {
     vi.spyOn(chores, 'getSessionGpuDevice').mockReturnValue(device() as unknown as GPUDevice);
     vi.spyOn(gate, 'canEnableNativeWebgpu').mockReturnValue(true);
-    expect(resolveSweSimBackendDecision()).toEqual({ backend: 'wgsl', reason: 'native-webgpu' });
+    expect(resolveSweSimBackendDecision()).toEqual({ backend: 'wasm-main', reason: 'no-worker' });
+  });
+
+  it('picks WGSL on a native-WebGPU session under ?swe=wgsl, and can be demoted before anything steps', () => {
+    vi.spyOn(chores, 'getSessionGpuDevice').mockReturnValue(device() as unknown as GPUDevice);
+    vi.spyOn(gate, 'canEnableNativeWebgpu').mockReturnValue(true);
+    vi.spyOn(queryFlags, 'currentSearch').mockReturnValue('?swe=wgsl');
+    expect(resolveSweSimBackendDecision()).toEqual({ backend: 'wgsl', reason: 'query-wgsl' });
     demoteSweSimBackendToWasm();
     expect(resolveSweSimBackendDecision()).toEqual({ backend: 'wasm-main', reason: 'wgsl-init-failed' });
   });
