@@ -179,7 +179,7 @@ describe('createComposerDriver (renderer.setEffects, #534 E)', () => {
     expect(target.samples).toBe(0);
   });
 
-  it('inserts SSAO right after the scene render once a frame enables it, and not before', async () => {
+  it('inserts SSAO after the scene upscale once a frame enables it, and not before', async () => {
     ssaoPassModule.reset();
     const { driver, gl } = build();
     expect(names(driver)).not.toContain('SSAOPass');
@@ -188,7 +188,7 @@ describe('createComposerDriver (renderer.setEffects, #534 E)', () => {
     driver.apply(frame('none'));
     await ssaoPassModule.load();
     driver.apply(frame('none'));
-    expect(names(driver).slice(0, 2)).toEqual(['SceneRenderPass', 'SSAOPass']);
+    expect(names(driver).slice(0, 3)).toEqual(['SceneRenderPass', 'RenderScaleUpscalePass', 'SSAOPass']);
     // A changed list is handed to three again on the next frame.
     driver.render();
     expect(gl.installed.at(-1)).toEqual([...driver.effects]);

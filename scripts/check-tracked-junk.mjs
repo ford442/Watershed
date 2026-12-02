@@ -15,6 +15,7 @@
  * says so and passes.
  */
 import { execFileSync } from 'node:child_process';
+import { readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,11 +46,46 @@ function trackedFiles() {
   }
 }
 
+/** Old local build trees are advisory only; a pin's checkout mtime is not its age. */
+export function staleNativeBuilds(checkout, files) {
+  let pinChangedMs;
+  let entries;
+  try {
+    const options = { cwd: checkout, encoding: 'utf8' };
+    const [timestamp, commit] = execFileSync('git', ['log', '-1', '--format=%ct %H', '--', 'emscripten/EMCC_VERSION'],
+      options).trim().split(' ');
+    if (!/^\d+$/.test(timestamp)) return [];
+    // A shallow boundary is reported as a root commit even if the pin never
+    // changed there. Without its parent, git cannot establish the change date.
+    const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], options).trim();
+    if (shallow === 'true'
+      && execFileSync('git', ['rev-list', '--parents', '-n', '1', commit], options).trim().split(' ').length === 1) return [];
+    pinChangedMs = Number(timestamp) * 1000;
+    entries = readdirSync(join(checkout, 'emscripten'), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.filter((entry) => {
+    if (!entry.isDirectory() || !entry.name.startsWith('build')) return false;
+    const path = `emscripten/${entry.name}`;
+    if (files.some((file) => file.startsWith(`${path}/`))) return false;
+    try {
+      return statSync(join(checkout, path)).mtimeMs < pinChangedMs;
+    } catch {
+      return false; // A parallel build/cleanup may have removed the tree.
+    }
+  }).map((entry) => `emscripten/${entry.name}`);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files = trackedFiles();
   if (!files) {
     console.log('[tracked-junk] not a git checkout; nothing to check.');
     process.exit(0);
+  }
+  const stale = staleNativeBuilds(root, files);
+  for (const path of stale) {
+    console.warn(`[tracked-junk] warning: ${path}/ predates the git change to emscripten/EMCC_VERSION; remove/reconfigure this local build tree with the pinned toolchain.`);
   }
   const bad = files.map((file) => [file, junkReason(file)]).filter(([, why]) => why);
   if (bad.length) {

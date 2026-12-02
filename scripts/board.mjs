@@ -5,12 +5,12 @@
  *
  *   node scripts/board.mjs            # rewrite the table between the markers
  *   node scripts/board.mjs --check    # exit 1 when the committed table is stale (CI)
+ *   node scripts/board.mjs --check --offline   # explicitly skip the live check
  *   node scripts/board.mjs --from issues.json [--check]   # use a saved `gh issue list --json` dump
  *
  * Source: `gh issue list --state open --json number,title,labels --limit 200`.
- * Without a token (`GH_TOKEN` / `GITHUB_TOKEN`) and without `--from`, --check
- * prints why it is skipping and exits 0, so a fork or an offline checkout is
- * not red for want of credentials.
+ * Without an environment token, use the local `gh auth token`. Missing
+ * credentials fail the check unless `--offline` explicitly opts out.
  *
  * The table lives between `<!-- board:issues:start -->` and
  * `<!-- board:issues:end -->`; everything else in BOARD.md (the remainder
@@ -71,12 +71,24 @@ export function spliceBoard(board, table) {
   return board.slice(0, a) + table + board.slice(b + END.length);
 }
 
+export function boardToken(env = process.env, exec = execFileSync) {
+  if (env.GH_TOKEN || env.GITHUB_TOKEN) return env.GH_TOKEN || env.GITHUB_TOKEN;
+  try {
+    const token = exec('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    if (token) return token;
+  } catch {
+    // The CLI may be absent or not authenticated.
+  }
+  throw new Error('[board] no GitHub credentials. Run `gh auth login`, set GH_TOKEN / GITHUB_TOKEN, or pass --offline.');
+}
+
 function loadIssues(fromFile) {
   if (fromFile) return JSON.parse(fs.readFileSync(fromFile, 'utf8'));
+  const token = boardToken();
   const out = execFileSync(
     'gh',
     ['issue', 'list', '--state', 'open', '--json', 'number,title,labels', '--limit', '200'],
-    { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+    { cwd: ROOT, encoding: 'utf8', env: { ...process.env, GH_TOKEN: token }, stdio: ['ignore', 'pipe', 'inherit'] },
   );
   return JSON.parse(out);
 }
@@ -87,8 +99,8 @@ function main() {
   const fromIdx = args.indexOf('--from');
   const fromFile = fromIdx >= 0 ? args[fromIdx + 1] : null;
 
-  if (!fromFile && !process.env.GH_TOKEN && !process.env.GITHUB_TOKEN) {
-    console.log('[board] no GH_TOKEN / GITHUB_TOKEN and no --from: skipping (the issue list needs a token).');
+  if (!fromFile && args.includes('--offline')) {
+    console.log('[board] --offline: skipping the live issue-list check.');
     return;
   }
 

@@ -22,6 +22,7 @@ webgpu  →  wasm  →  ts
 ```
 
 - **WebGPU** is registered only when Three's backend is real WebGPU (`renderer.backend.isWebGPUBackend`) **and** `?no_gpu_compute` is absent. The kit **never** calls `requestAdapter` / `requestDevice`.
+- Its WGSL kernels load on the first accepted GPU texture job, not at boot. The existing async job awaits that load before dispatch; a load failure follows the normal WASM → TS fallback. Sim and scripted/replay readiness do not depend on chores.
 - A default WebGL2 session registers **no** webgpu lane, so a GL context and a compute device cannot both be live for one job.
 - **WASM** is the ABI-5 chore exports (`emscripten/chores.cpp`). The loader requires the exact ABI (`WASM_ABI_VERSION`, 17 since #533) and binds every `WASM_ABI` entry or rejects, so any accepted binary carries the chore exports — the decline path remains for safety, not as a supported configuration. Since ABI 17 each chore returns `WS_OK` / `WS_REJECTED` (a rejected call writes nothing).
 - **JS** (`src/rendering/gpuChores/cpuMath.ts`) is the terminal lane. Goldens pin it.

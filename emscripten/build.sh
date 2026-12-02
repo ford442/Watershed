@@ -4,6 +4,7 @@
 # Usage:
 #   ./build.sh              # single-threaded release build → ../public/ (the shipped pair)
 #   ./build.sh --debug      # debug build (assertions, SAFE_HEAP, -O0) → build-debug/out/
+#   ./build.sh --compdb     # configure shipping Release flags only; symlink the editor DB
 #
 # Output of the default build (written to ../public/ so Vite serves them):
 #   watershed_native.js          — Emscripten glue
@@ -27,13 +28,19 @@
 set -euo pipefail
 
 DEBUG_BUILD=0
+COMPDB_ONLY=0
 
 for arg in "$@"; do
     case "$arg" in
         --debug) DEBUG_BUILD=1 ;;
+        --compdb) COMPDB_ONLY=1 ;;
         *) echo "[build:wasm] unknown argument: $arg" >&2; exit 2 ;;
     esac
 done
+if [ "$COMPDB_ONLY" -eq 1 ] && [ "$DEBUG_BUILD" -eq 1 ]; then
+    echo "[build:wasm] --compdb requires the shipping Release configuration, not --debug." >&2
+    exit 2
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -94,6 +101,10 @@ EMCC_MISMATCH=0
 if [ "$EMCC_VER" != "$PINNED_EMCC_VERSION" ]; then
     EMCC_MISMATCH=1
     echo "[build:wasm] emcc ${EMCC_VER:-unknown} != pinned ${PINNED_EMCC_VERSION}." >&2
+    if [ "$COMPDB_ONLY" -eq 1 ]; then
+        echo "[native:compdb] The shipping database requires the pinned compiler; the mismatch override is only for aside builds." >&2
+        exit 1
+    fi
     if [ "${WATERSHED_ALLOW_EMCC_MISMATCH:-}" != "1" ]; then
         echo "[build:wasm] The shipped public/watershed_native.{js,wasm} must come from ${PINNED_EMCC_VERSION}." >&2
         echo "[build:wasm] Run 'bash scripts/emsdk-pinned.sh', or set WATERSHED_ALLOW_EMCC_MISMATCH=1" >&2
@@ -131,6 +142,12 @@ pushd "$BUILD_DIR" >/dev/null
 emcmake cmake .. \
   -DCMAKE_BUILD_TYPE="$CMAKE_BUILD_TYPE" \
   -DWATERSHED_OUTPUT_DIR="$OUTPUT_DIR"
+if [ "$COMPDB_ONLY" -eq 1 ]; then
+    ln -sfn build/compile_commands.json "$SCRIPT_DIR/compile_commands.json"
+    popd >/dev/null
+    echo "[native:compdb] emscripten/compile_commands.json → build/compile_commands.json (Release, emcc $EMCC_VER)."
+    exit 0
+fi
 cmake --build . --config "$CMAKE_BUILD_TYPE"
 popd >/dev/null
 
