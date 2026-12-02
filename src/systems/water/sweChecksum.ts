@@ -10,6 +10,8 @@
  * backend the fields are the main-thread mirror of the worker's last frame.
  */
 
+import { defineRunState } from '../../sim/core/runScope';
+
 /** The fields a checksum reads; any SweSim satisfies it. */
 export interface SweChecksumFields {
   readonly h: Float32Array;
@@ -30,14 +32,18 @@ export function checksumSweState(fields: SweChecksumFields): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-let live: SweChecksumFields | null = null;
+const checksumState = defineRunState('swe-checksum', () => ({
+  live: null as SweChecksumFields | null,
+}));
 
 /** The SWE host names its live grid each frame (null when the field is off or gone). */
 export function setSweChecksumGrid(grid: SweChecksumFields | null): void {
-  live = grid;
+  const cs = checksumState();
+  cs.live = grid;
 }
 
 /** Checksum of the live SWE state, or null with no field (SWE off at Low quality). */
 export function currentSweChecksum(): string | null {
-  return live ? checksumSweState(live) : null;
+  const cs = checksumState();
+  return cs.live ? checksumSweState(cs.live) : null;
 }

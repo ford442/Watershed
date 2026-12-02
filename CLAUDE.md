@@ -123,6 +123,7 @@ src/
 ├── physics/                     # Rapier worker proxy, collider registry (worker world = streamed level)
 ├── sim/                         # Sim worker (#455): SWE step, river router, water forces — proxy, protocol, SimFrame, hull link
 │   ├── core/SimCore.ts          # ★ The one fixed-step gameplay clock + system registry (#521 A); ticked by experience/SimCoreTick
+│   ├── core/runScope.ts         # ★ A run as a value (#593): `defineRunState` slots, `withRun`; the page holds one run, headless N (RUN_CONTEXT.md)
 │   └── headless/                # ★ Node-only campaign harness (#556 B): createHeadlessRun + stepHeadless run SimCore, Rapier, the shipped WASM and the treadmill with no browser; only tests import it
 ├── assets/                      # Authored packs (#536): packManifest (validator), AssetPack (loadPack), AssetRegistry (prop → pack), useAssetInstance
 ├── math/                        # scalar.ts (clamp/lerp/smoothstep), hash.ts (sinHash), random.ts (createRng: the one PRNG)

@@ -5,10 +5,10 @@ import { useGameStore } from '../GameState';
 import {
   getActiveSurvivalState,
   initRunSession,
-  resetRunSessionForTests,
   publishRaftSurvival,
 } from './runSession';
 import { createSurvivalSimSystem, RUNNER_IN_WATER_MARGIN } from './survivalSystem';
+import { freshRun } from '../../sim/core/runScope';
 
 function setup() {
   const core = new SimCore();
@@ -20,7 +20,7 @@ function setup() {
 
 describe('survival sim system', () => {
   beforeEach(() => {
-    resetRunSessionForTests();
+    freshRun();
     useGameStore.setState({ currentBiome: 'canyonSummer' });
     initRunSession({ mapId: 'meander', launchHour: 12 });
   });
@@ -50,7 +50,7 @@ describe('survival sim system', () => {
     for (let i = 0; i < 30; i += 1) core.step();
     expect(getActiveSurvivalState()!.wetness).toBe(0);
 
-    resetRunSessionForTests();
+    freshRun();
     core.ctx.vehicle.valid = true;
     expect(() => core.step()).not.toThrow();
     expect(getActiveSurvivalState()).toBeNull();

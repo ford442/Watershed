@@ -8,16 +8,16 @@ import {
   getRunMap,
   getRunSession,
   initRunSession,
-  resetRunSessionForTests,
   saveJourneyCheckpoint,
   stepRunSurvival,
 } from './runSession';
 import { ACTIVE_MAP_ID } from '../../maps/registry';
 import { gameplayProfileForBiome } from '../gameplay/gameplayProfile';
+import { freshRun } from '../../sim/core/runScope';
 
 describe('runSession journey mode', () => {
   beforeEach(() => {
-    resetRunSessionForTests();
+    freshRun();
   });
 
   it('getRunMap follows the session map, and falls back to the code default with none', () => {

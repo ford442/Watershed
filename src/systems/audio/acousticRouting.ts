@@ -14,6 +14,7 @@ import { canyonAcousticParams, DEFAULT_WALL_WETNESS } from './canyonAcoustics';
 import { createRng } from '../../math/random';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
+// run-state: session — an audio-only stream; no run reads it
 const random = createRng(0xa1c12f5b);
 
 /**

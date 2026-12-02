@@ -23,8 +23,9 @@ vi.mock('../../systems/biome/BiomeSystem', () => {
 });
 
 import { useExperienceWorld } from './useExperienceWorld';
-import { initRunSession, resetRunSessionForTests } from '../../systems/journey/runSession';
+import { initRunSession } from '../../systems/journey/runSession';
 import type { DebugStageController } from '../../debug/debugStages';
+import { freshRun } from '../../sim/core/runScope';
 
 const debug = {
   debugEnabled: false,
@@ -56,7 +57,7 @@ function Probe({ launchHour, onWorld }: { launchHour: number; onWorld: (w: World
 }
 
 afterEach(() => {
-  resetRunSessionForTests();
+  freshRun();
 });
 
 describe('useExperienceWorld forecast hour (#503 F)', () => {

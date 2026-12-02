@@ -24,13 +24,19 @@
  * step 60 frames inside one JS task, so React commits between those batches,
  * not between frames: pass `commitEvery: 60` to reproduce that cadence.
  *
+ * Each call runs inside the run's own context (#593): its core, its hub, its
+ * store and every module slot are the run's, so runs step interleaved in one
+ * process — frame by frame if you like — and never see each other's state.
+ * The run stepped last stays the active one; read another's state with
+ * `readHeadless(run, fn)`.
+ *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import { INPUT_FIXED_DT_MS } from '../../input/InputFrame';
-import { inputHub, type InputSource } from '../../input/InputHub';
+import type { InputSource } from '../../input/InputHub';
 import { ScriptedSource, type InputScript } from '../../input/sources/ScriptedSource';
-import { simCore } from '../core/SimCore';
-import { batchFrameUpdate, useGameStore } from '../../systems/GameState';
+import { enterRun, withRun } from '../core/runScope';
+import { batchFrameUpdate, runGameStore } from '../../systems/GameState';
 import { sampleSimContext, type SimSampleInputs } from '../../experience/simContextSample';
 import { resolveActiveEnvelopeInto, triggerOutOfBoundsWipeout } from '../../vehicles/RunnerVehicle/hooks/runnerAirControl';
 import { syncRunnerCamera } from '../../vehicles/RunnerVehicle/runnerCameraSync';
@@ -69,7 +75,9 @@ export interface StepHeadlessOptions {
   commitEvery?: number;
 }
 
+// run-state: scratch — written before every read, inside one call
 const lifecycleEnvelope: SegmentEnvelope = { yMin: 0, yMax: 0, segmentIndex: null, authored: false };
+// run-state: scratch — every field written before sampleSimContext reads it
 const sample = {} as SimSampleInputs;
 
 /**
@@ -78,16 +86,30 @@ const sample = {} as SimSampleInputs;
  * (the page pauses on a finish; so does this, through `ctx.paused`).
  */
 export function stepHeadless(run: HeadlessRun, frames: number, input?: HeadlessInput, options: StepHeadlessOptions = {}): number {
+  const n = withRun(run.ctx.run, () => stepFrames(run, frames, input, options));
+  // The run stepped last is the active one (a single-run test reads its modules directly).
+  enterRun(run.ctx.run);
+  return n;
+}
+
+/** `fn` with `run`'s state active: its splits, its store, its recorders. */
+export function readHeadless<R>(run: HeadlessRun, fn: () => R): R {
+  return withRun(run.ctx.run, fn);
+}
+
+function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | undefined, options: StepHeadlessOptions): number {
   const n = Math.max(0, Math.floor(frames));
   const commitEvery = Math.max(1, Math.floor(options.commitEvery ?? 1));
+  const { sim, input: hub } = run.ctx;
+  const store = runGameStore(run.ctx.run).hook;
   if (input && run.input !== input.source) {
-    inputHub.registerSource(input.source);
+    hub.registerSource(input.source);
     run.input = input.source;
   }
   const dtSec = INPUT_FIXED_DT_MS / 1000;
   const body = run.body as unknown as RapierBody;
-  const wasScripted = simCore.isScripted();
-  simCore.setScripted(true);
+  const wasScripted = sim.isScripted();
+  sim.setScripted(true);
   try {
     for (let i = 0; i < n; i += 1) {
       const clock = run.clock;
@@ -98,7 +120,7 @@ export function stepHeadless(run: HeadlessRun, frames: number, input?: HeadlessI
       clock.frame += 1;
 
       // −100: the input hub, then the script's camera.
-      inputHub.tick(delta * 1000, clock.frame);
+      hub.tick(delta * 1000, clock.frame);
       const look = input?.look() ?? null;
       if (look) {
         run.camera.rotation.set(look[1], look[0], 0, 'YXZ');
@@ -106,15 +128,15 @@ export function stepHeadless(run: HeadlessRun, frames: number, input?: HeadlessI
       }
 
       // −90: SimCore (one fixed step in scripted mode).
-      const store = useGameStore.getState();
-      sample.input = inputHub.readFrame();
-      sample.isPaused = store.isPaused;
-      sample.currentSegmentIndex = store.currentSegmentIndex;
+      const state = store.getState();
+      sample.input = hub.readFrame();
+      sample.isPaused = state.isPaused;
+      sample.currentSegmentIndex = state.currentSegmentIndex;
       sample.isRaft = false;
       sample.camera = run.camera;
       sample.body = run.body as unknown as SimSampleInputs['body'];
-      sampleSimContext(simCore.ctx, sample);
-      simCore.advance(delta);
+      sampleSimContext(sim.ctx, sample);
+      sim.advance(delta);
 
       // 0: the runner's camera follow, once the step reached its camera stage.
       if (run.runnerState.stepScratch.followCamera) syncRunnerCamera(run.camera, body, run.runnerState);
@@ -126,35 +148,33 @@ export function stepHeadless(run: HeadlessRun, frames: number, input?: HeadlessI
       // 0: the treadmill, on the camera the follow just moved.
       const { x, y, z } = run.camera.position;
       const finite = Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z);
-      if (finite && simCore.ctx.camera.sane) {
+      if (finite && sim.ctx.camera.sane) {
         const result = run.chunk.update(z);
         if (result.poolChanged) run.dirty = true;
       }
 
       // 0: the lifecycle's mirror and out-of-bounds check.
-      lifecycleFrame(run, body);
+      lifecycleFrame(store, body);
 
       if (clock.frame % commitEvery === 0) run.commit();
     }
   } finally {
-    simCore.setScripted(wasScripted);
+    sim.setScripted(wasScripted);
   }
   return n;
 }
 
-function lifecycleFrame(run: HeadlessRun, body: RapierBody): void {
+function lifecycleFrame(store: ReturnType<typeof runGameStore>['hook'], body: RapierBody): void {
   const vel = body.linvel();
   const pos = body.translation();
   const velOk = Number.isFinite(vel.x) && Number.isFinite(vel.z);
   const posOk = Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z);
   if (!velOk) return;
   const speed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
-  const store = useGameStore.getState();
-  batchFrameUpdate({ x: posOk ? pos.x : 0, y: posOk ? pos.y : 0, z: posOk ? pos.z : 0 }, speed, store.currentSegmentIndex);
-  useGameStore.getState().setDistance(Math.floor((posOk ? Math.abs(pos.z) : 0) * 0.5));
-  if (posOk && !useGameStore.getState().isWipeout) {
+  batchFrameUpdate({ x: posOk ? pos.x : 0, y: posOk ? pos.y : 0, z: posOk ? pos.z : 0 }, speed, store.getState().currentSegmentIndex);
+  store.getState().setDistance(Math.floor((posOk ? Math.abs(pos.z) : 0) * 0.5));
+  if (posOk && !store.getState().isWipeout) {
     const envelope = resolveActiveEnvelopeInto(lifecycleEnvelope, pos);
-    if (pos.y < envelope.yMin || pos.y > envelope.yMax) triggerOutOfBoundsWipeout(useGameStore.getState(), envelope);
+    if (pos.y < envelope.yMin || pos.y > envelope.yMax) triggerOutOfBoundsWipeout(store.getState(), envelope);
   }
-  void run;
 }

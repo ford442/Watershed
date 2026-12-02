@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { simCore } from '../../../sim/core/SimCore';
+import { runSimCore } from '../../../sim/core/SimCore';
 import { getComfort } from '../../../systems/settings/comfortRuntime';
 import type { RapierBody } from '../../../physics/rapierTypes';
 import type { ShelfTrigger } from '../../utils/shelfLaunch';
@@ -46,7 +46,7 @@ export function useRaftControls(params: UseRaftControlsParams): void {
 
   useEffect(
     () =>
-      simCore.register(
+      runSimCore().register(
         createRaftSimSystem({
           getBody: () => bodyRef.current,
           state: mount.physics,

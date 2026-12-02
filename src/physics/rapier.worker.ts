@@ -32,11 +32,17 @@ import { pickHullForce } from './waterForceAuthority';
 import { createHullLinkClient, type HullLinkClient, type RapierHullPort } from './hullLinkClient';
 import { createStaticColliderBody } from './staticColliderBody';
 
+// run-state: session — worker-local: the worker is its page's, one run in shape
 let world: RAPIER.World | null = null;
+// run-state: session — worker-local
 let raftBody: RAPIER.RigidBody | null = null;
+// run-state: session — worker-local
 let rapierReady: Promise<void> | null = null;
+// run-state: session — worker-local
 let hullLink: HullLinkClient | null = null;
+// run-state: session — worker-local
 let nextColliderHandle = 1;
+// run-state: session — worker-local
 const staticColliderBodies = new Map<number, RAPIER.RigidBody>();
 
 const ctx = self as DedicatedWorkerGlobalScope;
@@ -203,6 +209,7 @@ const respond = (response: RapierWorkerResponse) => {
  * main thread streams segment colliders as they mount — without this queue an
  * ADD_STATIC_COLLIDER posted during INIT would throw "not initialized" (#465 C2).
  */
+// run-state: session — worker-local
 let commandQueue: Promise<void> = Promise.resolve();
 
 ctx.addEventListener('message', (event: MessageEvent<RapierWorkerCommand>) => {

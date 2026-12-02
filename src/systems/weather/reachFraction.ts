@@ -8,6 +8,7 @@
 import type { MapDefinition } from '../../maps/registry';
 import { clamp01 } from '../../math/scalar';
 
+// run-state: cache — a search hint per spans array; any start gives the same answer
 const lastIndexCache = new WeakMap<MapDefinition, number>();
 
 function lastAuthoredIndex(map: MapDefinition): number {

@@ -26,8 +26,9 @@ import {
   type ContactSurface,
 } from './LaunchScoringSession';
 import { resetPersistenceForTests } from '../persistence/PersistenceSystem';
-import { initLaunchRewardListener, resetLaunchRewardListenerForTests } from './launchRewards';
+import { initLaunchRewardListener } from './launchRewards';
 import { getActiveRunKey } from '../../utils/runContext';
+import { freshRun } from '../../sim/core/runScope';
 
 const BODY_HANDLE = 42;
 const OTHER_BODY_HANDLE = 99;
@@ -130,7 +131,7 @@ describe('LaunchScoringSession', () => {
   });
 
   afterEach(() => {
-    resetLaunchRewardListenerForTests();
+    freshRun();
   });
 
   describe('ascent gate', () => {

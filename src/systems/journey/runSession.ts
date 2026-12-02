@@ -42,11 +42,10 @@ import {
 import {
   getDirectorRiverWeather,
   resetWeatherDirector,
-  resetWeatherDirectorForTests,
 } from '../weather/weatherDirector';
 import { getMapAtmosphere } from '../../maps/atmosphere';
 import { getActiveUserRiver, userRiverMapDefinition, type UserRiver } from '../map/userRiverSession';
-import { resetSkyClock, resetSkyClockForTests, setSkyAtmosphere } from '../sky/skyClock';
+import { resetSkyClock, setSkyAtmosphere } from '../sky/skyClock';
 import {
   applySurvivalShock,
   createSurvivalState,
@@ -61,6 +60,7 @@ import {
 } from '../survival';
 import { resetWetnessMuffle, setSfxWetnessMultiplier } from '../audio/wetnessMuffle';
 import { getActiveGameplayProfile } from '../gameplay/activeGameplayProfile';
+import { defineRunState } from '../../sim/core/runScope';
 
 export type JourneyMode = 'single' | 'journey';
 
@@ -147,9 +147,14 @@ export interface RunSessionSnapshot {
   lastCheckpoint: JourneyCheckpoint | null;
 }
 
-let activeSession: RunSessionSnapshot | null = null;
-let awardedCacheSegments = new Set<number>();
-let nextRunId = 1;
+/** The run's session (#593 C.2): its snapshot, the caches it awarded, the raft's float. */
+const runState = defineRunState('run-session', () => ({
+  session: null as RunSessionSnapshot | null,
+  awardedCacheSegments: new Set<number>(),
+  nextRunId: 1,
+  /** What the raft last said about its float (the raft's own state is out of SimCore's reach). */
+  raftInWater: false,
+}));
 
 export function initRunSession(options: {
   mapId: MapRegistryId;
@@ -162,6 +167,7 @@ export function initRunSession(options: {
   loadoutId?: LoadoutId | string;
   journeyMode?: JourneyMode;
 }): RunSessionSnapshot {
+  const rs = runState();
   // A new run starts dry — never inherit the last run's muffle.
   resetWetnessMuffle();
 
@@ -211,8 +217,8 @@ export function initRunSession(options: {
     }
   }
 
-  activeSession = {
-    runId: nextRunId++,
+  rs.session = {
+    runId: rs.nextRunId++,
     mapId: startMapId,
     launchHour,
     weather: launchWeatherOf(conditions.weatherScript),
@@ -231,16 +237,17 @@ export function initRunSession(options: {
     peakExposureStress: 0,
     lastCheckpoint: null,
   };
-  awardedCacheSegments = new Set();
-  raftInWater = false;
+  rs.awardedCacheSegments = new Set();
+  rs.raftInWater = false;
   resetWeatherDirector(conditions.weatherScript);
   // The sun starts at the launch hour over the start map and runs on sim time.
   resetSkyClock(launchHour, getMapAtmosphere(startMapId));
-  return activeSession;
+  return rs.session;
 }
 
 export function getRunSession(): RunSessionSnapshot | null {
-  return activeSession;
+  const rs = runState();
+  return rs.session;
 }
 
 /**
@@ -255,7 +262,8 @@ export function getRunMap(): MapDefinition {
 
 /** The run's (backing) map id: the session's, else the code default. */
 export function getRunMapId(): MapRegistryId {
-  return activeSession?.mapId ?? ACTIVE_MAP_ID;
+  const rs = runState();
+  return rs.session?.mapId ?? ACTIVE_MAP_ID;
 }
 
 /**
@@ -268,11 +276,13 @@ export function resolveRunMap(mapId: MapRegistryId, river: UserRiver | null): Ma
 }
 
 export function isJourneyMode(): boolean {
-  return activeSession?.journeyMode === 'journey';
+  const rs = runState();
+  return rs.session?.journeyMode === 'journey';
 }
 
 export function getActiveLaunchHour(): number {
-  return activeSession?.launchHour ?? getLaunchHour();
+  const rs = runState();
+  return rs.session?.launchHour ?? getLaunchHour();
 }
 
 /**
@@ -280,24 +290,29 @@ export function getActiveLaunchHour(): number {
  * script), or the persisted launch weather before any run.
  */
 export function getActiveWeather(): RunWeather {
-  return activeSession ? getDirectorRiverWeather() : getLaunchWeather();
+  const rs = runState();
+  return rs.session ? getDirectorRiverWeather() : getLaunchWeather();
 }
 
 /** The run's conditions, or the defaults with the persisted launch weather before any run. */
 export function getActiveConditions(): RunConditions {
-  if (activeSession) return activeSession.conditions;
+  const rs = runState();
+  if (rs.session) return rs.session.conditions;
   return { ...DEFAULT_RUN_CONDITIONS, weatherScript: constantWeatherScript(getLaunchWeather()) };
 }
 
 export function getActiveLoadoutId(): LoadoutId {
-  return activeSession?.loadoutId ?? resolveLoadoutId(undefined);
+  const rs = runState();
+  return rs.session?.loadoutId ?? resolveLoadoutId(undefined);
 }
 
 export function getActiveSurvivalState(): SurvivalState | null {
-  return activeSession?.survival ?? null;
+  const rs = runState();
+  return rs.session?.survival ?? null;
 }
 
 /** Reused by getActiveSurvivalModifiers: the runner reads it every step (#521 D). */
+// run-state: cache — recomputed whenever any input in activeModifiersKey changes, so any run reads its own answer
 const activeModifiers: SurvivalModifiers = {
   staminaDrainMultiplier: 1,
   staminaRegenMultiplier: 1,
@@ -323,6 +338,7 @@ function clampNonLethal(mods: SurvivalModifiers): SurvivalModifiers {
   return mods;
 }
 
+// run-state: cache — the inputs activeModifiers was computed from
 const activeModifiersKey: { survival: SurvivalState | null; ambientTemp: number; loadoutId: string; nonLethal: boolean } = {
   survival: null,
   ambientTemp: -1,
@@ -336,22 +352,23 @@ const activeModifiersKey: { survival: SurvivalState | null; ambientTemp: number;
  * recomputed on each call: read the fields, do not keep it.
  */
 export function getActiveSurvivalModifiers(): SurvivalModifiers | null {
-  if (!activeSession) return null;
+  const rs = runState();
+  if (!rs.session) return null;
   const climate = getActiveGameplayProfile();
   const key = activeModifiersKey;
   // Recompute only when an input changed: the survival state is replaced on
   // every sim step, so this runs once a step however many readers ask.
   if (
-    key.survival !== activeSession.survival ||
+    key.survival !== rs.session.survival ||
     key.ambientTemp !== climate.ambientTemp ||
-    key.loadoutId !== activeSession.loadoutId ||
+    key.loadoutId !== rs.session.loadoutId ||
     key.nonLethal !== getLiveAssists().nonLethal
   ) {
-    key.survival = activeSession.survival;
+    key.survival = rs.session.survival;
     key.ambientTemp = climate.ambientTemp;
-    key.loadoutId = activeSession.loadoutId;
+    key.loadoutId = rs.session.loadoutId;
     key.nonLethal = getLiveAssists().nonLethal;
-    getSurvivalModifiers(activeSession.survival, climate, getLoadoutDefinition(activeSession.loadoutId), activeModifiers);
+    getSurvivalModifiers(rs.session.survival, climate, getLoadoutDefinition(rs.session.loadoutId), activeModifiers);
     if (key.nonLethal) clampNonLethal(activeModifiers);
   }
   return activeModifiers;
@@ -364,26 +381,27 @@ export function getActiveSurvivalModifiers(): SurvivalModifiers | null {
  * (survivalSystem.ts) — nothing else may integrate it, or time runs twice.
  */
 export function stepRunSurvival(input: Omit<SurvivalTickInput, 'launchHour'>): SurvivalModifiers | null {
-  if (!activeSession) return null;
-  const loadout = getLoadoutDefinition(activeSession.loadoutId);
+  const rs = runState();
+  if (!rs.session) return null;
+  const loadout = getLoadoutDefinition(rs.session.loadoutId);
   const survival = tickSurvivalState(
-    activeSession.survival,
-    { ...input, launchHour: activeSession.launchHour },
+    rs.session.survival,
+    { ...input, launchHour: rs.session.launchHour },
     loadout,
   );
-  activeSession = {
-    ...activeSession,
+  rs.session = {
+    ...rs.session,
     survival,
-    peakWetness: Math.max(activeSession.peakWetness, survival.wetness),
+    peakWetness: Math.max(rs.session.peakWetness, survival.wetness),
   };
-  const mods = getSurvivalModifiers(activeSession.survival, input.climate, loadout);
+  const mods = getSurvivalModifiers(rs.session.survival, input.climate, loadout);
   if (getLiveAssists().nonLethal) clampNonLethal(mods);
   // Wetness SFX muffling (#301 leftover): the modifier has been derived here
   // all along; this is the one line that lets the mixer hear it.
   setSfxWetnessMultiplier(mods.sfxWetnessMultiplier);
-  if (mods.exposureStress > activeSession.peakExposureStress) {
-    activeSession = {
-      ...activeSession,
+  if (mods.exposureStress > rs.session.peakExposureStress) {
+    rs.session = {
+      ...rs.session,
       peakExposureStress: mods.exposureStress,
     };
   }
@@ -396,22 +414,22 @@ export function stepRunSurvival(input: Omit<SurvivalTickInput, 'launchHour'>): S
  * next `stepRunSurvival` integrates from the shocked state. No-op with no run.
  */
 export function shockRunSurvival(shock: { wetness?: number; chill?: number }): SurvivalState | null {
-  if (!activeSession) return null;
-  const survival = applySurvivalShock(activeSession.survival, shock);
-  activeSession = {
-    ...activeSession,
+  const rs = runState();
+  if (!rs.session) return null;
+  const survival = applySurvivalShock(rs.session.survival, shock);
+  rs.session = {
+    ...rs.session,
     survival,
-    peakWetness: Math.max(activeSession.peakWetness, survival.wetness),
+    peakWetness: Math.max(rs.session.peakWetness, survival.wetness),
   };
   return survival;
 }
 
-/** What the raft last said about its float (the raft's own state is out of SimCore's reach). */
-let raftInWater = false;
 
 /** The raft's last-published `inWater` (see `publishRaftSurvival`). */
 export function getPublishedRaftInWater(): boolean {
-  return raftInWater;
+  const rs = runState();
+  return rs.raftInWater;
 }
 
 /**
@@ -423,16 +441,18 @@ export function getPublishedRaftInWater(): boolean {
  * `stepRunSurvival`, one SimCore step at a time.
  */
 export function publishRaftSurvival(inWater: boolean): SurvivalModifiers | null {
-  raftInWater = inWater;
+  const rs = runState();
+  rs.raftInWater = inWater;
   return getActiveSurvivalModifiers();
 }
 
 /** Accumulate upright raft distance for journey-results scoring. */
 export function recordUprightDistance(meters: number): void {
-  if (!activeSession || !Number.isFinite(meters) || meters <= 0) return;
-  activeSession = {
-    ...activeSession,
-    uprightDistanceMeters: activeSession.uprightDistanceMeters + meters,
+  const rs = runState();
+  if (!rs.session || !Number.isFinite(meters) || meters <= 0) return;
+  rs.session = {
+    ...rs.session,
+    uprightDistanceMeters: rs.session.uprightDistanceMeters + meters,
   };
 }
 
@@ -447,17 +467,18 @@ export interface JourneyResultsSummary {
 }
 
 export function getJourneyResultsSummary(): JourneyResultsSummary | null {
-  if (!activeSession) return null;
-  const retrieved = activeSession.portageCache.cacheSlots.filter((s) => s.status === 'retrieved').length;
-  const lost = activeSession.portageCache.cacheSlots.filter((s) => s.status === 'lost').length;
+  const rs = runState();
+  if (!rs.session) return null;
+  const retrieved = rs.session.portageCache.cacheSlots.filter((s) => s.status === 'retrieved').length;
+  const lost = rs.session.portageCache.cacheSlots.filter((s) => s.status === 'lost').length;
   return {
-    mapId: activeSession.mapId,
-    launchHour: activeSession.launchHour,
-    peakWetness: activeSession.peakWetness,
-    uprightDistanceMeters: activeSession.uprightDistanceMeters,
+    mapId: rs.session.mapId,
+    launchHour: rs.session.launchHour,
+    peakWetness: rs.session.peakWetness,
+    uprightDistanceMeters: rs.session.uprightDistanceMeters,
     cachesRetrieved: retrieved,
     cachesLost: lost,
-    cacheRetrievalBonus: totalCacheRetrievalBonus(activeSession.portageCache),
+    cacheRetrievalBonus: totalCacheRetrievalBonus(rs.session.portageCache),
   };
 }
 
@@ -475,32 +496,36 @@ export const CACHE_WARMTH_RECOVERY = 0.25;
  * gated by the state machine, which only flips a slot to 'retrieved' once.
  */
 export function applyCacheRecovery(): SurvivalState | null {
-  if (!activeSession) return null;
+  const rs = runState();
+  if (!rs.session) return null;
   const survival = {
-    wetness: Math.max(0, activeSession.survival.wetness - CACHE_WETNESS_RECOVERY),
-    coreTemp: Math.min(1, activeSession.survival.coreTemp + CACHE_WARMTH_RECOVERY),
+    wetness: Math.max(0, rs.session.survival.wetness - CACHE_WETNESS_RECOVERY),
+    coreTemp: Math.min(1, rs.session.survival.coreTemp + CACHE_WARMTH_RECOVERY),
   };
-  activeSession = { ...activeSession, survival };
+  rs.session = { ...rs.session, survival };
   return survival;
 }
 
 /** Live portage/cache state — read by the world markers. */
 export function getPortageCacheState(): PortageCacheRunState | null {
-  return activeSession?.portageCache ?? null;
+  const rs = runState();
+  return rs.session?.portageCache ?? null;
 }
 
 export function dispatchPortageCacheEvent(event: PortageCacheEvent): PortageCacheRunState | null {
-  if (!activeSession) return null;
-  activeSession = {
-    ...activeSession,
-    portageCache: reducePortageCacheState(activeSession.portageCache, event),
+  const rs = runState();
+  if (!rs.session) return null;
+  rs.session = {
+    ...rs.session,
+    portageCache: reducePortageCacheState(rs.session.portageCache, event),
   };
-  return activeSession.portageCache;
+  return rs.session.portageCache;
 }
 
 export function markCacheBonusAwarded(segmentIndex: number): boolean {
-  if (awardedCacheSegments.has(segmentIndex)) return false;
-  awardedCacheSegments.add(segmentIndex);
+  const rs = runState();
+  if (rs.awardedCacheSegments.has(segmentIndex)) return false;
+  rs.awardedCacheSegments.add(segmentIndex);
   return true;
 }
 
@@ -512,9 +537,10 @@ export function advanceRunSessionMap(
   nextMapId: MapRegistryId,
   options?: { score?: number; segmentIndex?: number; airTime?: number },
 ): RunSessionSnapshot | null {
-  if (!activeSession) return null;
+  const rs = runState();
+  if (!rs.session) return null;
 
-  const previousSurvival = activeSession.survival;
+  const previousSurvival = rs.session.survival;
   const survivalMeta = getMapSurvivalMetadata(nextMapId);
   const maxPlacements = survivalMeta.maxCachePlacements ?? DEFAULT_MAX_CACHE_PLACEMENTS;
 
@@ -525,7 +551,7 @@ export function advanceRunSessionMap(
 
   // Re-apply placements that still exist on the next map.
   const placedCacheIds: string[] = [];
-  for (const slotId of activeSession.placedCacheIds) {
+  for (const slotId of rs.session.placedCacheIds) {
     if (portageCache.cacheSlots.some((slot) => slot.id === slotId && slot.status === 'unplaced')) {
       portageCache = placeCache(portageCache, slotId, maxPlacements);
       if (portageCache.cacheSlots.find((slot) => slot.id === slotId)?.status === 'placed') {
@@ -534,15 +560,15 @@ export function advanceRunSessionMap(
     }
   }
 
-  const stackIndex = activeSession.mapStack.indexOf(nextMapId);
+  const stackIndex = rs.session.mapStack.indexOf(nextMapId);
   const currentMapIndex =
-    stackIndex >= 0 ? stackIndex : Math.min(activeSession.currentMapIndex + 1, activeSession.mapStack.length - 1);
+    stackIndex >= 0 ? stackIndex : Math.min(rs.session.currentMapIndex + 1, rs.session.mapStack.length - 1);
 
-  const score = options?.score ?? activeSession.cumulativeScore;
+  const score = options?.score ?? rs.session.cumulativeScore;
   const segmentIndex = options?.segmentIndex ?? 0;
-  const airTime = options?.airTime ?? activeSession.peakAirTime;
+  const airTime = options?.airTime ?? rs.session.peakAirTime;
 
-  markMapCompleted(activeSession.mapId);
+  markMapCompleted(rs.session.mapId);
   setLastMapId(nextMapId);
   // Same time of day, the next map's sky.
   setSkyAtmosphere(getMapAtmosphere(nextMapId));
@@ -555,8 +581,8 @@ export function advanceRunSessionMap(
     savedAtMs: wallClockEpochMs(),
   };
 
-  activeSession = {
-    ...activeSession,
+  rs.session = {
+    ...rs.session,
     mapId: nextMapId,
     placedCacheIds,
     portageCache,
@@ -564,11 +590,11 @@ export function advanceRunSessionMap(
     survival: previousSurvival,
     currentMapIndex,
     cumulativeScore: score,
-    peakAirTime: Math.max(activeSession.peakAirTime, airTime),
+    peakAirTime: Math.max(rs.session.peakAirTime, airTime),
     lastCheckpoint: checkpoint,
   };
-  awardedCacheSegments = new Set();
-  return activeSession;
+  rs.awardedCacheSegments = new Set();
+  return rs.session;
 }
 
 /** Autosave checkpoint at a reach/map boundary without changing the active map. */
@@ -577,30 +603,22 @@ export function saveJourneyCheckpoint(options: {
   segmentIndex: number;
   score: number;
 }): JourneyCheckpoint | null {
-  if (!activeSession) return null;
+  const rs = runState();
+  if (!rs.session) return null;
   const checkpoint: JourneyCheckpoint = {
-    mapId: options.mapId ?? activeSession.mapId,
+    mapId: options.mapId ?? rs.session.mapId,
     segmentIndex: options.segmentIndex,
     score: options.score,
-    survival: { ...activeSession.survival },
+    survival: { ...rs.session.survival },
     savedAtMs: wallClockEpochMs(),
   };
-  activeSession = {
-    ...activeSession,
+  rs.session = {
+    ...rs.session,
     cumulativeScore: options.score,
     lastCheckpoint: checkpoint,
   };
   setLastMapId(checkpoint.mapId);
   return checkpoint;
-}
-
-export function resetRunSessionForTests(): void {
-  activeSession = null;
-  raftInWater = false;
-  awardedCacheSegments = new Set();
-  resetWetnessMuffle();
-  resetWeatherDirectorForTests();
-  resetSkyClockForTests();
 }
 
 function normalizeHour(hour: number): number {

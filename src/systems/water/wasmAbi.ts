@@ -89,6 +89,7 @@ export interface NativeWaterForceConfig {
 // Statuses
 // ---------------------------------------------------------------------------
 
+// run-state: session — warn once per page
 const warnedRejections = new Set<string>();
 
 /**

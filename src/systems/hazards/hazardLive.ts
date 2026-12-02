@@ -18,6 +18,7 @@
  * Nothing here steps anything; a reader that finds nothing draws nothing.
  */
 import type { HazardKind } from './hazardTypes';
+import { defineRunState } from '../../sim/core/runScope';
 
 /** The phases a player can see. */
 export type LiveHazardPhase = 'armed' | 'telegraph' | 'active';
@@ -44,16 +45,19 @@ export interface LiveRelease {
   discharge: number;
 }
 
-let hazards: readonly LiveHazard[] = [];
-let version = 0;
-let release: LiveRelease | null = null;
-const listeners = new Set<() => void>();
+const liveState = defineRunState('hazard-live', () => ({
+  hazards: [] as readonly LiveHazard[],
+  version: 0,
+  release: null as LiveRelease | null,
+  listeners: new Set<() => void>(),
+}));
 
 /** The hazard runtime, after a step that changed which hazards are up or their phases. */
 export function publishLiveHazards(next: readonly LiveHazard[]): void {
-  hazards = next;
-  version += 1;
-  for (const listener of listeners) listener();
+  const live = liveState();
+  live.hazards = next;
+  live.version += 1;
+  for (const listener of live.listeners) listener();
 }
 
 /**
@@ -61,47 +65,54 @@ export function publishLiveHazards(next: readonly LiveHazard[]): void {
  * the telegraph and the HUD banner through it, only while a hazard is up.
  */
 export function subscribeLiveHazards(listener: () => void): () => void {
-  listeners.add(listener);
+  const live = liveState();
+  live.listeners.add(listener);
   return () => {
-    listeners.delete(listener);
+    live.listeners.delete(listener);
   };
 }
 
 /** True while any hazard is armed, telegraphing or active. */
 export function anyHazardUp(): boolean {
-  return hazards.length > 0;
+  const live = liveState();
+  return live.hazards.length > 0;
 }
 
 /** Armed, telegraphing and active hazards, in authored order. Do not mutate. */
 export function getLiveHazards(): readonly LiveHazard[] {
-  return hazards;
+  const live = liveState();
+  return live.hazards;
 }
 
 /** Bumps on every change of membership or phase (not on the per-step countdown). */
 export function getLiveHazardsVersion(): number {
-  return version;
+  const live = liveState();
+  return live.version;
 }
 
 /** The hazard runtime, each step: the release in effect now, or null. */
 export function publishHazardRelease(next: LiveRelease | null): void {
+  const live = liveState();
   if (!next || !(next.discharge > 0) || !Number.isFinite(next.discharge)) {
-    release = null;
+    live.release = null;
     return;
   }
-  if (!release) release = { segmentIndex: next.segmentIndex, discharge: next.discharge };
+  if (!live.release) live.release = { segmentIndex: next.segmentIndex, discharge: next.discharge };
   else {
-    release.segmentIndex = next.segmentIndex;
-    release.discharge = next.discharge;
+    live.release.segmentIndex = next.segmentIndex;
+    live.release.discharge = next.discharge;
   }
 }
 
 /** The release joining the river now (the same object every call while one runs); null for none. */
 export function getHazardRelease(): Readonly<LiveRelease> | null {
-  return release;
+  const live = liveState();
+  return live.release;
 }
 
 /** A run reset, a map without hazards, or a test: nothing is up and nothing releases. */
 export function resetHazardLive(): void {
-  if (hazards.length > 0) publishLiveHazards([]);
-  release = null;
+  const live = liveState();
+  if (live.hazards.length > 0) publishLiveHazards([]);
+  live.release = null;
 }

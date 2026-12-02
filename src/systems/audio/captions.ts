@@ -37,6 +37,7 @@ export const CAPTION_FOR_SOUND: Readonly<Record<string, { id: string; priority: 
 
 /** Within this lateral share of the distance a sound reads as "ahead". */
 const CENTRE_CONE = 0.35;
+// run-state: scratch — written before every read, inside one call
 const scratch = new THREE.Vector3();
 
 /**
@@ -53,6 +54,7 @@ export function captionDirection(listener: THREE.Object3D | null, pos: Vec3Like 
   return scratch.x < 0 ? -1 : 1;
 }
 
+// run-state: scratch — the event record, filled before each emit
 const detail: CaptionDetail = { id: '', direction: 0, priority: 0 };
 
 export function emitCaption(id: string, direction: -1 | 0 | 1, priority: number, seconds?: number): void {
@@ -77,6 +79,7 @@ export function captionSound(name: string, listener: unknown, position?: Vec3Lik
   );
 }
 
+// run-state: session — the caption bridge is wired once per page
 let bridged: (() => void) | null = null;
 
 /**

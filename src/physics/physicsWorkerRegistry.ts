@@ -92,11 +92,16 @@ const DEFAULT_STATUS: PhysicsWorkerStatus = {
   sweGrid: null,
 };
 
+// run-state: session — the page's physics worker link
 let workerActive = false;
+// run-state: session — the page's physics worker link
 let tickParams: PhysicsWorkerTickParams = { ...DEFAULT_TICK_PARAMS };
+// run-state: session — the page's physics worker link
 let latestDiagnostics: WaterForceDiagnostics | null = null;
+// run-state: session — the page's physics worker link
 let status: PhysicsWorkerStatus = { ...DEFAULT_STATUS };
 
+// run-state: session — the page's physics worker link
 const statusListeners = new Set<() => void>();
 
 function publishStatus(next: Partial<PhysicsWorkerStatus>): void {

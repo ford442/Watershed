@@ -16,6 +16,7 @@ export interface WaterReflectionState {
   clear: () => void;
 }
 
+// run-state: session — the renderer's reflection target
 export const useWaterReflectionStore = create<WaterReflectionState>((set) => ({
   texture: null,
   strength: 0,

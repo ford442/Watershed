@@ -8,19 +8,23 @@
  * reads it for the verification scripts.
  */
 
-let flowSpeed = 1;
-let slipperiness = 0;
+import { defineRunState } from '../../sim/core/runScope';
+
+const segmentFlow = defineRunState('segment-flow', () => ({
+  flowSpeed: 1,
+  slipperiness: 0,
+}));
 
 export function setSegmentFlow(nextFlowSpeed: number, nextSlipperiness: number): void {
-  if (Number.isFinite(nextFlowSpeed)) flowSpeed = nextFlowSpeed;
-  if (Number.isFinite(nextSlipperiness)) slipperiness = nextSlipperiness;
+  if (Number.isFinite(nextFlowSpeed)) segmentFlow().flowSpeed = nextFlowSpeed;
+  if (Number.isFinite(nextSlipperiness)) segmentFlow().slipperiness = nextSlipperiness;
 }
 
 /** The entered segment's flow multiplier (1 before the first segment enter). */
 export function getSegmentFlowSpeed(): number {
-  return flowSpeed;
+  return segmentFlow().flowSpeed;
 }
 
 export function getSegmentSlipperiness(): number {
-  return slipperiness;
+  return segmentFlow().slipperiness;
 }

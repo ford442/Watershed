@@ -2,7 +2,7 @@
  * simContextSample — what SimCore reads of the world at the top of a frame (#556 B).
  *
  * `<SimCoreTick />` (the browser, at useFrame −90) and a headless run
- * (sim/headless/) fill `simCore.ctx` the same way, with this one function: the
+ * (sim/headless/) fill the run's `SimCore.ctx` the same way, with this one function: the
  * hub's frame, the run state's pause / segment, the camera's sanity gate and
  * the segment frame under it, the vehicle probe, and what the sim reads of the
  * water. Moved out of SimCoreTick unchanged so a headless step cannot drift

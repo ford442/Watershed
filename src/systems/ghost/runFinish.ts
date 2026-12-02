@@ -23,6 +23,7 @@ import { getRunBest } from '../persistence/PersistenceSystem';
 import type { RunSplitEntry } from './ghostCodec';
 import { currentRunFairness } from './raceFairness';
 import { gameEvents } from '../events/GameEvents';
+import { defineRunState } from '../../sim/core/runScope';
 
 export interface RunFinishSummary {
   runKey: string;
@@ -34,17 +35,21 @@ export interface RunFinishSummary {
   previousSplits?: RunSplitEntry[];
 }
 
-let lastFinishSummary: RunFinishSummary | null = null;
-let committedForRun = false;
+const finishState = defineRunState('run-finish', () => ({
+  lastFinishSummary: null as RunFinishSummary | null,
+  committedForRun: false,
+  listenerAttached: false,
+}));
 
 /** Idempotent per run — safe to call more than once (e.g. re-entrant callers). */
 export function commitTimedFinish(runKey: string): RunFinishSummary | null {
-  if (committedForRun) return lastFinishSummary;
-  committedForRun = true;
+  const rf = finishState();
+  if (rf.committedForRun) return rf.lastFinishSummary;
+  rf.committedForRun = true;
 
   const timeMs = getGhostElapsedMs();
   if (timeMs <= 0) {
-    lastFinishSummary = null;
+    rf.lastFinishSummary = null;
     return null;
   }
 
@@ -53,7 +58,7 @@ export function commitTimedFinish(runKey: string): RunFinishSummary | null {
   const { launchHour, hydroEventHash } = currentRunFairness();
   const isNewPB = persistGhostRecording(runKey, timeMs, splits, { launchHour, hydroEventHash });
 
-  lastFinishSummary = {
+  rf.lastFinishSummary = {
     runKey,
     timeMs,
     splits,
@@ -61,27 +66,23 @@ export function commitTimedFinish(runKey: string): RunFinishSummary | null {
     previousBestTimeMs: before.bestTimeMs,
     previousSplits: before.splits,
   };
-  return lastFinishSummary;
+  return rf.lastFinishSummary;
 }
 
 /** The most recent commit's snapshot, for the results screen. Null before any finish. */
 export function getLastFinishSummary(): RunFinishSummary | null {
-  return lastFinishSummary;
+  const rf = finishState();
+  return rf.lastFinishSummary;
 }
 
-let listenerAttached = false;
 
 /** Wire `watershed-run-reset` → re-arm commitTimedFinish (call once at app boot). */
 export function initRunFinishListener(): void {
-  if (listenerAttached) return;
-  listenerAttached = true;
+  const rf = finishState();
+  if (rf.listenerAttached) return;
+  rf.listenerAttached = true;
   gameEvents.on('watershed-run-reset', () => {
-    committedForRun = false;
-    lastFinishSummary = null;
+    rf.committedForRun = false;
+    rf.lastFinishSummary = null;
   });
-}
-
-export function resetRunFinishForTests(): void {
-  committedForRun = false;
-  lastFinishSummary = null;
 }

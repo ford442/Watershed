@@ -24,11 +24,17 @@ import { getVehicleWaterLevel } from '../../../systems/water/vehicleWaterDatum';
 export const RAFT_RNG_SEED = 0x6e0183eb;
 
 // Per-step scratch (#503 B).
+// run-state: scratch — written before every read, inside one call
 const _euler = new THREE.Euler();
+// run-state: scratch — written before every read, inside one call
 const _quat = new THREE.Quaternion();
+// run-state: scratch — written before every read, inside one call
 const _forward = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _right = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _velocity = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _offset = new THREE.Vector3();
 const IDENTITY_ROTATION = { x: 0, y: 0, z: 0, w: 1 } as const;
 

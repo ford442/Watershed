@@ -10,7 +10,7 @@ import { subscribeRunnerCues } from './RunnerVehicle/runnerCues';
 import { createRunnerSimSystem } from './RunnerVehicle/runnerSimSystem';
 import { syncRunnerCamera } from './RunnerVehicle/runnerCameraSync';
 import { updateRunnerFovKick } from './RunnerVehicle/runnerFovKick';
-import { simCore } from '../sim/core/SimCore';
+import { runSimCore } from '../sim/core/SimCore';
 import { useGameStore } from '../systems/GameState';
 import { computeShelfTrigger } from './utils/shelfLaunch';
 import { gameEvents } from '../systems/events/GameEvents';
@@ -35,6 +35,7 @@ function HeadlessPlayerMarker({ bodyRef }: { bodyRef: React.RefObject<RapierRigi
 }
 
 /** The FOV kick's argument object, rewritten per frame (#521 D). */
+// run-state: scratch — written before every read, inside one call
 const fovArgs = {} as Parameters<typeof updateRunnerFovKick>[0];
 
 const RunnerVehicle = forwardRef((props, forwardedRef) => {
@@ -89,7 +90,7 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
   // runs at the fixed sim step with the hub's frame, not in a useFrame.
   useEffect(
     () =>
-      simCore.register(
+      runSimCore().register(
         createRunnerSimSystem({
           world,
           rapier,

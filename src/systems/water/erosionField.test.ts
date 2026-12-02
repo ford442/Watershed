@@ -7,12 +7,12 @@ import {
   getSegmentErosion,
   getSegmentErosionVersion,
   registerSegmentErosion,
-  resetErosionFieldForTests,
   setErosionStore,
   subscribeSegmentErosion,
   unregisterSegmentErosion,
   type ErosionStore,
 } from './erosionField';
+import { freshRun } from '../../sim/core/runScope';
 
 /** A 4 × 4 hull grid, 8 m wide, rows from z 0 to z −12 along x 0. */
 function bedAt(z0 = 0): SegmentBedGrid {
@@ -54,7 +54,7 @@ function memoryStore(): ErosionStore & { saved: Map<string, Float32Array> } {
   };
 }
 
-afterEach(() => resetErosionFieldForTests());
+afterEach(() => freshRun());
 
 describe('erosionField', () => {
   it('integrates the field under a segment and refreshes it at most once per EROSION_REFRESH_SECONDS', () => {

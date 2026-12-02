@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { commitTimedFinish, resetRunFinishForTests } from './runFinish';
+import { commitTimedFinish } from './runFinish';
 import { recordSplit, resetSplitRecording } from './SplitRecorder';
 import { startGhostRecording, resetGhostRecording, tickGhostRecording, GHOST_SAMPLE_INTERVAL } from './GhostRecorder';
 import { buildRunKey, getRunBest, resetPersistenceForTests, updatePBGhost } from '../persistence/PersistenceSystem';
 import { encodeGhostSamples, encodeGhostToBase64 } from './ghostCodec';
+import { freshRun } from '../../sim/core/runScope';
 
 function advance(seconds: number): void {
   const steps = Math.round(seconds / GHOST_SAMPLE_INTERVAL);
@@ -20,7 +21,7 @@ describe('commitTimedFinish', () => {
     resetPersistenceForTests();
     resetGhostRecording();
     resetSplitRecording();
-    resetRunFinishForTests();
+    freshRun();
     startGhostRecording();
   });
 

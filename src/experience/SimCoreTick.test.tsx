@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DebugStageController } from '../debug/debugStages';
-import { simCore } from '../sim/core/SimCore';
+import { disposeRunContext, getBrowserRunContext } from '../sim/core/RunContext';
 import { SimCoreTick } from './SimCoreTick';
 
 vi.mock('@react-three/fiber', () => ({ useFrame: () => undefined }));
@@ -14,11 +14,12 @@ function controller(isStageEnabled: DebugStageController['isStageEnabled'], setS
 describe('SimCoreTick system registration (#578 A)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    simCore.resetForTests();
+    // Drop the page's run: the next test gets a fresh core (#593).
+    disposeRunContext(getBrowserRunContext());
   });
 
   it('does not rebuild the systems when only a stage report changed the controller', () => {
-    const register = vi.spyOn(simCore, 'register');
+    const register = vi.spyOn(getBrowserRunContext().sim, 'register');
     const enabled = () => true;
     const fail = () => undefined;
     const vehicleRef = { current: null };

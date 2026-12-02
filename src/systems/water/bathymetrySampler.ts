@@ -31,6 +31,7 @@ import { WATER_LEVEL } from '../../constants/game';
 import type { SegmentBedGrid } from '../../terrain/segmentMeshBuild';
 import { SWE_MEAN_DEPTH } from './SWEHeightField';
 import { SWE_DRY_BANK_BED } from './sweBedGuard';
+import { defineRunState } from '../../sim/core/runScope';
 
 /**
  * Bed height used where no segment covers a cell, and the ceiling every
@@ -171,8 +172,10 @@ export function createSegmentBathymetrySource(
 // Live registry — the treadmill publishes here, WaterForceSystem consumes.
 // ---------------------------------------------------------------------------
 
-const sources = new Map<number, BathymetrySource>();
-let revision = 0;
+const bathymetry = defineRunState('bathymetry-registry', () => ({
+  sources: new Map<number, BathymetrySource>(),
+  revision: 0,
+}));
 
 /**
  * Register (or replace) a segment's bathymetry. Keyed by segment ID, so a
@@ -184,18 +187,18 @@ export function registerSegmentBathymetry(segmentId: number, source: BathymetryS
     unregisterSegmentBathymetry(segmentId);
     return;
   }
-  sources.set(segmentId, source);
-  revision += 1;
+  bathymetry().sources.set(segmentId, source);
+  bathymetry().revision += 1;
 }
 
 export function unregisterSegmentBathymetry(segmentId: number): void {
-  if (sources.delete(segmentId)) revision += 1;
+  if (bathymetry().sources.delete(segmentId)) bathymetry().revision += 1;
 }
 
 export function clearSegmentBathymetry(): void {
-  if (sources.size === 0) return;
-  sources.clear();
-  revision += 1;
+  if (bathymetry().sources.size === 0) return;
+  bathymetry().sources.clear();
+  bathymetry().revision += 1;
 }
 
 /**
@@ -208,7 +211,7 @@ export function clearSegmentBathymetry(): void {
  */
 export function sampleWaterSheetY(worldX: number, worldZ: number, sheetOffset: number = WATER_LEVEL): number | null {
   let best: number | null = null;
-  for (const source of sources.values()) {
+  for (const source of bathymetry().sources.values()) {
     if (!(worldZ >= source.minZ && worldZ <= source.maxZ)) continue;
     const y = source.samplePathY(worldX, worldZ);
     if (y !== null && (best === null || y < best)) best = y;
@@ -218,15 +221,15 @@ export function sampleWaterSheetY(worldX: number, worldZ: number, sheetOffset: n
 
 /** Bumps whenever the registered set changes — cheap "is my bed stale?" check. */
 export function getBathymetryRevision(): number {
-  return revision;
+  return bathymetry().revision;
 }
 
 export function getRegisteredBathymetryCount(): number {
-  return sources.size;
+  return bathymetry().sources.size;
 }
 
 export function getRegisteredBathymetrySource(segmentId: number): BathymetrySource | undefined {
-  return sources.get(segmentId);
+  return bathymetry().sources.get(segmentId);
 }
 
 /**
@@ -251,7 +254,7 @@ export function sampleBathymetryInto(
     const worldZ = originZ + gz * cellSize;
 
     rowCandidates.length = 0;
-    for (const source of sources.values()) {
+    for (const source of bathymetry().sources.values()) {
       if (worldZ >= source.minZ && worldZ <= source.maxZ) rowCandidates.push(source);
     }
 

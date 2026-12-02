@@ -41,6 +41,7 @@ import {
 
 import { indexOfSpanAtZ, spanContainsZ, type ZSpan } from './segmentFrames';
 import { gameEvents } from '../events/GameEvents';
+import { defineRunState } from '../../sim/core/runScope';
 
 export type { SegmentData } from './chunkForecastApply';
 
@@ -112,7 +113,9 @@ export const BIOME_DEBOUNCE_SEC = 0.4;
  * never mutated (a reused pool slot gets a new curve), so the span is computed
  * on first lookup and the per-frame queries evaluate no curve at all.
  */
+// run-state: cache — keyed by the path object; a pure function of it
 const zSpans = new WeakMap<THREE.Curve<THREE.Vector3>, ZSpan>();
+// run-state: scratch — written before every read, inside one call
 const _spanPoint = new THREE.Vector3();
 
 function zSpanOf(segment: SegmentData): ZSpan {
@@ -129,15 +132,19 @@ function zSpanOf(segment: SegmentData): ZSpan {
 // THE LIVE MANAGER (read by the SimCore chunk-biome system)
 // =============================================================================
 
-let liveManager: ChunkManager | null = null;
+const liveChunk = defineRunState('live-chunk-manager', () => ({
+  liveManager: null as ChunkManager | null,
+}));
 
 /** The initialized manager of the mounted treadmill, or null (menu, tests, between runs). */
 export function getLiveChunkManager(): ChunkManager | null {
-  return liveManager;
+  const cm = liveChunk();
+  return cm.liveManager;
 }
 
 function setLiveChunkManager(manager: ChunkManager | null): void {
-  liveManager = manager;
+  const cm = liveChunk();
+  cm.liveManager = manager;
 }
 
 // =============================================================================
@@ -256,8 +263,9 @@ export class ChunkManager {
   }
 
   dispose(): void {
+    const cm = liveChunk();
     this.clearBiomeDebounce();
-    if (liveManager === this) setLiveChunkManager(null);
+    if (cm.liveManager === this) setLiveChunkManager(null);
     this.initialized = false;
     this.activeOrder = [];
     this.pool = [];

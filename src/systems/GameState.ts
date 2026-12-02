@@ -17,6 +17,7 @@
  */
 
 import { create } from 'zustand';
+import { defineRunState } from '../sim/core/runScope';
 import type { BiomeId } from '../configs/biomes';
 import { DEFAULT_BIOME_ID } from '../configs/biomes';
 import { RENDER_SCALE_MAX, clampRenderScale } from '../rendering/renderScale';
@@ -199,7 +200,7 @@ const INITIAL_STATE: GameState = {
 // STORE
 // =============================================================================
 
-export const useGameStore = create<GameStore>((set) => ({
+const createGameStore = () => create<GameStore>((set) => ({
   ...INITIAL_STATE,
 
   setPlayerPosition: (pos) =>
@@ -323,6 +324,32 @@ export const useGameStore = create<GameStore>((set) => ({
     })),
 }));
 
+type GameStoreHook = ReturnType<typeof createGameStore>;
+
+/**
+ * Each run's store (#593 C.3): the run state the HUD renders and the hosts
+ * write lives with the run, so two runs in one process never share a segment,
+ * a wipeout latch or a timer. The page holds one run, so the page holds one
+ * store, as before. `frameCount` is `batchFrameUpdate`'s throttle.
+ */
+export const runGameStore = defineRunState('game-store', () => ({ hook: createGameStore(), frameCount: 0 }));
+
+function useActiveGameStore<U>(selector?: (state: GameStore) => U): U {
+  return runGameStore().hook(selector as (state: GameStore) => U);
+}
+
+/**
+ * The active run's store, by its old name: the hook, `getState`, `setState`
+ * and `subscribe` resolve the active run at the call (the browser's on the page).
+ */
+// run-state: session — a stateless facade: every call resolves the active run's store
+export const useGameStore = Object.assign(useActiveGameStore, {
+  getState: () => runGameStore().hook.getState(),
+  getInitialState: () => runGameStore().hook.getInitialState(),
+  setState: ((...args: Parameters<GameStoreHook['setState']>) => runGameStore().hook.setState(...args)) as GameStoreHook['setState'],
+  subscribe: (listener: Parameters<GameStoreHook['subscribe']>[0]) => runGameStore().hook.subscribe(listener),
+}) as GameStoreHook;
+
 // =============================================================================
 // SELECTOR HOOKS (convenience)
 // =============================================================================
@@ -350,7 +377,6 @@ export function useRenderScale(): number {
 // THROTTLED BATCH UPDATE (for useFrame callers)
 // =============================================================================
 
-let frameCount = 0;
 const POSITION_UPDATE_INTERVAL = 3; // Update Zustand every 3rd frame
 
 /**
@@ -365,9 +391,10 @@ export function batchFrameUpdate(
   speed: number,
   segmentIndex: number
 ): void {
-  frameCount += 1;
+  const run = runGameStore();
+  run.frameCount += 1;
 
-  if (frameCount % POSITION_UPDATE_INTERVAL === 0) {
+  if (run.frameCount % POSITION_UPDATE_INTERVAL === 0) {
     useGameStore.setState({
       playerPosition: pos,
       currentSpeed: speed,

@@ -83,6 +83,7 @@ export function chooseSweSimBackend(inputs: SweBackendInputs): SweBackendDecisio
   return { backend: 'wgsl', reason: 'native-webgpu' };
 }
 
+// run-state: session — the SWE backend the page settled on
 let resolved: SweBackendDecision | null = null;
 
 /** The session's SWE backend, decided on first call and fixed afterwards. */

@@ -17,6 +17,7 @@ import { getMapDefinition, type MapDefinition, type MapRegistryId } from '../../
 import { normalizeBiomeId } from '../../configs/biomes';
 import type { LevelData } from './MapSystem';
 import { canonicalJson } from '../../utils/canonicalJson';
+import { defineRunState } from '../../sim/core/runScope';
 
 export interface UserRiver {
   /** Saved-level id (the editor's slug) or the file's name. */
@@ -27,8 +28,10 @@ export interface UserRiver {
   hash: string;
 }
 
-let active: UserRiver | null = null;
-const listeners = new Set<() => void>();
+const userRiver = defineRunState('user-river', () => ({
+  active: null as UserRiver | null,
+  listeners: new Set<() => void>(),
+}));
 
 /**
  * FNV-1a over the level's canonical JSON (sorted keys), so the same river
@@ -52,16 +55,18 @@ export function createUserRiver(id: string, level: LevelData): UserRiver {
 
 /** Make `river` the session's run map (null returns to the campaign). */
 export function setActiveUserRiver(river: UserRiver | null): void {
-  if (river === active) return;
-  active = river;
-  for (const listener of listeners) listener();
+  const state = userRiver();
+  if (river === state.active) return;
+  state.active = river;
+  for (const listener of state.listeners) listener();
 }
 
 export function getActiveUserRiver(): UserRiver | null {
-  return active;
+  return userRiver().active;
 }
 
 export function subscribeUserRiver(listener: () => void): () => void {
+  const { listeners } = userRiver();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -74,7 +79,7 @@ export function userRiverRunKeyId(river: UserRiver): string {
 }
 
 /** The fairness-key part a user river adds to its ghosts (`river:<hash>`). */
-export function userRiverFairnessPart(river: UserRiver | null = active): string {
+export function userRiverFairnessPart(river: UserRiver | null = userRiver().active): string {
   return river ? `river:${river.hash}` : '';
 }
 

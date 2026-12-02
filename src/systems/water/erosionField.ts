@@ -24,6 +24,7 @@ import {
   type ErosionFieldView,
 } from '../../terrain/erosion';
 import type { SegmentBedGrid } from '../../terrain/segmentMeshBuild';
+import { defineRunState } from '../../sim/core/runScope';
 
 /** Where a segment's plane comes from and goes to; null = nothing persisted (tests, scripted runs). */
 export interface ErosionStore {
@@ -49,11 +50,17 @@ export interface SegmentErosion {
   dirty: boolean;
 }
 
-const entries = new Map<number, SegmentErosion>();
-const listeners = new Map<number, Set<() => void>>();
+// run-state: session — the persistence backend (the page's storage) outlives a run
 let store: ErosionStore | null = null;
-/** Seconds of solver time integrated since the page loaded (the refresh clock). */
-let solverTime = 0;
+/**
+ * The run's erosion (#593 C.1): the mounted segments' planes, their listeners,
+ * and the seconds of solver time integrated since the run began (the refresh clock).
+ */
+const erosion = defineRunState('erosion-field', () => ({
+  entries: new Map<number, SegmentErosion>(),
+  listeners: new Map<number, Set<() => void>>(),
+  solverTime: 0,
+}));
 
 /** Install (or clear) the persistence backend; `useGeometries` mounts read it. */
 export function setErosionStore(next: ErosionStore | null): void {
@@ -61,7 +68,7 @@ export function setErosionStore(next: ErosionStore | null): void {
 }
 
 function notify(segmentId: number): void {
-  for (const listener of listeners.get(segmentId) ?? []) listener();
+  for (const listener of erosion().listeners.get(segmentId) ?? []) listener();
 }
 
 /**
@@ -81,27 +88,28 @@ export function registerSegmentErosion(segmentId: number, bed: SegmentBedGrid, k
     plane,
     version: erosionPlaneIsZero(plane) ? 0 : 1,
     applied: plane.slice(),
-    appliedAt: solverTime,
+    appliedAt: erosion().solverTime,
     dirty: false,
   };
-  entries.set(segmentId, entry);
+  erosion().entries.set(segmentId, entry);
   return entry;
 }
 
 /** Drop a segment (it left the treadmill), persisting a plane the river moved. */
 export function unregisterSegmentErosion(segmentId: number): void {
-  const entry = entries.get(segmentId);
+  const entry = erosion().entries.get(segmentId);
   if (!entry) return;
-  entries.delete(segmentId);
+  erosion().entries.delete(segmentId);
   if (entry.dirty && entry.key && store) store.save(entry.key, entry.plane);
 }
 
 export function getSegmentErosion(segmentId: number): SegmentErosion | undefined {
-  return entries.get(segmentId);
+  return erosion().entries.get(segmentId);
 }
 
 /** Subscribe to a segment's version bumps (useSyncExternalStore). */
 export function subscribeSegmentErosion(segmentId: number, listener: () => void): () => void {
+  const { listeners } = erosion();
   let set = listeners.get(segmentId);
   if (!set) {
     set = new Set();
@@ -115,7 +123,7 @@ export function subscribeSegmentErosion(segmentId: number, listener: () => void)
 }
 
 export function getSegmentErosionVersion(segmentId: number): number {
-  return entries.get(segmentId)?.version ?? 0;
+  return erosion().entries.get(segmentId)?.version ?? 0;
 }
 
 /**
@@ -124,20 +132,20 @@ export function getSegmentErosionVersion(segmentId: number): number {
  */
 export function accumulateFieldErosion(field: ErosionFieldView, dt: number): number {
   if (!(dt > 0)) return 0;
-  solverTime += dt;
+  erosion().solverTime += dt;
   const zMin = field.originZ;
   const zMax = field.originZ + (field.height - 1) * field.cellSize;
   let bumped = 0;
-  for (const entry of entries.values()) {
+  for (const entry of erosion().entries.values()) {
     const rows = entry.bed.rows;
     const z0 = rows[2];
     const z1 = rows[rows.length - 1];
     if (Math.max(z0, z1) < zMin || Math.min(z0, z1) > zMax) continue;
     if (accumulateErosion(entry.plane, entry.bed, field, dt) > 0) entry.dirty = true;
-    if (solverTime - entry.appliedAt < EROSION_REFRESH_SECONDS) continue;
+    if (erosion().solverTime - entry.appliedAt < EROSION_REFRESH_SECONDS) continue;
     if (erosionPlaneDelta(entry.plane, entry.applied) < EROSION_REFRESH_MIN_DELTA) continue;
     entry.applied.set(entry.plane);
-    entry.appliedAt = solverTime;
+    entry.appliedAt = erosion().solverTime;
     entry.version += 1;
     bumped += 1;
     notify(entry.segmentId);
@@ -148,17 +156,9 @@ export function accumulateFieldErosion(field: ErosionFieldView, dt: number): num
 /** Persist every dirty plane now (run end / page hide); entries stay registered. */
 export function flushErosion(): void {
   if (!store) return;
-  for (const entry of entries.values()) {
+  for (const entry of erosion().entries.values()) {
     if (!entry.dirty || !entry.key) continue;
     store.save(entry.key, entry.plane);
     entry.dirty = false;
   }
-}
-
-/** Test seam. */
-export function resetErosionFieldForTests(): void {
-  entries.clear();
-  listeners.clear();
-  store = null;
-  solverTime = 0;
 }

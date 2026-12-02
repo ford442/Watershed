@@ -16,6 +16,7 @@ export interface FlowMapData {
   height: number;
 }
 
+// run-state: cache — loaded reach assets by URL
 export const AssetCache = {
   textures: new Map<string, THREE.Texture>(),
   noiseTextures: new Map<string, THREE.Texture>(),

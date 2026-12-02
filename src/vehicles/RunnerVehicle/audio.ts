@@ -1,6 +1,7 @@
 import { getAudioManager, AudioManager } from '../../systems/audio/AudioSystem';
 
 // Audio manager reference
+// run-state: session — the page's audio graph
 let audioManager: AudioManager | null = null;
 
 // Initialize audio on first interaction

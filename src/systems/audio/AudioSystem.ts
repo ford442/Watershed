@@ -310,6 +310,7 @@ export class AudioManager {
 }
 
 // Singleton instance
+// run-state: session — the page's audio graph
 let audioManager: AudioManager | null = null;
 
 export function initAudio(camera: THREE.Camera): AudioManager {

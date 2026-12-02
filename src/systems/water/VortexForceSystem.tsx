@@ -35,9 +35,13 @@ interface VortexForceSystemProps {
   enabled?: boolean;
 }
 
+// run-state: scratch — written before every read, inside one call
 const tmpCenter = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const tmpPoint = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const tmpBinormal = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const tmpTangent = new THREE.Vector3();
 
 function resolveVortexCenter(segment: SegmentData, authored: VortexConfig): THREE.Vector3 | null {

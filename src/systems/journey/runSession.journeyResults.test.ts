@@ -7,14 +7,14 @@ import {
   getJourneyResultsSummary,
   initRunSession,
   recordUprightDistance,
-  resetRunSessionForTests,
   stepRunSurvival,
 } from './runSession';
 import { gameplayProfileForBiome } from '../gameplay/gameplayProfile';
+import { freshRun } from '../../sim/core/runScope';
 
 describe('runSession journey results', () => {
   beforeEach(() => {
-    resetRunSessionForTests();
+    freshRun();
   });
 
   it('tracks peak wetness and upright distance for results UI', () => {

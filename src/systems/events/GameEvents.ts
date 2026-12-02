@@ -15,6 +15,7 @@
 import type { SurfaceMaterial } from '../vehicle/VehicleSystem';
 import type { HazardKind, HazardPhase } from '../hazards/hazardTypes';
 import type { AirTier, LaunchLabelKey } from '../score/scoreLaunch';
+import { defineRunState } from '../../sim/core/runScope';
 
 export interface Vec3Like {
   x: number;
@@ -227,7 +228,7 @@ function reportListenerError(err: unknown): void {
   else console.error('[gameEvents] listener threw', err);
 }
 
-class GameEventBus {
+export class GameEventBus {
   /**
    * Listeners per event, copy-on-write: `on` / `off` replace the array, so an
    * emit walks a snapshot without copying it and allocates nothing of its own
@@ -271,4 +272,23 @@ class GameEventBus {
   }
 }
 
-export const gameEvents = new GameEventBus();
+/** The run's bus (#593 B.1): each run's listeners hear only that run's events. */
+export const runEvents = defineRunState('game-events', () => new GameEventBus());
+
+/**
+ * The active run's bus, by its old name: `on` / `emit` / `clear` resolve the
+ * active run at the call (the browser's, unless a headless run is stepping).
+ * An unsubscribe returned by `on` keeps its own bus.
+ */
+// run-state: session — a stateless facade: every call resolves the active run's bus
+export const gameEvents: Pick<GameEventBus, 'emit' | 'on' | 'clear'> = {
+  emit(type, detail) {
+    runEvents().emit(type, detail);
+  },
+  on(type, handler) {
+    return runEvents().on(type, handler);
+  },
+  clear() {
+    runEvents().clear();
+  },
+};

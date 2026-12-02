@@ -66,12 +66,12 @@ vi.mock('../map/ChunkManager', async (importOriginal) => ({
 
 import { getBiomePalette } from '../../configs/BiomePalettes';
 import { SimCore } from '../../sim/core/SimCore';
-import { resetActiveGameplayProfileForTests } from '../gameplay/activeGameplayProfile';
 import { createGameplayProfileSimSystem } from '../gameplay/gameplaySimSystem';
 import { useGameStore } from '../GameState';
 import { resolveGameplayProfile } from '../map/MapSystem';
 import { clearFloatingWaterBodies } from './WaterForceRegistry';
 import { WaterForceSystem } from './WaterForceSystem';
+import { freshRun } from '../../sim/core/runScope';
 
 const vehicle = {
   translation: () => ({ x: 0, y: 0, z: 0 }),
@@ -93,7 +93,7 @@ describe('WaterForceSystem flow cap (#521 B)', () => {
 
   beforeEach(() => {
     h.flowSpeeds.length = 0;
-    resetActiveGameplayProfileForTests();
+    freshRun();
     clearFloatingWaterBodies();
     useGameStore.setState({ currentBiome: 'canyonSummer' });
     h.segmentGameplay = resolveGameplayProfile({ biome: 'canyonSummer' });

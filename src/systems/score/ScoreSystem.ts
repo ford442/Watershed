@@ -12,6 +12,7 @@ import {
 import { getRunSession, markCacheBonusAwarded, getJourneyResultsSummary } from '../journey/runSession';
 import { gameEvents } from '../events/GameEvents';
 import type { ComboLabelKey, RewardLabelKey } from '../GameState';
+import { defineRunState } from '../../sim/core/runScope';
 
 const HIGH_SPEED_THRESHOLD = 15;
 const RESET_SPEED_THRESHOLD = 8;
@@ -32,10 +33,12 @@ const COMBO_LABELS: Record<number, ComboLabelKey> = {
 };
 
 /** Notification ids: a counter, not a timestamp (two in one ms would collide). */
-let nextNotificationId = 1;
-let highSpeedAccum = 0;
-let belowResetAccum = 0;
-let comboFlashRemaining = 0;
+const scoreState = defineRunState('score-system', () => ({
+  nextNotificationId: 1,
+  highSpeedAccum: 0,
+  belowResetAccum: 0,
+  comboFlashRemaining: 0,
+}));
 
 function maybeBeatHighScore(score: number): number {
   const state = useGameStore.getState();
@@ -49,9 +52,10 @@ function maybeBeatHighScore(score: number): number {
 }
 
 export function resetScoreSystemState(): void {
-  highSpeedAccum = 0;
-  belowResetAccum = 0;
-  comboFlashRemaining = 0;
+  const sc = scoreState();
+  sc.highSpeedAccum = 0;
+  sc.belowResetAccum = 0;
+  sc.comboFlashRemaining = 0;
   resetLaunchScoringSession();
 
   const runKey = getActiveRunKey();
@@ -73,6 +77,7 @@ export function resetScoreSystemState(): void {
 export { cancelLaunch };
 
 export function tickScoreSystem(deltaTime: number, speed: number): void {
+  const sc = scoreState();
   const dt = Math.min(Math.max(deltaTime, 0), MAX_FRAME_DELTA);
   if (dt <= 0) return;
 
@@ -86,35 +91,35 @@ export function tickScoreSystem(deltaTime: number, speed: number): void {
   let highScore = state.highScore;
 
   if (speed >= HIGH_SPEED_THRESHOLD) {
-    highSpeedAccum += dt;
-    belowResetAccum = 0;
+    sc.highSpeedAccum += dt;
+    sc.belowResetAccum = 0;
     const targetMultiplier = Math.min(
       MAX_MULTIPLIER,
-      1 + Math.floor(highSpeedAccum / MULTIPLIER_INTERVAL)
+      1 + Math.floor(sc.highSpeedAccum / MULTIPLIER_INTERVAL)
     );
     if (targetMultiplier !== multiplier) {
       multiplier = targetMultiplier;
       comboLabelKey = COMBO_LABELS[targetMultiplier] ?? null;
-      comboFlashRemaining = comboLabelKey ? 1.2 : 0;
+      sc.comboFlashRemaining = comboLabelKey ? 1.2 : 0;
     }
   } else if (speed < RESET_SPEED_THRESHOLD) {
-    belowResetAccum += dt;
-    if (belowResetAccum >= 0.5) {
-      highSpeedAccum = 0;
-      belowResetAccum = 0;
+    sc.belowResetAccum += dt;
+    if (sc.belowResetAccum >= 0.5) {
+      sc.highSpeedAccum = 0;
+      sc.belowResetAccum = 0;
       if (multiplier !== 1 || comboLabelKey) {
         multiplier = 1;
         comboLabelKey = null;
       }
-      comboFlashRemaining = 0;
+      sc.comboFlashRemaining = 0;
     }
   } else {
-    belowResetAccum = 0;
+    sc.belowResetAccum = 0;
   }
 
-  if (comboFlashRemaining > 0) {
-    comboFlashRemaining = Math.max(0, comboFlashRemaining - dt);
-    if (comboFlashRemaining === 0) comboLabelKey = null;
+  if (sc.comboFlashRemaining > 0) {
+    sc.comboFlashRemaining = Math.max(0, sc.comboFlashRemaining - dt);
+    if (sc.comboFlashRemaining === 0) comboLabelKey = null;
   }
 
   if (score > highScore) {
@@ -150,6 +155,7 @@ export function awardDodgeBonus(): void {
 
 /** Survive HighFlow / Flooded / WashedOut without wipeout — points from forecast effects table. */
 export function awardFloodSurviveBonus(points: number, segmentState?: string): void {
+  const sc = scoreState();
   if (points <= 0) return;
   const state = useGameStore.getState();
   if (state.isWipeout) return;
@@ -162,7 +168,7 @@ export function awardFloodSurviveBonus(points: number, segmentState?: string): v
       tier: 'FloodSurvive',
       score: scaled,
       clean: true,
-      id: nextNotificationId++,
+      id: sc.nextNotificationId++,
       labelKey: multiplier > 1 ? 'score.floodSurviveMultiplier' : 'score.floodSurvive',
       ...(multiplier > 1 ? { labelMultiplier: multiplier } : {}),
     },
@@ -170,6 +176,7 @@ export function awardFloodSurviveBonus(points: number, segmentState?: string): v
 }
 
 export function awardCacheRetrievalBonus(segmentIndex: number): void {
+  const sc = scoreState();
   const session = getRunSession();
   if (!session) return;
   if (!markCacheBonusAwarded(segmentIndex)) return;
@@ -183,13 +190,14 @@ export function awardCacheRetrievalBonus(segmentIndex: number): void {
       tier: 'CacheRetrieve',
       score: bonus,
       clean: true,
-      id: nextNotificationId++,
+      id: sc.nextNotificationId++,
       labelKey: 'score.cacheRetrieved',
     },
   });
 }
 
 export function applySurvivalPenalty(points: number, labelKey: RewardLabelKey): void {
+  const sc = scoreState();
   const state = useGameStore.getState();
   if (state.isWipeout) return;
 
@@ -200,7 +208,7 @@ export function applySurvivalPenalty(points: number, labelKey: RewardLabelKey): 
       tier: 'SurvivalPenalty',
       score: -points,
       clean: false,
-      id: nextNotificationId++,
+      id: sc.nextNotificationId++,
       labelKey,
     },
   });
@@ -217,6 +225,7 @@ export function applyPortageFailPenalty(): void {
 
 /** Commit journey-end score to per-run persistence. */
 export function commitJourneyScore(): void {
+  const sc = scoreState();
   const summary = getJourneyResultsSummary();
   if (summary && summary.uprightDistanceMeters > 0) {
     const uprightBonus = Math.floor(summary.uprightDistanceMeters * UPRIGHT_DISTANCE_SCORE_PER_METER);
@@ -227,7 +236,7 @@ export function commitJourneyScore(): void {
           tier: 'UprightRun',
           score: uprightBonus,
           clean: true,
-          id: nextNotificationId++,
+          id: sc.nextNotificationId++,
           labelKey: 'score.uprightRun',
         },
       });

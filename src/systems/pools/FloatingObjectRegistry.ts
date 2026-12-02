@@ -11,21 +11,23 @@
  * - RunnerVehicle checks registry during ground raycast
  */
 
-/** Set of Rapier RigidBody handles that are floating platforms */
-export const floatingPlatformHandles = new Set<number>();
+import { defineRunState } from '../../sim/core/runScope';
+
+/** Set of Rapier RigidBody handles that are floating platforms (the run's world, #593). */
+const floatingPlatformHandles = defineRunState('floating-platforms', () => new Set<number>());
 
 /** Register a body handle as a floating platform */
 export function registerFloatingPlatform(handle: number): void {
-  floatingPlatformHandles.add(handle);
+  floatingPlatformHandles().add(handle);
 }
 
 /** Unregister a body handle */
 export function unregisterFloatingPlatform(handle: number): void {
-  floatingPlatformHandles.delete(handle);
+  floatingPlatformHandles().delete(handle);
 }
 
 /** Check if a body handle belongs to a floating platform */
 export function isFloatingPlatform(handle: number | undefined): boolean {
   if (handle === undefined) return false;
-  return floatingPlatformHandles.has(handle);
+  return floatingPlatformHandles().has(handle);
 }

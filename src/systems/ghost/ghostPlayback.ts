@@ -11,12 +11,19 @@ import {
   type GhostSample,
 } from './ghostCodec';
 
+// run-state: scratch — written before every read, inside one call
 const _p0 = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _p1 = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _p2 = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _p3 = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _quatA = new THREE.Quaternion();
+// run-state: scratch — written before every read, inside one call
 const _quatB = new THREE.Quaternion();
+// run-state: scratch — written before every read, inside one call
 const _curve = new THREE.CatmullRomCurve3([
   new THREE.Vector3(),
   new THREE.Vector3(),
@@ -24,9 +31,13 @@ const _curve = new THREE.CatmullRomCurve3([
   new THREE.Vector3(),
 ]);
 
+// run-state: scratch — written before every read, inside one call
 const _scratchA: GhostSample = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+// run-state: scratch — written before every read, inside one call
 const _scratchB: GhostSample = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+// run-state: scratch — written before every read, inside one call
 const _scratchC: GhostSample = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+// run-state: scratch — written before every read, inside one call
 const _scratchD: GhostSample = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
 
 export interface GhostPose {

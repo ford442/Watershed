@@ -21,6 +21,7 @@
 import { DEFAULT_ATMOSPHERE, type MapAtmosphere } from '../../maps/atmosphere';
 import { smoothstep } from '../../math/scalar';
 import { createSunSample, daylightFraction, daylightSpan, sunPosition, type DaylightSpan, type SunSample } from './sunPosition';
+import { defineRunState } from '../../sim/core/runScope';
 
 /** The hour a page shows before any run starts (the old fixed "10am"). */
 export const IDLE_SKY_HOUR = 10;
@@ -88,7 +89,11 @@ function refresh(state: SkyClockState): void {
   skyFactorsFor(state.sun, state.hour, state.span, state.factors);
 }
 
-let clock: SkyClockState = createState(IDLE_SKY_HOUR, DEFAULT_ATMOSPHERE);
+/** The run's sky (#593 C): its clock, and the coarse phase its subscribers last heard. */
+const skyState = defineRunState('sky-clock', () => {
+  const clock = createState(IDLE_SKY_HOUR, DEFAULT_ATMOSPHERE);
+  return { clock, listeners: new Set<PhaseListener>(), phase: phaseOf(clock) };
+});
 
 // ---------------------------------------------------------------------------
 // Coarse phase listeners
@@ -101,8 +106,6 @@ export interface SkyPhase {
 }
 
 type PhaseListener = (phase: SkyPhase) => void;
-const listeners = new Set<PhaseListener>();
-let phase: SkyPhase = phaseOf(clock);
 
 function phaseOf(state: SkyClockState): SkyPhase {
   return {
@@ -112,22 +115,25 @@ function phaseOf(state: SkyClockState): SkyPhase {
 }
 
 function publishPhase(): void {
-  const next = phaseOf(clock);
-  if (next.timeOfDay === phase.timeOfDay && next.isNight === phase.isNight) return;
-  phase = next;
-  for (const listener of listeners) listener(phase);
+  const sky = skyState();
+  const next = phaseOf(sky.clock);
+  if (next.timeOfDay === sky.phase.timeOfDay && next.isNight === sky.phase.isNight) return;
+  sky.phase = next;
+  for (const listener of sky.listeners) listener(sky.phase);
 }
 
 /** The current coarse phase (what subscribers last heard). */
 export function getSkyPhase(): SkyPhase {
-  return phase;
+  const sky = skyState();
+  return sky.phase;
 }
 
 /** Hear about coarse phase changes; returns the unsubscribe. */
 export function subscribeSkyPhase(listener: PhaseListener): () => void {
-  listeners.add(listener);
+  const sky = skyState();
+  sky.listeners.add(listener);
   return () => {
-    listeners.delete(listener);
+    sky.listeners.delete(listener);
   };
 }
 
@@ -137,36 +143,34 @@ export function subscribeSkyPhase(listener: PhaseListener): () => void {
 
 /** Start the clock for a run: `launchHour` on the start map's sky. */
 export function resetSkyClock(launchHour: number, atmosphere: MapAtmosphere = DEFAULT_ATMOSPHERE): void {
-  clock = createState(launchHour, atmosphere);
+  const sky = skyState();
+  sky.clock = createState(launchHour, atmosphere);
   publishPhase();
 }
 
 /** A journey's next map: same time of day, the new map's sky (latitude, day, speed). */
 export function setSkyAtmosphere(atmosphere: MapAtmosphere): void {
-  const hour = clock.hour;
-  clock.atmosphere = atmosphere;
-  clock.span = daylightSpan(atmosphere.latitudeDeg, atmosphere.dayOfYear);
+  const sky = skyState();
+  const hour = sky.clock.hour;
+  sky.clock.atmosphere = atmosphere;
+  sky.clock.span = daylightSpan(atmosphere.latitudeDeg, atmosphere.dayOfYear);
   // Keep the hour continuous under the new speed-up.
-  clock.launchHour = hour;
-  clock.elapsedSimSec = 0;
-  refresh(clock);
+  sky.clock.launchHour = hour;
+  sky.clock.elapsedSimSec = 0;
+  refresh(sky.clock);
   publishPhase();
 }
 
 /** Advance by `dtSec` sim seconds (the SimCore `sky-clock` system, once per unpaused step). */
 export function tickSkyClock(dtSec: number): void {
+  const sky = skyState();
   if (!(dtSec > 0) || !Number.isFinite(dtSec)) return;
-  clock.elapsedSimSec += dtSec;
-  refresh(clock);
+  sky.clock.elapsedSimSec += dtSec;
+  refresh(sky.clock);
   publishPhase();
 }
 
 export function getSkyClock(): Readonly<SkyClockState> {
-  return clock;
-}
-
-export function resetSkyClockForTests(): void {
-  clock = createState(IDLE_SKY_HOUR, DEFAULT_ATMOSPHERE);
-  phase = phaseOf(clock);
-  listeners.clear();
+  const sky = skyState();
+  return sky.clock;
 }
