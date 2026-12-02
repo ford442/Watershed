@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error — a plain .mjs build script, no declarations.
-import { parseTitle, renderTable, spliceBoard } from './board.mjs';
+import { boardToken, parseTitle, renderTable, spliceBoard } from './board.mjs';
 
 describe('board.mjs (#574 C)', () => {
+  it('prefers environment credentials without invoking gh', () => {
+    const exec = () => { throw new Error('must not run'); };
+    expect(boardToken({ GH_TOKEN: 'test-env' }, exec)).toBe('test-env');
+    expect(boardToken({ GITHUB_TOKEN: 'test-github' }, exec)).toBe('test-github');
+  });
+
+  it('falls back to local gh authentication and refuses missing credentials', () => {
+    expect(boardToken({}, (command: string, args: string[]) => {
+      expect(command).toBe('gh');
+      expect(args).toEqual(['auth', 'token']);
+      return 'test-local\n';
+    })).toBe('test-local');
+    expect(() => boardToken({}, () => { throw new Error('not installed'); })).toThrow(/--offline/);
+    expect(() => boardToken({}, () => '\n')).toThrow(/--offline/);
+  });
+
   it('strips the model tag and lifts the priority out of a title', () => {
     expect(parseTitle('[Opus 5.5 high] P1 Native: one ABI source')).toEqual({ priority: 'P1', title: 'Native: one ABI source' });
     expect(parseTitle('[Claude Sonnet 5 high] #555 B.1 — TSL parity')).toEqual({ priority: '—', title: '#555 B.1 — TSL parity' });

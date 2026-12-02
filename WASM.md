@@ -134,6 +134,7 @@ CI's informational *WASM exports on current emsdk* job checks that on every PR.
 | `pnpm build:full` | `build:wasm` then Vite (the old `pnpm build`) |
 | `pnpm build:wasm` | Release build → `public/` (pinned emcc required) |
 | `pnpm build:wasm:debug` | Debug build (assertions, SAFE_HEAP, `-O0 -g3`) → `emscripten/build-debug/out/` |
+| `pnpm native:compdb` | Configure only: pinned shipping Release WASM flags → `emscripten/build/compile_commands.json`; symlink `emscripten/compile_commands.json` to it |
 
 To debug the debug build in a browser, copy its pair into `public/` locally and do not
 commit it — the artifact stamp will not match, so `getWasm()` rejects; that is expected.
@@ -202,12 +203,42 @@ Both CMake configures set `CMAKE_EXPORT_COMPILE_COMMANDS ON`:
 
 | Configure | Database | Used by |
 |-----------|----------|---------|
-| Host (`emscripten/build-host`) | `emscripten/build-host/compile_commands.json` (copied to `emscripten/compile_commands.json`) | clangd via repo-root `.clangd` |
-| WASM (`emscripten/build`) | `emscripten/build/compile_commands.json` (`em++`) | not for editing on machines without emsdk |
+| Host (`emscripten/build-host`) | `emscripten/build-host/compile_commands.json` | host smoke and `pnpm lint:native`; fallback copy beside sources when no symlink exists |
+| WASM (`emscripten/build`) | `emscripten/build/compile_commands.json` (`em++`) | `pnpm native:compdb` links the database beside sources |
 
-After clone, `pnpm test:native` configures + builds the host tree (`emscripten/build-host`), which generates clangd's `compile_commands.json` there and refreshes the `emscripten/compile_commands.json` copy (`pnpm lint:native` refreshes it too, without building). Do not commit generated compile databases, and do not symlink them to the repo root — `emscripten/build-host` is the single source of truth for clangd.
+After clone, run `bash scripts/emsdk-pinned.sh`, then `pnpm native:compdb` for the
+shipping WASM database. This uses `build.sh --compdb`: the same pinned emcc selection,
+`emcmake`, Release configuration and `WATERSHED_OUTPUT_DIR=public` as `pnpm build:wasm`,
+with all flags owned by `CMakeLists.txt`. It resets `emscripten/build/`, configures only
+(no compile/link, no changes to the shipped pair or stamp), then links
+`emscripten/compile_commands.json` → `build/compile_commands.json`. Debug and mismatched
+emcc are rejected, even with `WATERSHED_ALLOW_EMCC_MISMATCH=1`.
 
-The repo-root `.clangd` reads that host database for every file under `emscripten/`, then adds `--target=wasm32-unknown-emscripten -msimd128 -mbulk-memory` and the pinned emsdk's sysroot for the TUs that ship in the wasm. The editor therefore sees the `wasm_simd128` branch of `simdf32.h` (the shipped one, not the host's SSE2 branch) and wasm32's 32-bit `size_t`. Host-only sources (`host_smoke.cpp`, `*_fuzz.cpp`, `fuzz_input.h`, `*_goldens.h`, `native_digest.h`) keep the host flags. The sysroot is `./emsdk`, where `bash scripts/emsdk-pinned.sh` installs it; without it, clangd cannot find the C++ headers for the shipped TUs. Host smoke pins buoyancy, one `calculateWaterForce` fixture, and a 32×24 SWE step (CFL clamp + damping + bump golden).
+`pnpm test:native` and `pnpm lint:native` still configure the independent host tree.
+Its `sync_compile_commands` target refreshes a fallback copy beside sources only when
+that path is not a symlink; neither an ALL build nor the explicit lint target can
+overwrite the WASM database, including when the symlink is dangling. Do not commit
+generated databases or symlink them to the repo root.
+
+All `emscripten/build*/` directories and the database beside sources are ignored.
+`scripts/check-tracked-junk.mjs` warns, without failing or deleting anything, about
+untracked/ignored build directories whose directory mtime predates the latest git
+commit changing `EMCC_VERSION`. The reference is the commit timestamp, not the pin
+file's checkout mtime; unavailable git history, including a last-change result at
+the shallow boundary, simply skips this advisory.
+
+The repo-root `.clangd` selects `emscripten/build` for shipping TUs and headers.
+Warnings, SIMD and optimisation come from the actual Release database, not synthetic
+WASM flags over host commands. Only target and the repo-local pinned sysroot are
+explicitly added: the `em++` wrapper injects these implicitly, which clangd cannot
+assume without driver discovery. This gives the editor the shipping SIMD branch,
+wasm32's 32-bit `size_t`, and the actual Release flags.
+Host-only sources (`host_smoke.cpp`, `*_fuzz.cpp`, `fuzz_input.h`, `*_goldens.h`,
+`native_digest.h`) select `emscripten/build-host` instead. The pinned emsdk must be
+available for the WASM database and its C++ headers. The editor sysroot is under
+`./emsdk`, installed by `scripts/emsdk-pinned.sh`; another pinned SDK location needs
+that sysroot path adjusted locally. Host smoke pins buoyancy, one `calculateWaterForce` fixture,
+and a 32×24 SWE step (CFL clamp + damping + bump golden).
 
 ### Warnings (#559 B)
 
@@ -241,11 +272,12 @@ and the fuzz targets.
   promotion left is an explicit `static_cast<double>`, all of them in the test harnesses
   (`printf` arguments, volume sums); no kernel had one.
 
-Editors see CI's flags through the host compile database:
+Refresh the host lint database with:
 `cmake --build emscripten/build-host --target sync_compile_commands` re-runs the configure
 when `CMakeLists.txt` changed (so `emscripten/build-host/compile_commands.json` carries the
-list) and refreshes its `emscripten/compile_commands.json` copy (`pnpm test:native` and
-`pnpm lint:native` do it too). clangd reads it through `.clangd`.
+list) and refreshes its fallback `emscripten/compile_commands.json` copy only when
+there is no WASM symlink (`pnpm test:native` and `pnpm lint:native` do it too).
+`pnpm native:compdb` refreshes the shipping Release database instead.
 
 ### Linear memory budget
 

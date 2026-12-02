@@ -5,7 +5,7 @@
  * so we do not upload SWE's already-resident heap view just to reduce it.
  */
 
-import { BLUR_H_WGSL, DOWNSAMPLE_WGSL, HISTOGRAM_WGSL, REDUCE_WGSL } from './kernels.wgsl';
+import { lazyModule } from '../../utils/lazyModule';
 import {
   canAnalyzeTexture,
   detectGpuComputeSupport,
@@ -13,6 +13,8 @@ import {
   type GpuComputeSupport,
 } from './support';
 import { HISTOGRAM_BINS, type ChoreBackend, type ChoreBackendImpl, type ChoreJob, type ChoreOutput } from './types';
+
+const kernelsModule = lazyModule(() => import('./kernels.wgsl'));
 
 function createPipeline(device: GPUDevice, code: string): GPUComputePipeline {
   const module = device.createShaderModule({ code });
@@ -109,7 +111,9 @@ export class WebGpuChoreBackend implements ChoreBackendImpl {
     this.blurPipeline = null;
   }
 
-  private pipeline(kind: 'reduce' | 'hist' | 'down' | 'blur'): GPUComputePipeline {
+  private async pipeline(kind: 'reduce' | 'hist' | 'down' | 'blur'): Promise<GPUComputePipeline> {
+    // Chores already await GPU readback; only a native-GPU job needs these kernels.
+    const { BLUR_H_WGSL, DOWNSAMPLE_WGSL, HISTOGRAM_WGSL, REDUCE_WGSL } = await kernelsModule.load();
     if (kind === 'reduce') {
       this.reducePipeline ??= createPipeline(this.device, REDUCE_WGSL);
       return this.reducePipeline;
@@ -127,7 +131,7 @@ export class WebGpuChoreBackend implements ChoreBackendImpl {
   }
 
   private async runReduce(source: GPUTexture, width: number, height: number): Promise<ChoreOutput> {
-    const pipeline = this.pipeline('reduce');
+    const pipeline = await this.pipeline('reduce');
     const outBuf = this.device.createBuffer({
       size: 12,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
@@ -171,7 +175,7 @@ export class WebGpuChoreBackend implements ChoreBackendImpl {
     rangeMin?: number,
     rangeMax?: number,
   ): Promise<ChoreOutput> {
-    const pipeline = this.pipeline('hist');
+    const pipeline = await this.pipeline('hist');
     const binsBuf = this.device.createBuffer({
       size: HISTOGRAM_BINS * 4,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
@@ -216,7 +220,7 @@ export class WebGpuChoreBackend implements ChoreBackendImpl {
     destW: number,
     destH: number,
   ): Promise<ChoreOutput> {
-    const pipeline = this.pipeline('down');
+    const pipeline = await this.pipeline('down');
     const destCount = destW * destH;
     const destBuf = this.device.createBuffer({
       size: destCount * 4,
@@ -249,7 +253,7 @@ export class WebGpuChoreBackend implements ChoreBackendImpl {
   }
 
   private async runBlur(source: GPUTexture, width: number, height: number): Promise<ChoreOutput> {
-    const pipeline = this.pipeline('blur');
+    const pipeline = await this.pipeline('blur');
     const destBuf = this.device.createBuffer({
       size: width * height * 4,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,

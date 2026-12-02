@@ -1,6 +1,6 @@
 # Board — what is live
 
-One screen: the open board and what is left of the last one. History (every
+One screen: the open board and the current issue set. History (every
 day's focus, measurements and dispatch since 2026-08) is
 [`docs/archive/swarm/weekly_plan.md`](../archive/swarm/weekly_plan.md); the
 per-PR swarm journal is [`docs/archive/swarm/swarm-state.md`](../archive/swarm/swarm-state.md).
@@ -17,30 +17,29 @@ Status lives in the issues. Only the remainder table below is hand-written.
 
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
-| #574 | P0 | Foundation: main green again, CI builds once, a board that matches GitHub, god modules split (#559 C), viewport render scale + one shadow type (#554 B) | architecture, epic, tooling |
-| #575 | P1 | Native: one ABI source (abi.def → C + branded TS), finite-or-refused on every export, spans that bound-check, a fuzz corpus that persists, the dry-front CFL measured | architecture, emscripten, epic, wasm |
-| #576 | P1 | Rendering: TSL by default (#555 B–E re-cut) — 731 → 80 programs, parity to zero residue, one context creation path, WebGPU auto, delete 3,000 lines of GLSL, particles as compute | epic, performance, r3f, visuals |
-| #577 | P1 | Sim: the raft and VehicleTuner on SimCore, all five maps headless, autopilot pilots, run-report baselines in CI, a balance CLI (#556 remainder) | architecture, dev-tooling, epic, gameplay |
-| #578 | P2 | Content: the river fights back, for real (#553 re-cut) — first hazard end to end, stones + unlocks, packs per biome, Workshop timeline, Director (WebCodecs), installable offline shell, river voice | epic, gameplay, level-design, roadmap |
-| #580 | — | #555 B.1 — TSL parity: the canyon draws in top-downs, rocks keep their albedo |  |
+| #592 | P0 | Foundation: main green again (budget +5 kB, six #591 test failures, stale board), smokes a unit failure cannot skip, a clean native tree and a compile DB that matches the wasm flags | architecture, epic, testing, tooling |
+| #593 | P1 | Architecture: RunContext — one value owns every per-run singleton, two runs in one process (the #577 A.4 blocker) | architecture, epic |
+| #594 | P1 | Rendering: TSL by default, one context creation path, WebGPU auto (gameplay SWE stays WASM), reversed-Z depth, delete GLSL (#576 B–E re-cut) | epic, performance, rendering, webgpu |
+| #595 | P1 | GPU: particles as TSL compute, BatchedMesh decorations with GPU culling, a fine visual water field on the GPU over the deterministic WASM one (#576 F + new) | epic, performance, vfx, water-simulation, webgpu |
+| #596 | P1 | Sim: all five maps and the raft headless, racer/novice pilots, run-report baselines in CI, a worker_threads balance CLI, Workshop Verify river (#577 remainder) | dev-tooling, epic, gameplay, testing |
+| #597 | P2 | Content & platform: three more hazards + stones + unlocks, packs per biome, schema-driven Workshop timeline, IndexedDB + installable offline shell, Director (WebCodecs), river voice (#578 remainder) | editor, epic, gameplay, level-design, roadmap |
 
 <!-- board:issues:end -->
 
-## Remainder carried from closed boards
+## Remainder owned by this issue set
 
-Closed as `completed` with phases not on `main` (audited 2026-11-19 against
-`main` @ 9cdbb55, #574). They are not re-opened; each row names the live issue
-that owns it now.
+The previous epics (#574–#578) are closed. The 2026-11-29 audit re-cut their
+remaining work into #592–#597; completed viewport scaling (#591), raft/tuner
+SimCore migration (#586), and the first hazard (#587) are not pending work.
 
 | From | Remainder | Now owned by |
 |---|---|---|
-| #554 B.2 · #519 C.3 | Viewport render scale: targets allocated once at `dprMax`, the valve moves the viewport (`RendererQualitySync.tsx` still calls `setDpr`) | #574 E.1 |
-| #554 A.2 · #535 | `VehicleTuner` liveness / home | #577 |
-| #559 C | God modules: split in #579 (placement, settings, debug panel; 600 / 900-line ceiling in `check-systems-layout.mjs`). Left: `placement/format.ts`, `placement/writer.ts`, `segmentMeshBuild.ts`, `terrainTile.ts` onto the strict-buffers ratchet | #574 D.4 |
-| #559 E.3 | `profile:spawn` compared in CI | #574 B.4 (report only) |
-| #555 B–E | TSL as the default material language | #576 (B.1: #580) |
-| #556 | The raft on SimCore, all maps headless, D, E | #577 |
-| #553 · #522 B–F · #536 B–E · #557 | Hazards past Phase A, packs per biome, Director, installable shell, Workshop timeline | #578 |
+| #574 · #591 | Green build budgets and renderer tests, independent smoke gates, live board checks, native tree / compile database hygiene | #592 |
+| #577 A.4 | RunContext owns per-run state; two runs in one process | #593 |
+| #576 B–E | TSL default, one context path, WebGPU auto, reversed-Z, retire GLSL | #594 |
+| #576 F | GPU particles, batched / culled decorations, fine visual water over deterministic WASM | #595 |
+| #577 · #556 | All maps and raft headless, pilots, report baselines, balance CLI, Workshop verification | #596 |
+| #578 · #553 · #522 B–F · #536 B–E · #557 | More hazards, stones / unlocks, biome packs, Workshop timeline, offline shell, Director, river voice | #597 |
 
 ## Ratchets on `main`
 

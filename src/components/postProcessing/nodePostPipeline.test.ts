@@ -31,8 +31,11 @@ vi.mock('three/examples/jsm/tsl/display/GTAONode.js', () => ({
 const ALL: NodePostStructure = { bloom: true, ssao: true, godRays: true, chromatic: true, aa: 'none' };
 
 function makePipeline(structure: NodePostStructure = ALL) {
-  // The RenderPipeline double never touches the renderer; no GL context needed.
-  const renderer = { isWebGPURenderer: true };
+  // The scene viewport reads backing-store dimensions; no GL context needed.
+  const domElement = document.createElement('canvas');
+  domElement.width = 1280;
+  domElement.height = 720;
+  const renderer = { isWebGPURenderer: true, domElement };
   return createNodePostPipeline(renderer as never, new THREE.Scene(), new THREE.PerspectiveCamera(), structure);
 }
 

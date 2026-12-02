@@ -51,6 +51,7 @@ describe('useScreenshotApi (#521 C2)', () => {
         'advanceTreadmill',
         'getGhostFile',
         'getHazardLog',
+        'getRenderScale',
         'getScriptedReadiness',
         'getScriptedTelemetry',
         'getSpawnPoints',
@@ -58,6 +59,7 @@ describe('useScreenshotApi (#521 C2)', () => {
         'getSplits',
         'isScriptedReady',
         'setQuality',
+        'setRenderScale',
         'stepScripted',
         'teleportToSegment',
         'teleportToZ',
@@ -68,6 +70,14 @@ describe('useScreenshotApi (#521 C2)', () => {
     api.setQuality('low');
     expect(useGameStore.getState().settings.quality).toBe('low');
     useGameStore.getState().setSettings({ quality: before });
+    const beforeScale = useGameStore.getState().renderScale;
+    try {
+      api.setRenderScale(0.75);
+      expect(useGameStore.getState().renderScale).toBe(0.8);
+      expect(api.getRenderScale()).toBe(0.8);
+    } finally {
+      useGameStore.getState().setRenderScale(beforeScale);
+    }
     // No vehicle body yet: teleports report that they did not land.
     expect(api.teleportToSegment(3)).toBe(false);
 

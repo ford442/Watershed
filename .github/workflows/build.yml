@@ -137,7 +137,7 @@ jobs:
   # list (`node scripts/board.mjs`); a hand edit or a stale table fails here.
   # Its own job, not a step of the build: opening or closing an issue makes it
   # red until the table is regenerated, and that must not read as a broken
-  # bundle. Skipped without a token — the script says so and exits 0.
+  # bundle. Missing credentials fail unless explicitly running --offline locally.
   board:
     name: Board matches the issue list
     runs-on: ubuntu-latest

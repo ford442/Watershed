@@ -7,11 +7,7 @@ package-lock.json
 # Build output
 build/
 build-sourcemaps/
-emscripten/build/
-emscripten/build-host/
-emscripten/build-debug/
-emscripten/build-host-asan/
-emscripten/build-fuzz/
+emscripten/build*/
 emscripten/compile_commands.json
 
 # Ephemeral screenshot / diagnostic outputs (repo root)
