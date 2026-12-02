@@ -467,6 +467,7 @@ export function takeSweStep(
   return { stepDt, clockDt: stepDt - repaid };
 }
 
+// run-state: cache — keyed by the raw list's identity; a pure parse of it
 let hydroEventsCache: { raw: unknown; parsed: ReturnType<typeof parseHydroEvents> } | null = null;
 
 /**

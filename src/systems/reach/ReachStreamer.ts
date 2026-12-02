@@ -88,11 +88,13 @@ export interface StreamResult {
 // Three.js Loaders
 // =============================================================================
 
+// run-state: session — a loader
 const textureLoader = new THREE.TextureLoader();
 textureLoader.crossOrigin = 'anonymous';
 
 // GLTFLoader is ~113 kB of the pre-minify entry and only a manifest that lists models needs
 // it, so it is fetched on the first model preload instead of riding in the entry.
+// run-state: session — a loader, made once
 let gltfLoaderPromise: Promise<GLTFLoader> | null = null;
 function getGltfLoader(): Promise<GLTFLoader> {
   gltfLoaderPromise ??= import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader: Loader }) => {
@@ -107,6 +109,7 @@ function getGltfLoader(): Promise<GLTFLoader> {
   return gltfLoaderPromise;
 }
 
+// run-state: session — a loader
 const audioLoader = new THREE.AudioLoader();
 audioLoader.crossOrigin = 'anonymous';
 
@@ -398,6 +401,7 @@ async function preloadFlowMap(reachId: string, asset: AssetRef): Promise<THREE.T
 // Public API
 // =============================================================================
 
+// run-state: session — the streamer's API object (its asset cache is per page)
 export const ReachStreamer = {
   /**
    * Preload a Reach manifest and all of its required assets.

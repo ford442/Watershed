@@ -20,13 +20,22 @@ import {
   type ColorVisionMode,
   type HoldMode,
 } from './access';
+import { defineRunState } from '../../sim/core/runScope';
 
+// run-state: session — the player's assist settings
 const live: AssistSettings = { ...NO_ASSISTS };
-let runBits = 0;
+const runAssists = defineRunState('run-assists', () => ({
+  runBits: 0,
+}));
+// run-state: session — a setting
 let colorVision: ColorVisionMode = 'off';
+// run-state: session — a setting
 let palette: Readonly<AccessPalette> = AUTHORED_PALETTE;
+// run-state: session — a setting
 let captions = false;
+// run-state: session — a setting
 const holdModes: Record<'sprint' | 'brake' | 'paddle', HoldMode> = { sprint: 'hold', brake: 'hold', paddle: 'hold' };
+// run-state: session — settings subscribers
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -35,11 +44,12 @@ function notify(): void {
 
 /** SettingsSync: the player's assists changed. */
 export function setLiveAssists(next: Readonly<AssistSettings>): void {
+  const ra = runAssists();
   live.gameSpeed = next.gameSpeed;
   live.nonLethal = next.nonLethal;
   live.guideRibbon = next.guideRibbon;
   live.autoJump = next.autoJump;
-  runBits |= assistBits(live);
+  ra.runBits |= assistBits(live);
   notify();
 }
 
@@ -50,13 +60,15 @@ export function getLiveAssists(): Readonly<AssistSettings> {
 
 /** Start of a run: the sticky bits restart from what is on right now. */
 export function beginRunAssists(): void {
-  runBits = assistBits(live);
+  const ra = runAssists();
+  ra.runBits = assistBits(live);
   notify();
 }
 
 /** Every assist that was on at some point of the current run. 0 = unassisted. */
 export function getRunAssistBits(): number {
-  return runBits;
+  const ra = runAssists();
+  return ra.runBits;
 }
 
 export function setHoldModes(next: Readonly<Record<'sprint' | 'brake' | 'paddle', HoldMode>>): void {
@@ -94,6 +106,7 @@ export function captionsEnabled(): boolean {
 
 /** What turns a played sound into a caption; set by the lazy caption layer while it is up. */
 export type SoundCaptioner = (name: string, listener: unknown, position?: { x: number; y: number; z: number } | null) => void;
+// run-state: session — the page's caption sink
 let soundCaptioner: SoundCaptioner | null = null;
 
 export function setSoundCaptioner(fn: SoundCaptioner | null): void {
@@ -115,8 +128,9 @@ export function subscribeAccess(listener: () => void): () => void {
 
 /** Tests: back to a fresh page. */
 export function resetAccessRuntimeForTests(): void {
+  const ra = runAssists();
   Object.assign(live, NO_ASSISTS);
-  runBits = 0;
+  ra.runBits = 0;
   colorVision = 'off';
   palette = AUTHORED_PALETTE;
   captions = false;

@@ -27,6 +27,7 @@
  */
 
 import type { SafeZoneConfig } from './MapSystem.types';
+import { defineRunState } from '../../sim/core/runScope';
 
 type Vec3Tuple = readonly [number, number, number];
 
@@ -129,6 +130,7 @@ export function indexOfSpanAt(spans: ArrayLike<ZSpan>, at: { readonly z: number 
 }
 
 /** One z, written in place (a double field, so no box per write). */
+// run-state: scratch — written before every read, inside one call
 const zProbe = { z: 0.5 };
 
 /** `indexOfSpanAt` for a bare z. */
@@ -322,14 +324,18 @@ export function resolveSegmentAnchor(
 // Active-set registry (published by TrackManager)
 // ---------------------------------------------------------------------------
 
-let activeFrames: SegmentFrame[] = [];
-let version = 0;
-const listeners = new Set<() => void>();
+/** The run's live frames (#593 C.1): each run publishes and reads its own treadmill. */
+const frameRegistry = defineRunState('segment-frames', () => ({
+  frames: [] as SegmentFrame[],
+  version: 0,
+  listeners: new Set<() => void>(),
+}));
 
 export function publishSegmentFrames(frames: SegmentFrame[]): void {
-  activeFrames = frames;
-  version += 1;
-  for (const listener of listeners) listener();
+  const reg = frameRegistry();
+  reg.frames = frames;
+  reg.version += 1;
+  for (const listener of reg.listeners) listener();
 }
 
 export function clearSegmentFrames(): void {
@@ -337,19 +343,20 @@ export function clearSegmentFrames(): void {
 }
 
 export function getSegmentFrames(): ReadonlyArray<SegmentFrame> {
-  return activeFrames;
+  return frameRegistry().frames;
 }
 
 export function getSegmentFrame(index: number): SegmentFrame | null {
-  return activeFrames.find((frame) => frame.index === index) ?? null;
+  return frameRegistry().frames.find((frame) => frame.index === index) ?? null;
 }
 
 /** Bumps on every publish — `useSyncExternalStore` snapshot. */
 export function getSegmentFramesVersion(): number {
-  return version;
+  return frameRegistry().version;
 }
 
 export function subscribeSegmentFrames(listener: () => void): () => void {
+  const { listeners } = frameRegistry();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

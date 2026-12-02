@@ -13,7 +13,7 @@
  *   - SplashSystem queues the SWE disturbances a body entering and moving
  *     through water makes (`injectSWEDisturbance`); `splash()` is its gates
  *     and nothing of its particles. Foam draws from the run's stream
- *     (`simCore.ctx.rng`) two numbers per eligible frame, exactly as the
+ *     (`runSimCore().ctx.rng`) two numbers per eligible frame, exactly as the
  *     component does, so the stream stays aligned.
  *
  * Both are copies of component bodies (a headless run cannot mount them); the
@@ -52,7 +52,7 @@ import { getActiveGameplayProfile } from '../../systems/gameplay/activeGameplayP
 import { getActiveWeather } from '../../systems/journey/runSession';
 import { weatherHullScale } from '../../systems/map/weatherInflow';
 import { resolveSplashFrameEvents } from '../../systems/water/splashSpawnMath';
-import { simCore } from '../core/SimCore';
+import { runSimCore } from '../core/SimCore';
 import type { QualityPreset } from '../../systems/GameState';
 import type { RapierBody } from '../../physics/rapierTypes';
 
@@ -194,8 +194,8 @@ export function createHeadlessWater(
       else if (events.exitSplash) injectSWEDisturbance(pos.x, pos.z, 1.4, 0.28);
       if (events.foamEligible) {
         // Two draws every eligible frame, whatever happens, so the stream stays aligned.
-        const foamRoll = simCore.ctx.rng();
-        const disturbRoll = simCore.ctx.rng();
+        const foamRoll = runSimCore().ctx.rng();
+        const disturbRoll = runSimCore().ctx.rng();
         if (foamRoll < 0.1 * speed && disturbRoll < 0.15) injectSWEDisturbance(pos.x, pos.z, 0.9, 0.08);
       }
     },

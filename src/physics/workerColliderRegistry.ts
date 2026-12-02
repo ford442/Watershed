@@ -23,7 +23,9 @@ type RegistryEvent =
   | { type: 'add'; key: string; build: StaticColliderFactory }
   | { type: 'remove'; key: string };
 
+// run-state: #593 — the browser run's colliders mirrored to its physics worker (a headless run builds its own world); moves with D.3
 const entries = new Map<string, StaticColliderFactory>();
+// run-state: #593 — subscribers of the mirrored colliders above
 const listeners = new Set<(event: RegistryEvent) => void>();
 
 const emit = (event: RegistryEvent) => {

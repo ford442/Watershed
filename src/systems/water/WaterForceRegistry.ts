@@ -5,6 +5,8 @@
  * the active player vehicle.
  */
 
+import { defineRunState } from '../../sim/core/runScope';
+
 export interface WaterForceBody {
   handle?: number;
   translation: () => { x: number; y: number; z: number };
@@ -17,17 +19,22 @@ export interface WaterForceBody {
   sideArea?: number;
 }
 
-let systemActive = false;
+const registry = defineRunState('water-force-registry', () => ({
+  systemActive: false,
+  vehicleBody: { current: null } as { current: WaterForceBody | null },
+  floatingBodies: new Map<number, WaterForceBody>(),
+  sweReadiness: 'pending' as SweReadiness,
+}));
 
-const vehicleBody: { current: WaterForceBody | null } = { current: null };
-const floatingBodies = new Map<number, WaterForceBody>();
 
 export function setWaterForceSystemActive(active: boolean): void {
-  systemActive = active;
+  const reg = registry();
+  reg.systemActive = active;
 }
 
 export function isWaterForceSystemActive(): boolean {
-  return systemActive;
+  const reg = registry();
+  return reg.systemActive;
 }
 
 /**
@@ -40,40 +47,47 @@ export function isWaterForceSystemActive(): boolean {
  */
 export type SweReadiness = 'pending' | 'ready' | 'off';
 
-let sweReadiness: SweReadiness = 'pending';
 
 export function setSweReadiness(next: SweReadiness): void {
-  sweReadiness = next;
+  const reg = registry();
+  reg.sweReadiness = next;
 }
 
 export function getSweReadiness(): SweReadiness {
-  return sweReadiness;
+  const reg = registry();
+  return reg.sweReadiness;
 }
 
 /** True once the field is definitive: ready, off, or no WaterForceSystem mounted at all. */
 export function isSweSettled(): boolean {
-  return !systemActive || sweReadiness !== 'pending';
+  const reg = registry();
+  return !reg.systemActive || reg.sweReadiness !== 'pending';
 }
 
 export function registerVehicleWaterBody(body: WaterForceBody | null): void {
-  vehicleBody.current = body;
+  const reg = registry();
+  reg.vehicleBody.current = body;
 }
 
 export function registerFloatingWaterBody(handle: number, body: WaterForceBody): void {
-  floatingBodies.set(handle, body);
+  const reg = registry();
+  reg.floatingBodies.set(handle, body);
 }
 
 export function unregisterFloatingWaterBody(handle: number): void {
-  floatingBodies.delete(handle);
+  const reg = registry();
+  reg.floatingBodies.delete(handle);
 }
 
 export function clearFloatingWaterBodies(): void {
-  floatingBodies.clear();
+  const reg = registry();
+  reg.floatingBodies.clear();
 }
 
 export function collectWaterForceBodies(): WaterForceBody[] {
+  const reg = registry();
   const bodies: WaterForceBody[] = [];
-  if (vehicleBody.current) bodies.push(vehicleBody.current);
-  floatingBodies.forEach((body) => bodies.push(body));
+  if (reg.vehicleBody.current) bodies.push(reg.vehicleBody.current);
+  reg.floatingBodies.forEach((body) => bodies.push(body));
   return bodies;
 }

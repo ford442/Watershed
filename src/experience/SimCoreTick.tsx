@@ -5,7 +5,7 @@
  * useFrame priority −90 — after the input hub (−100) has produced this frame's
  * InputFrame, before the sun placement (−85) and every default-priority
  * subscriber (the raft, TrackManager, the runner's camera follow) — it samples
- * what the sim reads of the world into `simCore.ctx`, binds the run state
+ * what the sim reads of the world into the page run's `SimCore.ctx`, binds the run state
  * (`ctx.game`, the store), then feeds the frame's delta to the core. The
  * Rapier world and the runner step inside the core (`physics-world`,
  * `vehicle-runner`; #556 A).
@@ -20,12 +20,10 @@
  * which holds the core in scripted mode while it advances n R3F frames, so
  * those frames are n SimCore steps.
  */
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useMemo, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { DebugStageController } from '../debug/debugStages';
-import { inputHub } from '../input/InputHub';
-import { simCore } from '../sim/core/SimCore';
-import { gameEvents } from '../systems/events/GameEvents';
+import { getBrowserRunContext } from '../sim/core/RunContext';
 import { useGameStore } from '../systems/GameState';
 import { sampleSweStage } from '../systems/water/sweStageProbe';
 import type { VehicleRigidBodyRef } from './types';
@@ -56,32 +54,35 @@ export function SimCoreTick({ debug, vehicleRef }: SimCoreTickProps): null {
   // went back to dormant every second. These two change only when a stage is
   // toggled (`?debug=1`).
   const { isStageEnabled, setStageFailure } = debug;
+  // The page's run (#593): its core, its bus, its hub. The page holds exactly one.
+  const run = useMemo(getBrowserRunContext, []);
   useEffect(() => {
-    const offs = createSimSystems({ isStageEnabled, setStageFailure }).map((system) => simCore.register(system));
-    simCore.ctx.water.stageAt = sampleSweStage;
-    simCore.ctx.game = storeSimGame;
-    simCore.ctx.debug = tapSimDebug;
-    const offReset = gameEvents.on('watershed-run-reset', () => simCore.reset());
+    const { sim, events } = run;
+    const offs = createSimSystems({ isStageEnabled, setStageFailure }).map((system) => sim.register(system));
+    sim.ctx.water.stageAt = sampleSweStage;
+    sim.ctx.game = storeSimGame;
+    sim.ctx.debug = tapSimDebug;
+    const offReset = events.on('watershed-run-reset', () => sim.reset());
     return () => {
       offReset();
       for (const off of offs) off();
     };
-  }, [isStageEnabled, setStageFailure]);
+  }, [run, isStageEnabled, setStageFailure]);
 
   useFrame((state, delta) => {
     const traced = traceStart();
     const store = useGameStore.getState();
-    sample.input = inputHub.readFrame();
+    sample.input = run.input.readFrame();
     sample.isPaused = store.isPaused;
     sample.currentSegmentIndex = store.currentSegmentIndex;
     sample.isRaft = store.vehicleType === 'raft';
     sample.camera = state.camera;
     sample.body = vehicleRef.current;
-    sampleSimContext(simCore.ctx, sample);
+    sampleSimContext(run.sim.ctx, sample);
     // Game speed (#558 D.1): SimCore's fixed step stays 1/60 s; a slower game
     // feeds it less time per frame. Scripted / replay runs step once per frame
     // whatever the delta, so they are untouched.
-    simCore.advance(delta * getLiveAssists().gameSpeed);
+    run.sim.advance(delta * getLiveAssists().gameSpeed);
     traceEnd(SIM_TICK_SPAN, traced);
   }, SIM_CORE_PRIORITY);
 

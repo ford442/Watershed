@@ -6,10 +6,10 @@ import {
   getDirectorRiverWeather,
   getWeatherDirector,
   resetWeatherDirector,
-  resetWeatherDirectorForTests,
-} from './weatherDirector';
+  } from './weatherDirector';
 import { createWeatherSimSystem } from './weatherSimSystem';
 import { createStoreSimCore } from '../../testing/storeSimCore';
+import { freshRun } from '../../sim/core/runScope';
 
 const SHOWER = normalizeWeatherScript([
   { atReachFraction: 0, weather: 'clear' },
@@ -25,7 +25,7 @@ describe('weather-director sim system', () => {
     resetWeatherDirector(SHOWER);
   });
   afterEach(() => {
-    resetWeatherDirectorForTests();
+    freshRun();
     useGameStore.setState({ isPaused: false });
   });
 

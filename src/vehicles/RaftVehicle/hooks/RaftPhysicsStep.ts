@@ -34,11 +34,17 @@ import type { RaftPhysicsRuntime } from './raftPhysicsRuntime';
 import type { RaftPhysicsState } from '../raftPhysicsState';
 
 // Per-step scratch (#503 B).
+// run-state: scratch — written before every read, inside one call
 const _quat = new THREE.Quaternion();
+// run-state: scratch — written before every read, inside one call
 const _forward = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _velocityDelta = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _contactPoint = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _bounce = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _impulse = { x: 0, y: 0, z: 0 };
 
 /** One step's inputs. One object, rewritten per step by the system (#521 D). */

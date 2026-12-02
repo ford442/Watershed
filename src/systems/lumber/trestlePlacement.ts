@@ -11,6 +11,7 @@ import { TRESTLE_DECK_HEIGHT, type TrestlePlank, type TrestleSpan } from './tres
 import { pathLateral } from '../../utils/segmentSampler';
 
 /** Scratch lateral, rewritten per plank (read straight into the plank position). */
+// run-state: scratch — written before every read, inside one call
 const _binormal = new THREE.Vector3();
 
 export interface TrestlePlankPlacement extends TrestlePlank {

@@ -18,6 +18,7 @@ import {
 } from './scoreLaunch';
 import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
 import { gameEvents } from '../events/GameEvents';
+import { defineRunState } from '../../sim/core/runScope';
 
 export type ContactSurface = 'terrain' | 'water' | 'airborne';
 
@@ -37,23 +38,28 @@ interface ActiveLaunch {
   wallContactDuringFlight: boolean;
 }
 
-let activeLaunch: ActiveLaunch | null = null;
-let physicsStep = 0;
-let shelfLaunchListenerAttached = false;
+const launchState = defineRunState('launch-scoring', () => ({
+  launch: null as ActiveLaunch | null,
+  physicsStep: 0,
+  shelfLaunchListenerAttached: false,
+}));
 
 export function bumpLaunchPhysicsStep(): number {
-  physicsStep += 1;
-  return physicsStep;
+  const ls = launchState();
+  ls.physicsStep += 1;
+  return ls.physicsStep;
 }
 
 export function hasActiveLaunch(): boolean {
-  return activeLaunch !== null;
+  const ls = launchState();
+  return ls.launch !== null;
 }
 
 /** Measured air-time once the ascent debounce has cleared (for imperative HUD reads). */
 export function getActiveLaunchAirSeconds(): number {
-  if (!activeLaunch?.hasLeftGround) return 0;
-  return activeLaunch.pendingAirTime;
+  const ls = launchState();
+  if (!ls.launch?.hasLeftGround) return 0;
+  return ls.launch.pendingAirTime;
 }
 
 export function startLaunch(args: {
@@ -63,9 +69,10 @@ export function startLaunch(args: {
   bodyHandle: number;
   downstreamSpeed: number;
 }): void {
-  if (activeLaunch) return;
+  const ls = launchState();
+  if (ls.launch) return;
 
-  activeLaunch = {
+  ls.launch = {
     sessionId: args.sessionId,
     startStep: args.startStep,
     launchPos: { ...args.launchPos },
@@ -83,24 +90,28 @@ export function startLaunch(args: {
 }
 
 export function accumulateAir(physicsDt: number): void {
-  if (!activeLaunch || !Number.isFinite(physicsDt) || physicsDt <= 0) return;
-  activeLaunch.pendingAirTime += physicsDt;
+  const ls = launchState();
+  if (!ls.launch || !Number.isFinite(physicsDt) || physicsDt <= 0) return;
+  ls.launch.pendingAirTime += physicsDt;
 }
 
 export function recordLaunchWallContact(): void {
-  if (!activeLaunch?.hasLeftGround) return;
-  activeLaunch.wallContactDuringFlight = true;
+  const ls = launchState();
+  if (!ls.launch?.hasLeftGround) return;
+  ls.launch.wallContactDuringFlight = true;
 }
 
 export function cancelLaunch(): void {
-  activeLaunch = null;
+  const ls = launchState();
+  ls.launch = null;
 }
 
 function commitActiveLaunch(landPos: Vec3, landedInSplashWater: boolean): void {
-  if (!activeLaunch) return;
+  const ls = launchState();
+  if (!ls.launch) return;
 
-  const launch = activeLaunch;
-  activeLaunch = null;
+  const launch = ls.launch;
+  ls.launch = null;
 
   const clearedGap = horizontalDistance(launch.launchPos, landPos) >= MIN_GAP_HORIZONTAL;
   const result = calculateAirTimeScore(
@@ -128,9 +139,10 @@ export function tickLaunchScoring(input: {
   contactSurface: ContactSurface;
   vehicle: 'runner' | 'raft';
 }): void {
-  if (!activeLaunch || activeLaunch.bodyHandle !== input.bodyHandle) return;
+  const ls = launchState();
+  if (!ls.launch || ls.launch.bodyHandle !== input.bodyHandle) return;
 
-  const launch = activeLaunch;
+  const launch = ls.launch;
   const isAirborne = input.contactSurface === 'airborne';
 
   if (!launch.hasLeftGround) {
@@ -186,13 +198,15 @@ export function notifyShelfLaunchImpulse(args: {
 
 /** Wire the shelfLaunch game event → scoring session (call once at app boot). */
 export function initShelfLaunchScoringListener(): void {
-  if (shelfLaunchListenerAttached) return;
-  shelfLaunchListenerAttached = true;
+  const ls = launchState();
+  if (ls.shelfLaunchListenerAttached) return;
+  ls.shelfLaunchListenerAttached = true;
 
   gameEvents.on('shelfLaunch', notifyShelfLaunchImpulse);
 }
 
 export function resetLaunchScoringSession(): void {
-  activeLaunch = null;
-  physicsStep = 0;
+  const ls = launchState();
+  ls.launch = null;
+  ls.physicsStep = 0;
 }

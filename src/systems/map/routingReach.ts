@@ -91,6 +91,7 @@ export function buildRoutingReach(head: MapRegistryId = 'glacial'): RoutingReach
   };
 }
 
+// run-state: cache — keyed by map; a pure function of the authored chain
 const reachCache = new Map<MapRegistryId, RoutingReach>();
 
 /** `buildRoutingReach`, memoised per head — the geometry never changes in a session. */

@@ -119,6 +119,7 @@ const arrayOf = (check: Check, unique = false): Check => (v) => {
   return !unique || new Set(v).size === v.length;
 };
 
+// run-state: session — a validator built once (a function)
 const isRunSplits = arrayOf(
   shape({ segmentIndex: isNumber, tMs: numberMin(0), speed: isNumber }, ['segmentIndex', 'tMs', 'speed']),
 );
@@ -128,6 +129,7 @@ const unitInterval: Check = (v) => isNumber(v) && v >= 0 && v <= 1;
 /** A ghost's hazard log (`.wsghost` v5 `hazards[]`, #522 A). */
 const HAZARD_LOG_EVENTS = ['armed', 'telegraph', 'active', 'spent', 'hit'] as const;
 export const HAZARD_LOG_MAX_ENTRIES = 256;
+// run-state: session — a validator built once (a function)
 const isHazardLogEntries = arrayOf(
   shape(
     {
@@ -142,6 +144,7 @@ export const isHazardLogShape: Check = (v) =>
   Array.isArray(v) && v.length <= HAZARD_LOG_MAX_ENTRIES && isHazardLogEntries(v);
 
 /** A ghost's day (`RunConditions`): weather script steps, melt inputs, Daily River date. */
+// run-state: session — a validator built once (a function)
 export const isRunConditionsShape = shape(
   {
     weatherScript: arrayOf(
@@ -163,6 +166,7 @@ export const isRunConditionsShape = shape(
   ['weatherScript', 'temperature', 'snowpackIndex'],
 );
 
+// run-state: session — a validator built once (a function)
 const isPersistenceShape = shape(
   {
     version: (v) => v === PERSISTENCE_VERSION,
@@ -224,7 +228,9 @@ export function isPersistencePayload(value: unknown): boolean {
 // IN-MEMORY CACHE (single source between reads/writes)
 // =============================================================================
 
+// run-state: session — the player's saved data (bests, ghosts) outlives every run
 let cache: PersistencePayload | null = null;
+// run-state: session — the debounced write of the saved data
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 const DEFAULT_SETTINGS: GameSettings = {

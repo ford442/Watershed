@@ -98,9 +98,10 @@ import { SimWorkerProxy, getSimWorkerProxy } from '../../sim/createSimWorkerProx
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
 import { WaterForceSystem } from './WaterForceSystem';
 import { useGameStore } from '../GameState';
-import { publishActiveGameplayProfile, resetActiveGameplayProfileForTests } from '../gameplay/activeGameplayProfile';
+import { publishActiveGameplayProfile } from '../gameplay/activeGameplayProfile';
 import { gameplayProfileForBiome } from '../gameplay/gameplayProfile';
 import { getDebugTap } from '../../debug/debugTaps';
+import { freshRun } from '../../sim/core/runScope';
 
 /** Heap-backed stand-in for the native module. `step` raises η at one cell. */
 function stubModule(stepMarker: number) {
@@ -220,7 +221,7 @@ function uploadedHeight(): Float32Array {
 afterEach(() => {
   vi.clearAllMocks();
   useGameStore.setState({ currentBiome: 'canyonSummer' });
-  resetActiveGameplayProfileForTests();
+  freshRun();
   clearFloatingWaterBodies();
   resetPhysicsWorkerRegistry();
 });

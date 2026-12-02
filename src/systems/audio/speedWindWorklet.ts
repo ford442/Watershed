@@ -15,6 +15,7 @@ import {
   type SpeedWindParamName,
 } from './speedWindDsp';
 
+// run-state: cache — one worklet load per AudioContext
 const moduleLoads = new WeakMap<BaseAudioContext, Promise<boolean>>();
 
 /** Whether this context can host an AudioWorklet at all. */

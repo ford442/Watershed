@@ -28,11 +28,17 @@ import type { RunnerPhysicsState } from './runnerPhysicsState';
 
 // Per-step scratch (#503 B): these helpers run inside useFrame every physics
 // step, where `new` is invisible to @react-three/no-new-in-loop.
+// run-state: scratch — written before every read, inside one call
 const _velocityDelta = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _contactPoint = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _forwardDir = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _rightDir = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
 const _sideDir = new THREE.Vector3();
+// run-state: cache — scratch rays per Rapier namespace
 const scratchRays = new WeakMap<object, RapierRay>();
 
 /**

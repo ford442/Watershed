@@ -9,11 +9,11 @@
  */
 import { useEffect } from 'react';
 import { useRapier } from '@react-three/rapier';
-import { simCore } from '../sim/core/SimCore';
+import { runSimCore } from '../sim/core/SimCore';
 import { createRapierWorldSimSystem } from '../physics/rapierWorldSimSystem';
 
 export function RapierSimStep(): null {
   const { step } = useRapier();
-  useEffect(() => simCore.register(createRapierWorldSimSystem(step)), [step]);
+  useEffect(() => runSimCore().register(createRapierWorldSimSystem(step)), [step]);
   return null;
 }

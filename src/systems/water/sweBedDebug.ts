@@ -25,7 +25,9 @@ export interface SWEBedSnapshot {
 
 type Listener = (snapshot: SWEBedSnapshot | null) => void;
 
+// run-state: session — the F3 bed readout (debug only)
 let current: SWEBedSnapshot | null = null;
+// run-state: session — the F3 bed readout's subscribers
 const listeners = new Set<Listener>();
 
 export function publishSWEBedSnapshot(snapshot: Omit<SWEBedSnapshot, 'bed'> & { bed: Float32Array }): void {

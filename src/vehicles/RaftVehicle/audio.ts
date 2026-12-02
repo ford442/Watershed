@@ -2,8 +2,10 @@ import { getAudioManager, AudioManager } from '../../systems/audio/AudioSystem';
 import { createRng } from '../../math/random';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
+// run-state: session — an audio-only stream
 const random = createRng(0xc22a10c3);
 
+// run-state: session — the page's audio graph
 let audioManager: AudioManager | null = null;
 
 const initAudio = () => {

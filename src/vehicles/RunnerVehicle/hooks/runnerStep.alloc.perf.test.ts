@@ -28,8 +28,9 @@ import type { PlayerControls } from '../../../input/playerControls';
 import type { QuatLike, RapierBody, RapierRay, RapierRayHit, RapierWorld, Vec3Like } from '../../../physics/rapierTypes';
 import { useGameStore } from '../../../systems/GameState';
 import { NO_DEBUG_SINK } from '../../../sim/core/SimCore';
-import { initRunSession, resetRunSessionForTests } from '../../../systems/journey/runSession';
+import { initRunSession } from '../../../systems/journey/runSession';
 import { buildSegmentFrame, clearSegmentFrames, publishSegmentFrames } from '../../../systems/map/segmentFrames';
+import { freshRun } from '../../../sim/core/runScope';
 
 // A collector handle without a CLI flag: expose it, then read it off a fresh context.
 v8.setFlagsFromString('--expose-gc');
@@ -95,13 +96,13 @@ const running: PlayerControls = {
 
 describe('runner step allocation (#521 D)', () => {
   beforeAll(() => {
-    resetRunSessionForTests();
+    freshRun();
     useGameStore.getState().resetGameState();
     initRunSession({ mapId: 'meander', launchHour: 12 });
   });
   afterAll(() => {
     clearSegmentFrames();
-    resetRunSessionForTests();
+    freshRun();
     useGameStore.getState().resetGameState();
   });
 

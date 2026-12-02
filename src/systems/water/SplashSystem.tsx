@@ -38,24 +38,26 @@ import { createSplashIntegrator, type SplashIntegrator } from '../pools/nativePa
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
 import { pulse } from '../../input/haptics';
 import { createRng } from '../../math/random';
-import { simCore } from '../../sim/core/SimCore';
+import { runSimCore } from '../../sim/core/SimCore';
 import { WATER_LEVEL } from '../../constants/game';
 import type { VehicleRigidBodyRef } from '../../experience/types';
 
 /** Spawn origin handed to the pools (they copy it): reused, not a vector per spawn (#521 D). */
+// run-state: scratch — written before every read, inside one call
 const _spawnAt = new THREE.Vector3();
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
+// run-state: session — a visual-only stream (particle counts); the foam gate draws from the run's
 const random = createRng(0xdb562dbf);
 /**
- * The foam gate draws from the run's stream (`simCore.ctx.rng`, #521 A): it
+ * The foam gate draws from the run's stream (`runSimCore().ctx.rng`, #521 A; the active run's, #593): it
  * decides SWE disturbances (gameplay), so its draws must not depend on how many
  * visual particles the LOD density spawned from `random` — adaptive LOD follows
  * frame time, i.e. wall time. The stream is reseeded on every run reset, so a
  * restart disturbs the field exactly as the first run did (this module's own
  * stream used to run on across restarts).
  */
-const foamRandom = simCore.ctx.rng;
+const foamRandom = (): number => runSimCore().ctx.rng();
 
 interface SplashSystemProps {
   playerRef: React.RefObject<VehicleRigidBodyRef | null>;

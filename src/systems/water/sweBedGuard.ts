@@ -19,7 +19,9 @@ import { SWE_MEAN_DEPTH } from './sweQuality';
  */
 export const SWE_DRY_BANK_BED = SWE_MEAN_DEPTH + 2;
 
+// run-state: session — a diagnostic count for the page (no run reads it)
 let repairedCells = 0;
+// run-state: session — warn once per page
 let warned = false;
 
 /** Replace every non-finite cell of `b` with a dry bank; returns how many were replaced. */

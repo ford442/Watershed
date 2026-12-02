@@ -9,20 +9,20 @@
  * nothing.
  */
 import { copyGameplayProfile, createGameplayProfile, type GameplayProfile } from './gameplayProfile';
+import { defineRunState } from '../../sim/core/runScope';
 
-const active: GameplayProfile = createGameplayProfile();
+const profileState = defineRunState('active-gameplay-profile', () => ({
+  active: createGameplayProfile() as GameplayProfile,
+}));
 
 /** The live profile (the same object every call; do not hold field values across steps). */
 export function getActiveGameplayProfile(): Readonly<GameplayProfile> {
-  return active;
+  const gp = profileState();
+  return gp.active;
 }
 
 /** Publish the step's profile. The gameplay-profile system and tests are the only callers. */
 export function publishActiveGameplayProfile(next: Readonly<GameplayProfile>): void {
-  copyGameplayProfile(active, next);
-}
-
-/** Back to the default biome's row (tests). */
-export function resetActiveGameplayProfileForTests(): void {
-  copyGameplayProfile(active, createGameplayProfile());
+  const gp = profileState();
+  copyGameplayProfile(gp.active, next);
 }

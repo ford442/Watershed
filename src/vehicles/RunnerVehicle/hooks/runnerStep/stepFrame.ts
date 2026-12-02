@@ -39,6 +39,7 @@ export interface StepFrame {
   damping: number;
 }
 
+// run-state: cache — one step frame per vehicle state object (the state is the run's)
 const stepFrames = new WeakMap<RunnerStepScratch, StepFrame>();
 
 export function frameFor(args: RunnerPhysicsStepArgs): StepFrame {

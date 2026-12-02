@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
 import { loadWatershedNative } from '../../systems/water/wasmLoader';
 
+// run-state: session — a path
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 /** The committed pair under public/, or a build under `WATERSHED_NATIVE_DIR` (the Debug-wasm job's). */
@@ -23,6 +24,7 @@ export function nativeDir(): string {
   return resolve(repoRoot, process.env.WATERSHED_NATIVE_DIR ?? 'public');
 }
 
+// run-state: session — the shipped WASM, loaded once per process (each run makes its own grids)
 let loading: Promise<WatershedNativeModule> | null = null;
 
 /** One module per process: a run's grids all live in it, and a campaign makes many runs. */

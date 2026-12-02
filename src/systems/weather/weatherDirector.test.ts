@@ -9,13 +9,13 @@ import {
   getDirectorRiverWeather,
   getDirectorVisualWeather,
   resetWeatherDirector,
-  resetWeatherDirectorForTests,
   setWeatherDirectorAmbient,
   stepWeatherDirector,
   tickWeatherDirector,
   weatherBroadcastOf,
 } from './weatherDirector';
 import type { WeatherBroadcast } from './weatherBroadcast';
+import { freshRun } from '../../sim/core/runScope';
 
 const SQUALL = normalizeWeatherScript([
   { atReachFraction: 0, weather: 'clear' },
@@ -25,7 +25,7 @@ const SQUALL = normalizeWeatherScript([
 
 const broadcast = (): WeatherBroadcast => ({ type: 'clear', intensity: 0, transition: 1, rippleStrength: 0 });
 
-afterEach(() => resetWeatherDirectorForTests());
+afterEach(() => freshRun());
 
 describe('blendWeather', () => {
   it('fades a weather out under its own type, in under the new one, and swaps directly', () => {

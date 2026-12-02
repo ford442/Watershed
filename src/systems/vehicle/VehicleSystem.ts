@@ -85,6 +85,7 @@ interface SteerableBody {
   setLinvel(vel: { x: number; y: number; z: number }, wake: boolean): void;
 }
 
+// run-state: scratch — written before every read, inside one call
 const _steer = { x: 0, y: 0, z: 0 };
 
 /** One step of raft steering (`moveX` −1 left … 1 right). */

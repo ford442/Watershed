@@ -433,6 +433,7 @@ function tickJumpAirborne(args: JumpStateMachineArgs): void {
 }
 
 /** The footstep cue's one payload: a step every ~2.5 m allocates nothing (#521 D). */
+// run-state: scratch — written before every read, inside one call
 const footstepCue: VehicleFootstepDetail = { material: 'rock', wet: false };
 
 /** Grounded footstep distance accumulator + material pick; the sound is the host's (`vehicle-footstep`). */

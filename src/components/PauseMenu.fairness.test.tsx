@@ -15,9 +15,9 @@ import {
   resetPersistenceForTests,
   setRivalGhost,
 } from '../systems/persistence/PersistenceSystem';
-import { resetRunSessionForTests } from '../systems/journey/runSession';
 import { importGhostFromJson } from '../systems/ghost/ghostExport';
 import { getActiveMapId } from '../utils/runContext';
+import { freshRun } from '../sim/core/runScope';
 
 const PAYLOAD = encodeGhostToBase64(
   encodeGhostSamples([{ px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 }]),
@@ -49,7 +49,7 @@ describe('PauseMenu rival fairness', () => {
   beforeEach(() => {
     localStorage.clear();
     resetPersistenceForTests();
-    resetRunSessionForTests();
+    freshRun();
   });
 
   it('shows the river being raced', () => {

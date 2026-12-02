@@ -5,6 +5,7 @@
 import { createRng } from '../../math/random';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
+// run-state: session — a visual-only stream (foam trail counts); no run step reads it
 const random = createRng(0x5a294f95);
 
 export const CRUISE_MIN_SPEED = 1.0;

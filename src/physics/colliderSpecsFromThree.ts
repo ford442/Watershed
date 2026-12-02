@@ -15,7 +15,9 @@ import type {
 type Vec3Like = { x: number; y: number; z: number };
 type EulerLike = { x: number; y: number; z: number };
 
+// run-state: scratch — written before every read, inside one call
 const tmpEuler = new THREE.Euler();
+// run-state: scratch — written before every read, inside one call
 const tmpQuat = new THREE.Quaternion();
 
 export function quatTupleFromEuler(rotation: EulerLike | undefined): QuatTuple | undefined {

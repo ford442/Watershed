@@ -11,6 +11,7 @@
 
 import * as THREE from 'three';
 import { sweBudgetForQuality, type SWEBudget } from './sweQuality';
+import { defineRunState } from '../../sim/core/runScope';
 
 // Defined in the pure sweQuality.ts so the sim worker can read it without THREE.
 export { SWE_MEAN_DEPTH } from './sweQuality';
@@ -47,12 +48,15 @@ export interface SWEHeightFieldSnapshot {
   displacementScale: number;
 }
 
-const pendingDisturbances: SWEDisturbance[] = [];
+const fieldState = defineRunState('swe-height-field', () => ({
+  pendingDisturbances: [] as SWEDisturbance[],
+  activeBudget: sweBudgetForQuality('high') as SWEBudget,
+  snapshot: emptySnapshot(sweBudgetForQuality('high')) as SWEHeightFieldSnapshot,
+}));
 
 /** The budget WaterForceSystem is currently running. */
-let activeBudget: SWEBudget = sweBudgetForQuality('high');
 
-const emptySnapshot = (): SWEHeightFieldSnapshot => ({
+const emptySnapshot = (activeBudget: SWEBudget): SWEHeightFieldSnapshot => ({
   texture: null,
   flowTexture: null,
   originX: 0,
@@ -64,16 +68,16 @@ const emptySnapshot = (): SWEHeightFieldSnapshot => ({
   displacementScale: activeBudget.displacementScale,
 });
 
-let snapshot: SWEHeightFieldSnapshot = emptySnapshot();
 
 /**
  * Publish the budget WaterForceSystem is running. When the budget is disabled,
  * queued disturbances are dropped and new ones are ignored.
  */
 export function setSWEActiveBudget(budget: SWEBudget): void {
-  activeBudget = budget;
+  const field = fieldState();
+  field.activeBudget = budget;
   if (!budget.enabled) {
-    pendingDisturbances.length = 0;
+    field.pendingDisturbances.length = 0;
   }
 }
 
@@ -84,35 +88,40 @@ export function injectSWEDisturbance(
   radius = 1.5,
   amplitude = 0.35,
 ): void {
-  if (!activeBudget.enabled) return;
+  const field = fieldState();
+  if (!field.activeBudget.enabled) return;
   // Finite at the door (#533): a NaN amplitude became a NaN η cell.
   if (!Number.isFinite(worldX) || !Number.isFinite(worldZ) || !Number.isFinite(radius) || !Number.isFinite(amplitude)) return;
-  if (pendingDisturbances.length >= MAX_PENDING_DISTURBANCES) return;
-  pendingDisturbances.push({ worldX, worldZ, radius, amplitude });
+  if (field.pendingDisturbances.length >= MAX_PENDING_DISTURBANCES) return;
+  field.pendingDisturbances.push({ worldX, worldZ, radius, amplitude });
 }
 
 /** Drain and return queued disturbances for the current frame. */
 export function consumeSWEDisturbances(): SWEDisturbance[] {
-  if (pendingDisturbances.length === 0) return [];
-  const batch = pendingDisturbances.splice(0, pendingDisturbances.length);
+  const field = fieldState();
+  if (field.pendingDisturbances.length === 0) return [];
+  const batch = field.pendingDisturbances.splice(0, field.pendingDisturbances.length);
   return batch;
 }
 
 export function getSWEHeightFieldSnapshot(): SWEHeightFieldSnapshot {
-  return snapshot;
+  const field = fieldState();
+  return field.snapshot;
 }
 
 export function updateSWEHeightFieldSnapshot(next: Partial<SWEHeightFieldSnapshot>): void {
-  snapshot = { ...snapshot, ...next };
+  const field = fieldState();
+  field.snapshot = { ...field.snapshot, ...next };
 }
 
 export function clearSWEHeightField(): void {
-  if (snapshot.texture) {
-    snapshot.texture.dispose();
+  const field = fieldState();
+  if (field.snapshot.texture) {
+    field.snapshot.texture.dispose();
   }
-  if (snapshot.flowTexture) {
-    snapshot.flowTexture.dispose();
+  if (field.snapshot.flowTexture) {
+    field.snapshot.flowTexture.dispose();
   }
-  snapshot = emptySnapshot();
-  pendingDisturbances.length = 0;
+  field.snapshot = emptySnapshot(field.activeBudget);
+  field.pendingDisturbances.length = 0;
 }

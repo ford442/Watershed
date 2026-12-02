@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SIM_DT } from '../../sim/core/SimCore';
 import { getMapAtmosphere } from '../../maps/atmosphere';
 import { useGameStore } from '../GameState';
-import { getSkyClock, resetSkyClock, resetSkyClockForTests } from './skyClock';
+import { getSkyClock, resetSkyClock } from './skyClock';
 import { createSkySimSystem } from './skySimSystem';
 import { createStoreSimCore } from '../../testing/storeSimCore';
+import { freshRun } from '../../sim/core/runScope';
 
 afterEach(() => {
-  resetSkyClockForTests();
+  freshRun();
   useGameStore.setState({ isPaused: false });
 });
 

@@ -10,10 +10,15 @@
  * segmentMeshBuild). `stepHeadless` (stepHeadless.ts) advances it frame by
  * frame the way `stepScripted` advances the page.
  *
- * Process state. The sim's modules keep their state at module level (SimCore,
- * the run session, the segment frames, the bathymetry registry, the Zustand
- * run store, the recorders), so one process holds one headless run at a time:
- * `createHeadlessRun` resets that state and `run.dispose()` releases it.
+ * Run state (#593). Every piece of state a run has — SimCore, the event bus,
+ * the input hub, the run session, the segment frames, the bathymetry registry,
+ * the game store, the recorders — lives in the run's context (`run.ctx`), not
+ * in the process. So one process holds any number of headless runs at once:
+ * each is built inside its own run, `stepHeadless` enters it for its frames,
+ * and `run.dispose()` drops it. Reading a run's state from outside a step —
+ * its splits, its store — goes through `readHeadless(run, fn)` (or `withRun`);
+ * the last run created or stepped is also left active, which is what a test
+ * that drives a single run reads.
  *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
@@ -23,24 +28,19 @@ import { PHYSICS, PLAYER_SPAWN } from '../../constants/game';
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
 import { ProceduralMapManager } from '../../systems/map/MapSystem';
 import { ChunkManager } from '../../systems/map/ChunkManager';
-import { buildSegmentFrame, authoredGapT, clearSegmentFrames, publishSegmentFrames } from '../../systems/map/segmentFrames';
-import { gameEvents } from '../../systems/events/GameEvents';
-import { useGameStore, type QualityPreset } from '../../systems/GameState';
+import { buildSegmentFrame, authoredGapT, publishSegmentFrames } from '../../systems/map/segmentFrames';
+import { runGameStore, type QualityPreset } from '../../systems/GameState';
 import {
   getActiveConditions,
   getActiveLaunchHour,
   initRunSession,
-  resetRunSessionForTests,
   type RunConditions,
 } from '../../systems/journey/runSession';
 import { DEFAULT_FORECAST_INPUTS } from '../../constants/forecast';
 import { buildForecastSamples, samplesToForecastByIndex } from '../../systems/map/flowForecast';
 import { resetScoreSystemState } from '../../systems/score/ScoreSystem';
-import { resetGhostRecording } from '../../systems/ghost/GhostRecorder';
-import { initSplitRecordingListener, resetSplitRecording } from '../../systems/ghost/SplitRecorder';
+import { initSplitRecordingListener } from '../../systems/ghost/SplitRecorder';
 import { setSegmentFlow } from '../../systems/water/segmentFlow';
-import { clearSegmentBathymetry } from '../../systems/water/bathymetrySampler';
-import { resetErosionFieldForTests } from '../../systems/water/erosionField';
 import { sampleSweStage } from '../../systems/water/sweStageProbe';
 import { loadHazardRuntime } from '../../systems/hazards/hazardSimSystem';
 import { resolveRespawnSegment } from '../../systems/survival';
@@ -52,8 +52,8 @@ import { createRunnerSimSystem } from '../../vehicles/RunnerVehicle/runnerSimSys
 import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/runnerPhysicsState';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
-import { setActiveUserRiver } from '../../systems/map/userRiverSession';
-import { simCore } from '../core/SimCore';
+import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
+import { enterRun, withRun } from '../core/runScope';
 import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rapierTypes';
 import { loadHeadlessNative } from './nativeNode';
 import { ObstacleWorld, SegmentWorld } from './segmentWorld';
@@ -90,6 +90,8 @@ export interface HeadlessFinish {
 }
 
 export interface HeadlessRun {
+  /** The run's own state (#593): its sim, events, input and every module slot. */
+  readonly ctx: RunContext;
   readonly options: Readonly<HeadlessRunOptions>;
   readonly map: ReturnType<typeof getMapDefinition>;
   readonly world: RAPIER.World;
@@ -155,6 +157,7 @@ function createPlayerBody(world: RAPIER.World): RAPIER.RigidBody {
   return body;
 }
 
+// run-state: session — `RAPIER.init()` once per process
 let rapierReady: Promise<void> | null = null;
 
 /** `RAPIER.init()` once per process. The compat build warns about its own call signature (the page's `useRapier` init does too); a campaign log is not the place for it. */
@@ -177,20 +180,24 @@ function initRapier(): Promise<void> {
 export async function createHeadlessRun(options: HeadlessRunOptions): Promise<HeadlessRun> {
   await initRapier();
   const native = options.native ?? (await loadHeadlessNative());
+  // The map's hazards are a lazy chunk; frame 0 must not race it (the page's readiness gate).
+  // Loaded before the build: everything after this is synchronous, inside the run.
+  await loadHazardRuntime();
+  // A fresh run is a clean state by construction: nothing a previous run left needs resetting.
+  const ctx = createRunContext(`headless:${options.mapId}`);
+  const run = withRun(ctx.run, () => buildHeadlessRun(ctx, options, native));
+  // The last run created is the active one (a single-run test reads its modules directly).
+  enterRun(ctx.run);
+  return run;
+}
+
+function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: WatershedNativeModule): HeadlessRun {
   const quality = options.quality ?? 'medium';
   const map = getMapDefinition(options.mapId);
+  const store = runGameStore(ctx.run).hook;
+  const { sim, events } = ctx;
 
-  // --- A clean process state --------------------------------------------
-  simCore.resetForTests();
-  resetErosionFieldForTests();
-  clearSegmentFrames();
-  clearSegmentBathymetry();
-  resetRunSessionForTests();
-  resetGhostRecording();
-  resetSplitRecording();
-  useGameStore.getState().resetGameState();
-  useGameStore.getState().setSettings({ quality });
-  setActiveUserRiver(null);
+  store.getState().setSettings({ quality });
   setVehicleOverride('runner');
   setProceduralSeedOverride(options.seed ?? null);
 
@@ -202,11 +209,11 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
     placedCacheIds: [],
     journeyMode: 'single',
   });
-  const game = useGameStore.getState();
+  const game = store.getState();
   game.setCurrentSegmentIndex(map.startIndex);
   game.setRespawnSegmentIndex(map.startIndex);
   game.setWaterfallGravityMultiplier(1.0);
-  useGameStore.setState({ currentBiome: map.initialBiome, isPaused: false });
+  store.setState({ currentBiome: map.initialBiome, isPaused: false });
   game.setWeather(CLEAR_WEATHER);
   // A first run's flow is the module default until a segment is entered (resetRunSession, which
   // sets a map's own, runs on a restart only).
@@ -256,10 +263,10 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
     if (journeyHandled.has(index)) return;
     const cfg = mapManager.getChunkConfig?.(index);
     if (cfg?.journeyComplete) journeyHandled.add(index);
-    if (cfg?.journeyComplete && !useGameStore.getState().isJourneyComplete) {
-      finish = { segmentIndex: index, stepIndex: simCore.ctx.stepIndex };
+    if (cfg?.journeyComplete && !store.getState().isJourneyComplete) {
+      finish = { segmentIndex: index, stepIndex: sim.ctx.stepIndex };
       // The page's non-seamless finish also commits the timed best to storage; a headless run keeps none.
-      useGameStore.getState().setJourneyComplete();
+      store.getState().setJourneyComplete();
     }
   };
 
@@ -284,7 +291,7 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
         dirty = true;
       },
       onBiomeChange: (biome) => {
-        useGameStore.setState({ currentBiome: biome });
+        store.setState({ currentBiome: biome });
       },
       onSegmentEnter: (index) => {
         const entered = chunk.getActiveSegments().find((s) => s.id === index);
@@ -292,7 +299,7 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
         const cfg = mapManager.getChunkConfig?.(index);
         const slipperiness = (cfg?.slipperiness ?? 0) + (entered?.slipperinessAdd ?? 0);
         setSegmentFlow(flowSpeed, slipperiness);
-        gameEvents.emit('segment-enter', {
+        events.emit('segment-enter', {
           segmentIndex: index,
           flowSpeed,
           gravityMultiplier: entered?.gravityMultiplier,
@@ -310,25 +317,25 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
 
   // The store-writing half of the page's segment events (useExperienceLifecycle), as plain handlers.
   const offs = [
-    gameEvents.on('segment-enter', (detail) => {
-      const store = useGameStore.getState();
+    events.on('segment-enter', (detail) => {
+      const state = store.getState();
       const index = detail.segmentIndex;
-      store.setCurrentSegmentIndex(index);
+      state.setCurrentSegmentIndex(index);
       const survivalMeta = getMapSurvivalMetadata(options.mapId);
-      store.setRespawnSegmentIndex(resolveRespawnSegment(survivalMeta.checkpoints ?? [], index));
-      if (detail.gravityMultiplier !== undefined) store.setWaterfallGravityMultiplier(detail.gravityMultiplier);
-      else if (index === 14) store.setWaterfallGravityMultiplier(1.45);
-      else if (index === 15) store.setWaterfallGravityMultiplier(1.0);
-      else if (index >= 23 && index <= 29) store.setWaterfallGravityMultiplier(1.2);
-      else if (index === 30) store.setWaterfallGravityMultiplier(1.0);
+      state.setRespawnSegmentIndex(resolveRespawnSegment(survivalMeta.checkpoints ?? [], index));
+      if (detail.gravityMultiplier !== undefined) state.setWaterfallGravityMultiplier(detail.gravityMultiplier);
+      else if (index === 14) state.setWaterfallGravityMultiplier(1.45);
+      else if (index === 15) state.setWaterfallGravityMultiplier(1.0);
+      else if (index >= 23 && index <= 29) state.setWaterfallGravityMultiplier(1.2);
+      else if (index === 30) state.setWaterfallGravityMultiplier(1.0);
     }),
-    gameEvents.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
-      useGameStore.getState().setSpawnPoint(segmentIndex, spawnPoint);
+    events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
+      store.getState().setSpawnPoint(segmentIndex, spawnPoint);
     }),
-    gameEvents.on('segment-spawns', ({ points }) => {
-      if (Object.keys(points).length > 0) useGameStore.getState().setSpawnPoints(points);
+    events.on('segment-spawns', ({ points }) => {
+      if (Object.keys(points).length > 0) store.getState().setSpawnPoints(points);
     }),
-    gameEvents.on('watershed-run-reset', () => simCore.reset()),
+    events.on('watershed-run-reset', () => sim.reset()),
   ];
   initSplitRecordingListener();
 
@@ -346,15 +353,15 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
       throw error instanceof Error ? error : new Error(String(error));
     },
   };
-  for (const system of createSimSystems(stages)) simCore.register(system);
+  for (const system of createSimSystems(stages)) sim.register(system);
   const eventQueue = new RAPIER.EventQueue(false);
-  simCore.register(
+  sim.register(
     createRapierWorldSimSystem((dt) => {
       world.timestep = dt;
       world.step(eventQueue);
     }),
   );
-  simCore.register(
+  sim.register(
     createRunnerSimSystem({
       world: world as unknown as RapierWorld,
       rapier: RAPIER as unknown as RapierNamespace,
@@ -366,23 +373,21 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
     }),
   );
   // TrackManager's `useVehicleTunerSim` (#577 A.2): the tuner right after the vehicle step.
-  simCore.register(
+  sim.register(
     createVehicleTunerSimSystem({
       world: world as unknown as RapierWorld,
       rapier: RAPIER as unknown as RapierNamespace,
       getBody: () => body as unknown as TunedBody,
     }),
   );
-  simCore.ctx.water.stageAt = sampleSweStage;
-  simCore.ctx.game = { state: () => useGameStore.getState() };
-
-  // The map's hazards are a lazy chunk; frame 0 must not race it (the page's readiness gate).
-  await loadHazardRuntime();
+  sim.ctx.water.stageAt = sampleSweStage;
+  sim.ctx.game = { state: () => store.getState() };
 
   // The page's mount effect: score / ghost recording / split recorder reset, the sim clock to zero.
   resetScoreSystemState();
 
   const run: HeadlessRun = {
+    ctx,
     options,
     map,
     world,
@@ -410,25 +415,26 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
       dirty = next;
     },
     commit() {
-      if (dirty) {
-        syncPool();
-        dirty = false;
-      }
-      segmentWorld.refreshErosion();
+      withRun(ctx.run, () => {
+        if (dirty) {
+          syncPool();
+          dirty = false;
+        }
+        segmentWorld.refreshErosion();
+      });
     },
     dispose() {
-      for (const off of offs) off();
-      water.dispose();
-      obstacles?.dispose();
-      segmentWorld.dispose();
-      chunk.dispose();
-      clearSegmentFrames();
-      clearSegmentBathymetry();
-      resetErosionFieldForTests();
-      resetGhostRecording();
-      resetSplitRecording();
-      simCore.resetForTests();
+      if (ctx.run.disposed) return;
+      withRun(ctx.run, () => {
+        for (const off of offs) off();
+        water.dispose();
+        obstacles?.dispose();
+        segmentWorld.dispose();
+        chunk.dispose();
+      });
       world.free();
+      // Dropping the run is the whole reset: its frames, beds, erosion, recorders, store and core go with it.
+      disposeRunContext(ctx);
     },
   };
   return run;

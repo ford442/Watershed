@@ -27,6 +27,7 @@ import { clamp01, lerp, smoothstep } from '../../math/scalar';
 import { CLEAR_WEATHER, type RunWeather } from '../map/weatherInflow';
 import type { WeatherBroadcast } from './weatherBroadcast';
 import { constantWeatherScript, type WeatherScript } from './weatherScript';
+import { defineRunState } from '../../sim/core/runScope';
 
 /** Intensity of the glacial biomes' ambient snow (visual only). */
 export const GLACIAL_AMBIENT_SNOW = 0.65;
@@ -161,7 +162,9 @@ export function weatherBroadcastOf(state: WeatherDirectorState, out: WeatherBroa
 // The run's director (one per run session)
 // ---------------------------------------------------------------------------
 
-let director: WeatherDirectorState = createWeatherDirectorState();
+const directorState = defineRunState('weather-director', () => ({
+  director: createWeatherDirectorState() as WeatherDirectorState,
+}));
 
 /**
  * Start the director on a new run's script. Step 0 is taken at once, so the
@@ -169,11 +172,12 @@ let director: WeatherDirectorState = createWeatherDirectorState();
  * on it, and the hull and surface read it at mount).
  */
 export function resetWeatherDirector(script: WeatherScript): WeatherDirectorState {
-  const ambient = director.ambient;
-  director = createWeatherDirectorState(script);
-  director.ambient = ambient;
-  stepWeatherDirector(director, 0, 0);
-  return director;
+  const w = directorState();
+  const ambient = w.director.ambient;
+  w.director = createWeatherDirectorState(script);
+  w.director.ambient = ambient;
+  stepWeatherDirector(w.director, 0, 0);
+  return w.director;
 }
 
 /**
@@ -181,32 +185,36 @@ export function resetWeatherDirector(script: WeatherScript): WeatherDirectorStat
  * weather it has, and the next map's first step ramps from it.
  */
 export function continueWeatherDirector(script: WeatherScript): void {
-  const carried = { ...director.river };
-  const elapsed = director.elapsed;
-  const ambient = director.ambient;
-  director = createWeatherDirectorState(script);
-  director.river = carried;
-  director.from = { ...carried };
-  director.elapsed = elapsed;
-  director.ambient = ambient;
+  const w = directorState();
+  const carried = { ...w.director.river };
+  const elapsed = w.director.elapsed;
+  const ambient = w.director.ambient;
+  w.director = createWeatherDirectorState(script);
+  w.director.river = carried;
+  w.director.from = { ...carried };
+  w.director.elapsed = elapsed;
+  w.director.ambient = ambient;
 }
 
 export function getWeatherDirector(): Readonly<WeatherDirectorState> {
-  return director;
+  const w = directorState();
+  return w.director;
 }
 
 /** Advance the run's director (the SimCore `weather-director` system, once per sim step). */
 export function tickWeatherDirector(reachFraction: number, dtSec: number): void {
-  stepWeatherDirector(director, reachFraction, dtSec);
+  const w = directorState();
+  stepWeatherDirector(w.director, reachFraction, dtSec);
 }
 
 /** Ambient weather for the scene (reach manifest, glacial snow); null clears it. */
 export function setWeatherDirectorAmbient(weather: RunWeather | null): void {
+  const w = directorState();
   if (!weather || weather.type === 'clear' || !(weather.intensity > 0)) {
-    director.ambient = null;
+    w.director.ambient = null;
     return;
   }
-  director.ambient = { type: weather.type, intensity: clamp01(weather.intensity) };
+  w.director.ambient = { type: weather.type, intensity: clamp01(weather.intensity) };
 }
 
 /** The ambient weather a biome brings on its own (glacial snow), or null. */
@@ -216,19 +224,18 @@ export function biomeAmbientWeather(biomeId: string): RunWeather | null {
 
 /** The river's weather right now. */
 export function getDirectorRiverWeather(): Readonly<RunWeather> {
-  return director.river;
+  const w = directorState();
+  return w.director.river;
 }
 
 /** Map segment the river weather sits over (lateral inflow), or null for the head. */
 export function getDirectorOverSegment(): number | null {
-  return director.overSegment;
+  const w = directorState();
+  return w.director.overSegment;
 }
 
 /** The scene's weather right now. */
 export function getDirectorVisualWeather(): Readonly<RunWeather> {
-  return visualWeather(director);
-}
-
-export function resetWeatherDirectorForTests(): void {
-  director = createWeatherDirectorState();
+  const w = directorState();
+  return visualWeather(w.director);
 }

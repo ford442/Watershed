@@ -3,7 +3,9 @@
 import type { WatershedNativeModule } from '../systems/water/wasmAbi';
 import { loadWatershedNativeWithRetry, type NativeLoadOptions } from '../systems/water/wasmLoader';
 
+// run-state: session — worker-local WASM module
 let modulePromise: Promise<WatershedNativeModule | null> | null = null;
+// run-state: session — worker-local WASM module
 let lastInitError: string | null = null;
 
 /** Why the last `getWorkerWasm` returned null (the message the HUD classifies), or null. */

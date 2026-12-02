@@ -10,8 +10,11 @@
 import { useSettingsStore } from './useSettingsStore';
 import { createComfortEffective, deriveComfortInto, type ComfortEffective } from './comfort';
 
+// run-state: session — the comfort settings in effect
 const cache: ComfortEffective = createComfortEffective();
+// run-state: session — the OS reduced-motion preference
 let osReduced = false;
+// run-state: session — the media-query listener, wired once
 let started = false;
 
 function recompute(): void {

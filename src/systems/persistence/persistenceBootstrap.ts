@@ -12,8 +12,10 @@ import {
   type PersistencePayload,
 } from './PersistenceSystem';
 
+// run-state: session — the page's settings persistence, wired once
 let unsubscribeStore: (() => void) | null = null;
 const PERSIST_DEBOUNCE_MS = 400;
+// run-state: session — the debounced settings write
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 function schedulePreferencePersist(mutator: (data: PersistencePayload) => void): void {

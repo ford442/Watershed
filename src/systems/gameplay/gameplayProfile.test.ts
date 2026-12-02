@@ -13,8 +13,7 @@ import {
 } from './gameplayProfile';
 import {
   getActiveGameplayProfile,
-  resetActiveGameplayProfileForTests,
-} from './activeGameplayProfile';
+  } from './activeGameplayProfile';
 
 const live = vi.hoisted(() => ({
   manager: null as null | { biome: string; gameplay: unknown },
@@ -31,6 +30,7 @@ vi.mock('../map/ChunkManager', async (importOriginal) => ({
 
 import { createGameplayProfileSimSystem, GAMEPLAY_PROFILE_BLEND_SEC } from './gameplaySimSystem';
 import { createStoreSimCore } from '../../testing/storeSimCore';
+import { freshRun } from '../../sim/core/runScope';
 
 /** The live treadmill committed `biome` with `gameplay` (the store follows, as BiomeProvider does). */
 function commit(biome: string, gameplay: unknown = BIOME_GAMEPLAY_PROFILES[biome as keyof typeof BIOME_GAMEPLAY_PROFILES]) {
@@ -81,7 +81,7 @@ describe('gameplay-profile sim system', () => {
   let core: SimCore;
 
   beforeEach(() => {
-    resetActiveGameplayProfileForTests();
+    freshRun();
     live.manager = null;
     useGameStore.setState({ currentBiome: 'canyonSummer' });
     core = createStoreSimCore();
@@ -122,7 +122,7 @@ describe('gameplay-profile sim system', () => {
 
   it('blends in sim time when given a window, the same at any frame rate', () => {
     const sample = (frameDelta: number) => {
-      resetActiveGameplayProfileForTests();
+      freshRun();
       const c = createStoreSimCore();
       c.register(createGameplayProfileSimSystem({ blendSec: 1 }));
       commit('canyonSummer');

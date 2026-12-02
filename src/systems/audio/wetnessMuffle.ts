@@ -51,6 +51,7 @@ export function wetnessMuffleParams(multiplier: number): WetnessMuffle {
   return { gain, cutoffHz, wet };
 }
 
+// run-state: session — the page's SFX output level (a run writes it; nothing a run steps reads it)
 let currentMultiplier = 1;
 
 /** Called by the survival tick each frame with the freshly derived modifier. */

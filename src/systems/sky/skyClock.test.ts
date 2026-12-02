@@ -7,15 +7,15 @@ import {
   getSkyClock,
   getSkyPhase,
   resetSkyClock,
-  resetSkyClockForTests,
   setSkyAtmosphere,
   subscribeSkyPhase,
   tickSkyClock,
   type SkyPhase,
 } from './skyClock';
 import { updateFlowingWaterUniforms } from '../../components/waterUniforms';
+import { freshRun } from '../../sim/core/runScope';
 
-afterEach(() => resetSkyClockForTests());
+afterEach(() => freshRun());
 
 function snapshot(hour: number, mapId = 'glacial') {
   resetSkyClock(hour, getMapAtmosphere(mapId));

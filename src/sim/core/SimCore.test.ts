@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { NO_DEBUG_SINK, SIM_DT, SIM_MAX_SUBSTEPS, SIM_RNG_SEED, SimCore, type SimSystem } from './SimCore';
+import { NO_DEBUG_SINK, SIM_DT, SIM_MAX_SUBSTEPS, SIM_RNG_SEED, SimCore, runSimCore, type SimSystem } from './SimCore';
 import { createRng } from '../../math/random';
+import { createRun } from './runScope';
 
 function recorder(id: string, order: number, log: string[]): SimSystem {
   return { id, order, step: (_ctx, dt) => void log.push(`${id}:${dt === SIM_DT ? 'dt' : dt}`) };
@@ -149,15 +150,16 @@ describe('SimContext rng', () => {
 });
 
 describe('SimCore debug sink (#556 A.1)', () => {
-  it('holds the silent sink until a host binds one, and resetForTests restores it', () => {
+  it('holds the silent sink until a host binds one, and a fresh run\'s core starts silent again', () => {
     const core = new SimCore();
     expect(core.ctx.debug).toBe(NO_DEBUG_SINK);
     const seen: unknown[] = [];
     core.ctx.debug = { physicsDebug: (snapshot) => void seen.push(snapshot) };
     core.ctx.debug.physicsDebug({ a: 1 });
     expect(seen).toEqual([{ a: 1 }]);
-    core.resetForTests();
-    expect(core.ctx.debug).toBe(NO_DEBUG_SINK);
-    expect(() => core.ctx.debug.physicsDebug({})).not.toThrow();
+    // "Back to a just-constructed core" is a new run's core (#593: no resetForTests).
+    const next = runSimCore(createRun('next'));
+    expect(next.ctx.debug).toBe(NO_DEBUG_SINK);
+    expect(() => next.ctx.debug.physicsDebug({})).not.toThrow();
   });
 });
