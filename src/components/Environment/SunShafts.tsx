@@ -6,6 +6,8 @@ import { SUN_DISTANCE, useSunPosition } from '../../systems/lighting/SunPosition
 
 import type { BiomeDecorationTransform, WeatherAwareDecorationProps } from './types';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
+import type { MaterialBackend } from '../../rendering/materialBackend';
+import { createParticleGeometry, createParticleObject } from '../../materials/particles';
 import { createSunShaftMaterial, createSunShaftMoteMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/dual/materialUniformBag';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
@@ -24,7 +26,7 @@ const MAX_DUST_SHAFTS = 24;
 // Build a static GPU-driven dust mote field scattered through each shaft's
 // cylindrical volume. Motion (rise + drift + twinkle) is computed entirely in
 // the vertex shader from per-vertex attributes, so no per-frame CPU work.
-const buildDustMotes = (transforms: BiomeDecorationTransform[]): THREE.BufferGeometry => {
+const buildDustMotes = (backend: MaterialBackend, transforms: BiomeDecorationTransform[]): THREE.BufferGeometry => {
   const shaftCount = Math.min(transforms.length, MAX_DUST_SHAFTS);
   const total = shaftCount * MOTES_PER_SHAFT;
 
@@ -68,13 +70,13 @@ const buildDustMotes = (transforms: BiomeDecorationTransform[]): THREE.BufferGeo
     }
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(basePositions, 3));
-  geo.setAttribute('aHeight', new THREE.BufferAttribute(heights, 1));
-  geo.setAttribute('aRadius', new THREE.BufferAttribute(radii, 1));
-  geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-  geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
-  return geo;
+  return createParticleGeometry(backend, {
+    position: new THREE.BufferAttribute(basePositions, 3),
+    aHeight: new THREE.BufferAttribute(heights, 1),
+    aRadius: new THREE.BufferAttribute(radii, 1),
+    aPhase: new THREE.BufferAttribute(phases, 1),
+    aSpeed: new THREE.BufferAttribute(speeds, 1),
+  });
 };
 
 export default function SunShafts({
@@ -84,7 +86,6 @@ export default function SunShafts({
 }: WeatherAwareDecorationProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const dustRef = useRef<THREE.InstancedMesh>(null);
-  const motesRef = useRef<THREE.Points>(null);
   const { camera } = useThree();
   const timeOfDay = useBiomeTimeOfDay();
   const { sunDirection } = useSunPosition();
@@ -124,16 +125,27 @@ export default function SunShafts({
     side: THREE.DoubleSide,
   }), []);
 
-  const moteGeometry = useMemo(() => (transforms ? buildDustMotes(transforms) : null), [transforms]);
+  const materialBackend = useMemo(() => resolveMaterialBackend().backend, []);
+  const moteGeometry = useMemo(
+    () => (transforms ? buildDustMotes(materialBackend, transforms) : null),
+    [materialBackend, transforms],
+  );
   const moteMaterial = useMemo(
     () =>
-      createSunShaftMoteMaterial(resolveMaterialBackend().backend, {
+      createSunShaftMoteMaterial(materialBackend, {
         colorBase: new THREE.Color('#fff6d8'),
         opacity: isSlotCanyon ? 0.55 : 0.35,
         flowSpeed,
       }),
-    [flowSpeed, isSlotCanyon],
+    [flowSpeed, isSlotCanyon, materialBackend],
   );
+  // Points on GLSL, instanced point sprites on TSL (materials/particles.ts).
+  const moteObject = useMemo(() => {
+    if (!moteGeometry) return null;
+    const object = createParticleObject(moteGeometry, moteMaterial);
+    object.renderOrder = 3;
+    return object;
+  }, [moteGeometry, moteMaterial]);
 
   useFrame((state) => {
     const dt = Math.max(0.0001, state.clock.getDelta());
@@ -213,9 +225,7 @@ export default function SunShafts({
         frustumCulled={false}
         renderOrder={2}
       />
-      {moteGeometry && (
-        <points ref={motesRef} geometry={moteGeometry} material={moteMaterial} frustumCulled={false} renderOrder={3} />
-      )}
+      {moteObject && <primitive object={moteObject} />}
     </group>
   );
 }

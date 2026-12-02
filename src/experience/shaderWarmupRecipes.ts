@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { WATER_LEVEL, WALL_WATERLINE_Y } from '../constants/game';
 import { createRiverSurfaceMaterial } from '../materials/river/createRiverSurfaceMaterial';
 import { createWaterMaterial } from '../materials/water/createWaterMaterial';
+import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
 import { createSplashBowWaveMaterial } from '../materials/vfx/createVfxMaterials';
 import { createRockSurfaceMaterial, createTreeSurfaceMaterial } from '../materials/foliage/createFoliageSurfaceMaterial';
@@ -80,13 +81,27 @@ function instanced(material: THREE.Material, withColor: boolean): THREE.Instance
   return mesh;
 }
 
-function points(material: THREE.Material): THREE.Points {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
-  const object = new THREE.Points(geometry, material);
-  object.frustumCulled = false;
-  return object;
+/**
+ * One particle, drawn the way the host draws its layer (`materials/particles.ts`:
+ * `THREE.Points` on GLSL, the instanced quad on TSL — a different program), with
+ * every per-particle attribute the material reads (`itemSize` per name).
+ */
+function points(
+  backend: MaterialBackend,
+  material: THREE.Material,
+  attributes: Record<string, number>,
+): THREE.Object3D {
+  const layer: Record<string, THREE.BufferAttribute> = {
+    position: new THREE.BufferAttribute(new Float32Array(3), 3),
+  };
+  for (const [name, itemSize] of Object.entries(attributes)) {
+    layer[name] = new THREE.BufferAttribute(new Float32Array(itemSize), itemSize);
+  }
+  return createParticleObject(createParticleGeometry(backend, layer), material);
 }
+
+const FALLING_PARTICLE = { offset: 1, speedVar: 1 };
+const SPLASH_PARTICLE = { spawnTime: 1, origin: 3, duration: 1, size: 1 };
 
 function water(backend: MaterialBackend, hasFlowMap: boolean): THREE.Mesh {
   const { material } = createWaterMaterial({
@@ -159,9 +174,18 @@ export function shaderWarmupRecipes(backend: MaterialBackend): ShaderWarmupRecip
     },
     { id: 'water', build: () => water(backend, false) },
     { id: 'water-flowmap', build: () => water(backend, true) },
-    { id: 'weather-rain', build: () => points(createWeatherParticleMaterial(backend, { kind: 'rain' })) },
-    { id: 'weather-snow', build: () => points(createWeatherParticleMaterial(backend, { kind: 'snow' })) },
-    { id: 'weather-splash', build: () => points(createWeatherParticleMaterial(backend, { kind: 'splash' })) },
+    {
+      id: 'weather-rain',
+      build: () => points(backend, createWeatherParticleMaterial(backend, { kind: 'rain' }), FALLING_PARTICLE),
+    },
+    {
+      id: 'weather-snow',
+      build: () => points(backend, createWeatherParticleMaterial(backend, { kind: 'snow' }), FALLING_PARTICLE),
+    },
+    {
+      id: 'weather-splash',
+      build: () => points(backend, createWeatherParticleMaterial(backend, { kind: 'splash' }), SPLASH_PARTICLE),
+    },
     { id: 'splash-bow-wave', build: () => quad(createSplashBowWaveMaterial(backend)) },
     {
       id: 'standard',

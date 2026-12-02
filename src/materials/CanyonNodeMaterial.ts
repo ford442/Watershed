@@ -271,7 +271,9 @@ export function createCanyonNodeMaterial(options: CanyonMaterialOptions = {}): M
     soilColor: uniform(new THREE.Color(biomeAdapt.soilColor)),
   };
 
-  const material = new MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  // The GLSL canyon (CanyonMaterial.ts) is a ShaderMaterial, which never fogs;
+  // node materials do by default (#594 B.2).
+  const material = new MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
   material.lights = false;
   material.colorNode = buildCanyonColorNode(uniforms);
   material.userData.canyonUniforms = uniforms;

@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../systems/water/sweBackend', () => ({
-  resolveSweSimBackendDecision: vi.fn(() => ({ backend: 'wasm-worker', reason: 'no-webgpu-device' })),
+  resolveSweSimBackendDecision: vi.fn(() => ({ backend: 'wasm-worker', reason: 'default-wasm' })),
 }));
 vi.mock('./createSimWorkerProxy', () => ({ getSimWorkerProxy: vi.fn() }));
 
@@ -43,7 +43,7 @@ describe('linkPhysicsToSim', () => {
   it('does nothing off the wasm-worker backend, after a failed handshake, or after cancel', async () => {
     const physics = { connectSim: vi.fn(() => Promise.resolve()) };
 
-    vi.mocked(resolveSweSimBackendDecision).mockReturnValueOnce({ backend: 'wgsl', reason: 'native-webgpu' });
+    vi.mocked(resolveSweSimBackendDecision).mockReturnValueOnce({ backend: 'wgsl', reason: 'query-wgsl' });
     linkPhysicsToSim(physics);
     expect(getSimWorkerProxy).not.toHaveBeenCalled();
 
