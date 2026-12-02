@@ -51,6 +51,7 @@
     "native:compdb": "cd emscripten && bash build.sh --compdb",
     "test:wasm:parity": "WATERSHED_WASM_INTEGRATION=1 vitest run src/physics/__tests__/waterForceParity.test.ts",
     "test:wgsl": "node verification/swe_wgsl_parity.mjs",
+    "test:particle-compute": "node verification/particle_compute_parity.mjs",
     "test:post-parity": "node verification/post_parity.mjs",
     "test:warmup-report": "node verification/shader_warmup_report.mjs",
     "test:native": "cmake -S emscripten -B emscripten/build-host && cmake --build emscripten/build-host && emscripten/build-host/watershed_host_smoke",

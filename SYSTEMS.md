@@ -411,8 +411,11 @@ quality logic).
 
 **Purpose:** Sole player/raft water-contact VFX owner — entry/exit splash arcs, rate-limited
 cruise splash near the surface, foam trail while submerged at speed, raft mist crown, and
-raft bow-wave mesh. All particles draw from pre-allocated `ParticlePool`s. SWE height-field
-disturbances inject only on this path via `injectSWEDisturbance`.
+raft bow-wave mesh. All particles draw from pre-allocated `ParticlePool`s — or, on a node
+renderer that can run compute, from GPU particle fields (`createSplashGpu` in `rendering/compute/particleRecipes.ts`, #595 A.1; gate in
+`rendering/compute/particleComputeGate.ts`, details in RENDERER.md *GPU particles*). SWE height-field
+disturbances inject only on this path via `injectSWEDisturbance`, decided before either particle
+path runs, so the sim sees the same run on both.
 
 **Runs in:** React render (component) + `useFrame` (particle update + instanced mesh write).
 Mounted inside Rapier `<Physics>` by `WaterPhysicsEffects` in `src/experience/WaterStack.tsx`.
@@ -437,7 +440,8 @@ Mounted inside Rapier `<Physics>` by `WaterPhysicsEffects` in `src/experience/Wa
 - `maxVelocity?` — default `15`; scales cruise intensity and bow-wave height
 
 **Produces:**
-- One splash/foam `<instancedMesh>` capped at `useLOD().config.maxParticles` (200 / 500 / 700 / 2000)
+- One splash/foam `<instancedMesh>` capped at `useLOD().config.maxParticles` (200 / 500 / 700 / 2000);
+  on the GPU path one splash/foam field of that capacity and one mist field, a burst per spawn
 - Splash arc on water entry (intensity 1.0) and exit (0.5), with SWE inject
 - Rate-limited cruise splash when near water and speed > 1 m/s (suppressed on entry/exit frames)
 - Foam trail while submerged at speed > 2 m/s (occasional SWE inject)

@@ -6,6 +6,7 @@
     "src/debug/postParity.ts",
     "src/debug/hostParity.ts",
     "src/systems/water/sweParity.ts",
+    "src/rendering/compute/particleParity.ts",
     "scripts/generate-sounds.mjs",
     "scripts/author/raft-hull.mjs"
   ],
@@ -23,6 +24,9 @@
   ],
   "ignoreIssues": {
     "src/materials/**/*NodeMaterial*.ts": [
+      "exports"
+    ],
+    "src/rendering/compute/particleRecipes.ts": [
       "exports"
     ],
     "src/systems/water/wasmAbi.generated.ts": [

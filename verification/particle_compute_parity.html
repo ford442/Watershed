@@ -1,0 +1,32 @@
+<!doctype html>
+<!--
+  GPU particle compute parity harness (#595 A.1). Driven by
+  verification/particle_compute_parity.mjs; served by a Vite dev server so the
+  TypeScript modules load untranspiled.
+-->
+<html>
+  <head><meta charset="utf-8" /><link rel="icon" href="data:," /><title>Particle compute parity</title></head>
+  <body>
+    <pre id="out">running…</pre>
+    <script type="module">
+      import { runParticleParitySuite } from '/src/rendering/compute/particleParity.ts';
+
+      const out = document.getElementById('out');
+      try {
+        const adapter = navigator.gpu ? await navigator.gpu.requestAdapter() : null;
+        // WebGL2 first: on SwiftShader a WebGL2 context asked for after a WebGPU
+        // device was made on the page can come back null.
+        const backends = adapter ? ['webgl2', 'webgpu'] : ['webgl2'];
+        const results = await runParticleParitySuite(backends);
+        window.__particleParity = {
+          results,
+          adapter: adapter ? adapter.info?.description || adapter.info?.vendor || '(unnamed)' : null,
+        };
+        out.textContent = JSON.stringify(results, null, 2);
+      } catch (error) {
+        window.__particleParity = { error: String((error && error.stack) || error) };
+        out.textContent = window.__particleParity.error;
+      }
+    </script>
+  </body>
+</html>

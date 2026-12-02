@@ -3,7 +3,8 @@
  *
  * Dynamic weather effects for Watershed:
  * - Rain particles (Points + custom shader)
- * - Water surface splash particles
+ * - Water surface splash particles (a GPU particle field on a compute-capable
+ *   node renderer, #595 A.1; spawn-time attributes written here otherwise)
  * - Dynamic fog density and color
  * - Dynamic lighting adjustments
  *
@@ -26,6 +27,7 @@ import { getAudioManager } from '../systems/audio/AudioSystem';
 import { getActiveLaunchHour } from '../systems/journey/runSession';
 import { getActiveMapId } from '../utils/runContext';
 import { createRng } from '../math/random';
+import { useParticleGpu } from '../rendering/compute/useParticleGpu';
 import type { VehicleRigidBodyRef } from '../experience/types';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
@@ -199,6 +201,15 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
     [splashGeometry, splashMaterial],
   );
 
+  // GPU rain splashes (#595 A.1): a burst per frame instead of attribute writes
+  // (`createRainSplashGpu`, rendering/compute/particleRecipes.ts).
+  const gpu = useParticleGpu();
+  const splashGpu = useMemo(
+    () => (gpu ? gpu.recipes.createRainSplashGpu(WEATHER_CONFIG.rain.splashCount) : null),
+    [gpu],
+  );
+  useEffect(() => () => splashGpu?.dispose(), [splashGpu]);
+
   // Capture base lighting from scene on first render
   useEffect(() => {
     scene.traverse((obj) => {
@@ -279,15 +290,28 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
 
     {
       const showSplash = (weatherType === 'rain' || weatherType === 'storm') && t > 0.05;
-      writeBag(splashMaterial, {
-        time: state.clock.elapsedTime,
-        globalAlpha: showSplash
-          ? t * WEATHER_CONFIG.rain.splashBrightness * (weatherType === 'storm' ? 1.4 : 1)
-          : 0,
-      });
+      const splashAlpha = showSplash
+        ? t * WEATHER_CONFIG.rain.splashBrightness * (weatherType === 'storm' ? 1.4 : 1)
+        : 0;
+      writeBag(splashMaterial, { time: state.clock.elapsedTime, globalAlpha: splashAlpha });
       splashObject.visible = showSplash;
 
-      if (showSplash) {
+      if (gpu && splashGpu) {
+        splashGpu.material.userData.uniforms.globalAlpha.value = splashAlpha;
+        splashGpu.mesh.visible = showSplash;
+        const spawnRate = showSplash ? Math.floor((weatherType === 'storm' ? 18 : 8) * t * intensityRef.current) : 0;
+        if (spawnRate > 0) {
+          splashGpu.emit(
+            playerPos,
+            WATER_LEVEL,
+            WEATHER_CONFIG.rain.spawnWidth * 0.4,
+            WEATHER_CONFIG.rain.spawnLength * 0.4,
+            spawnRate,
+            random(),
+          );
+        }
+        splashGpu.step(gpu.renderer, delta);
+      } else if (showSplash) {
         // Spawn new splashes around player
         const spawnRate = Math.floor(
           (weatherType === 'storm' ? 18 : 8) * t * intensityRef.current
@@ -441,7 +465,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
     <>
       <primitive object={rainObject} />
       <primitive object={snowObject} />
-      <primitive object={splashObject} />
+      <primitive object={splashGpu ? splashGpu.mesh : splashObject} />
     </>
   );
 }

@@ -63,6 +63,20 @@ export function createParticleGeometry(
   return geometry;
 }
 
+/**
+ * The bare instanced quad: `instanceCount` sprites whose per-particle data
+ * comes from somewhere other than geometry attributes — the GPU particle
+ * field's storage planes (`rendering/compute/particleDraw.ts`, #595 A.1).
+ */
+export function createSpriteQuadGeometry(instanceCount: number): THREE.InstancedBufferGeometry {
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(QUAD_CORNERS, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(QUAD_UVS, 2));
+  geometry.setIndex(QUAD_INDEX);
+  geometry.instanceCount = instanceCount;
+  return geometry;
+}
+
 /** The per-particle centres, whichever backend built the geometry. */
 export function particleCenters(geometry: THREE.BufferGeometry): THREE.BufferAttribute {
   const attribute = geometry.getAttribute(

@@ -2,7 +2,9 @@
  * PillarDustVFX — dust burst when a crumbling pillar shatters.
  *
  * Uses the same ParticlePool pipeline as SplashSystem; listens for pillarBreak
- * events so Rock columns stay decoupled from the VFX renderer.
+ * events so Rock columns stay decoupled from the VFX renderer. On a node
+ * renderer that can run compute, a burst is one GPU field spawn instead
+ * (#595 A.1) and nothing is stepped or uploaded per particle.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -13,6 +15,7 @@ import { gameEvents } from '../../systems/events/GameEvents';
 import { SurfaceMaterial } from '../../systems/vehicle/VehicleSystem';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
 import { createRng } from '../../math/random';
+import { useParticleGpu } from '../../rendering/compute/useParticleGpu';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
 const random = createRng(0x0eafa63f);
@@ -20,6 +23,10 @@ const random = createRng(0x0eafa63f);
 const DUST_POOL_SIZE = 120;
 const DUST_POOL_MAX = 400;
 const MAX_INSTANCES = 200;
+/** The GPU field: a few overlapping bursts (a burst is at most 32). */
+const GPU_CAPACITY = 256;
+const DUST_COLOR = '#9a7a5a';
+const DUST_GRAVITY = -6;
 
 const createDustParticle = (): VFXParticle => new VFXParticle();
 
@@ -29,15 +36,23 @@ export default function PillarDustVFX() {
   const dummy = useRef(new THREE.Object3D());
   const hidden = useMemo(() => new THREE.Vector3(0, -9999, 0), []);
 
+  const gpu = useParticleGpu();
+  const dustGpu = useMemo(() => (gpu ? gpu.recipes.createDustGpu(GPU_CAPACITY, DUST_COLOR) : null), [gpu]);
+  useEffect(() => () => dustGpu?.dispose(), [dustGpu]);
+
   useEffect(() => {
     poolRef.current = new ParticlePool(createDustParticle, DUST_POOL_SIZE, DUST_POOL_MAX);
   }, []);
 
   const spawnDustBurst = useCallback((point: THREE.Vector3, intensity: number) => {
+    const count = Math.floor(14 + intensity * 18);
+    if (dustGpu) {
+      dustGpu.emit(point, count, DUST_GRAVITY, random());
+      return;
+    }
     const pool = poolRef.current;
     if (!pool) return;
 
-    const count = Math.floor(14 + intensity * 18);
     const particles = pool.acquireMultiple(count);
 
     particles.forEach((p, i) => {
@@ -60,7 +75,7 @@ export default function PillarDustVFX() {
       p.color.set('#a08060');
       p.rotationSpeed = (random() - 0.5) * 6;
     });
-  }, []);
+  }, [dustGpu]);
 
   useEffect(() => {
     return gameEvents.on('pillarBreak', (detail) => {
@@ -74,6 +89,10 @@ export default function PillarDustVFX() {
   }, [spawnDustBurst]);
 
   useFrame((_, delta) => {
+    if (gpu && dustGpu) {
+      dustGpu.step(gpu.renderer, Math.min(delta, 0.05));
+      return;
+    }
     const pool = poolRef.current;
     const mesh = meshRef.current;
     if (!pool || !mesh) return;
@@ -89,7 +108,7 @@ export default function PillarDustVFX() {
         continue;
       }
 
-      p.velocity.y -= 6 * dt;
+      p.velocity.y += DUST_GRAVITY * dt;
       p.position.addScaledVector(p.velocity, dt);
     }
 
@@ -116,13 +135,15 @@ export default function PillarDustVFX() {
   const material = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        color: '#9a7a5a',
+        color: DUST_COLOR,
         transparent: true,
         opacity: 0.75,
         depthWrite: false,
       }),
     [],
   );
+
+  if (dustGpu) return <primitive object={dustGpu.mesh} />;
 
   return (
     <NonEmptyInstancedMesh
