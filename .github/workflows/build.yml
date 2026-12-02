@@ -369,6 +369,13 @@ jobs:
         run: pnpm test:wgsl
         timeout-minutes: 10
 
+      # #595 A.1: the GPU particle kernel (TSL compute) on three's node renderer,
+      # native WebGPU and the WebGL2 backend, against its CPU reference, plus a
+      # draw of every particle material. SwiftShader for both; own Vite server.
+      - name: GPU particle compute parity
+        run: pnpm test:particle-compute
+        timeout-minutes: 10
+
   # #559 E: the one timeline as a regression gate. The scripted meander under
   # `?trace=1` (plus 32 treadmill appends), per-span p95s against
   # verification/perf-baselines/meander.json: sim step, segment build and mount

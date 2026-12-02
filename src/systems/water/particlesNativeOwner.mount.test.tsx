@@ -15,6 +15,8 @@ vi.mock('@react-three/fiber', () => ({
   useFrame: (cb: (state: unknown, delta: number) => void) => {
     h.frames.push(cb);
   },
+  // No compute-capable renderer: the hosts take their CPU / native path (#595).
+  useThree: (selector: (state: { gl: object }) => unknown) => selector({ gl: {} }),
 }));
 
 vi.mock('../lod/LODManager', () => ({

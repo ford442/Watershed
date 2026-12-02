@@ -39,7 +39,7 @@ emscripten/
 ├── chores.h          # gpu-chores (reduce/hist/downsample/blur) + packSurfaceField — host-clean
 ├── chores.cpp        # Generic grid helpers; not SWE
 ├── particles.h       # SoA waterfall / splash integrate — host-clean
-├── particles.cpp     # Euler + chute recycle / age
+├── particles.cpp     # Euler + chute recycle / age — visual only; the node renderer steps these on the GPU (#595 A, RENDERER.md *GPU particles*)
 ├── routing.h         # Channel routing along the campaign chain — host-clean
 ├── routing.cpp       # Kinematic-storage routing + edge-stage rating (ABI 10)
 ├── abi.def           # THE C ABI (#575): every export, its kinds/units, return, header; X-macro syntax

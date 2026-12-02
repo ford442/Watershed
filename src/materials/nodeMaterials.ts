@@ -22,6 +22,8 @@ export type WeatherNodeModule = typeof import('./weather/WeatherNodeMaterial');
 export type VfxNodeModule = typeof import('./vfx/VfxNodeMaterials');
 export type FoliageNodeModule = typeof import('./foliage/FoliageNodeMaterials');
 export type CritterNodeModule = typeof import('./critters/CritterNodeMaterials');
+/** GPU particle fields per host (#595 A.1: kernel, draws, bursts) — gated by rendering/compute/particleComputeGate.ts. */
+export type ParticleRecipesModule = typeof import('../rendering/compute/particleRecipes');
 
 export interface NodeMaterialModules {
   water: WaterNodeModule;
@@ -32,6 +34,7 @@ export interface NodeMaterialModules {
   vfx: VfxNodeModule;
   foliage: FoliageNodeModule;
   critters: CritterNodeModule;
+  particles: ParticleRecipesModule;
 }
 
 let cached: NodeMaterialModules | null = null;
@@ -51,8 +54,9 @@ export function loadNodeMaterials(): Promise<NodeMaterialModules> {
     import('./vfx/VfxNodeMaterials'),
     import('./foliage/FoliageNodeMaterials'),
     import('./critters/CritterNodeMaterials'),
-  ]).then(([water, river, canyon, sky, weather, vfx, foliage, critters]) => {
-    cached = { water, river, canyon, sky, weather, vfx, foliage, critters };
+    import('../rendering/compute/particleRecipes'),
+  ]).then(([water, river, canyon, sky, weather, vfx, foliage, critters, particles]) => {
+    cached = { water, river, canyon, sky, weather, vfx, foliage, critters, particles };
     pending = null;
     return cached;
   });
