@@ -41,6 +41,7 @@ import {
   createStarMaterial,
 } from '../materials/sky/createSkyMaterials';
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
+import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import {
   createMistMaterial,
   createRainbowMaterial,
@@ -209,6 +210,14 @@ function points(count: number, place: (i: number, rng: () => number) => [number,
     geometry.setAttribute(name, new THREE.BufferAttribute(values, 1));
   }
   return geometry;
+}
+
+/** A `points()` layer drawn the way its host draws it on `backend` (materials/particles.ts). */
+function particleLayer(backend: MaterialBackend, geometry: THREE.BufferGeometry, material: THREE.Material) {
+  return createParticleObject(
+    createParticleGeometry(backend, geometry.attributes as Record<string, THREE.BufferAttribute>),
+    material,
+  );
 }
 
 function instancedGrid(
@@ -386,8 +395,9 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'sky',
     hosts: ['src/materials/sky/createSkyMaterials.ts'],
-    // SwiftShader at landing: 1.55% — TSL stars draw no points.
-    maxMismatch: 0.025,
+    // SwiftShader at landing: 1.55% — TSL stars drew no points; 0.04% since #594 B.2
+    // (stars as point sprites on the instanced quad, materials/particles.ts).
+    maxMismatch: 0.005,
     camera: { position: [0, 1, 0], target: [0.6, 1.25, -1], fov: 70 },
     build(backend) {
       const dome = new THREE.Mesh(
@@ -411,8 +421,7 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
       clouds.rotation.x = Math.PI / 2;
       clouds.position.y = 30;
       const starMaterial = createStarMaterial(backend, { uOpacity: 0.8 });
-      const stars = new THREE.Points(
-        points(
+      const starGeometry = points(
           600,
           (_, rng) => {
             const a = rng() * Math.PI * 2;
@@ -420,12 +429,9 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
             return [Math.cos(a) * Math.cos(e) * 70, Math.sin(e) * 70, Math.sin(a) * Math.cos(e) * 70];
           },
           { aSize: (_, rng) => 1 + rng() * 2.5, aPhase: (_, rng) => rng() * 6.28, aSpeed: (_, rng) => 0.5 + rng() },
-        ),
-        starMaterial,
       );
-      const starColors = new Float32Array(600 * 3).fill(1);
-      stars.geometry.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
-      stars.frustumCulled = false;
+      starGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 3).fill(1), 3));
+      const stars = particleLayer(backend, starGeometry, starMaterial);
       const moonMaterial = createMoonMaterial(backend, 0.35);
       moonMaterial.opacity = 1;
       const moon = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 16), moonMaterial);
@@ -444,8 +450,9 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
     // splashes alive mid-life at PARITY_TIME).
     name: 'weather',
     hosts: ['src/materials/weather/createWeatherParticleMaterial.ts'],
-    // SwiftShader at landing: 61.06% — the TSL twin has no size attenuation or camera wrap: no visible particles.
-    maxMismatch: 0.66,
+    // SwiftShader at landing: 61.06% — a THREE.Points draws one pixel per particle on the node
+    // backends; 0.00% since #594 B.2 (point sprites, the GLSL wrap / ground fade / splash life).
+    maxMismatch: 0.005,
     camera: { position: [0, 2, 6], target: [0, 1.5, -6] },
     background: 0x40505e,
     build(backend) {
@@ -466,9 +473,7 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
           (_, rng) => [(rng() - 0.5) * cfg.spawnWidth, rng() * cfg.spawnHeight, (rng() - 0.5) * cfg.spawnLength],
           { offset: (_, rng) => rng() * 100, speedVar: (_, rng) => 0.8 + rng() * 0.4 },
         );
-        const object = new THREE.Points(geometry, material);
-        object.frustumCulled = false;
-        return object;
+        return particleLayer(backend, geometry, material);
       };
       // A tenth of the live counts: at full density the GLSL rain saturates the frame.
       const rain = layer('rain', rainCfg, 300);
@@ -485,8 +490,7 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
         },
       );
       splashGeometry.setAttribute('origin', (splashGeometry.attributes.position as THREE.BufferAttribute).clone());
-      const splash = new THREE.Points(splashGeometry, splashMaterial);
-      splash.frustumCulled = false;
+      const splash = particleLayer(backend, splashGeometry, splashMaterial);
 
       const materials = [rain.material, snow.material, splashMaterial] as THREE.Material[];
       return {
@@ -558,8 +562,9 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'vfx',
     hosts: ['src/materials/vfx/vfxDualFactory.ts'],
-    // SwiftShader at landing: 7.91% — TSL mist draws nothing; the TSL rainbow has no fresnel falloff.
-    maxMismatch: 0.09,
+    // SwiftShader at landing: 7.91% — TSL mist drew nothing; the TSL rainbow had no fresnel falloff.
+    // 0.32% since #594 B.2 (the GLSL mist billboard and the rainbow's world normal + HSL ported).
+    maxMismatch: 0.01,
     camera: { position: [0, 3, 9], target: [0, 3, 0] },
     background: 0x33424c,
     build(backend) {
@@ -612,9 +617,18 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
 // Runner
 // ---------------------------------------------------------------------------
 
+/** Run fog, scaled to the parity scenes (camera 6–10 m from the subject, the sky at 70 m). */
+const PARITY_FOG_NEAR = 4;
+const PARITY_FOG_FAR = 40;
+
 function litScene(spec: HostParityScene, built: BuiltHostScene): THREE.Scene {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(spec.background ?? 0x6f93b8);
+  // The run always has fog (TrackManager: `Fog(color, 20, 150)`), scaled here to
+  // the scenes' metres. Without it a twin that fogs where its GLSL host does not
+  // (node materials default to `fog: true`, a ShaderMaterial to false) measured
+  // clean while the node path faded stars and far rain into the fog (#594 B.2).
+  scene.fog = new THREE.Fog(scene.background, PARITY_FOG_NEAR, PARITY_FOG_FAR);
   scene.add(new THREE.HemisphereLight(0xd8e8ff, 0x3a3020, 0.9));
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
   sun.position.set(4, 8, 5);

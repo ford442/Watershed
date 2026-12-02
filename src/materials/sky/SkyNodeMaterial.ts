@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, PointsNodeMaterial } from 'three/webgpu';
 import {
+  Discard,
   Fn,
   attribute,
   cameraPosition,
@@ -21,6 +22,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { fbm2 } from '../tsl/noise';
+import { particleCenter, placePointSprite, viewDepth } from '../tsl/pointSprites';
 
 export interface CloudUniformInit {
   time?: number;
@@ -61,6 +63,8 @@ export function createCloudNodeMaterial(init: CloudUniformInit): MeshBasicNodeMa
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    // CLOUD_FRAGMENT is a ShaderMaterial: no fog (node materials default to it).
+    fog: false,
   });
   material.colorNode = colorNode;
   material.userData.uniforms = {
@@ -90,11 +94,18 @@ export function createStarNodeMaterial(init: { uTime?: number; uOpacity: number 
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexColors: true,
+    // STAR_FRAGMENT is a ShaderMaterial: no fog. The stars sit at 150–280 m,
+    // past the run fog's far plane — fogged, the node path drew none.
+    fog: false,
   });
-  material.sizeNode = aSize.mul(twinkle).mul(4);
+  // STAR_VERTEX: gl_PointSize = aSize * twinkle * (300 / -mvPosition.z), drawn
+  // as point sprites on the instanced quad (materials/particles.ts).
+  const center = particleCenter();
+  placePointSprite(material, center, aSize.mul(twinkle).mul(float(300).div(viewDepth(center))));
   material.colorNode = Fn(() => {
     const d = length(uv().sub(0.5));
     const core = smoothstep(float(0.5), float(0.0), d);
+    Discard(core.lessThanEqual(0.001));
     return vec4(vertexColor, core.mul(twinkle).mul(uOpacity));
   })();
   material.userData.uniforms = { uTime, uOpacity };
@@ -136,7 +147,8 @@ export function createSkyDomeNodeMaterial(init: SkyDomeInit): MeshBasicNodeMater
   const sunColor = uniform(init.sunColor.clone());
   const sunDir = uniform(init.sunDir.clone());
 
-  const material = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
+  // SKY_DOME_FRAGMENT is a ShaderMaterial: no fog.
+  const material = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   material.colorNode = Fn(() => {
     const dir = normalize(positionWorld);
     const h = clamp(dir.y.mul(0.5).add(0.5), 0, 1);

@@ -2,29 +2,42 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial, PointsNodeMaterial } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
+  Discard,
   Fn,
   abs,
   attribute,
   cameraPosition,
+  cameraViewMatrix,
   clamp,
   cos,
+  distance,
   dot,
   float,
+  fract,
   length,
+  max,
   mix,
+  mod,
+  modelWorldMatrixInverse,
+  normalWorld,
   normalize,
+  positionGeometry,
   positionLocal,
   positionWorld,
   pow,
+  select,
   sin,
   smoothstep,
+  step,
   uniform,
   uv,
+  varying,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
 import { fbm2 } from '../tsl/noise';
+import { particleCenter, placePointSprite, viewDepth } from '../tsl/pointSprites';
 
 // Identity pass-through (kept so the graph is built exactly as before); the
 // real three types carry each node's dimension, so `nd` just preserves it.
@@ -76,17 +89,21 @@ export function createRainbowNodeMaterial(init: {
     const outer = float(1).sub(smoothstep(float(0.82), float(1.0), uv().y));
     const widthMask = inner.mul(outer);
     const viewDir = normalize(cameraPosition.sub(positionWorld));
-    const n = normalize(vec3(0, 1, 0));
-    const fresnel = pow(float(1).sub(clamp(abs(dot(n, viewDir)), 0, 1)), 1.8);
+    const fresnel = pow(float(1).sub(clamp(abs(dot(normalize(normalWorld), viewDir)), 0, 1)), 1.8);
     const shimmer = float(0.92).add(sin(nd(time).mul(0.9).add(uv().x.mul(10))).mul(0.08));
     const sunLift = float(0.7).add(
       clamp(dot(normalize(nd(sunDirection)), vec3(0, 1, 0)), 0, 1).mul(0.3),
     );
-    const r = clamp(abs(hue.mul(6).sub(0)), 0, 1);
-    const g = clamp(abs(hue.mul(6).sub(2)), 0, 1);
-    const b = clamp(abs(hue.mul(6).sub(4)), 0, 1);
-    const rainbow = vec3(r, g, b).mul(0.95);
+    // RAINBOW_FRAGMENT's hsl2rgb(hue, 0.95, 0.60), branch-free (the same six
+    // segments): l + s·(1 − |2l − 1|)·(clamp(|mod(6h + (0,4,2), 6) − 3| − 1, 0, 1) − ½).
+    const segments = clamp(
+      abs(mod(hue.mul(6).add(vec3(0, 4, 2)), 6).sub(3)).sub(1),
+      0,
+      1,
+    );
+    const rainbow = segments.sub(0.5).mul(0.95 * (1 - Math.abs(2 * 0.6 - 1))).add(0.6);
     const alpha = nd(opacity).mul(widthMask).mul(fresnel).mul(shimmer).mul(sunLift);
+    Discard(alpha.lessThanEqual(0.001));
     return vec4(rainbow, alpha);
   })();
   material.userData.uniforms = { time, opacity, sunDirection };
@@ -299,9 +316,10 @@ export function createSunShaftNodeMaterial(init: {
 export function createSunShaftMoteNodeMaterial(init: {
   colorBase: THREE.Color;
   opacity: number;
+  flowSpeed?: number;
 }): PointsNodeMaterial {
   const time = uniform(0);
-  const flowSpeed = uniform(1);
+  const flowSpeed = uniform(init.flowSpeed ?? 1);
   const colorBase = uniform(init.colorBase.clone());
   const opacity = uniform(init.opacity);
   const sunFacing = uniform(1);
@@ -314,15 +332,27 @@ export function createSunShaftMoteNodeMaterial(init: {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  material.positionNode = Fn(() => {
-    const rise = sin(nd(time).mul(nd(aSpeed).mul(0.15)).add(nd(aPhase).mul(nd(aHeight))).mul(nd(aHeight)));
-    return positionLocal.add(vec3(sin(nd(time).mul(nd(aSpeed))).mul(0.4), rise, cos(nd(time).mul(nd(aSpeed).mul(0.6))).mul(0.4)));
-  })();
-  material.sizeNode = aRadius.mul(nd(sunFacing)).mul(180);
+  // SUN_SHAFT_MOTE_VERTEX term for term: each mote climbs its shaft and wraps,
+  // drifts on a small circle, and is `aRadius * sunFacing * 180 / -z` pixels —
+  // drawn as point sprites on the instanced quad (materials/particles.ts).
+  const base = particleCenter();
+  const rise = mod(
+    nd(time).mul(float(0.15).add(nd(flowSpeed).mul(0.08))).mul(aSpeed).add(aPhase.mul(aHeight)),
+    aHeight,
+  ).sub(aHeight.mul(0.5));
+  const center = vec3(
+    base.x.add(sin(nd(time).mul(aSpeed).mul(0.7).add(aPhase.mul(6.2831))).mul(0.4)),
+    base.y.add(rise),
+    base.z.add(cos(nd(time).mul(aSpeed).mul(0.6).add(aPhase.mul(6.2831))).mul(0.4)),
+  );
+  placePointSprite(material, center, aRadius.mul(nd(sunFacing)).mul(float(180).div(viewDepth(center))));
   material.colorNode = Fn(() => {
-    const twinkle = float(0.4).add(sin(nd(time).mul(1.5).add(nd(aPhase).mul(9))).mul(0.3));
+    const twinkle = float(0.4).add(
+      float(0.6).mul(float(0.5).add(sin(nd(time).mul(float(1.5).add(aSpeed)).add(aPhase.mul(9))).mul(0.5))),
+    );
     const d = length(uv().sub(0.5));
     const core = smoothstep(float(0.5), float(0.0), d);
+    Discard(core.lessThanEqual(0.001));
     return vec4(nd(colorBase), core.mul(twinkle).mul(nd(opacity)));
   })();
   material.userData.uniforms = { time, flowSpeed, colorBase, opacity, sunFacing };
@@ -330,22 +360,104 @@ export function createSunShaftMoteNodeMaterial(init: {
   return material;
 }
 
-export function createMistNodeMaterial(init: { colorBase: THREE.Color }): MeshBasicNodeMaterial {
-  const material = tintedRadialMaterial(init.colorBase, 0.35, THREE.NormalBlending);
-  // Mist's per-frame loop pokes the GLSL uniform set every frame and does not
-  // know which backend built the material, so the node material has to answer to
-  // the same keys. The ones this simpler node graph ignores are still present and
-  // still writable — a missing key is a `undefined.value` TypeError in useFrame,
-  // once per frame, which is what an unmatched key set actually costs.
-  Object.assign(material.userData.uniforms, {
-    flowSpeed: uniform(0),
-    playerVelocity: uniform(0),
-    isSlotCanyon: uniform(0),
-    playerPos: uniform(new THREE.Vector3(0, -1000, 0)),
-    tintColor: uniform(init.colorBase.clone()),
-    tintStrength: uniform(0),
-    stormBlend: uniform(0),
+/**
+ * The node twin of `createMistMaterial`'s GLSL, term for term: a camera-facing
+ * quad per instance, scaled by `instanceScale` and a per-instance hash,
+ * drifting with the flow, pushed aside by the player, pulsing, darkened by a
+ * storm and tinted at sunset.
+ *
+ * The GLSL reads the instance centre off `instanceMatrix[3]` and treats it as a
+ * world position (no `modelMatrix`). Here instancing has already run when
+ * `positionNode` is evaluated, so the centre is `positionLocal −
+ * positionGeometry` — exact because Mist.tsx's instance matrices are
+ * translations only — and the world-space result goes back through
+ * `modelWorldMatrixInverse` so the model transform cancels as it does in GLSL.
+ */
+export function createMistNodeMaterial(init: { colorBase: THREE.Color; flowSpeed?: number; isSlotCanyon?: boolean }): MeshBasicNodeMaterial {
+  const time = uniform(0);
+  const colorBase = uniform(init.colorBase.clone());
+  const flowSpeed = uniform(init.flowSpeed ?? 0);
+  const playerVelocity = uniform(0);
+  const isSlotCanyon = uniform(init.isSlotCanyon ? 1 : 0);
+  const playerPos = uniform(new THREE.Vector3(0, -1000, 0));
+  const tintColor = uniform(init.colorBase.clone());
+  const tintStrength = uniform(0);
+  const stormBlend = uniform(0);
+  const instanceScale = attribute<'vec3'>('instanceScale', 'vec3');
+  const mistType = attribute<'float'>('mistType', 'float');
+
+  const hash2 = (p: Node<'vec2'>) => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453123));
+  const instancePos = positionLocal.sub(positionGeometry);
+  const rand = hash2(instancePos.xz.mul(12));
+  const velocity = clamp(nd(playerVelocity), 0, 45);
+
+  const material = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
   });
+  material.positionNode = Fn(() => {
+    // Rows 0 and 1 of the view matrix — GLSL's (viewMatrix[0][r], viewMatrix[1][r],
+    // viewMatrix[2][r]): the camera's right and up in world space. `v * M` is
+    // `transpose(M) * v`, which picks a row.
+    const viewRight = vec4(1, 0, 0, 0).mul(cameraViewMatrix).xyz;
+    const viewUp = vec4(0, 1, 0, 0).mul(cameraViewMatrix).xyz;
+    const driftSpeed = float(0.2).add(rand.mul(0.2));
+    const flowInfluence = float(1).add(nd(flowSpeed).mul(0.5));
+    const slotLift = step(0.5, nd(isSlotCanyon)).mul(float(0.12).add(mistType.mul(0.25)));
+    const toMote = instancePos.xz.sub(nd(playerPos).xz);
+    const distToPlayer = length(toMote);
+    const pushRadius = float(4.5).add(velocity.mul(0.04));
+    const falloff = float(1).sub(distToPlayer.div(pushRadius));
+    const pushAmt = falloff.mul(falloff).mul(float(1.5).add(velocity.mul(0.05)));
+    const pushed = distToPlayer.lessThan(pushRadius).and(distToPlayer.greaterThan(0.001));
+    const push = select(pushed, normalize(toMote).mul(pushAmt), vec2(0, 0));
+    const drift = vec3(
+      sin(nd(time).mul(driftSpeed).add(rand.mul(10))).mul(0.3).mul(flowInfluence).add(push.x),
+      abs(sin(nd(time).mul(driftSpeed).mul(0.3).add(rand.mul(20))))
+        .mul(0.4)
+        .mul(float(1).add(nd(flowSpeed).mul(0.3)))
+        .add(slotLift),
+      cos(nd(time).mul(driftSpeed).add(rand.mul(10))).mul(0.35).mul(flowInfluence).add(push.y),
+    );
+    const baseScale = max(float(0.2), instanceScale.x).mul(float(2).add(rand.mul(1.2)));
+    const verticalScale = max(float(0.2), instanceScale.y).mul(float(1.8).add(rand.mul(1)));
+    const velocityStretch = float(1).add(velocity.mul(0.04));
+    const world = instancePos
+      .add(drift)
+      .add(viewRight.mul(positionGeometry.x).mul(baseScale))
+      .add(viewUp.mul(positionGeometry.y).mul(verticalScale).mul(velocityStretch));
+    return modelWorldMatrixInverse.mul(vec4(world, 1)).xyz;
+  })();
+
+  const pulse = sin(nd(time).mul(0.5).add(rand.mul(10)));
+  const vertexAlpha = varying(
+    mix(
+      float(0.28).add(pulse.mul(0.18)),
+      float(0.35).add(pulse.mul(0.22)),
+      clamp(mistType, 0, 1),
+    ).mul(mix(float(1), float(1.35), nd(stormBlend))),
+  );
+  material.colorNode = Fn(() => {
+    const alpha = smoothstep(float(0.5), float(0.0), distance(uv(), vec2(0.5)));
+    const columnBoost = mix(float(1), float(1.2), clamp(mistType, 0, 1));
+    const tinted = mix(nd(colorBase), nd(tintColor), nd(tintStrength));
+    const finalColor = mix(tinted, tinted.mul(0.55), nd(stormBlend));
+    return vec4(finalColor, alpha.mul(vertexAlpha).mul(columnBoost));
+  })();
+  // Mist.tsx pokes these by name every frame, whichever backend built the material.
+  material.userData.uniforms = {
+    time,
+    colorBase,
+    flowSpeed,
+    playerVelocity,
+    isSlotCanyon,
+    playerPos,
+    tintColor,
+    tintStrength,
+    stormBlend,
+  };
+  material.userData.materialBackend = 'tsl';
   return material;
 }
 

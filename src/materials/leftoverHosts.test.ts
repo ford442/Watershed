@@ -8,6 +8,8 @@ import {
   createPondFogMaterial,
   createSplashBowWaveMaterial,
   createRockFoamMaterial,
+  createMistMaterial,
+  createSunShaftMoteMaterial,
 } from './vfx/createVfxMaterials';
 import {
   createVegetationSurfaceMaterial,
@@ -65,6 +67,51 @@ describe('leftover GLSL dual-path hosts', () => {
     const tsl = createWeatherParticleMaterial('tsl', { kind: 'rain' });
     expect((glsl as THREE.ShaderMaterial).isShaderMaterial).toBe(true);
     expect(tsl.userData.materialBackend).toBe('tsl');
+  });
+
+  // #594 B.2: a THREE.Points draws one pixel per particle on the node backends,
+  // so every TSL particle twin sizes a sprite instead (materials/particles.ts).
+  it('places every TSL particle twin as a sized point sprite', () => {
+    const particles = [
+      createWeatherParticleMaterial('tsl', { kind: 'rain' }),
+      createWeatherParticleMaterial('tsl', { kind: 'snow' }),
+      createWeatherParticleMaterial('tsl', { kind: 'splash' }),
+      createStarMaterial('tsl', { uOpacity: 1 }),
+      createSunShaftMoteMaterial('tsl', { colorBase: new THREE.Color('#fff'), opacity: 0.4, flowSpeed: 1 }),
+    ];
+    for (const material of particles) {
+      expect(material.userData.materialBackend).toBe('tsl');
+      expect(material.userData.__nodeSlots?.sizeNode).toBeDefined();
+      expect((material as THREE.Material & { sizeAttenuation?: boolean }).sizeAttenuation).toBe(false);
+    }
+  });
+
+  // A GLSL ShaderMaterial never fogs; a node material does unless told not to.
+  it('keeps the node twins of ShaderMaterial hosts out of the fog, as GLSL is', () => {
+    const twins = [
+      createWeatherParticleMaterial('tsl', { kind: 'rain' }),
+      createStarMaterial('tsl', { uOpacity: 1 }),
+      createCloudMaterial('tsl', {
+        opacity: 0.5,
+        sunsetBlend: 0,
+        overcastBlend: 0,
+        cloudColorA: new THREE.Color('#fff'),
+        cloudColorB: new THREE.Color('#fff'),
+        sunDir2D: new THREE.Vector3(),
+      }),
+      createSkyDomeMaterial('tsl', {
+        zenithColor: new THREE.Color('#00f'),
+        horizonColor: new THREE.Color('#fff'),
+        sunColor: new THREE.Color('#ff0'),
+        sunDir: new THREE.Vector3(0, 1, 0),
+      }),
+      createRainbowMaterial('tsl', { opacity: 0.4, sunDirection: new THREE.Vector3(0, 1, 0) }),
+      createMistMaterial('tsl', { colorBase: new THREE.Color('#fff'), flowSpeed: 1, isSlotCanyon: false }),
+    ];
+    for (const material of twins) {
+      expect(material.userData.materialBackend).toBe('tsl');
+      expect((material as THREE.Material & { fog?: boolean }).fog).toBe(false);
+    }
   });
 
   it('builds dedicated VFX materials on the TSL backend', () => {

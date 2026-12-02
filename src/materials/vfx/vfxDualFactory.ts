@@ -13,7 +13,12 @@ export function createDualVfxMaterial(
   const nodes = getLoadedNodeMaterials();
   if (backend === 'tsl' && nodes?.vfx) {
     try {
-      return tslBuild();
+      const material = tslBuild() as THREE.Material & { fog: boolean };
+      // The GLSL twin is a ShaderMaterial, which never fogs; node materials fog
+      // by default. Left on, the node path faded VFX into the run fog that the
+      // GLSL path draws through (#594 B.2, hostParity's scene fog).
+      material.fog = false;
+      return material;
     } catch (error) {
       if (!warned[label]) {
         warned[label] = true;
