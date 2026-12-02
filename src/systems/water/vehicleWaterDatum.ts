@@ -9,18 +9,20 @@
  * first force frame) — there is no water there to float on.
  */
 
-let level: number | null = null;
+import { defineRunState } from '../../sim/core/runScope';
+
+const datumState = defineRunState('vehicle-water-datum', () => ({
+  level: null as number | null,
+}));
 
 /** Written once per force frame by applyWaterForces. */
 export function publishVehicleWaterLevel(y: number | null): void {
-  level = y !== null && Number.isFinite(y) ? y : null;
+  const datum = datumState();
+  datum.level = y !== null && Number.isFinite(y) ? y : null;
 }
 
 /** The staged water level over the vehicle as of the last force frame. */
 export function getVehicleWaterLevel(): number | null {
-  return level;
-}
-
-export function resetVehicleWaterLevelForTests(): void {
-  level = null;
+  const datum = datumState();
+  return datum.level;
 }

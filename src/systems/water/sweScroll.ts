@@ -98,6 +98,7 @@ export interface SweInflow {
 /** Rest state — a still surface at the datum. What the runtime passes today. */
 export const SWE_REST_INFLOW: Readonly<SweInflow> = Object.freeze({ eta: 0, u: 0, w: 0 });
 
+// run-state: scratch — grown on demand, written before every read
 let scratch = new Float32Array(0);
 
 /**
@@ -160,6 +161,7 @@ export function scrollField(
   return true;
 }
 
+// run-state: scratch — grown on demand, written before every read
 let texelScratch = new Float32Array(0);
 
 /**

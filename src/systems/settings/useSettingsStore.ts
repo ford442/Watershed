@@ -385,6 +385,7 @@ const VOLUME_KEY: Record<VolumeChannel, keyof SettingsState> = {
   sfx: 'sfxVolume',
 };
 
+// run-state: session — the player's settings
 export const useSettingsStore = create<SettingsStore>()(
   persist(
     (set) => ({

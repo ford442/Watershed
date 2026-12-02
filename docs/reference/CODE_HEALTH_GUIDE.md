@@ -455,11 +455,12 @@ Materials need textures, geometries need valid paths. Always:
 
 ## Type safety inventory
 
-`pnpm typecheck` gates two layers:
+`pnpm typecheck` gates these layers:
 
 1. **`tsc -p tsconfig.typecheck.json`** — all `.ts` / `.tsx` under `src/` (no `.jsx` exclusion — the whole `src/` tree is typed).
 2. **`scripts/check-strict-buffers.mjs`** — `noUncheckedIndexedAccess` over the files listed in `scripts/strict-buffers.json` (the buffer modules under `src/terrain`, `src/sim`, `src/systems/pools`, `src/systems/ghost`); the list only grows.
-3. **`scripts/check-typecheck-surface.mjs`** — `src/` is TypeScript only (`tsconfig.json` has no `allowJs`); any `.js` / `.jsx` / `.mjs` / `.cjs` there fails the gate.
+3. **`scripts/check-run-state.mjs`** — no new module-level mutable state in `src/systems`, `src/sim`, `src/vehicles`, `src/physics`: per-run state is a `defineRunState` slot, anything else is annotated `// run-state: session | cache | scratch | #<issue>` where it is declared ([`RUN_CONTEXT.md`](./RUN_CONTEXT.md)).
+4. **`scripts/check-typecheck-surface.mjs`** — `src/` is TypeScript only (`tsconfig.json` has no `allowJs`); any `.js` / `.jsx` / `.mjs` / `.cjs` there fails the gate.
 
 If a new untyped file is ever needed under `src/`, type it as `.ts` / `.tsx` in the same PR (the generated validators are `.ts` with a `// @ts-nocheck` body and a typed export).
 

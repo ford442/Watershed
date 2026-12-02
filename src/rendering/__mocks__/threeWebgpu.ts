@@ -224,6 +224,13 @@ export const positionGeometry = createNode('positionGeometry');
 export const modelWorldMatrix = createNode('modelWorldMatrix');
 export const cameraProjectionMatrix = createNode('cameraProjectionMatrix');
 export const cameraViewMatrix = createNode('cameraViewMatrix');
+// #594 B.2: point sprites, the mist billboard, the rainbow's world normal.
+export const Discard = createNode('Discard');
+export const screenDPR = createNode('screenDPR');
+export const modelViewMatrix = createNode('modelViewMatrix');
+export const modelWorldMatrixInverse = createNode('modelWorldMatrixInverse');
+export const select = createNode('select');
+export const distance = createNode('distance');
 
 /**
  * Light node classes. Real `three/webgpu` exports these; the node light bridge

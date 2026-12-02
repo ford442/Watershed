@@ -6,7 +6,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { PLAYER_SPAWN } from '../../constants/game';
 import { getRegisteredBathymetryCount } from '../../systems/water/bathymetrySampler';
-import { simCore } from '../core/SimCore';
 import { createHeadlessRun, type HeadlessRun } from './createHeadlessRun';
 
 let live: HeadlessRun | null = null;
@@ -18,7 +17,7 @@ afterEach(() => {
 describe('createHeadlessRun', () => {
   it('registers the page\'s systems, the world step, the runner and the tuner, in the page\'s order', async () => {
     live = await createHeadlessRun({ mapId: 'meander' });
-    expect(simCore.getSystemIds()).toEqual([
+    expect(live.ctx.sim.getSystemIds()).toEqual([
       'weather-director',
       'sky-clock',
       'chunk-biome',
@@ -55,10 +54,12 @@ describe('createHeadlessRun', () => {
     expect(live.water.grid).toBeNull();
   });
 
-  it('releases the process state on dispose', async () => {
+  it('drops its run on dispose: the context is gone, and the process holds nothing of it', async () => {
     const run = await createHeadlessRun({ mapId: 'meander' });
+    expect(getRegisteredBathymetryCount()).toBe(7);
     run.dispose();
-    expect(simCore.getSystemIds()).toEqual([]);
+    expect(run.ctx.run.disposed).toBe(true);
+    // The active run is the browser's again, and it never saw the headless run's beds.
     expect(getRegisteredBathymetryCount()).toBe(0);
   });
 });

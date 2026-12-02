@@ -57,7 +57,7 @@ vi.mock('./wasmLoader', async (importOriginal) => ({
 
 vi.mock('./sweBackend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./sweBackend')>()),
-  resolveSweSimBackendDecision: vi.fn(() => ({ backend: 'wasm-worker', reason: 'no-webgpu-device' })),
+  resolveSweSimBackendDecision: vi.fn(() => ({ backend: 'wasm-worker', reason: 'default-wasm' })),
   demoteSweSimBackendToWasmMain: vi.fn(),
   demoteSweSimBackendToWasm: vi.fn(),
 }));
@@ -98,9 +98,10 @@ import { SimWorkerProxy, getSimWorkerProxy } from '../../sim/createSimWorkerProx
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
 import { WaterForceSystem } from './WaterForceSystem';
 import { useGameStore } from '../GameState';
-import { publishActiveGameplayProfile, resetActiveGameplayProfileForTests } from '../gameplay/activeGameplayProfile';
+import { publishActiveGameplayProfile } from '../gameplay/activeGameplayProfile';
 import { gameplayProfileForBiome } from '../gameplay/gameplayProfile';
 import { getDebugTap } from '../../debug/debugTaps';
+import { freshRun } from '../../sim/core/runScope';
 
 /** Heap-backed stand-in for the native module. `step` raises η at one cell. */
 function stubModule(stepMarker: number) {
@@ -220,7 +221,7 @@ function uploadedHeight(): Float32Array {
 afterEach(() => {
   vi.clearAllMocks();
   useGameStore.setState({ currentBiome: 'canyonSummer' });
-  resetActiveGameplayProfileForTests();
+  freshRun();
   clearFloatingWaterBodies();
   resetPhysicsWorkerRegistry();
 });
@@ -437,7 +438,7 @@ describe('WaterForceSystem on the wasm-worker backend', () => {
 describe('WaterForceSystem on the wgsl backend', () => {
   it('never loads the WASM module: TS forces, and no grid without a session device', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-    vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend: 'wgsl', reason: 'native-webgpu' });
+    vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend: 'wgsl', reason: 'query-wgsl' });
     const main = stubModule(1);
     registerFloatingWaterBody(1, debris());
     try {
@@ -450,14 +451,14 @@ describe('WaterForceSystem on the wgsl backend', () => {
       expect(info).toHaveBeenCalledWith(expect.stringContaining('no WASM module this session'));
       unmount();
     } finally {
-      vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend: 'wasm-worker', reason: 'no-webgpu-device' });
+      vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend: 'wasm-worker', reason: 'default-wasm' });
     }
   });
 
   it('loads the WASM module only when WGSL init fails, then steps on it', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend: 'wgsl', reason: 'native-webgpu' });
+    vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend: 'wgsl', reason: 'query-wgsl' });
     vi.mocked(getSessionGpuDevice).mockReturnValue({} as GPUDevice);
     vi.mocked(createWgslSweSim).mockRejectedValue(new Error('pipeline compile failed'));
     vi.mocked(demoteSweSimBackendToWasm).mockImplementation(() => {
@@ -480,7 +481,7 @@ describe('WaterForceSystem on the wgsl backend', () => {
       expect(main.stepShallowWater.mock.calls.length + main.stepShallowWaterInflow.mock.calls.length).toBeGreaterThan(0);
       unmount();
     } finally {
-      vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend: 'wasm-worker', reason: 'no-webgpu-device' });
+      vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend: 'wasm-worker', reason: 'default-wasm' });
       vi.mocked(getSessionGpuDevice).mockReturnValue(null);
       vi.mocked(demoteSweSimBackendToWasm).mockReset();
     }

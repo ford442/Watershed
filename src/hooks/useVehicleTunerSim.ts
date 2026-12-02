@@ -9,7 +9,7 @@
  */
 import { useEffect, type RefObject } from 'react';
 import { useRapier } from '@react-three/rapier';
-import { simCore } from '../sim/core/SimCore';
+import { runSimCore } from '../sim/core/SimCore';
 import { createVehicleTunerSimSystem, type TunedBody } from '../systems/vehicle/vehicleTunerSimSystem';
 import { gameEvents } from '../systems/events/GameEvents';
 import { getAudioManager } from '../systems/audio/AudioSystem';
@@ -20,7 +20,7 @@ export function useVehicleTunerSim(targetRef: RefObject<VehicleRigidBodyRef | nu
   const { world, rapier } = useRapier();
   useEffect(() => {
     if (!targetRef) return undefined;
-    const off = simCore.register(
+    const off = runSimCore().register(
       createVehicleTunerSimSystem({
         world: world as unknown as RapierWorldQueries,
         rapier: rapier as unknown as Pick<RapierNamespace, 'Ray'>,

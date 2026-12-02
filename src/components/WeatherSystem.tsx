@@ -18,6 +18,7 @@ import { WATER_LEVEL } from '../constants/game';
 import { WEATHER_CONFIG, type WeatherType } from '../constants/weather';
 import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
+import { createParticleGeometry, createParticleObject, particleCenters } from '../materials/particles';
 import { materialUniformBag } from '../materials/dual/materialUniformBag';
 import { createLightningState, lightningSeed, stepLightning } from '../systems/weather/lightning';
 import { getDirectorVisualWeather } from '../systems/weather/weatherDirector';
@@ -75,9 +76,6 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
   const intensityRef = useRef(getDirectorVisualWeather().intensity);
   const transitionRef = useRef(0); // 0 = clear, 1 = full weather
 
-  const rainRef = useRef<THREE.Points | null>(null);
-  const snowRef = useRef<THREE.Points | null>(null);
-  const splashRef = useRef<THREE.Points | null>(null);
   const splashDataRef = useRef({
     spawnTimes: new Float32Array(WEATHER_CONFIG.rain.splashCount),
     origins: new Float32Array(WEATHER_CONFIG.rain.splashCount * 3),
@@ -97,7 +95,6 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
 
   // Rain geometry
   const rainGeometry = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
     const count = WEATHER_CONFIG.rain.particleCount;
     const positions = new Float32Array(count * 3);
     const offsets = new Float32Array(count);
@@ -111,11 +108,12 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       speedVars[i] = 0.8 + random() * 0.4;
     }
 
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('offset', new THREE.BufferAttribute(offsets, 1));
-    geo.setAttribute('speedVar', new THREE.BufferAttribute(speedVars, 1));
-    return geo;
-  }, []);
+    return createParticleGeometry(materialBackend, {
+      position: new THREE.BufferAttribute(positions, 3),
+      offset: new THREE.BufferAttribute(offsets, 1),
+      speedVar: new THREE.BufferAttribute(speedVars, 1),
+    });
+  }, [materialBackend]);
 
   const rainMaterial = useMemo(
     () =>
@@ -140,7 +138,6 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
   );
 
   const snowGeometry = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
     const count = WEATHER_CONFIG.snow.particleCount;
     const positions = new Float32Array(count * 3);
     const offsets = new Float32Array(count);
@@ -154,13 +151,13 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       speedVars[i] = 0.6 + random() * 0.8;
     }
 
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('offset', new THREE.BufferAttribute(offsets, 1));
-    geo.setAttribute('speedVar', new THREE.BufferAttribute(speedVars, 1));
-    return geo;
-  }, []);
+    return createParticleGeometry(materialBackend, {
+      position: new THREE.BufferAttribute(positions, 3),
+      offset: new THREE.BufferAttribute(offsets, 1),
+      speedVar: new THREE.BufferAttribute(speedVars, 1),
+    });
+  }, [materialBackend]);
   const splashGeometry = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
     const count = WEATHER_CONFIG.rain.splashCount;
     const positions = new Float32Array(count * 3);
     const spawnTimes = new Float32Array(count);
@@ -180,17 +177,26 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       sizes[i] = 1.5 + random() * 2.5;
     }
 
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('spawnTime', new THREE.BufferAttribute(spawnTimes, 1));
-    geo.setAttribute('origin', new THREE.BufferAttribute(origins, 3));
-    geo.setAttribute('duration', new THREE.BufferAttribute(durations, 1));
-    geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
-    return geo;
-  }, []);
+    return createParticleGeometry(materialBackend, {
+      position: new THREE.BufferAttribute(positions, 3),
+      spawnTime: new THREE.BufferAttribute(spawnTimes, 1),
+      origin: new THREE.BufferAttribute(origins, 3),
+      duration: new THREE.BufferAttribute(durations, 1),
+      size: new THREE.BufferAttribute(sizes, 1),
+    });
+  }, [materialBackend]);
 
   const splashMaterial = useMemo(
     () => createWeatherParticleMaterial(materialBackend, { kind: 'splash' }),
     [materialBackend],
+  );
+
+  // Points on GLSL, instanced point sprites on TSL (materials/particles.ts).
+  const rainObject = useMemo(() => createParticleObject(rainGeometry, rainMaterial), [rainGeometry, rainMaterial]);
+  const snowObject = useMemo(() => createParticleObject(snowGeometry, snowMaterial), [snowGeometry, snowMaterial]);
+  const splashObject = useMemo(
+    () => createParticleObject(splashGeometry, splashMaterial),
+    [splashGeometry, splashMaterial],
   );
 
   // Capture base lighting from scene on first render
@@ -246,7 +252,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       }
     };
 
-    if (rainRef.current) {
+    {
       const showRain = (weatherType === 'rain' || weatherType === 'storm') && t > 0.05;
       writeBag(rainMaterial, {
         time: state.clock.elapsedTime,
@@ -255,10 +261,10 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
         windX: WEATHER_CONFIG.rain.windX * (weatherType === 'storm' ? 2.2 : 1),
         windZ: WEATHER_CONFIG.rain.windZ * (weatherType === 'storm' ? 1.8 : 1),
       });
-      rainRef.current.visible = showRain;
+      rainObject.visible = showRain;
     }
 
-    if (snowRef.current) {
+    {
       const showSnow = weatherType === 'snow' && t > 0.05;
       writeBag(snowMaterial, {
         time: state.clock.elapsedTime,
@@ -268,10 +274,10 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
         windX: WEATHER_CONFIG.snow.windX,
         windZ: WEATHER_CONFIG.snow.windZ,
       });
-      snowRef.current.visible = showSnow;
+      snowObject.visible = showSnow;
     }
 
-    if (splashRef.current) {
+    {
       const showSplash = (weatherType === 'rain' || weatherType === 'storm') && t > 0.05;
       writeBag(splashMaterial, {
         time: state.clock.elapsedTime,
@@ -279,7 +285,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
           ? t * WEATHER_CONFIG.rain.splashBrightness * (weatherType === 'storm' ? 1.4 : 1)
           : 0,
       });
-      splashRef.current.visible = showSplash;
+      splashObject.visible = showSplash;
 
       if (showSplash) {
         // Spawn new splashes around player
@@ -289,7 +295,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
         const data = splashDataRef.current;
         const spawnTimesAttr = splashGeometry.attributes.spawnTime as THREE.BufferAttribute;
         const originsAttr = splashGeometry.attributes.origin as THREE.BufferAttribute;
-        const positionsAttr = splashGeometry.attributes.position as THREE.BufferAttribute;
+        const positionsAttr = particleCenters(splashGeometry);
 
         for (let s = 0; s < spawnRate; s++) {
           const idx = data.nextIndex;
@@ -433,9 +439,9 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
 
   return (
     <>
-      <points ref={rainRef} geometry={rainGeometry} material={rainMaterial} frustumCulled={false} />
-      <points ref={snowRef} geometry={snowGeometry} material={snowMaterial} frustumCulled={false} />
-      <points ref={splashRef} geometry={splashGeometry} material={splashMaterial} frustumCulled={false} />
+      <primitive object={rainObject} />
+      <primitive object={snowObject} />
+      <primitive object={splashObject} />
     </>
   );
 }

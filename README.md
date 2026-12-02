@@ -30,7 +30,7 @@ The project uses a hybrid architecture to achieve high performance and realism w
 
 *   **UI and Orchestration:** [React](https://react.dev/) with [React Three Fiber (R3F)](https://docs.pmnd.rs/react-three-fiber/getting-started/introduction) for rendering 3D scenes.
 *   **Physics:** [Rapier](https://rapier.rs/) running in a Web Worker, compiled to Wasm for near-native performance. This keeps the main thread free from heavy physics calculations.
-*   **Water simulation:** Nonlinear shallow-water (C++ WASM, ABI 6+) displaces `FlowingWater`; gameplay forces sample the same `(η,u,w)` field. Live materials are GLSL (`ShaderMaterial` / `onBeforeCompile`); `?material=tsl` opts into NodeMaterial hosts under WebGL2. gpu-chores adopt the renderer session `GPUDevice` and never request a second one. SWE runs on C++ WASM, or on its WGSL twin (`swe.wgsl`, [#435](https://github.com/ford442/Watershed/issues/435)) on a native-WebGPU boot — one backend per session, the same field either way.
+*   **Water simulation:** Nonlinear shallow-water (C++ WASM, ABI 6+) displaces `FlowingWater`; gameplay forces sample the same `(η,u,w)` field. Live materials are GLSL (`ShaderMaterial` / `onBeforeCompile`); `?material=tsl` opts into NodeMaterial hosts under WebGL2. gpu-chores adopt the renderer session `GPUDevice` and never request a second one. SWE runs on C++ WASM, or, opt-in with `?swe=wgsl`, on its WGSL twin (`swe.wgsl`, [#435](https://github.com/ford442/Watershed/issues/435)) on a native-WebGPU boot — one backend per session. The default stays WASM on every renderer, so ghosts and splits always come from the solver replays use (#594 D.2b).
 
 ## Later picture
 

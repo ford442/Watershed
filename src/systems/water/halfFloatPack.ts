@@ -54,6 +54,7 @@ for (let i = 0; i < 256; i += 1) {
 }
 
 /** The bit view of each source array (stable for a sim's life; a WeakMap lookup allocates nothing). */
+// run-state: cache — a Uint32 view per Float32Array buffer
 const bitViews = new WeakMap<Float32Array, Uint32Array>();
 
 function bitsOf(src: Float32Array): Uint32Array {

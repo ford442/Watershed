@@ -14,20 +14,24 @@ import { updateRunBest } from '../persistence/PersistenceSystem';
 import { persistGhostRecording } from '../ghost/GhostRecorder';
 import { getActiveRunKey } from '../../utils/runContext';
 import { tierDisplayLabel } from './scoreLaunch';
+import { defineRunState } from '../../sim/core/runScope';
 
 const MAX_MULTIPLIER = 10;
 
-let rewardIdCounter = 0;
-let popupIdCounter = 0;
-let off: (() => void) | null = null;
+const rewardsState = defineRunState('launch-rewards', () => ({
+  rewardIdCounter: 0,
+  popupIdCounter: 0,
+  off: null as (() => void) | null,
+}));
 
 /** Wire `launch-started` / `launch-scored` → store + persistence (once at app boot; idempotent). */
 export function initLaunchRewardListener(): void {
-  if (off) return;
+  const lr = rewardsState();
+  if (lr.off) return;
   const offs = [
     gameEvents.on('launch-started', ({ labelKey }) => {
-      popupIdCounter += 1;
-      useGameStore.setState({ launchPopup: { labelKey, id: popupIdCounter } });
+      lr.popupIdCounter += 1;
+      useGameStore.setState({ launchPopup: { labelKey, id: lr.popupIdCounter } });
     }),
     gameEvents.on('launch-scored', (result) => {
       const state = useGameStore.getState();
@@ -48,7 +52,7 @@ export function initLaunchRewardListener(): void {
 
       updateRunBest(runKey, { bestAirTime: result.airTimeSec });
 
-      rewardIdCounter += 1;
+      lr.rewardIdCounter += 1;
       useGameStore.setState({
         score,
         multiplier,
@@ -57,19 +61,13 @@ export function initLaunchRewardListener(): void {
           tier: result.tier,
           score: result.score,
           clean: result.clean,
-          id: rewardIdCounter,
+          id: lr.rewardIdCounter,
           labelKey: tierDisplayLabel(result.tier),
         },
       });
     }),
   ];
-  off = () => {
+  lr.off = () => {
     for (const o of offs) o();
   };
-}
-
-/** Unsubscribe (tests: pair with `gameEvents.clear()`). */
-export function resetLaunchRewardListenerForTests(): void {
-  off?.();
-  off = null;
 }

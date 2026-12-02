@@ -231,6 +231,7 @@ type GlueImporter = (url: string) => Promise<WatershedGlueModule>;
 const importGlueByUrl: GlueImporter = (url) =>
   import(/* @vite-ignore */ url) as Promise<WatershedGlueModule>;
 
+// run-state: session — the WASM module loader
 let importGlue: GlueImporter = importGlueByUrl;
 
 /** Test-only: replace the glue `import()` (null restores the real one). */
@@ -382,7 +383,9 @@ export function retryBudgetMs(timeoutMs: number): number {
 // Boot prefetch (#554 B.4)
 // ---------------------------------------------------------------------------
 
+// run-state: session — the WASM module loader
 let prefetch: Promise<ArrayBuffer | null> | null = null;
+// run-state: session — the WASM module loader
 let prefetchTaken = false;
 
 /**
@@ -421,8 +424,11 @@ export function __resetNativeWasmPrefetchForTests(): void {
 // Main-thread singleton
 // ---------------------------------------------------------------------------
 
+// run-state: session — the WASM module (one per page; each run makes its own grids on it)
 let _modulePromise: Promise<WatershedNativeModule> | null = null;
+// run-state: session — the WASM module loader
 let _loaded: WatershedNativeModule | null = null;
+// run-state: session — the WASM module loader
 let _initError: Error | null = null;
 
 /**

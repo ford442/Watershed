@@ -420,17 +420,21 @@ The budgets are a ratchet set just above SwiftShader's measurement when the scen
 |---|---|---|---|---|
 | canyon wall | `CanyonMaterial.ts` | 0.00% | 0.5% | — |
 | river bank | `RiverShader.ts` | 0.00% | 0.5% | — |
-| rocks | `RockShader.ts` | 1.66% | 2.5% | the TSL twin has the albedo map (#580) but not the GLSL wetness / streak / dust / rim terms |
-| trees | `TreeShader.ts` | 0.51% | 1% | silhouette edges (wind sway terms) |
-| vegetation | `VegetationShader.ts` | 2.11% | 3% | blade tips (sway phase) |
+| rocks | `RockShader.ts` | 2.12% | 2.5% | the TSL twin has the albedo map (#580) but not the GLSL wetness / streak / dust / rim terms |
+| trees | `TreeShader.ts` | 0.72% | 1% | silhouette edges (wind sway terms) |
+| vegetation | `VegetationShader.ts` | 2.03% | 3% | blade tips (sway phase) |
 | water | `createWaterMaterial.ts` | 0.00% | 0.5% | streak detail, under the pixel threshold |
-| sky | `createSkyMaterials.ts` | 1.55% | 2.5% | TSL stars draw no visible points |
-| weather | `createWeatherParticleMaterial.ts` | 61.06% | 66% | the TSL twin has no point-size attenuation and no camera wrap: no visible rain / snow / splash |
-| critters | `createCritterMaterials.ts` | 0.24% | 1% | wing flap (the TSL twin builds `flapAngle` and never applies it) |
-| vfx | `vfxDualFactory.ts` | 7.91% | 9% | TSL mist draws nothing; the TSL rainbow has no fresnel falloff |
+| sky | `createSkyMaterials.ts` | 0.04% | 0.5% | twinkle edges (was 1.55%: TSL stars drew no points, #594 B.2) |
+| weather | `createWeatherParticleMaterial.ts` | 0.00% | 0.5% | — (was 61.06%: no visible rain / snow / splash, #594 B.2) |
+| critters | `createCritterMaterials.ts` | 0.27% | 1% | wing flap (the TSL twin builds `flapAngle` and never applies it — needs the raw instance matrix: the hinge turns before instancing) |
+| vfx | `vfxDualFactory.ts` | 0.32% | 1% | sheet streak detail (was 7.91%: TSL mist drew nothing, the rainbow had no fresnel, #594 B.2) |
 | post chain | `PostProcessingPipeline.tsx` | Δ luma ≤ 0.19% | 2% | (the existing #466 scenarios) |
 
-Phase B of #555 makes TSL the default, so the weather, sky and VFX gaps above (the rock albedo closed in #580) are what B has to close first.
+**Point particles on the node renderer (#594 B.2).** A `THREE.Points` draws one pixel per particle on both node backends: WebGPU has no point size, and three's WebGL2 node backend pins `gl_PointSize = 1.0`. Every sized particle layer (rain, snow, splashes, stars, sun-shaft motes) is built through `src/materials/particles.ts`: `THREE.Points` on GLSL, and on TSL one quad drawn `count` times (`InstancedBufferGeometry`, per-particle attributes under their GLSL names, the centre as `particleCenter`) with a `PointsNodeMaterial` on its sprite path. `materials/tsl/pointSprites.ts` writes `gl_PointSize` as `sizeNode` with the same meaning (no three attenuation, divided by the DPR three multiplies in). Hosts update the per-particle centre through `particleCenters(geometry)`, never `attributes.position`.
+
+**Fog (#594 B.2).** Every scene is drawn under a linear fog in its background colour (`Fog(bg, 4, 40)`, the run's `Fog(color, 20, 150)` scaled to the scenes), so the numbers above are with fog. A GLSL `ShaderMaterial` never fogs; a node material does unless `fog: false`. Without scene fog the harness could not see that: the node sky (stars at 150–280 m, past the run fog's far plane) measured clean and drew no stars in a run. Every node twin of a `ShaderMaterial` host sets `fog: false` (the VFX factory does it for all of them); twins of built-in materials (`onBeforeCompile` hosts) keep three's fog on both sides.
+
+The weather, sky and VFX gaps closed in #594 B.2 (the rock albedo in #580). What remains is under 2.5 % per scene: rock wetness / streak / dust / rim terms, vegetation and tree sway phase, and the critter wing flap.
 
 ## Why the default path still has no live WebGPU renderer
 

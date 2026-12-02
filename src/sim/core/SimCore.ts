@@ -31,6 +31,7 @@ import { createInputFrame, type InputFrame } from '../../input/InputFrame';
 import type { SegmentFrame } from '../../systems/map/segmentFrames';
 import type { HydroEvent } from '../../systems/water/hydroEvents';
 import { createPlainSimGame, type SimGamePort } from './simGame';
+import { createRun, defineRunState, type Run } from './runScope';
 import { traceEnd, traceName, traceRecording, traceStart } from '../../debug/trace/traceProbe';
 
 /** One fixed step on the trace timeline (#559 D); each system is a child span. */
@@ -100,6 +101,8 @@ export interface SimDebugSink {
 export const NO_DEBUG_SINK: SimDebugSink = { physicsDebug: () => undefined };
 
 export interface SimContext {
+  /** The run this core steps (#593): a system reads its run's slots through it. */
+  readonly run: Run;
   /** The run's stream (reseeded on every run reset). Stable identity; draws are deterministic. */
   readonly rng: Rng;
   /** Sim seconds since the last reset, including the step being run. */
@@ -132,6 +135,8 @@ export interface SimSystem {
   step(ctx: SimContext, dt: number): void;
   /** Run reset (a new run on this page): drop whatever the last run left in the system. */
   reset?(ctx: SimContext): void;
+  /** Registered on a run's core (#593 B.2): the run it will step, before its first step. */
+  attach?(run: Run): void;
 }
 
 const noStage = (): number | null => null;
@@ -168,9 +173,11 @@ export class SimCore {
   /** Trace name per system id (#559 D), interned on its first traced step. */
   private readonly systemSpans = new Map<string, number>();
 
-  constructor() {
+  /** A core for `run` (default: a run of its own, for a bare core in a test). */
+  constructor(run: Run = createRun('sim-core')) {
     this.stream = createRng(this.seed);
     this.ctx = {
+      run,
       rng: () => this.stream(),
       time: 0,
       stepIndex: 0,
@@ -195,6 +202,7 @@ export class SimCore {
     let at = this.systems.length;
     while (at > 0 && this.systems[at - 1]!.order > system.order) at -= 1;
     this.systems.splice(at, 0, system);
+    system.attach?.(this.ctx.run);
     return () => this.unregister(system.id);
   }
 
@@ -288,23 +296,11 @@ export class SimCore {
   getSeed(): number {
     return this.seed;
   }
-
-  /** Back to a just-constructed core (tests). Registered systems are dropped. */
-  resetForTests(): void {
-    this.systems = [];
-    this.scripted = false;
-    this.reset(SIM_RNG_SEED);
-    this.ctx.paused = false;
-    this.ctx.segment = null;
-    this.ctx.segmentIndex = 0;
-    this.ctx.camera.z = 0;
-    this.ctx.camera.sane = false;
-    Object.assign(this.ctx.vehicle, createVehicleProbe());
-    Object.assign(this.ctx.water, createWaterProbe());
-    this.ctx.game = createPlainSimGame();
-    this.ctx.debug = NO_DEBUG_SINK;
-  }
 }
 
-/** The page's core. */
-export const simCore = new SimCore();
+/**
+ * The run's core (#593 B.1). The page's is `runSimCore(getBrowserRun())` — the
+ * default — and a headless run holds its own, so two runs never share a clock,
+ * a stream or a system list.
+ */
+export const runSimCore = defineRunState('sim-core', (run) => new SimCore(run));

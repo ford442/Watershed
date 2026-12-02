@@ -8,7 +8,8 @@ import { getSkyClock } from '../systems/sky/skyClock';
 import { BiomePalettes } from '../configs/BiomePalettes';
 import { useGameStore } from '../systems/GameState';
 import type { BiomeId } from '../configs/biomes';
-import { resolveMaterialBackend } from '../rendering/materialBackend';
+import { resolveMaterialBackend, type MaterialBackend } from '../rendering/materialBackend';
+import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import {
   createCloudMaterial,
   createMoonMaterial,
@@ -95,8 +96,12 @@ interface StarFieldOptions {
   seedOffset?: number;
 }
 
-// Builds a star field as a flat attribute set for THREE.BufferGeometry.
-const buildStarField = (count: number, { radiusMin, radiusMax, band = false, seedOffset = 0 }: StarFieldOptions) => {
+// Builds a star field as a particle layer (materials/particles.ts).
+const buildStarField = (
+    backend: MaterialBackend,
+    count: number,
+    { radiusMin, radiusMax, band = false, seedOffset = 0 }: StarFieldOptions,
+) => {
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
@@ -149,13 +154,13 @@ const buildStarField = (count: number, { radiusMin, radiusMax, band = false, see
         speeds[i] = 0.6 + hash(i * 11.3 + 6.6) * 2.4;
     }
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-    geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
-    return geo;
+    return createParticleGeometry(backend, {
+        position: new THREE.BufferAttribute(positions, 3),
+        color: new THREE.BufferAttribute(colors, 3),
+        aSize: new THREE.BufferAttribute(sizes, 1),
+        aPhase: new THREE.BufferAttribute(phases, 1),
+        aSpeed: new THREE.BufferAttribute(speeds, 1),
+    });
 };
 
 // --- Moon -------------------------------------------------------------------
@@ -263,12 +268,12 @@ export default function EnhancedSky() {
     }, []);
 
     const starGeometry = useMemo(
-        () => buildStarField(1100, { radiusMin: 150, radiusMax: 280, seedOffset: 0 }),
-        []
+        () => buildStarField(materialBackend, 1100, { radiusMin: 150, radiusMax: 280, seedOffset: 0 }),
+        [materialBackend]
     );
     const milkyWayGeometry = useMemo(
-        () => buildStarField(900, { radiusMin: 160, radiusMax: 260, band: true, seedOffset: 31.7 }),
-        []
+        () => buildStarField(materialBackend, 900, { radiusMin: 160, radiusMax: 260, band: true, seedOffset: 31.7 }),
+        [materialBackend]
     );
     const moonGeometry = useMemo(() => buildMoonGeometry(), []);
 
@@ -315,6 +320,12 @@ export default function EnhancedSky() {
         milkyMatRef.current = mat;
         return mat;
     }, [materialBackend]);
+    // Points on GLSL, instanced point sprites on TSL (materials/particles.ts).
+    const starsObject = useMemo(() => createParticleObject(starGeometry, starsMat), [starGeometry, starsMat]);
+    const milkyWayObject = useMemo(
+        () => createParticleObject(milkyWayGeometry, milkyMat),
+        [milkyWayGeometry, milkyMat]
+    );
 
     const skyDomeMat = useMemo(() => {
         const mat = createSkyDomeMaterial(materialBackend, {
@@ -475,8 +486,8 @@ export default function EnhancedSky() {
                     />
                 </sprite>
 
-                <points geometry={starGeometry} frustumCulled={false} material={starsMat} />
-                <points geometry={milkyWayGeometry} frustumCulled={false} material={milkyMat} />
+                <primitive object={starsObject} />
+                <primitive object={milkyWayObject} />
 
                 <group ref={moonGroupRef}>
                     <mesh geometry={moonGeometry} material={moonMaterial} />

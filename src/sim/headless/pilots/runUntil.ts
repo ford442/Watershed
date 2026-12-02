@@ -8,12 +8,12 @@
  * frame, so the end of the batch would read the respawn point): the position, segment and
  * why are the store's at that instant.
  */
-import { useGameStore } from '../../../systems/GameState';
+import { runGameStore } from '../../../systems/GameState';
 import type { SegmentEnvelope } from '../../../systems/map/segmentFrames';
 import { getRecordedSplits } from '../../../systems/ghost/SplitRecorder';
 import { resolveActiveEnvelopeInto } from '../../../vehicles/RunnerVehicle/hooks/runnerAirControl';
 import type { HeadlessRun } from '../createHeadlessRun';
-import { stepHeadless, type HeadlessInput } from '../stepHeadless';
+import { readHeadless, stepHeadless, type HeadlessInput } from '../stepHeadless';
 
 export type WipeoutCause = 'above-envelope' | 'below-envelope' | 'other';
 
@@ -56,12 +56,15 @@ export interface RunResult {
   splits: Array<[number, number]>;
 }
 
+// run-state: scratch — written before every read, inside one call
 const scratchEnvelope: SegmentEnvelope = { yMin: 0, yMax: 0, segmentIndex: null, authored: false };
 
 export function runUntil(run: HeadlessRun, input: HeadlessInput, options: RunUntilOptions): RunResult {
   const batch = Math.max(1, Math.floor(options.batch ?? 60));
   const commitEvery = options.commitEvery ?? 60;
   let wipeout: WipeoutInfo | null = null;
+  // The run's own store (#593): runs interleaved in one process each watch theirs.
+  const useGameStore = runGameStore(run.ctx.run).hook;
 
   // The flip is observed as it happens: the lifecycle check runs inside the step, before the
   // respawn the next frame applies, so the body is still where it left the band.
@@ -111,6 +114,6 @@ export function runUntil(run: HeadlessRun, input: HeadlessInput, options: RunUnt
     frames,
     finished: run.finish !== null,
     wipeout,
-    splits: getRecordedSplits().map((s) => [s.segmentIndex, s.tMs]),
+    splits: readHeadless(run, getRecordedSplits).map((s) => [s.segmentIndex, s.tMs]),
   };
 }

@@ -22,7 +22,14 @@ often than the GLSL ones; each TSL baseline was captured from a run where the te
 (13/14 only with `VISUAL_TELEPORT_TIMEOUT_MS=120000 VISUAL_SCREENSHOT_TIMEOUT_MS=120000`: the first
 frame after the meander teleport takes longer than CI's 15 s screenshot limit, so CI soft-skips them).
 
-**What the TSL set shows (2026-11-12) — record of today's node path, not a look to keep.** Phase B
+**Update (#594 B.2, 2026-12-02): the "no canyon" gap is not a backend gap any more.** On the current
+build, `01_spawn_topdown` and `13_meander_hour06` captured with `?material=glsl` and `?material=tsl`
+differ on 0.07 % of pixels. Neither draws walls in those frames: the spawn top-down is all fog, and the
+meander one shows the river, the fog and the birds on both backends. The unsuffixed GLSL baselines
+below are the stale set (the GLSL `01_spawn_topdown` sits at 72 % against its own baseline and passes
+only because the shot is best-effort). Re-bless both sets from CI when the default flips (#594 C.2).
+
+**What the TSL set showed (2026-11-12) — record of the node path then, not a look to keep.** Phase B
 of #555 re-blesses these once the node path draws the scene:
 
 - `01_spawn_topdown`, `13_meander_hour06`, `14_meander_hour14` — **no canyon**: fog colour, the runner

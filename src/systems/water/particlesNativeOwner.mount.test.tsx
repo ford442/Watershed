@@ -59,7 +59,7 @@ import { SplashSystem } from './SplashSystem';
 import WaterfallParticles from '../../components/Environment/WaterfallParticles';
 
 function decide(backend: SweSimBackend) {
-  vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend, reason: 'native-webgpu' });
+  vi.mocked(resolveSweSimBackendDecision).mockReturnValue({ backend, reason: 'query-wgsl' });
 }
 
 /** A player sitting in the water, moving: an entry splash and cruise spray. */

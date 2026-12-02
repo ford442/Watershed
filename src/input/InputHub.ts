@@ -28,6 +28,7 @@ import {
 } from './InputFrame';
 import { applyHoldToggle, createHoldToggleState } from './holdToggle';
 import { getHoldModes } from '../systems/settings/accessRuntime';
+import { defineRunState } from '../sim/core/runScope';
 
 /** What one device reports for one tick. Cleared by the hub after every merge. */
 export interface InputDeviceScratch {
@@ -309,5 +310,35 @@ export class InputHub {
   }
 }
 
-/** The app's single hub. */
-export const inputHub = new InputHub();
+/** The run's hub (#593 B.1): each run polls its own sources; dropping the run disposes them. */
+export const runInputHub = defineRunState('input-hub', () => new InputHub(), (hub) => hub.reset());
+
+type HubApi = Pick<
+  InputHub,
+  | 'registerSource'
+  | 'unregisterSource'
+  | 'hasSource'
+  | 'tick'
+  | 'readFrame'
+  | 'latchForGhost'
+  | 'consumeGhostLatch'
+  | 'resetGhostLatch'
+  | 'getTickStats'
+  | 'resetTickStats'
+  | 'reset'
+>;
+
+/** The active run's hub, by its old name (the page's: the browser run's). */
+export const inputHub: HubApi = {
+  registerSource: (source) => runInputHub().registerSource(source),
+  unregisterSource: (id, instance) => runInputHub().unregisterSource(id, instance),
+  hasSource: (id) => runInputHub().hasSource(id),
+  tick: (dtMs, frameIdx) => runInputHub().tick(dtMs, frameIdx),
+  readFrame: () => runInputHub().readFrame(),
+  latchForGhost: () => runInputHub().latchForGhost(),
+  consumeGhostLatch: (into) => runInputHub().consumeGhostLatch(into),
+  resetGhostLatch: () => runInputHub().resetGhostLatch(),
+  getTickStats: () => runInputHub().getTickStats(),
+  resetTickStats: () => runInputHub().resetTickStats(),
+  reset: () => runInputHub().reset(),
+};

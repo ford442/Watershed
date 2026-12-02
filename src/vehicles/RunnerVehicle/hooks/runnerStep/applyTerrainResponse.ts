@@ -104,6 +104,7 @@ export function applyTerrainResponse(f: StepFrame): void {
 }
 
 // The helper's argument object, reused (#521 D): see RunnerPhysicsStep.ts.
+// run-state: scratch — written before every read, inside one call
 const shelfArgs: Parameters<typeof tryFireShelfLaunch>[0] = {
   currentSegmentIndex: 0,
   position: { x: 0, y: 0, z: 0 },

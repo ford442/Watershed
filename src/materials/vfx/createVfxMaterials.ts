@@ -404,6 +404,7 @@ export function createSunShaftMoteMaterial(
       vfxNodes().createSunShaftMoteNodeMaterial({
         colorBase: init.colorBase,
         opacity: init.opacity,
+        flowSpeed: init.flowSpeed,
       }),
   );
 }
@@ -495,7 +496,12 @@ export function createMistMaterial(
         }
       `,
     },
-    () => vfxNodes().createMistNodeMaterial({ colorBase: init.colorBase }),
+    () =>
+      vfxNodes().createMistNodeMaterial({
+        colorBase: init.colorBase,
+        flowSpeed: init.flowSpeed,
+        isSlotCanyon: init.isSlotCanyon,
+      }),
   );
 }
 

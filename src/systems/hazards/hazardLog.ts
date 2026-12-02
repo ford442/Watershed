@@ -14,29 +14,36 @@ import { gameEvents } from '../events/GameEvents';
 import { getGhostElapsedMs, isGhostRecording } from '../ghost/GhostRecorder';
 import { HAZARD_LOG_MAX_ENTRIES } from '../persistence/PersistenceSystem';
 import type { HazardLogEntry } from './hazardTypes';
+import { defineRunState } from '../../sim/core/runScope';
 
-let log: HazardLogEntry[] = [];
+const logState = defineRunState('hazard-log', () => ({
+  log: [] as HazardLogEntry[],
+  listenerAttached: false,
+}));
 
 function record(hazardId: string, event: HazardLogEntry['event']): void {
-  if (!isGhostRecording() || log.length >= HAZARD_LOG_MAX_ENTRIES) return;
-  log.push({ hazardId, event, tMs: getGhostElapsedMs() });
+  const hl = logState();
+  if (!isGhostRecording() || hl.log.length >= HAZARD_LOG_MAX_ENTRIES) return;
+  hl.log.push({ hazardId, event, tMs: getGhostElapsedMs() });
 }
 
 /** The run's log so far, in order. */
 export function getRecordedHazardLog(): HazardLogEntry[] {
-  return [...log];
+  const hl = logState();
+  return [...hl.log];
 }
 
 export function resetHazardLog(): void {
-  log = [];
+  const hl = logState();
+  hl.log = [];
 }
 
-let listenerAttached = false;
 
 /** Wire the hazard events and `watershed-run-reset` to the log (the hazard runtime calls it on load; idempotent). */
 export function initHazardLogListener(): void {
-  if (listenerAttached) return;
-  listenerAttached = true;
+  const hl = logState();
+  if (hl.listenerAttached) return;
+  hl.listenerAttached = true;
   gameEvents.on('hazard-phase', ({ hazardId, phase }) => {
     if (phase !== 'dormant') record(hazardId, phase);
   });

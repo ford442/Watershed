@@ -97,7 +97,9 @@ export function sampleGround(f: StepFrame): void {
 }
 
 // The helpers' argument objects, reused (#521 D): see RunnerPhysicsStep.ts.
+// run-state: scratch — written before every read, inside one call
 const launchArgs: Parameters<typeof tickLaunchScoring>[0] = {
   physicsDt: 0, bodyHandle: 0, position: { x: 0, y: 0, z: 0 }, contactSurface: 'airborne', vehicle: 'runner',
 };
+// run-state: scratch — written before every read, inside one call
 const slopeArgs = {} as Parameters<typeof sampleSlope>[0];

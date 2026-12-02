@@ -11,6 +11,7 @@ import { getActiveUserRiver, userRiverRunKeyId } from '../systems/map/userRiverS
 import { queryFlags } from '../config/queryFlags';
 import { getRunAssistBits } from '../systems/settings/accessRuntime';
 import { assistRunKeyTag } from '../systems/settings/access';
+import { defineRunState } from '../sim/core/runScope';
 
 /** Parse `?seed=` from the URL; returns null when absent or invalid. */
 export function parseUrlSeed(): number | null {
@@ -20,17 +21,19 @@ export function parseUrlSeed(): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-let seedOverride: number | null = null;
-let vehicleOverride: 'runner' | 'raft' | null = null;
+const overrides = defineRunState('run-overrides', () => ({
+  seedOverride: null as number | null,
+  vehicleOverride: null as 'runner' | 'raft' | null,
+}));
 
 /** Pin the vehicle for this page (a `?replay=` runs its ghost's vehicle); null releases it. */
 export function setVehicleOverride(vehicle: 'runner' | 'raft' | null): void {
-  vehicleOverride = vehicle;
+  overrides().vehicleOverride = vehicle;
 }
 
 /** The pinned vehicle, if any (wins over `?vehicle=` and the map's preference). */
 export function getVehicleOverride(): 'runner' | 'raft' | null {
-  return vehicleOverride;
+  return overrides().vehicleOverride;
 }
 
 /**
@@ -61,12 +64,12 @@ export function subscribeVehicleChoice(listener: () => void): () => void {
 
 /** Pin the procedural seed for this page (a `?replay=` plays its ghost's seed); null releases it. */
 export function setProceduralSeedOverride(seed: number | null): void {
-  seedOverride = seed !== null && Number.isFinite(seed) ? Math.floor(seed) : null;
+  overrides().seedOverride = seed !== null && Number.isFinite(seed) ? Math.floor(seed) : null;
 }
 
 /** Base seed driving procedural generation (replay pin, URL override, or default). */
 export function getProceduralBaseSeed(): number {
-  return seedOverride ?? parseUrlSeed() ?? DEFAULT_MAP_CONFIG.seed;
+  return overrides().seedOverride ?? parseUrlSeed() ?? DEFAULT_MAP_CONFIG.seed;
 }
 
 /**

@@ -304,7 +304,9 @@ export type SimWorkerFactory = () => SimWorkerLike;
 const defaultFactory: SimWorkerFactory = () =>
   new Worker(new URL('./simWorker.ts', import.meta.url), { type: 'module' }) as unknown as SimWorkerLike;
 
+// run-state: session — the page's sim worker
 let proxyPromise: Promise<SimWorkerProxy> | null = null;
+// run-state: session — the page's sim worker
 let readyProxy: SimWorkerProxy | null = null;
 
 /**

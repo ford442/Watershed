@@ -22,6 +22,7 @@ export function createRaftCameraState(): RaftCameraState {
   return { fov: 75 };
 }
 
+// run-state: scratch — written before every read, inside one call
 const target = new THREE.Vector3();
 
 /** Follow the body; ease the FOV toward the speed's (comfort-scaled). */

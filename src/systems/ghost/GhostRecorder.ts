@@ -20,41 +20,50 @@ import {
 import { setRunGhostData, updatePBGhost } from '../persistence/PersistenceSystem';
 import { inputHub } from '../../input/InputHub';
 import { createInputFrame, encodeInputFrame, GHOST_BUTTON_MASK } from '../../input/InputFrame';
+import { defineRunState } from '../../sim/core/runScope';
 
 export { GHOST_SAMPLE_HZ, GHOST_SAMPLE_INTERVAL };
 export const GHOST_MAX_SAMPLES = 3000; // ~5 minutes at 10 Hz
 
-const buffer = new Float32Array(GHOST_MAX_SAMPLES * GHOST_FLOATS_PER_SAMPLE);
+const ghostRec = defineRunState('ghost-recorder', () => ({
+  buffer: new Float32Array(GHOST_MAX_SAMPLES * GHOST_FLOATS_PER_SAMPLE),
+  writeIndex: 0,
+  sampleAccum: 0,
+  recording: false,
+}));
 /** Recorder-owned copy target for the hub latch; the hub's own frame is never stored. */
+// run-state: scratch — the latch copy target, written before every read
 const latched = createInputFrame();
-let writeIndex = 0;
-let sampleAccum = 0;
-let recording = false;
 
 export function startGhostRecording(): void {
-  writeIndex = 0;
-  sampleAccum = 0;
-  recording = true;
+  const rec = ghostRec();
+  rec.writeIndex = 0;
+  rec.sampleAccum = 0;
+  rec.recording = true;
   // Drop whatever the hub folded before the run (menu, countdown).
   inputHub.resetGhostLatch();
 }
 
 export function stopGhostRecording(): void {
-  recording = false;
+  const rec = ghostRec();
+  rec.recording = false;
 }
 
 export function resetGhostRecording(): void {
+  const rec = ghostRec();
   stopGhostRecording();
-  writeIndex = 0;
-  sampleAccum = 0;
+  rec.writeIndex = 0;
+  rec.sampleAccum = 0;
 }
 
 export function isGhostRecording(): boolean {
-  return recording;
+  const rec = ghostRec();
+  return rec.recording;
 }
 
 export function getGhostSampleCount(): number {
-  return writeIndex;
+  const rec = ghostRec();
+  return rec.writeIndex;
 }
 
 /**
@@ -65,43 +74,47 @@ export function getGhostSampleCount(): number {
  * run ends without needing a separate wall-clock timer.
  */
 export function getGhostElapsedMs(): number {
-  return Math.round(writeIndex * (1000 / GHOST_SAMPLE_HZ));
+  const rec = ghostRec();
+  return Math.round(rec.writeIndex * (1000 / GHOST_SAMPLE_HZ));
 }
 
 /** Base64 payload of the buffer recorded so far, without touching persistence. */
 export function getCurrentGhostPayload(): string | null {
-  if (writeIndex <= 0) return null;
-  return encodeGhostToBase64(encodeGhostBuffer(buffer, writeIndex));
+  const rec = ghostRec();
+  if (rec.writeIndex <= 0) return null;
+  return encodeGhostToBase64(encodeGhostBuffer(rec.buffer, rec.writeIndex));
 }
 
 function writeSample(sample: GhostSample): void {
-  if (writeIndex >= GHOST_MAX_SAMPLES) return;
+  const rec = ghostRec();
+  if (rec.writeIndex >= GHOST_MAX_SAMPLES) return;
 
-  const offset = writeIndex * GHOST_FLOATS_PER_SAMPLE;
-  buffer[offset] = sample.px;
-  buffer[offset + 1] = sample.py;
-  buffer[offset + 2] = sample.pz;
-  buffer[offset + 3] = sample.qx;
-  buffer[offset + 4] = sample.qy;
-  buffer[offset + 5] = sample.qz;
-  buffer[offset + 6] = sample.qw;
+  const offset = rec.writeIndex * GHOST_FLOATS_PER_SAMPLE;
+  rec.buffer[offset] = sample.px;
+  rec.buffer[offset + 1] = sample.py;
+  rec.buffer[offset + 2] = sample.pz;
+  rec.buffer[offset + 3] = sample.qx;
+  rec.buffer[offset + 4] = sample.qy;
+  rec.buffer[offset + 5] = sample.qz;
+  rec.buffer[offset + 6] = sample.qw;
   // First sample of a frame takes the window; any catch-up samples after it
   // in the same frame get an empty one.
   inputHub.consumeGhostLatch(latched);
-  encodeInputFrame(latched, buffer, offset + GHOST_POSE_FLOATS, GHOST_BUTTON_MASK);
-  writeIndex += 1;
+  encodeInputFrame(latched, rec.buffer, offset + GHOST_POSE_FLOATS, GHOST_BUTTON_MASK);
+  rec.writeIndex += 1;
 }
 
 /** Call from useFrame — never from Zustand subscribers. */
 export function tickGhostRecording(delta: number, sample: GhostSample): void {
-  if (!recording || delta <= 0) return;
+  const rec = ghostRec();
+  if (!rec.recording || delta <= 0) return;
 
-  sampleAccum += delta;
-  while (sampleAccum >= GHOST_SAMPLE_INTERVAL) {
-    sampleAccum -= GHOST_SAMPLE_INTERVAL;
+  rec.sampleAccum += delta;
+  while (rec.sampleAccum >= GHOST_SAMPLE_INTERVAL) {
+    rec.sampleAccum -= GHOST_SAMPLE_INTERVAL;
     writeSample(sample);
-    if (writeIndex >= GHOST_MAX_SAMPLES) {
-      recording = false;
+    if (rec.writeIndex >= GHOST_MAX_SAMPLES) {
+      rec.recording = false;
       break;
     }
   }
@@ -122,9 +135,10 @@ export function persistGhostRecording(
   splits?: RunSplitEntry[],
   fairness?: { launchHour?: number; hydroEventHash?: string },
 ): boolean {
-  if (writeIndex <= 0) return false;
+  const rec = ghostRec();
+  if (rec.writeIndex <= 0) return false;
 
-  const encoded = encodeGhostBuffer(buffer, writeIndex);
+  const encoded = encodeGhostBuffer(rec.buffer, rec.writeIndex);
   const payload = encodeGhostToBase64(encoded);
 
   if (runTimeMs !== undefined) {

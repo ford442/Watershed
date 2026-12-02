@@ -596,7 +596,8 @@ delta is a registered system, so a real frame, a replay and a headless run execu
 **Runs in:** `SimCoreTick` — one `useFrame` at priority **−90**: after `InputHubTick` (−100) has
 produced this frame's `InputFrame`, before `SkyClockTick` (−85, sun placement only) and every
 default-priority subscriber (the raft, TrackManager, the camera follow). It samples the camera, the vehicle
-body, the segment frame and the paused flag into `simCore.ctx`, then `simCore.advance(frameDelta)`.
+body, the segment frame and the paused flag into the run's core (`runSimCore().ctx`), then `advance(frameDelta)`.
+Each run has its own core (#593, `docs/reference/RUN_CONTEXT.md`): the page's is the browser run's.
 The main-thread Rapier world is stepped *by* the core (`physics-world`, below): `<Physics paused>`
 runs no loop of its own (#556 A).
 
@@ -658,11 +659,13 @@ host); the camera follow and FOV kick are the host's per-frame `syncRunnerCamera
 
 **Boundaries (Do NOT):**
 - Do NOT advance gameplay from a `useFrame` delta, a timer or a React effect — register a system.
-- Do NOT call a system's `step` directly; `simCore.step()` is the one entry.
+- Do NOT call a system's `step` directly; the run's `SimCore.step()` is the one entry.
 - Do NOT put a three object, a React ref or a component in `SimContext`.
 - Do NOT call `stepRunSurvival` from anywhere but the `survival` system (the runner reads
   `getActiveSurvivalModifiers()`; the raft's `publishRaftSurvival` only reports its float).
-- Do NOT tick a second SimCore or read `simCore.ctx.rng` from a render path.
+- Do NOT tick a second SimCore for one run, or read the run's `ctx.rng` from a render path.
+- Do NOT keep per-run state at module level: declare a `defineRunState` slot (`sim/core/runScope.ts`);
+  `scripts/check-run-state.mjs` fails on unannotated module-level mutable state (#593).
 - Do NOT import React, `GameState`, `hooks/`, `components/` (but a sibling), `ui/`, a `.tsx` or audio
   playback from `src/sim/`, a `*SimSystem.ts` or a vehicle `hooks/*Step.ts` — read `ctx.game`, emit a cue.
   `scripts/check-dependency-direction.mjs` checks the direct imports and the runtime import closure
@@ -676,7 +679,7 @@ meshes `<Physics>` syncs, now move at the sim rate (the library's own loop inter
 
 **The headless harness (#556 B, `src/sim/headless/`):** the same step with no browser.
 `createHeadlessRun({ mapId, launchHour?, seed?, conditions?, quality? })` builds, in Node, what the page
-builds for the runner: `simCore` with the page's own systems list (`experience/simSystems.ts`), the
+builds for the runner, inside a run of its own (`run.ctx`, #593): its `SimCore` with the page's own systems list (`experience/simSystems.ts`), the
 world step (92) over a `@dimforge/rapier3d-compat` world with the page's `<Physics>` settings, the
 runner (95) on the capsule `RunnerVehicle` mounts, the chunk treadmill (`MapSystem` + `ChunkManager`) with
 each segment's hull built by `segmentMeshBuild` and mounted as a fixed trimesh body, its bed registered
@@ -691,7 +694,8 @@ disturbance gates), the treadmill's
 `ChunkManager.update`, the lifecycle's HUD mirror and out-of-bounds check — on R3F's clock (timestamp
 `simTimeSec + 1e-6`, delta = consecutive timestamps), which is what the SWE step and the force
 turbulence read. `scriptedHeadlessInput(script)` wraps a `?input=script:` / `?replay=` script.
-One process holds one run (the sim's modules keep module-level state); `run.dispose()` releases it.
+A run's state is its own (#593): one process holds any number of runs, stepped interleaved if you like
+(`headless.interleave.campaign.test.ts`), and `readHeadless(run, fn)` reads one's state; `run.dispose()` drops it.
 The page's React commits between 60-frame `stepScripted` batches, not between frames; `commitEvery: 60`
 reproduces that cadence for treadmill mounts and erosion remeshes (default 1, a real 60 Hz game).
 **What a headless run does not mount:** decorations, crumbling pillars, the lumber trestle, water meshes.
@@ -967,11 +971,14 @@ SWE step. **Phase B (shipped):** the river router and the water forces. Later: p
 HUD chores (C) and an opt-in Atomics/SharedArrayBuffer fast path (D). Rapier stays in its own
 worker: two workers, one for rigid bodies, one for the field.
 
-**Backend (`sweBackend.ts`, once per session):** `wgsl` on a native-WebGPU boot (stays on the
-main thread — it needs the renderer's `GPUDevice`, and the worker must never request a second
-one); otherwise `wasm-worker` (default) or `wasm-main` (`?simWorker=0`, no `Worker`, or a
-failed handshake → `demoteSweSimBackendToWasmMain`). `wasm-main` and `wgsl` keep the whole
-pre-worker path on the main thread (router, forces) unchanged.
+**Backend (`sweBackend.ts`, once per session):** `wasm-worker` (default, on every renderer
+backend), or `wasm-main` (`?simWorker=0`, no `Worker`, a scripted / replay run, or a failed
+handshake → `demoteSweSimBackendToWasmMain`). `wgsl` is opt-in: `?swe=wgsl` on a native-WebGPU
+boot (it stays on the main thread — it needs the renderer's `GPUDevice`, and the worker must
+never request a second one). The renderer backend never picks the gameplay solver (#594 D.2b):
+ghosts, splits and `test:campaign` all come from the bit-exact WASM stepper, and the GPU's
+place is a visual field over it (#595 C). `wasm-main` and `wgsl` keep the whole pre-worker
+path on the main thread (router, forces) unchanged.
 
 **Clock:** the main thread still decides when to step and with what — `WaterForceSystem`
 sends the same dt, splashes and hydro events it would hand the main-thread stepper, in the

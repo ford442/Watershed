@@ -18,9 +18,12 @@ import {
   tickFootstepAudio,
 } from '../runnerAirControl';
 import type { StepFrame } from './stepFrame';
+import { defineRunState } from '../../../../sim/core/runScope';
 
-/** The auto-jump assist's per-page state (which gap it last jumped). */
-const autoJumpState = createAutoJumpState();
+/** The auto-jump assist's per-run state (which gap it last jumped). */
+const autoJumpSlot = defineRunState('runner-auto-jump', () => ({
+  autoJumpState: createAutoJumpState(),
+}));
 
 /** Controls: sprint, the jump machine, dodge + impact detection, footsteps, then the movement impulses. */
 export function applyInput(f: StepFrame): void {
@@ -34,6 +37,7 @@ export function applyInput(f: StepFrame): void {
  * The sprint result stays in `s.sprint` for the movement stage.
  */
 function tickInputMachines(f: StepFrame): PlayerControls {
+  const aj = autoJumpSlot();
   const { args, s, dt, vel, pos, isGrounded } = f;
   const { body, camera, controls, vehicleState, world, rapier } = args;
   const { slopeState, jumpState, dodgeState, prevFrame, jumpForwardDirRef } = vehicleState;
@@ -52,7 +56,7 @@ function tickInputMachines(f: StepFrame): PlayerControls {
   let autoJump = false;
   if (getLiveAssists().autoJump && js.state !== 'airborne') {
     const at = body.translation();
-    autoJump = autoJumpDue(autoJumpState, args.game.state().currentSegmentIndex, at.x, at.z);
+    autoJump = autoJumpDue(aj.autoJumpState, args.game.state().currentSegmentIndex, at.x, at.z);
   }
   const jumpJustPressed = (jump && !prevFrame.current.jumpPressed) || autoJump;
   const dodgeJustPressed = dodge && !prevFrame.current.dodgePressed;
@@ -179,7 +183,11 @@ function applyMovementInput(f: StepFrame, input: PlayerControls): void {
 }
 
 // The helpers' argument objects, reused (#521 D): see RunnerPhysicsStep.ts.
+// run-state: scratch — written before every read, inside one call
 const sprintArgs = {} as Parameters<typeof tickSprintStamina>[0];
+// run-state: scratch — written before every read, inside one call
 const jumpArgs = {} as Parameters<typeof tickJumpStateMachine>[0];
+// run-state: scratch — written before every read, inside one call
 const dodgeArgs = {} as Parameters<typeof handleDodgeAndCollision>[0];
+// run-state: scratch — written before every read, inside one call
 const footstepArgs = {} as Parameters<typeof tickFootstepAudio>[0];

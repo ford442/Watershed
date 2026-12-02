@@ -5,8 +5,8 @@ import { WATER_PHYSICS } from '../../../constants/waterPhysics';
 import { stagedWaterLevel } from '../../../systems/water/sampleSWEFlow';
 import {
   publishVehicleWaterLevel,
-  resetVehicleWaterLevelForTests,
-} from '../../../systems/water/vehicleWaterDatum';
+  } from '../../../systems/water/vehicleWaterDatum';
+import { freshRun } from '../../../sim/core/runScope';
 
 function makeDeps(sampleWaterLevel?: () => number | null): RaftPhysicsRuntimeDeps {
   return {
@@ -26,7 +26,7 @@ function makeDeps(sampleWaterLevel?: () => number | null): RaftPhysicsRuntimeDep
   };
 }
 
-afterEach(() => resetVehicleWaterLevelForTests());
+afterEach(() => freshRun());
 
 describe('raftPhysicsRuntime — floating reads the staged datum', () => {
   // A raft deep in a map: the sheet is hundreds of metres below the old

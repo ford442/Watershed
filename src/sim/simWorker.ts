@@ -13,8 +13,11 @@ import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
+// run-state: session — worker-local: the worker is its page's, one run in shape
 let core: SimWorkerCore | null = null;
+// run-state: session — worker-local boot
 let booting = false;
+// run-state: session — worker-local boot queue
 const queued: SimWorkerCommand[] = [];
 
 const post = (response: SimWorkerResponse, transfer: Transferable[] = []) => {
@@ -22,6 +25,7 @@ const post = (response: SimWorkerResponse, transfer: Transferable[] = []) => {
 };
 
 /** One trace span per command (#559 D): STEP, BUILD_TILE, FORCES, … interned on first use. */
+// run-state: session — worker-local trace names
 const commandSpans = new Map<string, number>();
 const commandSpan = (type: string): number => {
   let id = commandSpans.get(type);
