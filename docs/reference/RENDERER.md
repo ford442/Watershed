@@ -494,7 +494,45 @@ These are three separate GPU/compute stories. Do not treat them as one “WebGPU
 | **TSL path** | NodeMaterial shading (`?material=tsl`) | `WebGPURenderer` with WebGL2 on the wire, or real WebGPU if `?renderer=webgpu`. **Not a sim.** |
 | **Chores** | `grid-reduce` / `luma-histogram` / `downsample-2d` / blur for HUD thumbs | Adopt that session device; else WASM → JS. See [`GPU_CHORES.md`](./GPU_CHORES.md). |
 
+| **GPU particles** | Visual particle fields as TSL compute (#595 A) | The node renderer's own device, either backend. **Never read by the sim.** See *GPU particles* below. |
+
 One sim backend per heightfield. Missing WebGPU does not change production water (GLSL + WASM SWE). `?no_gpu_compute` closes chores compute only.
+
+## GPU particles (#595 A, #576 F)
+
+On a node renderer (`?material=tsl`, either backend) the visual particle systems live and die on the GPU. One TSL compute kernel (`src/rendering/compute/particleCompute.ts`) steps a **field**: four `instancedArray` vec4 planes per slot (`posAge`, `velLife`, `look`, `phys`; layout in `particleBursts.ts`), one thread per slot.
+
+- **Emit.** The CPU never writes the planes. A host describes a spawn as a **burst**: origin, an offset box, a ring, an angle range (random, or spaced evenly for an arc), radial / up / base velocity, and ranges for life, size, rotation and spin, plus gravity, a drag rate, a drawn bob and `collide`. Up to 16 bursts a step ride a 160-vec4 uniform array. Each burst owns a run of ring slots (`ParticleRing`, newest wins when full), and a thread in that run draws its particle from PCG keyed on (burst seed, index in burst). Further bursts wait for the next step.
+- **Integrate, collide, die.** Euler, then gravity and `v ·= exp(−drag·dt)` (the CPU's `0.98` per 60 Hz frame is `dragFromPerFrameDamp(0.98)`). A `collide` particle dies falling through the field's water plane. A waterfall **chute** re-enters a particle that left its bottom at a fresh x / z, keeping its velocity (`particles.cpp`'s recycle). Age past `maxLife` kills.
+- **Both backends, one kernel.** Every thread reads and writes only its own slot and writes all four planes. That is what three's WebGL2 node backend needs: compute runs there as transform feedback, one output per plane, and four is the ES 3.0 minimum for separate attributes. Don't add a fifth plane.
+- **Draw.** `particleDraw.ts` reads the planes as instanced attributes (`toAttribute()`): a base mesh repeated `capacity` times, dead slots at size 0, so a field is one dispatch plus one draw. The materials keep the CPU looks: splash / foam cubes pop in then shrink, the mist crown half-fades, the waterfall's lit planes tumble about x, pillar dust shrinks, and the rain splash is the weather layer's point sprite.
+
+| Host | CPU path (GLSL, `?particles=cpu`) | GPU path |
+|---|---|---|
+| `WaterfallParticles` | native SoA (`initWaterfallParticles` / `stepWaterfallParticles`) or JS pool, then one `setMatrixAt` per particle | `WaterfallParticlesCompute` → `createWaterfallSpray`: a 4 096-slot field filled once, chute recycle, `instanceCount` = the eased count |
+| `SplashSystem` | `ParticlePool` + `stepSplashParticles`, matrices per particle | `createSplashGpu`: splash + foam field, mist field |
+| `WeatherSystem` rain splash | spawn-time attributes written per spawn | `createRainSplashGpu`: one box burst per frame at the water plane |
+| `PillarDustVFX` | `ParticlePool`, JS integrate | `createDustGpu`: one burst per `pillarBreak` |
+
+The GPU column's builders are in `particleRecipes.ts`: each host's fields, draws and burst shapes (the CPU spawn ranges they match are named per burst).
+
+**Gate** (`particleComputeGate.ts`, three-free): the scene builds node materials, the renderer has `compute` (never `THREE.WebGLRenderer`), the lazy compute modules are loaded (`particleRecipes` rides the node-material cache, `materials/nodeMaterials.ts`), and `?particles=cpu` is not set. Otherwise the host keeps the CPU / native integrate (#390), which is the documented fallback.
+
+**Off the boot path.** A GLSL session never downloads the kernel, the draws or the burst packer: the hosts reach them only as `ParticleGpu.recipes`, and pass a seed as a unit draw from their own stream (`burstSeed` runs in the recipe). A host that imported `particleBursts.ts` directly would hoist the ring, the queue and the packer into the entry chunk, because the lazy chunk imports them too. The entry carries the gate, `useParticleGpu` and each host's branch (+1.8 kB, `build-budget.json`).
+
+**Gameplay is untouched.** Which frames splash, the SWE disturbances and the foam gate's two draws from the run's stream are decided in `SplashSystem` before either path runs. Burst seeds come from each host's own visual `createRng` stream. Replays, ghosts and `test:campaign` cannot see which path drew the particles.
+
+**Parity gate.** `pnpm test:particle-compute` runs the kernel on native WebGPU and on the WebGL2 node backend in headless Chromium (SwiftShader), reads the planes back, and compares them slot by slot with `stepParticleFieldReference`, the same kernel in TypeScript (f32 via `Math.fround`). It runs three scenarios: splash / foam / mist with collisions and a burst overflow, a 2 048-slot chute with a changing active limit, and ring wrap with overlapping bursts. It also draws every particle material into a target and requires pixels. Measured on SwiftShader: worst |Δ| 8.8e-4 relative over 150 steps, 0 slots diverged on either backend. The draws are cheap; the gate's tolerance (2e-3, ≤ 1 % of slots allowed to take the other branch of a threshold by an ulp) is for the GPU's `sin` / `cos` / `exp`.
+
+**Deliberate look changes on the GPU path:**
+
+- Splash droplets die on re-entering the water instead of falling through it until they age out.
+- Foam bobs by 5 cm. The CPU path sums a per-frame sine, which lifts foam up to ~0.8 m at 60 Hz.
+- Waterfall droplets tumble at a steady per-droplet rate. On the CPU path a shared dummy's rotation advanced 0.05 rad per particle per frame, which re-randomised every droplet every frame.
+
+**Counts (A.3, provisional).** The GPU waterfall multiplies the CPU count by tier: Low ×1, Medium ×2, High ×3, Ultra ×4, capped at 4 096 (`waterfallFlow.ts`). On High, segment 14 goes from 400 cruise / 500 fast to 1 200 / 1 800. The spray light stays as bright as the CPU path's. These multipliers are not measured: the perf-trace gate only reports render spans on SwiftShader, so it can't confirm them until it runs on a GPU (#592).
+
+**`particles.cpp` inventory (A.2).** Its only consumers are visual: `systems/pools/nativeParticles.ts` (main thread) and the sim worker's `PARTICLES_*` commands (`sim/simParticles.ts`, `sim/simWorkerCore.ts`), both on behalf of `WaterfallParticles` and `SplashSystem`. The headless harness reproduces SplashSystem's gameplay half "and nothing of its particles" (`sim/headless/headlessWater.ts`), and no sim system, force or ghost reads particle state. The ABI entries (`allocateParticleSoA`, `freeParticleSoA`, `initWaterfallParticles`, `stepWaterfallParticles`, `stepSplashParticles`) stay while GLSL is the default renderer path, because GLSL can't run compute and uses them. They are retired with an `abi.def` bump when #594 E deletes that path. Until then the JS integrate (#390) is the fallback.
 
 ### Simulated surface field (`sweFlowMap`)
 

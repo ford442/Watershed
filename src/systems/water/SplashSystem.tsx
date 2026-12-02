@@ -7,6 +7,12 @@
  * sim worker on a WebGL boot, on this thread under `?simWorker=0`, and not at
  * all on a native-WebGPU boot (nativeParticles.ts). Foam is always JS. Caps
  * from LOD.
+ *
+ * On a node renderer that can run compute (#595 A.1) the particles are GPU
+ * fields instead (`createSplashGpu`, rendering/compute/particleRecipes.ts): a spawn is one burst, and nothing is
+ * integrated or uploaded per particle. Every gameplay decision — which frames
+ * splash, the SWE disturbances, the foam gate's two draws — is made here, the
+ * same on both paths.
  */
 
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
@@ -40,6 +46,7 @@ import { pulse } from '../../input/haptics';
 import { createRng } from '../../math/random';
 import { runSimCore } from '../../sim/core/SimCore';
 import { WATER_LEVEL } from '../../constants/game';
+import { useParticleGpu } from '../../rendering/compute/useParticleGpu';
 import type { VehicleRigidBodyRef } from '../../experience/types';
 
 /** Spawn origin handed to the pools (they copy it): reused, not a vector per spawn (#521 D). */
@@ -142,6 +149,19 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
   const forwardScratch = useRef(new THREE.Vector3());
   const quatScratch = useRef(new THREE.Quaternion());
 
+  // GPU particle fields (#595 A.1), or null for the pools + native integrate below.
+  const gpu = useParticleGpu();
+  const splashGpu = useMemo(
+    () => (gpu ? gpu.recipes.createSplashGpu(maxInstances, foamColor) : null),
+    // foamColor is applied live below; a new colour does not rebuild the fields.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gpu, maxInstances],
+  );
+  useEffect(() => () => splashGpu?.dispose(), [splashGpu]);
+  useEffect(() => {
+    splashGpu?.setFoamColor(foamColor);
+  }, [splashGpu, foamColor]);
+
   useEffect(() => {
     splashPoolRef.current = new ParticlePool(createSplashParticle, 300, 1000);
     foamPoolRef.current = new ParticlePool(createFoamParticle, 200, 800);
@@ -154,6 +174,8 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
   }, []);
 
   useEffect(() => {
+    // The GPU fields integrate their own particles: no native SoA to allocate.
+    if (gpu) return;
     let cancelled = false;
     void resolveNativeOwner().then((owner) => {
       if (cancelled) return;
@@ -168,7 +190,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
       splashNativeRef.current = null;
       mistNativeRef.current = null;
     };
-  }, [maxInstances]);
+  }, [gpu, maxInstances]);
 
   const geometry = useMemo(() => new THREE.BoxGeometry(0.15, 0.15, 0.15), []);
   const material = useMemo(
@@ -196,8 +218,12 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
 
   const spawnSplashArc = useCallback(
     (position: THREE.Vector3, intensity: number) => {
-      if (!splashPoolRef.current) return;
       const count = entryExitSplashCount(intensity, particleDensity);
+      if (splashGpu) {
+        splashGpu.emitArc(position, count, random());
+        return;
+      }
+      if (!splashPoolRef.current) return;
       const particles = splashPoolRef.current.acquireMultiple(count);
 
       particles.forEach((p, i) => {
@@ -213,7 +239,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
         p.rotationSpeed = (random() - 0.5) * 10;
       });
     },
-    [foamColor, particleDensity],
+    [foamColor, particleDensity, splashGpu],
   );
 
   const spawnCruiseSplash = useCallback(
@@ -223,7 +249,12 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
       speed: number,
       count: number,
     ) => {
-      if (!splashPoolRef.current || count <= 0) return;
+      if (count <= 0) return;
+      if (splashGpu) {
+        splashGpu.emitCruise(position, waterLevel, velocity, speed, count, random());
+        return;
+      }
+      if (!splashPoolRef.current) return;
       const particles = splashPoolRef.current.acquireMultiple(count);
 
       particles.forEach((p) => {
@@ -246,13 +277,17 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
         p.rotationSpeed = (random() - 0.5) * 8;
       });
     },
-    [foamColor, waterLevel],
+    [foamColor, waterLevel, splashGpu],
   );
 
   const spawnFoam = useCallback(
     (position: THREE.Vector3) => {
-      if (!foamPoolRef.current) return;
       const count = foamTrailCount(particleDensity);
+      if (splashGpu) {
+        splashGpu.emitFoam(position, count, flowDirection, flowSpeed, random());
+        return;
+      }
+      if (!foamPoolRef.current) return;
       const particles = foamPoolRef.current.acquireMultiple(count);
 
       particles.forEach((p) => {
@@ -266,12 +301,17 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
         p.color.set(foamColor);
       });
     },
-    [foamColor, particleDensity],
+    [foamColor, particleDensity, splashGpu, flowDirection, flowSpeed],
   );
 
   const spawnMist = useCallback(
     (position: THREE.Vector3, count: number) => {
-      if (!mistPoolRef.current || count <= 0) return;
+      if (count <= 0) return;
+      if (splashGpu) {
+        splashGpu.emitMist(position, count, random());
+        return;
+      }
+      if (!mistPoolRef.current) return;
       const particles = mistPoolRef.current.acquireMultiple(count);
 
       particles.forEach((p) => {
@@ -292,7 +332,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
         p.rotationSpeed = 0.5;
       });
     },
-    [],
+    [splashGpu],
   );
 
   const updateBowWave = useCallback(
@@ -425,6 +465,11 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
 
     wasInWaterRef.current = isInWater;
 
+    if (gpu && splashGpu) {
+      splashGpu.step(gpu.renderer, delta, waterLevel, isRaft);
+      return;
+    }
+
     // Update splash particles (copy active list — release mutates the pool array).
     // Spawn remains TS; native only integrates (#390), overflow past its cap in JS.
     const splashPool = splashPoolRef.current;
@@ -516,6 +561,16 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
       mistMeshRef.current.instanceMatrix.needsUpdate = true;
     }
   });
+
+  if (splashGpu) {
+    return (
+      <group>
+        <primitive object={splashGpu.splashMesh} />
+        <primitive object={splashGpu.mistMesh} visible={isRaft} />
+        {isRaft && <RaftBowWave meshRef={bowWaveMeshRef} waterLevel={waterLevel} />}
+      </group>
+    );
+  }
 
   return (
     <group>
