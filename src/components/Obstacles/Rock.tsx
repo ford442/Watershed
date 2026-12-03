@@ -25,6 +25,7 @@ import {
   useWorkerStaticCollider,
 } from '../../physics/workerColliderRegistry';
 import { hullSpecFromGeometry } from '../../physics/colliderSpecsFromThree';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 
 const VARIANTS_BY_TYPE = {
   boulder: ['boulderRiverworn', 'boulderAngular'],
@@ -208,29 +209,61 @@ const layerColumnGeometry = (geometry: THREE.BufferGeometry, seed = 0) => {
   return geometry;
 };
 
-function useGeometryLibrary() {
-  return useMemo(() => {
-    const boulderRiverworn = displaceGeometry(new THREE.IcosahedronGeometry(1, 2), 0.7, 0.1, 0.92);
-    const boulderAngular = displaceGeometry(new THREE.IcosahedronGeometry(1, 1), 2.4, 0.26, 0.95);
+const ROCK_GEOMETRY_BUILDERS = {
+  boulderRiverworn: () => displaceGeometry(new THREE.IcosahedronGeometry(1, 2), 0.7, 0.1, 0.92),
+  boulderAngular: () => displaceGeometry(new THREE.IcosahedronGeometry(1, 1), 2.4, 0.26, 0.95),
+  slab: () => {
     const slab = displaceGeometry(new THREE.DodecahedronGeometry(1, 0), 1.9, 0.12, 0.42);
     slab.scale(1.45, 0.65, 1.15);
     slab.computeVertexNormals();
-
+    return slab;
+  },
+  columnFractured: () => {
     const columnFractured = new THREE.CylinderGeometry(0.62, 0.82, 3.2, 7, 3);
     displaceGeometry(columnFractured, 3.3, 0.1, 1);
     columnFractured.translate(0, 1.6, 0);
     columnFractured.computeVertexNormals();
-
+    return columnFractured;
+  },
+  columnLayered: () => {
     const columnLayered = new THREE.CylinderGeometry(0.7, 0.9, 3.4, 8, 6);
     layerColumnGeometry(columnLayered, 1.2);
     columnLayered.translate(0, 1.7, 0);
     columnLayered.computeVertexNormals();
+    return columnLayered;
+  },
+  scree: () => displaceGeometry(new THREE.IcosahedronGeometry(0.35, 0), 4.2, 0.1, 0.75),
+} satisfies Record<string, () => THREE.BufferGeometry>;
 
-    const scree = displaceGeometry(new THREE.IcosahedronGeometry(0.35, 0), 4.2, 0.1, 0.75);
+type RockGeometryKey = keyof typeof ROCK_GEOMETRY_BUILDERS;
 
-    return { boulderRiverworn, boulderAngular, slab, columnFractured, columnLayered, scree };
-  }, []);
+/** Every variant's geometry, built only when `needed` (collidable or crumbling rocks: the scatter layer uses the pools). */
+function useGeometryLibrary(needed: boolean) {
+  return useMemo(() => {
+    const library = {} as Record<RockGeometryKey, THREE.BufferGeometry>;
+    if (!needed) return library;
+    for (const key of Object.keys(ROCK_GEOMETRY_BUILDERS) as RockGeometryKey[]) library[key] = ROCK_GEOMETRY_BUILDERS[key]();
+    return library;
+  }, [needed]);
 }
+
+/** The rock surface material for a variant, from the segment's shared rock material (or the grey default). */
+function createRockVariantMaterial(variant: string, material: THREE.MeshStandardMaterial | undefined): THREE.MeshStandardMaterial {
+  const clone = material ? material.clone() : new THREE.MeshStandardMaterial({ color: '#888', roughness: 0.9 });
+  return createRockSurfaceMaterial(
+    resolveMaterialBackend().backend,
+    clone,
+    VARIANT_SHADER_OPTIONS[variant],
+  ) as THREE.MeshStandardMaterial;
+}
+
+/**
+ * Scatter rocks (no colliders) through the treadmill-wide pools (#595 B.1):
+ * one pool per variant × rock material × shadow casting, for every segment.
+ * TrackSegmentMeshes casts rock shadows by LOD quality, so that is two specs.
+ */
+const SCATTER_POOL: PoolSpec = { id: 'rock-scatter', castShadow: true, receiveShadow: true, colors: true };
+const SCATTER_POOL_NO_SHADOW: PoolSpec = { id: 'rock-scatter-noshadow', receiveShadow: true, colors: true };
 
 interface CrumblingColumnProps {
   transform: RockTransform;
@@ -392,20 +425,6 @@ export default function Rock({
   castShadow = true,
 }: RockProps) {
   const collidableRefs = useRef<Record<string, THREE.InstancedMesh>>({});
-  const scatterRefs = useRef<Record<string, THREE.InstancedMesh>>({});
-
-  const geometryLibrary = useGeometryLibrary();
-
-  const materialLibrary = useMemo(() => {
-    const library: Record<string, THREE.MeshStandardMaterial> = {};
-    Object.entries(VARIANT_SHADER_OPTIONS).forEach(([variant, options]) => {
-      const clone = material
-        ? material.clone()
-        : new THREE.MeshStandardMaterial({ color: '#888', roughness: 0.9 });
-      library[variant] = createRockSurfaceMaterial(resolveMaterialBackend().backend, clone, options) as THREE.MeshStandardMaterial;
-    });
-    return library;
-  }, [material]);
 
   const { crumblingColumns, staticTransforms } = useMemo(() => {
     const crumbling: RockTransform[] = [];
@@ -419,6 +438,19 @@ export default function Rock({
     });
     return { crumblingColumns: crumbling, staticTransforms: staticList };
   }, [transforms]);
+
+  // On the treadmill (pooled static obstacles) a segment's Rock has scatter rocks only.
+  const needsLibrary = staticTransforms.length > 0 || crumblingColumns.length > 0;
+  const geometryLibrary = useGeometryLibrary(needsLibrary);
+
+  const materialLibrary = useMemo(() => {
+    const library: Record<string, THREE.MeshStandardMaterial> = {};
+    if (!needsLibrary) return library;
+    Object.keys(VARIANT_SHADER_OPTIONS).forEach((variant) => {
+      library[variant] = createRockVariantMaterial(variant, material);
+    });
+    return library;
+  }, [material, needsLibrary]);
 
   const collidableGroups = useMemo(() => {
     const grouped: Record<string, RockTransform[]> = { boulder: [], slab: [], column: [] };
@@ -446,7 +478,7 @@ export default function Rock({
       grouped[rockType].push({ key: `scatter-${rockType}-${i}`, ...t });
     });
 
-    const byVariant: Record<string, RockTransform[]> = {};
+    const byVariant: Record<string, PooledItem[]> = {};
     Object.entries(grouped).forEach(([rockType, instances]) => {
       const variants =
         SCATTER_VARIANTS_BY_TYPE[rockType as keyof typeof SCATTER_VARIANTS_BY_TYPE] ??
@@ -454,7 +486,13 @@ export default function Rock({
       instances.forEach((instance, i) => {
         const variant = variants[i % variants.length];
         if (!byVariant[variant]) byVariant[variant] = [];
-        byVariant[variant].push({ ...instance, variant });
+        // The matrix writeRockInstances composed: position, the rotation's quaternion, scale.
+        byVariant[variant].push({
+          position: instance.position,
+          rotation: instance.rotation,
+          scale: instance.scale,
+          color: instance.color ? new THREE.Color(instance.color) : null,
+        });
       });
     });
     return byVariant;
@@ -484,11 +522,7 @@ export default function Rock({
       const mesh = collidableRefs.current[variant];
       if (mesh) writeRockInstances(mesh, instances);
     });
-    Object.entries(scatterGroups).forEach(([variant, instances]) => {
-      const mesh = scatterRefs.current[variant];
-      if (mesh) writeRockInstances(mesh, instances);
-    });
-  }, [collidableGroups, scatterGroups]);
+  }, [collidableGroups]);
 
   if (transforms.length === 0 && scatterTransforms.length === 0) return null;
 
@@ -546,19 +580,16 @@ export default function Rock({
         );
       })}
 
-      {Object.entries(scatterGroups).map(([variant, instances]) => {
-        if (!instances.length) return null;
-
+      {Object.entries(scatterGroups).map(([variant, items]) => {
+        if (!items.length) return null;
         return (
-          <NonEmptyInstancedMesh
+          <PooledInstances
             key={`scatter-${variant}`}
-            ref={(node) => {
-              if (node) scatterRefs.current[variant] = node;
-              else delete scatterRefs.current[variant];
-            }}
-            args={[geometryLibrary[variant as keyof typeof geometryLibrary], materialLibrary[variant], instances.length]}
-            castShadow={castShadow}
-            receiveShadow
+            spec={castShadow ? SCATTER_POOL : SCATTER_POOL_NO_SHADOW}
+            variant={`${variant}:${material?.uuid ?? 'default'}`}
+            geometry={ROCK_GEOMETRY_BUILDERS[variant as RockGeometryKey]}
+            material={() => createRockVariantMaterial(variant, material)}
+            items={items}
           />
         );
       })}

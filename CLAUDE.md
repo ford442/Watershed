@@ -76,7 +76,7 @@ src/
 │   ├── WeatherSystem.tsx        # Rain/snow/fog particles
 │   ├── PostProcessingPipeline.tsx
 │   ├── GameHUD.tsx / PauseMenu.tsx / Loader.tsx
-│   ├── Environment/             # Instanced biome decorations (~34 types, all `.tsx`)
+│   ├── Environment/             # Biome decorations (~34 types, all `.tsx`), drawn through treadmill-wide pools (`rendering/instancing/`, #595 B)
 │   └── Obstacles/               # Rocks, pillar break VFX, breakable trestle
 │
 ├── input/                       # ★ InputHub (#486): every device → one InputFrame per sim frame
@@ -384,6 +384,7 @@ and no COOP/COEP (the web build is single-threaded). See [`docs/reference/DEPLOY
 | `src/terrain/terrainTile.ts` | Canyon floor / tube fold / wall shell as planes; the canyon and hull builders read the tile on both threads (#487; the C++ twin was retired at ABI 16 — WASM.md, Terrain tiles) |
 | `src/terrain/segmentMeshBuild.ts` | Canyon / collision / wall / water meshes as typed arrays; the sim worker builds treadmill appends with it (`BUILD_TILE`), `pnpm profile:spawn` measures mounts (#487 B) |
 | `src/terrain/placement.ts` | All 31 prop categories as a pure function of (tile, frame, layout spec, seed): `sampleTile` heights in the tile datum, seed per map + segment, `snap: false` keeps an authored set-piece's legacy height (#487 D). The entry and the per-row step order; the buffer format + reader (`placement/format.ts`), writer, and one file per category family (rocks, vegetation, atmosphere, fauna, glacial, authored) live in `src/terrain/placement/` (#559 C) |
+| `src/rendering/instancing/InstancePools.tsx` / `instancePool.ts` | Decoration pools (#595 B): one InstancedMesh per kind × variant for every mounted segment (`<PooledInstances>`; `InstancePoolHost` in `TrackManager`), blocks in camera order, CPU prefix cull per camera to the fog's far end. `main/renderer draw calls` in `pnpm test:perf-trace` gates it |
 | `src/rendering/sceneLightPool.tsx` | Fixed scene light count — segment content borrows pooled lights so a mount never recompiles every lit program (#487 B) |
 | `src/utils/lazyModule.ts` / `lazyComponent.ts` | Entry-chunk budget tools: a dynamic import with a sync `get()`, and `React.lazy` + `preload()`; `build-budget.json` gates entry and boot JS |
 | `src/assets/AssetRegistry.ts` / `scripts/build-assets.mjs` | Authored meshes: prop id → pack, primitive fallback until it lands; sources in `assets/src/`, output in `public/packs/` (`docs/reference/ASSET_PACKS.md`) |

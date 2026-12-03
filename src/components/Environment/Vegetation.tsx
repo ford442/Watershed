@@ -1,25 +1,14 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import { Instance } from '@react-three/drei';
-import { useTreeAssets } from './TreeAssets';
-import { useFrame } from '@react-three/fiber';
+import { buildTreeGeometry, TREE_SPECIES_LOOK, type TreeSpecies } from './TreeAssets';
 import { createTreeSurfaceMaterial, updateTreeSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { WATER_LEVEL } from '../../constants/game';
 import { isAutumnLike } from '../../configs/biomes';
 import type { TreePlacement, VegetationProps } from './types';
-import { NonEmptyInstances } from '../NonEmptyInstances';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 
 type PaletteSeason = 'summer' | 'autumn';
-type TreeSpecies = 'conifer' | 'broadleaf' | 'birch' | 'snag';
-
-interface VegetationInstance {
-  key: string;
-  position: THREE.Vector3;
-  rotation?: THREE.Euler;
-  scale?: THREE.Vector3;
-  color: THREE.Color;
-}
 
 const SSS_TINTS: Record<PaletteSeason, string> = {
   summer: '#dff0a8',
@@ -37,6 +26,9 @@ const RIM_PALETTES: Record<PaletteSeason | 'slotCanyon', string[]> = {
   slotCanyon: ['#1a1714', '#211d19', '#27221e'],
 };
 
+/** Draw order of the species layers, as the old per-segment meshes had it. */
+const SPECIES_ORDER: readonly TreeSpecies[] = ['conifer', 'broadleaf', 'birch', 'snag'];
+
 const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
@@ -49,20 +41,48 @@ function resolveSpecies(species: string | undefined): TreeSpecies {
   return 'conifer';
 }
 
+/** Wind / subsurface tree material for one species and season; the rim / floor palette rides per instance. */
+function createTreeMaterial(species: TreeSpecies, season: PaletteSeason): THREE.Material {
+  const look = TREE_SPECIES_LOOK[species];
+  const material = new THREE.MeshStandardMaterial({
+    color: look.baseTint,
+    roughness: species === 'snag' ? 0.96 : 0.86,
+    metalness: 0,
+    vertexColors: true,
+  });
+  return createTreeSurfaceMaterial(resolveMaterialBackend().backend, material, {
+    windStrength: look.swayAmount * 1.6,
+    windSpeed: 1.35,
+    sssColor: SSS_TINTS[season],
+    sssStrength: species === 'snag' ? 0 : 0.35,
+    waterLevel: WATER_LEVEL,
+    rustleRadius: 6.0,
+    rustleStrength: 2.5,
+  });
+}
+
+/** One pool per species × season across every segment, floor and rim alike (#595 B.1). */
+const TREE_POOL: PoolSpec = {
+  id: 'tree',
+  castShadow: true,
+  receiveShadow: true,
+  colors: true,
+  frame: (material, state) => updateTreeSurfaceMaterial(material, state.clock.elapsedTime, state.camera.position),
+};
+
 /** Stable stand-in for absent transforms, so the instance memo is not rebuilt every render. */
 const NO_TRANSFORMS: TreePlacement[] = [];
 
 export default function Vegetation({ transforms, biome = 'canyonSummer', isRim = false }: VegetationProps) {
-  const { variants } = useTreeAssets();
   const safeTransforms = Array.isArray(transforms) ? transforms : NO_TRANSFORMS;
+  const season = resolvePaletteSeason(biome);
 
-  const instancesBySpecies = useMemo(() => {
-    const season = resolvePaletteSeason(biome);
+  const itemsBySpecies = useMemo(() => {
     const palette = isRim
       ? (biome === 'slotCanyon' ? RIM_PALETTES.slotCanyon : RIM_PALETTES[season])
       : PALETTES[season];
 
-    const grouped: Record<TreeSpecies, VegetationInstance[]> = {
+    const grouped: Record<TreeSpecies, PooledItem[]> = {
       conifer: [],
       broadleaf: [],
       birch: [],
@@ -87,7 +107,6 @@ export default function Vegetation({ transforms, biome = 'canyonSummer', isRim =
       color.multiplyScalar(shade);
 
       grouped[species].push({
-        key: `veg-${i}`,
         position: t.position,
         rotation: t.rotation ?? DEFAULT_ROTATION,
         scale: t.scale ?? DEFAULT_SCALE,
@@ -96,74 +115,24 @@ export default function Vegetation({ transforms, biome = 'canyonSummer', isRim =
     });
 
     return grouped;
-  }, [safeTransforms, biome, isRim]);
-
-  const speciesMaterials = useMemo(() => {
-    const season = resolvePaletteSeason(biome);
-    const sssColor = SSS_TINTS[season];
-    const map: Partial<Record<TreeSpecies, THREE.MeshStandardMaterial>> = {};
-    variants.forEach((variant) => {
-      const material = new THREE.MeshStandardMaterial({
-        color: variant.baseTint,
-        roughness: variant.type === 'snag' ? 0.96 : 0.86,
-        metalness: 0,
-        vertexColors: true,
-      });
-      map[variant.type as TreeSpecies] = createTreeSurfaceMaterial(resolveMaterialBackend().backend, material, {
-        windStrength: variant.swayAmount * 1.6,
-        windSpeed: 1.35,
-        sssColor,
-        sssStrength: variant.type === 'snag' ? 0 : 0.35,
-        waterLevel: WATER_LEVEL,
-        rustleRadius: 6.0,
-        rustleStrength: 2.5,
-      }) as THREE.MeshStandardMaterial;
-    });
-    return map;
-  }, [variants, biome]);
-
-  useFrame((state) => {
-    variants.forEach((variant) => {
-      const mat = speciesMaterials[variant.type as TreeSpecies];
-      if (mat) {
-        updateTreeSurfaceMaterial(mat, state.clock.elapsedTime, state.camera.position);
-      }
-    });
-  });
+  }, [safeTransforms, biome, season, isRim]);
 
   if (safeTransforms.length === 0) return null;
 
   return (
     <group>
-      {variants.map((variant) => {
-        const instances = instancesBySpecies[variant.type as TreeSpecies] || [];
-        if (instances.length === 0) return null;
-
-        const material = speciesMaterials[variant.type as TreeSpecies];
-        if (!material) return null;
-
-        return (
-          <group key={variant.type}>
-            <NonEmptyInstances
-              range={instances.length}
-              geometry={variant.geometry}
-              material={material}
-              castShadow
-              receiveShadow
-            >
-              {instances.map((t) => (
-                <Instance
-                  key={t.key}
-                  position={t.position}
-                  rotation={t.rotation}
-                  scale={t.scale}
-                  color={t.color}
-                />
-              ))}
-            </NonEmptyInstances>
-          </group>
-        );
-      })}
+      {SPECIES_ORDER.map((species) =>
+        itemsBySpecies[species].length ? (
+          <PooledInstances
+            key={species}
+            spec={TREE_POOL}
+            variant={`${species}:${season}`}
+            geometry={() => buildTreeGeometry(species)}
+            material={() => createTreeMaterial(species, season)}
+            items={itemsBySpecies[species]}
+          />
+        ) : null,
+      )}
     </group>
   );
 }

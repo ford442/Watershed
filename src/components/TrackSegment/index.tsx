@@ -9,6 +9,7 @@ import { usePlacementData, usePlacementInput } from './hooks/usePlacementData';
 import { useGeometries } from './hooks/useGeometries';
 import { SPARE_SLOT_SEGMENT_ID } from './spareSlot';
 import { TrackSegmentMeshes } from './TrackSegmentMeshes';
+import { PoolOrdinalContext } from '../../rendering/instancing/InstancePools';
 import { noteSegmentBuilt, noteSegmentMounted, spawnTimingStart } from '../../terrain/spawnTiming';
 
 export default function TrackSegment({
@@ -112,39 +113,41 @@ export default function TrackSegment({
   }
 
   return (
-    <TrackSegmentMeshes
-      segmentId={segmentId}
-      type={segmentType}
-      segmentPath={segmentPath}
-      pathLength={pathLength}
-      canyonWidth={canyonWidth}
-      waterWidth={waterWidth}
-      active={active}
-      rockMaterial={rockMaterial}
-      biome={biomeId}
-      waterMaterial={waterMaterial}
-      flowSpeed={flowSpeed}
-      config={config}
-      showDebug={showDebug}
-      placementData={placementData}
-      canyonGeometry={canyonGeometry}
-      collisionGeometry={collisionGeometry}
-      wallShellGeometry={wallShellGeometry}
-      waterGeometry={waterGeometry}
-      waterfallPos={waterfallPos}
-      plungeImpactPlacement={plungeImpactPlacement}
-      isSlotCanyon={isSlotCanyon}
-      waterLevel={waterLevel}
-      segmentState={segmentState}
-      slipperiness={slipperiness}
-      particleCount={particleCount}
-      particleDensity={particleDensity}
-      raftRef={raftRef}
-      isNight={isNight}
-      flowMap={flowMap}
-      verticalBias={verticalBias}
-      weatherWetnessRef={weatherWetnessRef}
-      usePooledStaticObstacles={usePooledStaticObstacles}
-    />
+    <PoolOrdinalContext.Provider value={segmentId}>
+      <TrackSegmentMeshes
+        segmentId={segmentId}
+        type={segmentType}
+        segmentPath={segmentPath}
+        pathLength={pathLength}
+        canyonWidth={canyonWidth}
+        waterWidth={waterWidth}
+        active={active}
+        rockMaterial={rockMaterial}
+        biome={biomeId}
+        waterMaterial={waterMaterial}
+        flowSpeed={flowSpeed}
+        config={config}
+        showDebug={showDebug}
+        placementData={placementData}
+        canyonGeometry={canyonGeometry}
+        collisionGeometry={collisionGeometry}
+        wallShellGeometry={wallShellGeometry}
+        waterGeometry={waterGeometry}
+        waterfallPos={waterfallPos}
+        plungeImpactPlacement={plungeImpactPlacement}
+        isSlotCanyon={isSlotCanyon}
+        waterLevel={waterLevel}
+        segmentState={segmentState}
+        slipperiness={slipperiness}
+        particleCount={particleCount}
+        particleDensity={particleDensity}
+        raftRef={raftRef}
+        isNight={isNight}
+        flowMap={flowMap}
+        verticalBias={verticalBias}
+        weatherWetnessRef={weatherWetnessRef}
+        usePooledStaticObstacles={usePooledStaticObstacles}
+      />
+    </PoolOrdinalContext.Provider>
   );
 }

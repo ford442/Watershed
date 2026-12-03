@@ -1,7 +1,7 @@
 {
   "calibrationMs": 11.8,
   "recordedAt": "2026-11-19T04:16:25.701Z",
-  "note": "scripted meander, 30 sim s, min of 3 runs, recorded on the CI perf-trace job (ubuntu-latest, run 44456711297 @ 9cdbb55) \u2014 not a dev box; SwiftShader (render spans are not GPU numbers). See README.md.",
+  "note": "scripted meander, 30 sim s, min of 3 runs, recorded on the CI perf-trace job (ubuntu-latest, run 44456711297 @ 9cdbb55) \u2014 not a dev box; SwiftShader (render spans are not GPU numbers). See README.md. main/renderer draw calls (#595 B.3) added from a local run: a count, box-independent.",
   "metrics": {
     "main: assets/parse-glb": {
       "n": 1,
@@ -82,6 +82,11 @@
       "n": 1800,
       "p50": 0,
       "p95": 0.1
+    },
+    "main/renderer draw calls": {
+      "n": 30,
+      "p50": 267.5,
+      "p95": 558.95
     },
     "main/sim-core": {
       "n": 1800,

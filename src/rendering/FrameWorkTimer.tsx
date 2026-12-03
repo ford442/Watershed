@@ -12,7 +12,7 @@ import { addAfterEffect, addEffect, useThree } from '@react-three/fiber';
 import { createGpuTimer } from './gpuTimer';
 import { attachGpuTimer, beginFrameWork, endFrameWork, getFrameWork } from './frameWork';
 import { updatePerfMetrics } from '../debug/perfMetrics';
-import { attachFrameRenderInfo, type RendererInfoLike } from './frameRenderInfo';
+import { attachFrameRenderInfo, getFrameRenderInfo, type RendererInfoLike } from './frameRenderInfo';
 import { traceCounter, traceName, traceRecording, traceSpanAt } from '../debug/trace/traceProbe';
 import { installRenderTargetTrace, sampleRenderTargetTrace } from './traceRenderTargets';
 
@@ -21,6 +21,8 @@ const FRAME_SPAN = traceName('frame');
 const GPU_COUNTER = traceName('gpu frame ms');
 const TEXTURE_COUNTER = traceName('renderer textures');
 const DPR_COUNTER = traceName('renderer pixel ratio');
+/** The whole frame's draw calls (every pass: shadows, reflection, scene, post) — #595 B.3's gate. */
+const DRAW_CALLS_COUNTER = traceName('renderer draw calls');
 
 /** Frames between debug-panel pushes (matches PerfCheckpointMonitor). */
 const PUBLISH_INTERVAL = 30;
@@ -53,6 +55,10 @@ export default function FrameWorkTimer() {
         const textures = (gl.info as { memory?: { textures?: number } }).memory?.textures;
         if (typeof textures === 'number') traceCounter(TEXTURE_COUNTER, textures);
         traceCounter(DPR_COUNTER, gl.getPixelRatio());
+        // attachFrameRenderInfo's after effect ran first (registered above), so this is this frame.
+        // A scripted step stubs gl.render on all but its last frame: those draw nothing and are skipped.
+        const calls = getFrameRenderInfo().calls;
+        if (calls > 0) traceCounter(DRAW_CALLS_COUNTER, calls);
         sampleRenderTargetTrace();
       }
       cpuSum += s.cpuWorkMs;

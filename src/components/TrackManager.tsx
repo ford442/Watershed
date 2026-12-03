@@ -18,6 +18,7 @@ import {
 import TrackSegment from './TrackSegment';
 import { SPARE_SLOT_SEGMENT_ID } from './TrackSegment/spareSlot';
 import PooledObstacles from './PooledObstacles';
+import { InstancePoolHost } from '../rendering/instancing/InstancePools';
 import { createRiverSurfaceMaterial } from '../materials/river/createRiverSurfaceMaterial';
 import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { WATER_LEVEL, REACH_API_BASE } from '../constants/game';
@@ -611,28 +612,31 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
 
   return (
     <group name="track-manager">
-      {renderedSlots.map(({ slotIndex, active, segment }) => (
-        <TrackSegment
-          key={slotIndex}
-          active={active}
-          segmentId={segment?.id ?? SPARE_SLOT_SEGMENT_ID}
-          rockMaterial={rockMaterial}
-          rockNormalMap={normalMap}
-          raftRef={raftRef}
-          {...(segment || {})}
-          segmentPath={segment?.segmentPath}
-          segmentState={segment?.segmentState || 'Normal'}
-          waterWidth={segment?.waterWidth}
-          biome={segment?.biome || 'canyonSummer'}
-          isNight={isNight}
-          weatherWetnessRef={weatherWetnessRef}
-          usePooledStaticObstacles
-          slipperiness={
-            (mapManagerRef.current?.getChunkConfig?.(segment?.id ?? 0)?.slipperiness ?? 0) +
-            (segment?.slipperinessAdd ?? 0)
-          }
-        />
-      ))}
+      {/* One pool per decoration kind for every mounted segment (#595 B.1). */}
+      <InstancePoolHost>
+        {renderedSlots.map(({ slotIndex, active, segment }) => (
+          <TrackSegment
+            key={slotIndex}
+            active={active}
+            segmentId={segment?.id ?? SPARE_SLOT_SEGMENT_ID}
+            rockMaterial={rockMaterial}
+            rockNormalMap={normalMap}
+            raftRef={raftRef}
+            {...(segment || {})}
+            segmentPath={segment?.segmentPath}
+            segmentState={segment?.segmentState || 'Normal'}
+            waterWidth={segment?.waterWidth}
+            biome={segment?.biome || 'canyonSummer'}
+            isNight={isNight}
+            weatherWetnessRef={weatherWetnessRef}
+            usePooledStaticObstacles
+            slipperiness={
+              (mapManagerRef.current?.getChunkConfig?.(segment?.id ?? 0)?.slipperiness ?? 0) +
+              (segment?.slipperinessAdd ?? 0)
+            }
+          />
+        ))}
+      </InstancePoolHost>
 
       <PooledObstacles slots={pooledObstacleSlots} rockMaterial={rockMaterial} />
       {raftRef && <VortexForceSystem targetRef={raftRef} segments={activeSegments} />}

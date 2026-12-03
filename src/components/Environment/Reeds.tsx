@@ -1,12 +1,10 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
-import { Instance } from '@react-three/drei';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps } from './types';
-import { NonEmptyInstances } from '../NonEmptyInstances';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { createRng } from '../../math/random';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
@@ -63,23 +61,26 @@ const mergeCompatibleGeometries = (geometries: THREE.BufferGeometry[]): THREE.Bu
     }
 };
 
-export default function Reeds({ transforms }: BiomeDecorationProps) {
-  // Geometry: Cluster of cattails with a couple of weather-broken stalks for character
-  const geometry = useMemo(() => {
+/** The clump layout's own stream, so the pool's shape is the same whenever it is built. */
+const REEDS_SHAPE_SEED = 0x2eed5c1a;
+
+/** A clump of cattails with a couple of weather-broken stalks; built once per pool (#595 B.1). */
+function buildReedsGeometry(): THREE.BufferGeometry {
+    const shapeRandom = createRng(REEDS_SHAPE_SEED);
     try {
-        const geos = [];
+        const geos: THREE.BufferGeometry[] = [];
         const count = 5; // Reeds per clump
 
         for (let i = 0; i < count; i++) {
-            const offsetX = (random() - 0.5) * 0.6;
-            const offsetZ = (random() - 0.5) * 0.6;
-            const tiltX = (random() - 0.5) * 0.2;
-            const tiltZ = (random() - 0.5) * 0.2;
-            const isBroken = random() < 0.15;
+            const offsetX = (shapeRandom() - 0.5) * 0.6;
+            const offsetZ = (shapeRandom() - 0.5) * 0.6;
+            const tiltX = (shapeRandom() - 0.5) * 0.2;
+            const tiltZ = (shapeRandom() - 0.5) * 0.2;
+            const isBroken = shapeRandom() < 0.15;
 
             if (isBroken) {
                 // Broken/snapped stalk - short, jaggedly tilted, frayed tip, no cattail head
-                const height = 0.45 + random() * 0.35;
+                const height = 0.45 + shapeRandom() * 0.35;
                 const stalkGeo = new THREE.CylinderGeometry(0.018, 0.022, height, 4);
                 stalkGeo.translate(0, height / 2, 0);
                 stalkGeo.rotateX(tiltX * 2.2 + 0.35);
@@ -90,7 +91,7 @@ export default function Reeds({ transforms }: BiomeDecorationProps) {
                 continue;
             }
 
-            const height = 1.2 + random() * 0.8;
+            const height = 1.2 + shapeRandom() * 0.8;
 
             // Stalk
             const stalkRadius = 0.02;
@@ -103,7 +104,7 @@ export default function Reeds({ transforms }: BiomeDecorationProps) {
             geos.push(stalkGeo);
 
             // Cattail head - two-part silhouette: plump cylindrical body + tapered velvet tip
-            if (random() > 0.4) {
+            if (shapeRandom() > 0.4) {
                 const bodyHeight = 0.32;
                 const bodyRadius = 0.065;
                 const bodyGeo = new THREE.CylinderGeometry(bodyRadius * 0.85, bodyRadius, bodyHeight, 6);
@@ -126,21 +127,17 @@ export default function Reeds({ transforms }: BiomeDecorationProps) {
             }
         }
 
-        if (geos.length === 0) return new THREE.BufferGeometry();
-
         const merged = mergeCompatibleGeometries(geos);
-        if (!merged) return new THREE.BufferGeometry();
-
         merged.computeVertexNormals();
         return merged;
     } catch (e) {
         console.error("Error creating Reeds geometry:", e);
         return new THREE.BoxGeometry(0.1, 1, 0.1); // Fallback
     }
-  }, []);
+}
 
-  // Material: vertex-colored stalks/cattails, individually wind-animated
-  const reedsMaterial = useMemo(() => {
+/** Vertex-coloured stalks and cattails, individually wind-animated. */
+function createReedsMaterial(): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({
         color: '#ffffff',
         roughness: 0.85,
@@ -149,41 +146,33 @@ export default function Reeds({ transforms }: BiomeDecorationProps) {
         vertexColors: true,
     });
     return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: PLANT_HEIGHT, windStrength: 0.09, windSpeed: 1.1 });
-  }, []);
+}
 
-  useFrame((state) => {
-    updateVegetationSurfaceMaterial(reedsMaterial, state.clock.elapsedTime);
-  });
+/** One reed-clump pool across every segment (#595 B.1). */
+const REEDS_POOL: PoolSpec = {
+    id: 'reeds',
+    castShadow: true,
+    receiveShadow: true,
+    colors: true,
+    frame: (material, state) => updateVegetationSurfaceMaterial(material, state.clock.elapsedTime),
+};
 
-  const instances = useMemo(() => {
-      if (!transforms) return [];
-      return transforms.map((t, i) => {
-          const isDry = random() > 0.7;
-          const shade = (isDry ? 0.75 : 0.9) + random() * 0.3;
+export default function Reeds({ transforms }: BiomeDecorationProps) {
+    const items = useMemo((): PooledItem[] => {
+        if (!transforms) return [];
+        return transforms.map((t) => {
+            const isDry = random() > 0.7;
+            const shade = (isDry ? 0.75 : 0.9) + random() * 0.3;
+            return {
+                position: t.position,
+                rotation: t.rotation,
+                scale: t.scale,
+                color: new THREE.Color(0xffffff).multiplyScalar(shade),
+            };
+        });
+    }, [transforms]);
 
-          return {
-              key: `reeds-${i}`,
-              position: t.position,
-              rotation: t.rotation,
-              scale: t.scale,
-              color: new THREE.Color(0xffffff).multiplyScalar(shade),
-          };
-      });
-  }, [transforms]);
+    if (!transforms || transforms.length === 0) return null;
 
-  if (!transforms || transforms.length === 0) return null;
-
-  return (
-      <NonEmptyInstances range={instances.length} geometry={geometry} material={reedsMaterial} castShadow receiveShadow>
-          {instances.map((data) => (
-              <Instance
-                  key={data.key}
-                  position={data.position}
-                  rotation={data.rotation}
-                  scale={data.scale}
-                  color={data.color}
-              />
-          ))}
-      </NonEmptyInstances>
-  );
+    return <PooledInstances spec={REEDS_POOL} geometry={buildReedsGeometry} material={createReedsMaterial} items={items} />;
 }

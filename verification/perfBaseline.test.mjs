@@ -6,8 +6,11 @@ const tolerance = readJson(path.join(BASELINE_DIR, 'tolerance.json'));
 const baseline = readJson(path.join(BASELINE_DIR, 'meander.json'));
 const GATED = Object.keys(tolerance.suites.meander.gated);
 
-/** The baseline with every metric's p95 scaled by `factor` (same calibration). */
-function scaled(factor, keys = Object.keys(baseline.metrics)) {
+/** Timings only: a count (draw calls) does not move with the box or its noise. */
+const TIMED = Object.keys(baseline.metrics).filter((key) => tolerance.suites.meander.gated[key]?.unit !== 'count');
+
+/** The baseline with each timing's p95 (or `keys`') scaled by `factor` (same calibration). */
+function scaled(factor, keys = TIMED) {
   const metrics = structuredClone(baseline.metrics);
   for (const key of keys) metrics[key].p95 *= factor;
   return { calibrationMs: baseline.calibrationMs, metrics };
@@ -45,6 +48,15 @@ describe('perf baseline gate (#559 E)', () => {
     const current = scaled(1);
     delete current.metrics['main/sim-step'];
     expect(compareToBaseline('meander', current, baseline, tolerance).missing).toEqual(['main/sim-step']);
+  });
+
+  it('gates draw calls as a raw count, which a slower box does not excuse (#595 B.3)', () => {
+    const key = 'main/renderer draw calls';
+    expect(tolerance.suites.meander.gated[key]?.unit).toBe('count');
+    const slow = scaled(1.2, [key]);
+    slow.calibrationMs = baseline.calibrationMs * 2;
+    expect(compareToBaseline('meander', slow, baseline, tolerance).failures.map((f) => f.key)).toEqual([key]);
+    expect(compareToBaseline('meander', scaled(1.05, [key]), baseline, tolerance).failures).toEqual([]);
   });
 
   it('quantile interpolates', () => {

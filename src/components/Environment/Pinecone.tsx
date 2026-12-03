@@ -1,45 +1,47 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
-import { Instance } from '@react-three/drei';
-import { usePineconeAssets } from './DebrisAssets';
+import { buildPineconeGeometry, createPineconeBaseMaterial } from './DebrisAssets';
 import {
   createRiverSurfaceMaterial,
   updateRiverSurfaceMaterial,
 } from '../../materials/river/createRiverSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps } from './types';
-import { NonEmptyInstances } from '../NonEmptyInstances';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 
 const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
+const createPineconeMaterial = (): THREE.Material =>
+  createRiverSurfaceMaterial(resolveMaterialBackend().backend, createPineconeBaseMaterial(), { enableMoss: false });
+
+/**
+ * One pool across every segment (#595 B.1). No shadows, as before: the old
+ * per-`<Instance>` castShadow / receiveShadow never reached the InstancedMesh.
+ */
+const PINECONE_POOL: PoolSpec = {
+  id: 'pinecone',
+  frame: (material, state) => updateRiverSurfaceMaterial(material, state.clock.elapsedTime),
+};
+
 export default function Pinecone({ transforms }: BiomeDecorationProps) {
-  const { geometry, material: baseMaterial } = usePineconeAssets();
-
-  const material = useMemo(
-    () => createRiverSurfaceMaterial(resolveMaterialBackend().backend, baseMaterial, { enableMoss: false }),
-    [baseMaterial]
-  );
-
-  useFrame((state) => {
-    updateRiverSurfaceMaterial(material, state.clock.elapsedTime);
-  });
+  const items = useMemo((): PooledItem[] => {
+    if (!transforms) return [];
+    return transforms.map((t) => ({
+      position: t.position,
+      rotation: t.rotation ?? DEFAULT_ROTATION,
+      scale: t.scale ?? DEFAULT_SCALE,
+    }));
+  }, [transforms]);
 
   if (!transforms || transforms.length === 0) return null;
 
   return (
-    <NonEmptyInstances range={transforms.length} geometry={geometry} material={material}>
-      {transforms.map((t, i) => (
-        <Instance
-          key={i}
-          position={t.position}
-          rotation={t.rotation ?? DEFAULT_ROTATION}
-          scale={t.scale ?? DEFAULT_SCALE}
-          castShadow
-          receiveShadow
-        />
-      ))}
-    </NonEmptyInstances>
+    <PooledInstances
+      spec={PINECONE_POOL}
+      geometry={buildPineconeGeometry}
+      material={createPineconeMaterial}
+      items={items}
+    />
   );
 }
