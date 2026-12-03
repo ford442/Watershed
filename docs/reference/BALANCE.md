@@ -133,7 +133,7 @@ What these already say:
 - **Lumber Flume has no end.** No segment of `lumber_flume.json` or its fallback progression sets
   `journeyComplete`, so the treadmill runs on into procedural segments and a run never finishes, on
   the page as here. Every pilot dies past segment 35, in that procedural continuation.
-- **Glacial segment 9 kills everyone once**, a death above the vertical envelope (the runner,
+- **Glacial segment 8 stops two novices in three** (the sweep below), and **segment 9 kills everyone once**, a death above the vertical envelope (the runner,
   airborne, overshoots a steep tube). Every pilot respawns and finishes.
 - **The runner's air speed is the speed cap.** Ground speed sits near 9 m/s, so sprint and a higher
   target speed buy little. What makes a run fast is carrying speed through drops, and doing that
@@ -153,5 +153,13 @@ What these already say:
   same code, not because a browser recording says so.
 - **Wall distances in the pilot's view.** Segment frames carry the centreline, not the banks.
 - **The Workshop's Verify river and rival ghosts from the racer** (#577 F).
-- **Sweep wall time.** The full acceptance sweep (`--map all --sweep hour=0..23 --seeds 3`, 600 runs
-  after seed folding) is in the numbers below; lumber, which never ends, is most of it.
+
+## Sweep cost
+
+The full sweep, `pnpm campaign --map all --sweep hour=0..23 --seeds 3`, is 600 runs (5 maps × 24
+hours × cautious, racer and three novices; deterministic pilots run once per cell) and took
+**6 min 44 s of wall time on 4 cores** (25 CPU-minutes). Lumber is 40 % of it, because it never
+finishes and every run plays to its fifth death. Every meander, hydro and delta run finishes. On
+glacial, 73 of 120 finish: novice seeds 1 and 2 die five times at segment 8 at almost every hour
+(seed 0 gets past it), and the cautious pilot fails at 05:00. That is the glacial balance finding
+the sweep was built to surface.
