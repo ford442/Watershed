@@ -12,17 +12,37 @@
  * preallocated and mutated in place (a policy may keep closure state: a sprint latch, a progress
  * mark). `createPilot` is the plumbing; `centreline.ts` and `ghost.ts` are the first two pilots.
  *
+ * The view is the pilot's observation (#577 C.1): only what a player perceives — where they are
+ * and how fast they move, the stamina bar, the river ahead (the live centreline), the water they
+ * stand in (flow at the hull, as the drag and the spray tell a player) and the HUD's hazard
+ * telegraphs. It holds no handle on the run, the solver or the world, and the policy files may
+ * import none of them either (scripts/check-dependency-direction.mjs, "pilot observation"): this
+ * file builds the view, the policies only read it.
+ *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import type { InputDeviceScratch, InputSource } from '../../../input/InputHub';
 import { getSegmentFrames, type SegmentFrame } from '../../../systems/map/segmentFrames';
 import { useGameStore } from '../../../systems/GameState';
+import { getLiveHazards, type LiveHazard } from '../../../systems/hazards/hazardLive';
 import type { HeadlessRun } from '../createHeadlessRun';
 import type { HeadlessInput } from '../stepHeadless';
 
-/** What a policy sees this frame. Fields are rewritten in place before every call. */
+/** The water at the hull, as a player feels it (drag, spray, the bank they stand on). */
+export interface PilotFlow {
+  /** False on a dry bank or while airborne over no water. */
+  wet: boolean;
+  /** Surface current, m/s. */
+  speed: number;
+  /** Current direction (unit, horizontal; 0,0 when dry). */
+  dirX: number;
+  dirZ: number;
+  /** Water depth at the hull, m. */
+  depth: number;
+}
+
+/** What a policy sees this frame: a player's observation. Fields are rewritten in place before every call. */
 export interface PilotView {
-  readonly run: HeadlessRun;
   /** Body position. */
   x: number;
   y: number;
@@ -39,8 +59,12 @@ export interface PilotView {
   segmentIndex: number;
   /** Sim frames stepped so far (`run.clock.frame`). */
   frame: number;
-  /** The live segment frames (`getSegmentFrames()`), as published by the treadmill. */
+  /** The live segment frames (`getSegmentFrames()`), as published by the treadmill: the river ahead. */
   frames: ReadonlyArray<SegmentFrame>;
+  /** The water at the hull (the field's sample at the body, last frame). */
+  readonly flow: PilotFlow;
+  /** The HUD's hazards: phase, countdown, anchor, reach (`getLiveHazards()`). */
+  hazards: readonly LiveHazard[];
 }
 
 /** What a policy writes: one frame of the runner's controls. */
@@ -73,7 +97,6 @@ export function yawToward(dx: number, dz: number): number {
 /** Build a pilot over `run` from `policy`. */
 export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy): Pilot {
   const view: PilotView = {
-    run,
     x: 0, y: 0, z: 0,
     vx: 0, vy: 0, vz: 0,
     speed: 0,
@@ -81,6 +104,8 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
     segmentIndex: 0,
     frame: 0,
     frames: [],
+    flow: { wet: false, speed: 0, dirX: 0, dirZ: 0, depth: 0 },
+    hazards: [],
   };
   const command: PilotCommand = { moveX: 0, moveY: 0, buttons: 0, yaw: 0, pitch: 0 };
   const look: [number, number] = [0, 0];
@@ -102,6 +127,14 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
       view.segmentIndex = store.currentSegmentIndex;
       view.frame = run.clock.frame;
       view.frames = getSegmentFrames();
+      const sample = run.water.lastFlow;
+      const flow = view.flow;
+      flow.wet = sample?.wet ?? false;
+      flow.speed = sample?.speed ?? 0;
+      flow.dirX = sample?.dirX ?? 0;
+      flow.dirZ = sample?.dirZ ?? 0;
+      flow.depth = sample?.depth ?? 0;
+      view.hazards = getLiveHazards();
       policy(view, command);
       out.moveX = command.moveX;
       out.moveY = command.moveY;

@@ -226,7 +226,14 @@ launch hour floods / washes out the meander, which no pilot crosses); glacial an
 the measured reason. About 15 s of wall time.
 
 What the harness does not do: mount decorations, crumbling pillars or the lumber trestle, and the
-raft is not on it (its step is still a `useFrame`). Run reports and baselines (#556 D–E) are later.
+raft is not on it yet (its step is on SimCore since #586; the harness builds the runner only).
+
+**Run reports, baselines, `pnpm campaign` (#577 C–E): [`BALANCE.md`](./BALANCE.md).** `racer` and
+`novice` join the pilots; a pilot decides from a player's observation only (a dependency rule);
+`runReport(spec)` drives a run to the end with deaths and respawns and returns a JSON report;
+`verification/campaign-baselines/` holds 15 of them, compared by the campaign job's
+`pnpm campaign --baselines` step. `report/runReport.campaign.test.ts` pins the contract (determinism,
+the respawn, racer < cautious, a pilot ghost that replays, a `--set` override reading as a diff).
 
 ### Visual Regression Testing
 

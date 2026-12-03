@@ -39,10 +39,28 @@ export interface CentrelineOptions {
   airSpeed?: number;
   /** Aim point distance in the air, m (default 8). */
   airLookahead?: number;
+  /**
+   * Carry `fastAirSpeed` instead of `airSpeed` while the centreline ahead drops no steeper than
+   * `fastAirSlope` (m down per m along, over the next `fastAirProbe` m). Off unless set: a drop
+   * steeper than the runner can fall is where carried speed overshoots the line.
+   */
+  fastAirSpeed?: number;
+  /** Slope (drop / run) under which the air is "gentle" (default 0.25). */
+  fastAirSlope?: number;
+  /** How far ahead the slope is read, m (default 24). */
+  fastAirProbe?: number;
   /** Frames at under `stuckSpeed` before the pilot taps JUMP (default 45). */
   stuckFrames?: number;
   /** Horizontal speed under which a forward-pushing pilot counts as stuck, m/s (default 1.5). */
   stuckSpeed?: number;
+  /**
+   * Jump an authored gap (an `openFloor` lip, a launch shelf: `SegmentFrame.gapT`, the marker the
+   * auto-jump assist reads) this many metres before its take-off point, measured along the
+   * centreline. Off by default (the plain pilot only jumps when wedged); the racer jumps late.
+   */
+  gapJumpLead?: number;
+  /** Frames JUMP is held for a gap (default 6). */
+  gapJumpHold?: number;
 }
 
 interface Point {
@@ -62,6 +80,12 @@ interface ChainState {
   sprinting: boolean;
   /** Consecutive frames spent pushing forward under `stuckSpeed`. */
   stuck: number;
+  /** Authored gaps on the live frames, as polyline keys (`index * FRAME_SAMPLES + gapT * FRAME_SAMPLES`). */
+  gaps: number[];
+  /** Gaps already jumped (by key). */
+  jumped: Set<number>;
+  /** Frames of JUMP still to hold for the current gap. */
+  gapHold: number;
 }
 
 /** Search radius, in polyline points, around the cursor before falling back to the whole chain. */
@@ -79,6 +103,10 @@ function rebuild(state: ChainState, frames: ReadonlyArray<SegmentFrame>): void {
       // The shared joint (j = 32 of one segment, j = 0 of the next) keeps the later segment's sample.
       byKey.set(key, { key, x: s[0], y: s[1], z: s[2] });
     }
+  }
+  state.gaps = [];
+  for (const frame of frames) {
+    if (frame.gapT !== undefined) state.gaps.push((frame.index + frame.gapT) * FRAME_SAMPLES);
   }
   const prevKey = state.points[state.cursor]?.key;
   state.points = [...byKey.values()].sort((a, b) => a.key - b.key);
@@ -140,6 +168,34 @@ function walk(points: Point[], i: number, t: number, distance: number, out: { x:
   out.z = z;
 }
 
+/**
+ * Horizontal arclength from segment `i`, fraction `t`, to the polyline key `key`; Infinity when the
+ * key is behind or beyond `limit` metres.
+ */
+function distanceToKey(points: Point[], i: number, t: number, key: number, limit: number): number {
+  const a = points[i];
+  const b = points[i + 1];
+  const here = a.key + (b.key - a.key) * t;
+  if (key < here) return Infinity;
+  let x = a.x + (b.x - a.x) * t;
+  let z = a.z + (b.z - a.z) * t;
+  let travelled = 0;
+  for (let seg = i; seg + 1 < points.length; seg += 1) {
+    const next = points[seg + 1];
+    const len = Math.hypot(next.x - x, next.z - z);
+    if (next.key >= key) {
+      const span = next.key - Math.max(points[seg].key, here);
+      const k = span > 1e-9 ? (key - Math.max(points[seg].key, here)) / span : 0;
+      return travelled + len * k;
+    }
+    travelled += len;
+    if (travelled > limit) return Infinity;
+    x = next.x;
+    z = next.z;
+  }
+  return Infinity;
+}
+
 /** The centreline pursuit as a policy (stateful: one per pilot). */
 export function centrelinePolicy(options: CentrelineOptions = {}): PilotPolicy {
   const lookahead = options.lookahead ?? 9;
@@ -151,7 +207,22 @@ export function centrelinePolicy(options: CentrelineOptions = {}): PilotPolicy {
   const airLookahead = options.airLookahead ?? 8;
   const stuckFrames = options.stuckFrames ?? 45;
   const stuckSpeed = options.stuckSpeed ?? 1.5;
-  const state: ChainState = { points: [], source: null, cursor: 0, sprinting: false, stuck: 0 };
+  const fastAirSpeed = options.fastAirSpeed;
+  const fastAirSlope = options.fastAirSlope ?? 0.25;
+  const fastAirProbe = options.fastAirProbe ?? 24;
+  const probe = { x: 0, y: 0, z: 0 };
+  const gapJumpLead = options.gapJumpLead;
+  const gapJumpHold = options.gapJumpHold ?? 6;
+  const state: ChainState = {
+    points: [],
+    source: null,
+    cursor: 0,
+    sprinting: false,
+    stuck: 0,
+    gaps: [],
+    jumped: new Set(),
+    gapHold: 0,
+  };
   const target = { x: 0, y: 0, z: 0 };
 
   return (view: PilotView, out: PilotCommand): void => {
@@ -184,7 +255,12 @@ export function centrelinePolicy(options: CentrelineOptions = {}): PilotPolicy {
     }
     if (airborne) {
       state.stuck = 0;
-      out.moveY = view.speed < airSpeed ? 1 : 0;
+      let cap = airSpeed;
+      if (fastAirSpeed !== undefined) {
+        walk(points, found.i, found.t, fastAirProbe, probe);
+        if ((floorY - probe.y) / fastAirProbe <= fastAirSlope) cap = fastAirSpeed;
+      }
+      out.moveY = view.speed < cap ? 1 : 0;
       out.buttons = 0;
       return;
     }
@@ -192,6 +268,19 @@ export function centrelinePolicy(options: CentrelineOptions = {}): PilotPolicy {
     let buttons = state.sprinting && view.speed < targetSpeed ? InputButton.SPRINT : 0;
     // Wedged on a step or a lip: a human jumps it. Held for a few frames, then released (the jump needs an edge).
     if (state.stuck > stuckFrames && (state.stuck - stuckFrames) % 30 < 6) buttons |= InputButton.JUMP;
+    if (gapJumpLead !== undefined) {
+      for (const gap of state.gaps) {
+        if (state.jumped.has(gap)) continue;
+        if (distanceToKey(points, found.i, found.t, gap, gapJumpLead) <= gapJumpLead) {
+          state.jumped.add(gap);
+          state.gapHold = gapJumpHold;
+        }
+      }
+      if (state.gapHold > 0) {
+        state.gapHold -= 1;
+        buttons |= InputButton.JUMP;
+      }
+    }
     out.buttons = buttons;
   };
 }

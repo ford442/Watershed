@@ -1,0 +1,132 @@
+/**
+ * campaignJob.ts — what one campaign worker runs (#577 E.1).
+ *
+ * `pnpm campaign` (scripts/campaign.mjs) fans a matrix of `RunSpec`s out over `worker_threads`.
+ * Each worker loads this module once (through vite-node, the way vitest loads the campaign
+ * tests) and calls `run(spec)` per job. A worker holds one WASM module for all its runs; each run
+ * is its own `RunContext` (#593), so a worker never carries one run's state into the next.
+ * `--set` overrides are process-wide (report/tunables.ts), which is why jobs run one at a time
+ * inside a worker.
+ *
+ * The summary helpers live here too, so the CLI's main thread and the tests share one table.
+ *
+ * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
+ */
+import { mapRegistryIds } from '../../../maps/registry';
+import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
+import { loadHeadlessNative } from '../nativeNode';
+import { isPilotName, isSeededPilot, PILOT_NAMES } from '../pilots/registry';
+import { baselineName, baselineOf, compareToBaseline, type Baseline } from '../report/baseline';
+import { runReport, type RunReport, type RunSpec } from '../report/runReport';
+import { applyTunables, readTunable } from '../report/tunables';
+
+// run-state: session — the worker's one WASM module, shared by its runs (each run has its own context)
+let native: WatershedNativeModule | null = null;
+
+/** Run one spec in this worker. */
+export async function runJob(spec: RunSpec): Promise<RunReport> {
+  native ??= await loadHeadlessNative();
+  return runReport(spec, native);
+}
+
+/** Throws on a `--set` key that names no numeric tunable (checked before any worker starts). */
+export function checkOverrides(overrides: Record<string, number>): Record<string, { from: number; to: number }> {
+  const out: Record<string, { from: number; to: number }> = {};
+  for (const [key, to] of Object.entries(overrides)) out[key] = { from: readTunable(key), to };
+  applyTunables(overrides)();
+  return out;
+}
+
+export const campaignMaps = mapRegistryIds;
+export const campaignPilots = (): string[] => [...PILOT_NAMES];
+export { isPilotName, isSeededPilot, baselineName, baselineOf, compareToBaseline };
+export type { Baseline, RunReport, RunSpec };
+
+/** One row of the summary: a (map, pilot, hour, overrides) cell over its seeds. */
+export interface SummaryRow {
+  map: string;
+  pilot: string;
+  hour: number;
+  runs: number;
+  finished: number;
+  /** Median finish time over the finished runs, s. */
+  medianTimeSec: number | null;
+  bestTimeSec: number | null;
+  deaths: number;
+  /** "segment×count" for the deadliest segments, most first. */
+  deadliest: string;
+  simPerWall: number;
+}
+
+const median = (xs: number[]): number | null => {
+  if (xs.length === 0) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
+
+/** Group reports by (map, pilot, hour) — seeds fold together. */
+export function summarize(reports: RunReport[]): SummaryRow[] {
+  const groups = new Map<string, RunReport[]>();
+  for (const r of reports) {
+    const key = `${r.map}\u0000${r.pilot}\u0000${r.launchHour}`;
+    const list = groups.get(key) ?? [];
+    list.push(r);
+    groups.set(key, list);
+  }
+  const rows: SummaryRow[] = [];
+  for (const list of groups.values()) {
+    const first = list[0];
+    const times = list.filter((r) => r.finished && r.timeSec !== null).map((r) => r.timeSec as number);
+    const bySegment = new Map<string, number>();
+    for (const r of list) for (const [seg, n] of Object.entries(r.deathsBySegment)) bySegment.set(seg, (bySegment.get(seg) ?? 0) + n);
+    const deadliest = [...bySegment.entries()]
+      .sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]))
+      .slice(0, 3)
+      .map(([seg, n]) => `${seg}×${n}`)
+      .join(' ');
+    const wall = list.reduce((n, r) => n + r.wallMs, 0);
+    const sim = list.reduce((n, r) => n + r.steps / 60, 0);
+    rows.push({
+      map: first.map,
+      pilot: first.pilot,
+      hour: first.launchHour,
+      runs: list.length,
+      finished: times.length,
+      medianTimeSec: median(times),
+      bestTimeSec: times.length ? Math.min(...times) : null,
+      deaths: list.reduce((n, r) => n + r.deaths.length, 0),
+      deadliest,
+      simPerWall: wall > 0 ? Math.round((sim / (wall / 1000)) * 10) / 10 : 0,
+    });
+  }
+  const mapOrder = mapRegistryIds() as string[];
+  rows.sort((a, b) => mapOrder.indexOf(a.map) - mapOrder.indexOf(b.map) || a.pilot.localeCompare(b.pilot) || a.hour - b.hour);
+  return rows;
+}
+
+const clock = (sec: number | null): string => {
+  if (sec === null) return '—';
+  const m = Math.floor(sec / 60);
+  const s = sec - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+};
+
+/** The summary as a Markdown table (what the terminal prints and the CI posts). */
+export function summaryTable(rows: SummaryRow[]): string {
+  const head = ['map', 'pilot', 'hour', 'finish', 'median', 'best', 'deaths', 'deadliest segments', 'sim×'];
+  const body = rows.map((r) => [
+    r.map,
+    r.pilot,
+    String(r.hour).padStart(2, '0'),
+    `${r.finished}/${r.runs}`,
+    clock(r.medianTimeSec),
+    clock(r.bestTimeSec),
+    String(r.deaths),
+    r.deadliest || '—',
+    `${r.simPerWall}`,
+  ]);
+  const widths = head.map((h, i) => Math.max(h.length, ...body.map((row) => row[i].length)));
+  const line = (cells: string[]) => `| ${cells.map((c, i) => c.padEnd(widths[i])).join(' | ')} |`;
+  return [line(head), `|${widths.map((w) => '-'.repeat(w + 2)).join('|')}|`, ...body.map(line)].join('\n');
+}
