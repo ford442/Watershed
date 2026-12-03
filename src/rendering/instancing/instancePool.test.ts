@@ -143,6 +143,33 @@ describe('instancePool (#595 B.1)', () => {
     expect(slotsX(p)).toEqual([1, 5, 6]);
   });
 
+  it('carries extra per-instance attributes beside the matrices, through removal and growth', () => {
+    const p = pool({ attributes: { phase: 1 } });
+    const phase = () => p.mesh.geometry.getAttribute('phase') as THREE.InstancedBufferAttribute;
+    const a = p.add({ ordinal: 1, matrices: block(1, 1), colors: null, attributes: { phase: new Float32Array([0.1, 0.2]) } });
+    p.add({ ordinal: 2, matrices: block(2), colors: null, attributes: { phase: new Float32Array([0.3]) } });
+    p.add({ ordinal: 3, matrices: block(3), colors: null });
+    expect(Array.from(phase().array.slice(0, 4))).toEqual([0.1, 0.2, 0.3, 0].map(Math.fround));
+    p.remove(a);
+    expect(Array.from(phase().array.slice(0, 3))).toEqual([0.3, 0, 0].map(Math.fround));
+    // Growth: a new mesh with its own geometry over the same base attributes; the old one's extras are freed.
+    const before = p.mesh.geometry;
+    const position = before.getAttribute('position');
+    const disposed = vi.fn();
+    before.addEventListener('dispose', disposed);
+    p.add({ ordinal: 4, matrices: block(...Array.from({ length: CAPACITY_STEP }, () => 4)), colors: null });
+    expect(p.mesh.geometry).not.toBe(before);
+    expect(p.mesh.geometry.getAttribute('position')).toBe(position);
+    expect(disposed).toHaveBeenCalledTimes(1);
+    expect(before.getAttribute('position')).toBeUndefined();
+    expect(phase().count).toBe(p.capacity);
+    expect(phase().array[0]).toBeCloseTo(0.3);
+    // A dynamic update rewrites them too.
+    const t = p.add({ ordinal: 5, matrices: block(5), colors: null, attributes: { phase: new Float32Array(1) } });
+    p.update(t, block(5), null, { phase: new Float32Array([0.9]) });
+    expect(phase().array[p.size - 1]).toBeCloseTo(0.9);
+  });
+
   it('carries the render order onto every mesh it builds', () => {
     const p = pool({ renderOrder: 2 });
     expect(p.mesh.renderOrder).toBe(2);

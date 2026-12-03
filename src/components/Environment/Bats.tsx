@@ -1,8 +1,8 @@
-import React, { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BatsProps } from './types';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { usePooledLayer, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { sinHash } from '../../math/hash';
 import { WATER_LEVEL } from '../../constants/game';
 import { pathLateral } from '../../utils/segmentSampler';
@@ -106,10 +106,40 @@ const chooseNextPath = (bat: BatPathState, seedBias = 0): void => {
   bat.hopCount += 1;
 };
 
+const buildBodyGeometry = (): THREE.BufferGeometry => {
+  const geo = new THREE.CapsuleGeometry(0.03, 0.1, 3, 6);
+  geo.rotateX(Math.PI / 2);
+  return geo;
+};
+
+const createBodyMaterial = (): THREE.Material =>
+  new THREE.MeshStandardMaterial({
+    color: '#1a1010',
+    emissive: '#111622',
+    emissiveIntensity: 0.12,
+    roughness: 0.9,
+    metalness: 0,
+  });
+
+const createWingMaterial = (): THREE.Material =>
+  new THREE.MeshStandardMaterial({
+    color: '#231618',
+    emissive: '#10172a',
+    emissiveIntensity: 0.08,
+    roughness: 0.88,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+
+const buildLeftWing = (): THREE.BufferGeometry => createWingGeometry(1);
+const buildRightWing = (): THREE.BufferGeometry => createWingGeometry(-1);
+
+/** One pool per part across every segment (#595 B.1); the matrices move every frame. */
+const BODY_POOL: PoolSpec = { id: 'bat-body', castShadow: true };
+const LEFT_WING_POOL: PoolSpec = { id: 'bat-wing-left', castShadow: true };
+const RIGHT_WING_POOL: PoolSpec = { id: 'bat-wing-right', castShadow: true };
+
 export default function Bats({ transforms, visible = false, waterLevel = WATER_LEVEL }: BatsProps) {
-  const bodyRef = useRef<THREE.InstancedMesh>(null);
-  const leftWingRef = useRef<THREE.InstancedMesh>(null);
-  const rightWingRef = useRef<THREE.InstancedMesh>(null);
 
   const activeTransforms = useMemo(
     () => (Array.isArray(transforms) ? transforms.slice(0, MAX_BATS) : []),
@@ -149,39 +179,27 @@ export default function Bats({ transforms, visible = false, waterLevel = WATER_L
     });
   }, [activeTransforms, waterLevel]);
 
-  const bodyGeometry = useMemo(() => {
-    const geo = new THREE.CapsuleGeometry(0.03, 0.1, 3, 6);
-    geo.rotateX(Math.PI / 2);
-    return geo;
-  }, []);
-  const leftWingGeometry = useMemo(() => createWingGeometry(1), []);
-  const rightWingGeometry = useMemo(() => createWingGeometry(-1), []);
-
-  const bodyMaterial = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
-      color: '#1a1010',
-      emissive: '#111622',
-      emissiveIntensity: 0.12,
-      roughness: 0.9,
-      metalness: 0,
-    });
-  }, []);
-  const wingMaterial = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
-      color: '#231618',
-      emissive: '#10172a',
-      emissiveIntensity: 0.08,
-      roughness: 0.88,
-      metalness: 0,
-      side: THREE.DoubleSide,
-    });
-  }, []);
+  const body = usePooledLayer({
+    spec: BODY_POOL,
+    geometry: buildBodyGeometry,
+    material: createBodyMaterial,
+    count: bats.length,
+  });
+  const leftWing = usePooledLayer({
+    spec: LEFT_WING_POOL,
+    geometry: buildLeftWing,
+    material: createWingMaterial,
+    count: bats.length,
+  });
+  const rightWing = usePooledLayer({
+    spec: RIGHT_WING_POOL,
+    geometry: buildRightWing,
+    material: createWingMaterial,
+    count: bats.length,
+  });
 
   useFrame(({ clock }, delta) => {
-    const bodyMesh = bodyRef.current;
-    const leftWingMesh = leftWingRef.current;
-    const rightWingMesh = rightWingRef.current;
-    if (!visible || !bodyMesh || !leftWingMesh || !rightWingMesh || bats.length === 0) return;
+    if (!visible || bats.length === 0) return;
 
     const now = clock.elapsedTime;
     bats.forEach((bat, index) => {
@@ -226,7 +244,7 @@ export default function Bats({ transforms, visible = false, waterLevel = WATER_L
       DUMMY.quaternion.copy(TEMP_QUAT);
       DUMMY.scale.setScalar(bat.scale);
       DUMMY.updateMatrix();
-      bodyMesh.setMatrixAt(index, DUMMY.matrix);
+      body.setMatrixAt(index, DUMMY.matrix);
 
       const flapDamp = isWet ? 0.55 : 1.0;
       const flap = Math.sin(now * bat.flapFreq * Math.PI * 2 + bat.phase) * bat.flapAmp * flapDamp;
@@ -238,30 +256,31 @@ export default function Bats({ transforms, visible = false, waterLevel = WATER_L
       DUMMY.quaternion.copy(TEMP_QUAT).multiply(LEFT_FLAP_QUAT);
       DUMMY.scale.setScalar(bat.scale);
       DUMMY.updateMatrix();
-      leftWingMesh.setMatrixAt(index, DUMMY.matrix);
+      leftWing.setMatrixAt(index, DUMMY.matrix);
 
       TEMP_OFFSET.set(0.025, 0.012, -0.005).applyQuaternion(TEMP_QUAT);
       DUMMY.position.copy(TEMP_POS).add(TEMP_OFFSET);
       DUMMY.quaternion.copy(TEMP_QUAT).multiply(RIGHT_FLAP_QUAT);
       DUMMY.scale.setScalar(bat.scale);
       DUMMY.updateMatrix();
-      rightWingMesh.setMatrixAt(index, DUMMY.matrix);
+      rightWing.setMatrixAt(index, DUMMY.matrix);
 
       bat.current.copy(TEMP_POS);
     });
 
-    bodyMesh.instanceMatrix.needsUpdate = true;
-    leftWingMesh.instanceMatrix.needsUpdate = true;
-    rightWingMesh.instanceMatrix.needsUpdate = true;
+    body.commit();
+    leftWing.commit();
+    rightWing.commit();
   });
 
-  if (!visible || bats.length === 0) return null;
+  if (bats.length === 0) return null;
 
+  // Hidden by day: the blocks follow their anchors' visible chain.
   return (
-    <group>
-      <NonEmptyInstancedMesh ref={bodyRef} args={[bodyGeometry, bodyMaterial, bats.length]} frustumCulled={false} castShadow />
-      <NonEmptyInstancedMesh ref={leftWingRef} args={[leftWingGeometry, wingMaterial, bats.length]} frustumCulled={false} castShadow />
-      <NonEmptyInstancedMesh ref={rightWingRef} args={[rightWingGeometry, wingMaterial, bats.length]} frustumCulled={false} castShadow />
+    <group visible={visible}>
+      <group ref={body.anchorRef} />
+      <group ref={leftWing.anchorRef} />
+      <group ref={rightWing.anchorRef} />
     </group>
   );
 }

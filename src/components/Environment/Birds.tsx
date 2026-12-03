@@ -1,8 +1,8 @@
-import React, { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BirdsProps } from './types';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { usePooledLayer, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { sinHash } from '../../math/hash';
 
 const DUMMY_OBJ = new THREE.Object3D();
@@ -182,10 +182,44 @@ const evaluateHawk = (
   };
 };
 
+/** Wing shape per bird kind (everything but songbird / hawk flies as a songbird). */
+const WING_CONFIG: Record<'hawk' | 'songbird', WingGeometryConfig> = {
+  hawk: { span: 0.95, chord: 0.52, sweep: 0.42, tipDrop: -0.04 },
+  songbird: { span: 0.52, chord: 0.24, sweep: 0.18, tipDrop: 0.06 },
+};
+
+type BirdKind = keyof typeof WING_CONFIG;
+
+const buildBodyGeometry = (kind: BirdKind): THREE.BufferGeometry => {
+  const isHawk = kind === 'hawk';
+  const geo = new THREE.CapsuleGeometry(isHawk ? 0.08 : 0.055, isHawk ? 0.38 : 0.25, 4, 8);
+  geo.rotateX(Math.PI / 2);
+  return geo;
+};
+
+const createBodyMaterial = (kind: BirdKind): THREE.Material =>
+  new THREE.MeshStandardMaterial({
+    color: kind === 'hawk' ? '#6f5842' : '#f0efea',
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+
+const createWingMaterial = (kind: BirdKind): THREE.Material =>
+  new THREE.MeshStandardMaterial({
+    color: kind === 'hawk' ? '#5a4835' : '#ecebe3',
+    roughness: 0.86,
+    metalness: 0.01,
+    side: THREE.DoubleSide,
+    vertexColors: true,
+  });
+
+/** One pool per part × bird kind across every segment (#595 B.1); the matrices move every frame. */
+const BODY_POOL: PoolSpec = { id: 'bird-body', castShadow: true };
+const LEFT_WING_POOL: PoolSpec = { id: 'bird-wing-left', castShadow: true };
+const RIGHT_WING_POOL: PoolSpec = { id: 'bird-wing-right', castShadow: true };
+
 export default function Birds({ transforms, birdType = 'songbird', isNight = false }: BirdsProps) {
-  const bodyRef = useRef<THREE.InstancedMesh>(null);
-  const leftWingRef = useRef<THREE.InstancedMesh>(null);
-  const rightWingRef = useRef<THREE.InstancedMesh>(null);
+  const kind: BirdKind = birdType === 'hawk' ? 'hawk' : 'songbird';
 
   const activeTransforms = useMemo(
    () => (Array.isArray(transforms) ? transforms.slice(0, MAX_BIRDS) : []),
@@ -237,50 +271,30 @@ export default function Birds({ transforms, birdType = 'songbird', isNight = fal
    });
   }, [activeTransforms, birdType]);
 
-  const bodyGeometry = useMemo(() => {
-   const isHawk = birdType === 'hawk';
-   const geo = new THREE.CapsuleGeometry(isHawk ? 0.08 : 0.055, isHawk ? 0.38 : 0.25, 4, 8);
-   geo.rotateX(Math.PI / 2);
-   return geo;
-  }, [birdType]);
-
-  const leftWingGeometry = useMemo(() => {
-   const isHawk = birdType === 'hawk';
-   return createWingGeometry(1, isHawk
-     ? { span: 0.95, chord: 0.52, sweep: 0.42, tipDrop: -0.04 }
-     : { span: 0.52, chord: 0.24, sweep: 0.18, tipDrop: 0.06 });
-  }, [birdType]);
-
-  const rightWingGeometry = useMemo(() => {
-   const isHawk = birdType === 'hawk';
-   return createWingGeometry(-1, isHawk
-     ? { span: 0.95, chord: 0.52, sweep: 0.42, tipDrop: -0.04 }
-     : { span: 0.52, chord: 0.24, sweep: 0.18, tipDrop: 0.06 });
-  }, [birdType]);
-
-  const bodyMaterial = useMemo(() => {
-   return new THREE.MeshStandardMaterial({
-     color: birdType === 'hawk' ? '#6f5842' : '#f0efea',
-     roughness: 0.82,
-     metalness: 0.02,
-   });
-  }, [birdType]);
-
-  const wingMaterial = useMemo(() => {
-   return new THREE.MeshStandardMaterial({
-     color: birdType === 'hawk' ? '#5a4835' : '#ecebe3',
-     roughness: 0.86,
-     metalness: 0.01,
-     side: THREE.DoubleSide,
-     vertexColors: true,
-   });
-  }, [birdType]);
+  const body = usePooledLayer({
+   spec: BODY_POOL,
+   variant: kind,
+   geometry: () => buildBodyGeometry(kind),
+   material: () => createBodyMaterial(kind),
+   count: birds.length,
+  });
+  const leftWing = usePooledLayer({
+   spec: LEFT_WING_POOL,
+   variant: kind,
+   geometry: () => createWingGeometry(1, WING_CONFIG[kind]),
+   material: () => createWingMaterial(kind),
+   count: birds.length,
+  });
+  const rightWing = usePooledLayer({
+   spec: RIGHT_WING_POOL,
+   variant: kind,
+   geometry: () => createWingGeometry(-1, WING_CONFIG[kind]),
+   material: () => createWingMaterial(kind),
+   count: birds.length,
+  });
 
   useFrame(({ clock, camera }) => {
-   const bodyMesh = bodyRef.current;
-   const leftWingMesh = leftWingRef.current;
-   const rightWingMesh = rightWingRef.current;
-   if (!bodyMesh || !leftWingMesh || !rightWingMesh || birds.length === 0) return;
+   if (isNight || birds.length === 0) return;
 
    const now = clock.elapsedTime;
    const isHawk = birdType === 'hawk';
@@ -327,7 +341,7 @@ export default function Birds({ transforms, birdType = 'songbird', isNight = fal
      DUMMY_OBJ.quaternion.copy(TEMP_QUAT);
      DUMMY_OBJ.scale.setScalar(bird.scale);
      DUMMY_OBJ.updateMatrix();
-     bodyMesh.setMatrixAt(index, DUMMY_OBJ.matrix);
+     body.setMatrixAt(index, DUMMY_OBJ.matrix);
 
      FLAP_QUAT.setFromAxisAngle(TEMP_AXIS, motion.flap * flapMul);
      RIGHT_WING_FLAP_QUAT.setFromAxisAngle(TEMP_AXIS, -motion.flap * flapMul);
@@ -337,43 +351,29 @@ export default function Birds({ transforms, birdType = 'songbird', isNight = fal
      DUMMY_OBJ.quaternion.copy(TEMP_QUAT).multiply(FLAP_QUAT);
      DUMMY_OBJ.scale.setScalar(bird.scale);
      DUMMY_OBJ.updateMatrix();
-     leftWingMesh.setMatrixAt(index, DUMMY_OBJ.matrix);
+     leftWing.setMatrixAt(index, DUMMY_OBJ.matrix);
 
      TEMP_OFFSET.set(bird.wingRootOffset, bird.wingRootLift, 0).applyQuaternion(TEMP_QUAT);
      DUMMY_OBJ.position.copy(TEMP_POS).add(TEMP_OFFSET);
      DUMMY_OBJ.quaternion.copy(TEMP_QUAT).multiply(RIGHT_WING_FLAP_QUAT);
      DUMMY_OBJ.scale.setScalar(bird.scale);
      DUMMY_OBJ.updateMatrix();
-     rightWingMesh.setMatrixAt(index, DUMMY_OBJ.matrix);
+     rightWing.setMatrixAt(index, DUMMY_OBJ.matrix);
    });
 
-   bodyMesh.instanceMatrix.needsUpdate = true;
-   leftWingMesh.instanceMatrix.needsUpdate = true;
-   rightWingMesh.instanceMatrix.needsUpdate = true;
+   body.commit();
+   leftWing.commit();
+   rightWing.commit();
   });
 
-  if (isNight || birds.length === 0) return null;
+  if (birds.length === 0) return null;
 
+  // Hidden at night: the blocks follow their anchors' visible chain.
   return (
-   <group>
-     <NonEmptyInstancedMesh
-       ref={bodyRef}
-       args={[bodyGeometry, bodyMaterial, birds.length]}
-       frustumCulled={false}
-       castShadow
-     />
-     <NonEmptyInstancedMesh
-       ref={leftWingRef}
-       args={[leftWingGeometry, wingMaterial, birds.length]}
-       frustumCulled={false}
-       castShadow
-     />
-     <NonEmptyInstancedMesh
-       ref={rightWingRef}
-       args={[rightWingGeometry, wingMaterial, birds.length]}
-       frustumCulled={false}
-       castShadow
-     />
+   <group visible={!isNight}>
+     <group ref={body.anchorRef} />
+     <group ref={leftWing.anchorRef} />
+     <group ref={rightWing.anchorRef} />
    </group>
   );
 }

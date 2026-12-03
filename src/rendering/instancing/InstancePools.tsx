@@ -58,6 +58,8 @@ export interface PoolSpec {
   readonly colors?: boolean;
   /** `mesh.renderOrder` (a transparent kind that must draw after the water). */
   readonly renderOrder?: number;
+  /** Per-instance attributes the material reads besides matrix and colour (name → itemSize). */
+  readonly attributes?: Readonly<Record<string, number>>;
   /** Once per frame per pool, before the upload: uniforms such as wind time. */
   readonly frame?: (material: THREE.Material, state: RootState) => void;
 }
@@ -69,6 +71,8 @@ export interface PooledItem {
   quaternion?: THREE.Quaternion | null;
   scale?: THREE.Vector3 | number | null;
   color?: THREE.Color | null;
+  /** Values for the spec's `attributes` (a number for itemSize 1); missing = 0. */
+  attributes?: Readonly<Record<string, number | readonly number[]>>;
 }
 
 /** A shared object (not disposed by the pool) or a factory (the pool owns the result). */
@@ -77,6 +81,7 @@ export type PoolAsset<T> = T | (() => T);
 interface PackedItems {
   matrices: Float32Array;
   colors: Float32Array | null;
+  attributes?: Record<string, Float32Array> | null;
 }
 
 const _position = new THREE.Vector3();
@@ -84,10 +89,27 @@ const _quaternion = new THREE.Quaternion();
 const _scale = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 
-/** Pack items into the pool's block layout (16 floats per matrix, 3 per colour). */
-export function packPooledItems(items: readonly PooledItem[], withColors: boolean): PackedItems {
+/** Pack items into the pool's block layout (16 floats per matrix, 3 per colour, itemSize per attribute). */
+export function packPooledItems(
+  items: readonly PooledItem[],
+  withColors: boolean,
+  attributeSizes?: Readonly<Record<string, number>>,
+): PackedItems {
   const matrices = new Float32Array(items.length * 16);
   const colors = withColors ? new Float32Array(items.length * 3) : null;
+  let attributes: Record<string, Float32Array> | null = null;
+  if (attributeSizes) {
+    attributes = {};
+    for (const [name, size] of Object.entries(attributeSizes)) {
+      const array = new Float32Array(items.length * size);
+      items.forEach((item, i) => {
+        const value = item.attributes?.[name];
+        if (typeof value === 'number') array[i * size] = value;
+        else if (value) array.set(value.slice(0, size), i * size);
+      });
+      attributes[name] = array;
+    }
+  }
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i]!;
     _position.copy(item.position);
@@ -106,7 +128,7 @@ export function packPooledItems(items: readonly PooledItem[], withColors: boolea
       colors[i * 3 + 2] = c ? c.b : 1;
     }
   }
-  return { matrices, colors };
+  return { matrices, colors, attributes };
 }
 
 /** Frames a pool may stay empty before it is disposed (a segment remount refills it sooner). */
@@ -124,6 +146,8 @@ export interface DynamicBlock {
   readonly matrices: Float32Array;
   /** 3 floats per instance, or null when the spec has no colours. */
   readonly colors: Float32Array | null;
+  /** The spec's `attributes`, itemSize floats per instance. */
+  readonly attributes: Readonly<Record<string, Float32Array>>;
   commit(): void;
   release(): void;
 }
@@ -202,7 +226,7 @@ export class InstancePoolRegistry {
     const matrices = this.toHostSpace(options.anchor, options.packed.matrices);
     const visible = chainVisible(options.anchor);
     const token = entry.pool.add(
-      { ordinal: options.ordinal, matrices, colors: options.packed.colors },
+      { ordinal: options.ordinal, matrices, colors: options.packed.colors, attributes: options.packed.attributes },
       visible,
     );
     entry.emptyFrames = 0;
@@ -235,6 +259,15 @@ export class InstancePoolRegistry {
     const matrices = new Float32Array(options.count * 16);
     for (let i = 15; i < matrices.length; i += 16) matrices[i] = 1;
     const colors = withColors ? new Float32Array(options.count * 3).fill(1) : null;
+    const attributes: Record<string, Float32Array> = {};
+    for (const [name, size] of Object.entries(options.spec.attributes ?? {})) {
+      attributes[name] = new Float32Array(options.count * size);
+    }
+    const copyAttributes = () => {
+      const copy: Record<string, Float32Array> = {};
+      for (const [name, array] of Object.entries(attributes)) copy[name] = array.slice();
+      return copy;
+    };
     const host = new Float32Array(matrices.length);
     const toHost = (anchor: THREE.Object3D) => {
       this.relativeTransform(anchor);
@@ -244,7 +277,12 @@ export class InstancePoolRegistry {
     };
     const visible = chainVisible(options.anchor);
     const token = entry.pool.add(
-      { ordinal: options.ordinal, matrices: toHost(options.anchor).slice(), colors: colors ? colors.slice() : null },
+      {
+        ordinal: options.ordinal,
+        matrices: toHost(options.anchor).slice(),
+        colors: colors ? colors.slice() : null,
+        attributes: copyAttributes(),
+      },
       visible,
     );
     entry.emptyFrames = 0;
@@ -253,9 +291,10 @@ export class InstancePoolRegistry {
     return {
       matrices,
       colors,
+      attributes,
       commit: () => {
         if (!this.blocks.has(block)) return;
-        block.pool.update(block.token, toHost(block.anchor), colors);
+        block.pool.update(block.token, toHost(block.anchor), colors, attributes);
         block.pool.flush();
       },
       release: () => {
@@ -350,6 +389,7 @@ export class InstancePoolRegistry {
       castShadow: spec.castShadow === true,
       receiveShadow: spec.receiveShadow === true,
       renderOrder: spec.renderOrder,
+      attributes: spec.attributes,
       onReplace: (previous, next) => {
         this.group.remove(previous);
         this.group.add(next);
@@ -428,8 +468,8 @@ function PooledLayer({ registry, spec, variant, geometry, material, items }: Poo
   assets.current = { geometry, material };
   const withColors = spec.colors === true;
   const packed = useMemo(
-    () => (items && items.length > 0 ? packPooledItems(items, withColors) : null),
-    [items, withColors],
+    () => (items && items.length > 0 ? packPooledItems(items, withColors, spec.attributes) : null),
+    [items, withColors, spec.attributes],
   );
 
   useLayoutEffect(() => {
@@ -469,6 +509,8 @@ export interface PooledLayerHandle {
   readonly anchorRef: RefObject<THREE.Group | null>;
   setMatrixAt(index: number, matrix: THREE.Matrix4): void;
   setColorAt(index: number, color: THREE.Color): void;
+  /** One instance's value(s) for a spec attribute (a number for itemSize 1). */
+  setAttributeAt(name: string, index: number, value: number | readonly number[]): void;
   /** Push this frame's matrices (and colours) to the pool: what `instanceMatrix.needsUpdate = true` was. */
   commit(): void;
 }
@@ -538,8 +580,15 @@ export function usePooledLayer(options: {
         const colors = blockRef.current?.colors;
         if (colors && index * 3 < colors.length) color.toArray(colors, index * 3);
       },
+      setAttributeAt: (name, index, value) => {
+        const array = blockRef.current?.attributes[name];
+        const size = spec.attributes?.[name];
+        if (!array || !size || index * size >= array.length) return;
+        if (typeof value === 'number') array[index * size] = value;
+        else array.set(value.slice(0, size), index * size);
+      },
       commit: () => blockRef.current?.commit(),
     }),
-    [],
+    [spec],
   );
 }

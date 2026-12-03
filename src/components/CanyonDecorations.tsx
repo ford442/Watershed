@@ -1,9 +1,10 @@
-import React, { useEffect, useId, useMemo, useRef } from 'react';
+import React, { useEffect, useId, useMemo } from 'react';
 import * as THREE from 'three';
 import { RigidBody } from '@react-three/rapier';
-import { useFrame } from '@react-three/fiber';
 import type { BiomeDecorationTransform, CanyonDecorationsProps } from './Environment/types';
-import { NonEmptyInstancedMesh } from '../rendering/instancing/NonEmptyInstancedMesh';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../rendering/instancing/InstancePools';
+import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../materials/foliage/createFoliageSurfaceMaterial';
+import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { registerWorkerCollider, unregisterWorkerCollider } from '../physics/workerColliderRegistry';
 import { hullSpecFromGeometry } from '../physics/colliderSpecsFromThree';
 import { createRng } from '../math/random';
@@ -54,6 +55,86 @@ interface DecorationData {
 
 const isFiniteVec3 = (v: THREE.Vector3 | null | undefined): v is THREE.Vector3 =>
     !!v && isFinite(v.x) && isFinite(v.y) && isFinite(v.z);
+
+const buildRockGeometry = () => new THREE.DodecahedronGeometry(1, 1);
+const buildBushGeometry = () => new THREE.SphereGeometry(1, 8, 6);
+const createSmallBoulderMaterial = () =>
+    new THREE.MeshStandardMaterial({ color: '#6a4b38', roughness: 0.92, metalness: 0.04 });
+const createWallRockMaterial = () => new THREE.MeshStandardMaterial({ color: '#6b5a4a', roughness: 0.95 });
+const createBushMaterial = () => new THREE.MeshStandardMaterial({ color: '#3a4a2a', roughness: 0.9 });
+
+/** Length of a hanging-growth strand in its own units (before the instance's droop scale). */
+const HANGING_GROWTH_LENGTH = 1.8;
+
+/**
+ * A hanging-growth strand built *upward*: attached at y = 0, tip at
+ * y = HANGING_GROWTH_LENGTH, wide at the tip and narrow at the root as before.
+ * Each instance turns it half a turn about z (`HANGING_FLIP`) so it hangs down
+ * exactly where the old downward strand did (the strand is symmetric in x), and
+ * the vegetation wind shader, which sways a vertex by its local height, moves
+ * the tip and keeps the root on the wall.
+ */
+function buildHangingGrowthGeometry(): THREE.BufferGeometry {
+    const geo = new THREE.PlaneGeometry(1, HANGING_GROWTH_LENGTH, 1, 4);
+    const positions = geo.attributes.position;
+    const vertex = new THREE.Vector3();
+    for (let i = 0; i < positions.count; i++) {
+        vertex.fromBufferAttribute(positions, i);
+        const yNorm = (vertex.y + 0.9) / 1.8;
+        const taper = 1.0 - yNorm * 0.55;
+        // The old strand's y was `vertex.y − 0.9` (root 0, tip −1.8): mirrored to point up.
+        positions.setXYZ(i, vertex.x * taper, -(vertex.y - 0.9), vertex.z);
+    }
+    positions.needsUpdate = true;
+    geo.computeVertexNormals();
+    // The material has `vertexColors`; without a colour attribute GLSL read
+    // whatever the attribute slot last held and TSL read zero. White leaves the
+    // material colour × the instance colour.
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(positions.count * 3).fill(1), 3));
+    return geo;
+}
+
+const HANGING_FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
+
+/**
+ * The old sway rotated the whole per-segment mesh about the segment's origin
+ * (±0.045 rad about z, ±0.018 about x), which swung strands far from it by
+ * metres. Now each strand sways about its root: strength ≈ 0.045 × the
+ * strand's length in its own units, speed the old z sway's 0.55 rad/s.
+ */
+function createHangingGrowthMaterial(): THREE.Material {
+    const mat = new THREE.MeshStandardMaterial({
+        color: '#5a6b3d',
+        roughness: 0.92,
+        metalness: 0.0,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+    });
+    return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, {
+        plantHeight: HANGING_GROWTH_LENGTH,
+        windStrength: 0.045 * HANGING_GROWTH_LENGTH,
+        windSpeed: 0.55,
+    });
+}
+
+/** The visual-only layers share one draw each across every segment (#595 B.1). */
+const SMALL_BOULDER_POOL: PoolSpec = { id: 'canyon-deco-boulder', castShadow: true, receiveShadow: true };
+const WALL_ROCK_POOL: PoolSpec = { id: 'canyon-deco-wall-rock', castShadow: true, receiveShadow: true };
+const BUSH_POOL: PoolSpec = { id: 'canyon-deco-bush', castShadow: true, receiveShadow: true };
+const HANGING_GROWTH_POOL: PoolSpec = {
+    id: 'canyon-deco-hanging-growth',
+    castShadow: true,
+    receiveShadow: true,
+    colors: true,
+    frame: (material, state) => updateVegetationSurfaceMaterial(material, state.clock.elapsedTime),
+};
+
+interface PooledDecorationLayers {
+    smallBoulders: PooledItem[];
+    wallRocks: PooledItem[];
+    vegetation: PooledItem[];
+    hangingGrowth: PooledItem[];
+}
 
 export default function CanyonDecorations({
     riverPath,
@@ -269,11 +350,38 @@ export default function CanyonDecorations({
         }
     }, [decorationData.rockFoam, onRockFoamUpdate]);
     
-    // Refs for instanced meshes
-    const smallBouldersRef = useRef<THREE.InstancedMesh>(null);
-    const wallRocksRef = useRef<THREE.InstancedMesh>(null);
-    const vegetationRef = useRef<THREE.InstancedMesh>(null);
-    const hangingGrowthRef = useRef<THREE.InstancedMesh>(null);
+    const pooledLayers = useMemo((): PooledDecorationLayers => ({
+        smallBoulders: decorationData.smallBoulders
+            .filter((boulder) => isFiniteVec3(boulder.position))
+            .map((boulder) => ({
+                position: boulder.position,
+                rotation: new THREE.Euler(...boulder.rotation),
+                scale: new THREE.Vector3(boulder.scale, boulder.scale * 0.8, boulder.scale),
+            })),
+        wallRocks: decorationData.wallRocks
+            .filter((rock) => isFiniteVec3(rock.position))
+            .map((rock) => ({
+                position: rock.position,
+                rotation: new THREE.Euler(...rock.rotation),
+                scale: rock.scale,
+            })),
+        vegetation: decorationData.vegetation
+            .filter((veg) => isFiniteVec3(veg.position))
+            .map((veg) => ({
+                position: veg.position,
+                rotation: new THREE.Euler(0, veg.rotation, 0),
+                scale: new THREE.Vector3(veg.scale, veg.scale * 0.6, veg.scale),
+            })),
+        hangingGrowth: decorationData.hangingGrowth
+            .filter((growth) => isFiniteVec3(growth.position))
+            .map((growth) => ({
+                position: growth.position,
+                // The placement's rotation, then the half turn that hangs the upward strand down.
+                quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(...growth.rotation)).multiply(HANGING_FLIP),
+                scale: growth.scale,
+                color: new THREE.Color(growth.color),
+            })),
+    }), [decorationData]);
     const boulderGeometry = useMemo(() => new THREE.DodecahedronGeometry(1, 1), []);
 
     // Gameplay boulders, mirrored into the raft's Rapier worker (#465 C2).
@@ -297,120 +405,7 @@ export default function CanyonDecorations({
         });
         return () => keys.forEach(unregisterWorkerCollider);
     }, [decorationData, boulderGeometry, workerKeyPrefix]);
-    const wallRockGeometry = useMemo(() => new THREE.DodecahedronGeometry(1, 1), []);
-    const vegetationGeometry = useMemo(() => new THREE.SphereGeometry(1, 8, 6), []);
-    const hangingGrowthGeometry = useMemo(() => {
-        const geo = new THREE.PlaneGeometry(1, 1.8, 1, 4);
-        const positions = geo.attributes.position;
-        const vertex = new THREE.Vector3();
-        for (let i = 0; i < positions.count; i++) {
-            vertex.fromBufferAttribute(positions, i);
-            const yNorm = (vertex.y + 0.9) / 1.8;
-            const taper = 1.0 - yNorm * 0.55;
-            positions.setXYZ(i, vertex.x * taper, vertex.y - 0.9, vertex.z);
-        }
-        positions.needsUpdate = true;
-        geo.computeVertexNormals();
-        return geo;
-    }, []);
-    
-    const smallBoulderMaterial = useMemo(
-        () => new THREE.MeshStandardMaterial({ color: '#6a4b38', roughness: 0.92, metalness: 0.04 }),
-        [],
-    );
-    const wallRockMaterial = useMemo(
-        () => new THREE.MeshStandardMaterial({ color: '#6b5a4a', roughness: 0.95 }),
-        [],
-    );
-    const vegetationMaterial = useMemo(
-        () => new THREE.MeshStandardMaterial({ color: '#3a4a2a', roughness: 0.9 }),
-        [],
-    );
-    const hangingGrowthMaterial = useMemo(
-        () => new THREE.MeshStandardMaterial({
-            color: '#5a6b3d',
-            roughness: 0.92,
-            metalness: 0.0,
-            vertexColors: true,
-            side: THREE.DoubleSide,
-        }),
-        [],
-    );
-    
-    // Update instance matrices
-    useEffect(() => {
-        const matrix = new THREE.Matrix4();
-        const position = new THREE.Vector3();
-        const quaternion = new THREE.Quaternion();
-        const scale = new THREE.Vector3();
-        const smallBouldersMesh = smallBouldersRef.current;
-        const wallRocksMesh = wallRocksRef.current;
-        const vegetationMesh = vegetationRef.current;
-        const hangingGrowthMesh = hangingGrowthRef.current;
 
-        // Update small visual-only boulders
-        if (smallBouldersMesh && decorationData.smallBoulders.length > 0) {
-            decorationData.smallBoulders.forEach((boulder, i) => {
-                if (!isFiniteVec3(boulder.position)) return;
-                position.copy(boulder.position);
-                quaternion.setFromEuler(new THREE.Euler(...boulder.rotation));
-                scale.set(boulder.scale, boulder.scale * 0.8, boulder.scale);
-                matrix.compose(position, quaternion, scale);
-                smallBouldersMesh.setMatrixAt(i, matrix);
-            });
-            smallBouldersMesh.instanceMatrix.needsUpdate = true;
-        }
-
-        // Update wall rocks
-        if (wallRocksMesh && decorationData.wallRocks.length > 0) {
-            decorationData.wallRocks.forEach((rock, i) => {
-                if (!isFiniteVec3(rock.position)) return;
-                position.copy(rock.position);
-                quaternion.setFromEuler(new THREE.Euler(...rock.rotation));
-                scale.set(rock.scale, rock.scale, rock.scale);
-                matrix.compose(position, quaternion, scale);
-                wallRocksMesh.setMatrixAt(i, matrix);
-            });
-            wallRocksMesh.instanceMatrix.needsUpdate = true;
-        }
-
-        // Update vegetation
-        if (vegetationMesh && decorationData.vegetation.length > 0) {
-            decorationData.vegetation.forEach((veg, i) => {
-                if (!isFiniteVec3(veg.position)) return;
-                position.copy(veg.position);
-                quaternion.setFromEuler(new THREE.Euler(0, veg.rotation, 0));
-                scale.set(veg.scale, veg.scale * 0.6, veg.scale);
-                matrix.compose(position, quaternion, scale);
-                vegetationMesh.setMatrixAt(i, matrix);
-            });
-            vegetationMesh.instanceMatrix.needsUpdate = true;
-        }
-
-        if (hangingGrowthMesh && decorationData.hangingGrowth.length > 0) {
-            decorationData.hangingGrowth.forEach((growth, i) => {
-                if (!isFiniteVec3(growth.position)) return;
-                position.copy(growth.position);
-                quaternion.setFromEuler(new THREE.Euler(...growth.rotation));
-                scale.copy(growth.scale);
-                matrix.compose(position, quaternion, scale);
-                hangingGrowthMesh.setMatrixAt(i, matrix);
-                hangingGrowthMesh.setColorAt(i, new THREE.Color(growth.color));
-            });
-            hangingGrowthMesh.instanceMatrix.needsUpdate = true;
-            if (hangingGrowthMesh.instanceColor) {
-                hangingGrowthMesh.instanceColor.needsUpdate = true;
-            }
-        }
-    }, [decorationData]);
-
-    useFrame((state) => {
-        const hangingGrowthMesh = hangingGrowthRef.current;
-        if (!hangingGrowthMesh) return;
-        hangingGrowthMesh.rotation.z = Math.sin(state.clock.elapsedTime * 0.55 + segmentSeed * 0.01) * 0.045;
-        hangingGrowthMesh.rotation.x = Math.cos(state.clock.elapsedTime * 0.35 + segmentSeed * 0.015) * 0.018;
-    });
-    
     if (!riverPath) return null;
     
     return (
@@ -433,41 +428,41 @@ export default function CanyonDecorations({
             ))}
 
             {/* Small visual-only boulders keep density high at low physics cost */}
-            {decorationData.smallBoulders.length > 0 && (
-                <NonEmptyInstancedMesh
-                    ref={smallBouldersRef}
-                    args={[boulderGeometry, smallBoulderMaterial, decorationData.smallBoulders.length]}
-                    castShadow
-                    receiveShadow
-                />
-            )}
-            
-            {/* Wall and wall-clinging rocks */}
-            {decorationData.wallRocks.length > 0 && (
-                <NonEmptyInstancedMesh
-                    ref={wallRocksRef}
-                    args={[wallRockGeometry, wallRockMaterial, decorationData.wallRocks.length]}
-                    castShadow
-                    receiveShadow
-                />
-            )}
-            
-            {/* Vegetation patches - small bushes */}
-            {decorationData.vegetation.length > 0 && (
-                <NonEmptyInstancedMesh
-                    ref={vegetationRef}
-                    args={[vegetationGeometry, vegetationMaterial, decorationData.vegetation.length]}
-                    castShadow
-                    receiveShadow
+            {pooledLayers.smallBoulders.length > 0 && (
+                <PooledInstances
+                    spec={SMALL_BOULDER_POOL}
+                    geometry={buildRockGeometry}
+                    material={createSmallBoulderMaterial}
+                    items={pooledLayers.smallBoulders}
                 />
             )}
 
-            {decorationData.hangingGrowth.length > 0 && (
-                <NonEmptyInstancedMesh
-                    ref={hangingGrowthRef}
-                    args={[hangingGrowthGeometry, hangingGrowthMaterial, decorationData.hangingGrowth.length]}
-                    castShadow
-                    receiveShadow
+            {/* Wall and wall-clinging rocks */}
+            {pooledLayers.wallRocks.length > 0 && (
+                <PooledInstances
+                    spec={WALL_ROCK_POOL}
+                    geometry={buildRockGeometry}
+                    material={createWallRockMaterial}
+                    items={pooledLayers.wallRocks}
+                />
+            )}
+
+            {/* Vegetation patches - small bushes */}
+            {pooledLayers.vegetation.length > 0 && (
+                <PooledInstances
+                    spec={BUSH_POOL}
+                    geometry={buildBushGeometry}
+                    material={createBushMaterial}
+                    items={pooledLayers.vegetation}
+                />
+            )}
+
+            {pooledLayers.hangingGrowth.length > 0 && (
+                <PooledInstances
+                    spec={HANGING_GROWTH_POOL}
+                    geometry={buildHangingGrowthGeometry}
+                    material={createHangingGrowthMaterial}
+                    items={pooledLayers.hangingGrowth}
                 />
             )}
         </group>

@@ -13,6 +13,7 @@ import {
 import { WATER_LEVEL } from '../../constants/game';
 import { FLOATING_OBJECT } from '../../constants/game';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { usePooledLayer, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { createRng } from '../../math/random';
 import { pathLateral } from '../../utils/segmentSampler';
 
@@ -32,6 +33,21 @@ const material = new THREE.MeshStandardMaterial({
   roughness: 0.8,
   metalness: 0.1,
 });
+/**
+ * The physics mesh's material: `InstancedRigidBodies` needs its InstancedMesh
+ * (it writes each body's transform into it), but the objects draw through the
+ * treadmill-wide pool below. An invisible material keeps the mesh out of every
+ * pass in both renderers (colour, depth, shadow, normal); geometry, colliders,
+ * raycasts and matrices are unchanged.
+ */
+const hiddenMaterial = new THREE.MeshBasicMaterial({ visible: false });
+
+/**
+ * Every segment's floating objects in one pool (#595 B.1), fed from the physics
+ * mesh after each step. Shared geometry and material: the pool does not dispose them.
+ */
+const FLOATING_POOL: PoolSpec = { id: 'floating-object', castShadow: true, receiveShadow: true };
+const _instanceMatrix = new THREE.Matrix4();
 
 // =============================================================================
 // FORCE CONFIG (centering only — buoyancy/drag handled by WaterForceSystem)
@@ -59,6 +75,7 @@ export default function FloatingObjectManager({
   segmentId = 0,
 }: FloatingObjectManagerProps) {
   const bodiesRef = useRef<RapierRigidBody[]>([]);
+  const physicsMeshRef = useRef<THREE.InstancedMesh | null>(null);
   const timeRef = useRef(0);
 
   // Generate object instances deterministically
@@ -139,6 +156,20 @@ export default function FloatingObjectManager({
 
     return items;
   }, [path, waterWidth, waterLevel, count, segmentId]);
+
+  const pooled = usePooledLayer({ spec: FLOATING_POOL, geometry, material, count: instances.length });
+
+  // Mirror the bodies into the pool. SimCore steps Rapier at priority −90, so
+  // the physics mesh already holds this frame's transforms.
+  useFrame(() => {
+    const mesh = physicsMeshRef.current;
+    if (!mesh) return;
+    for (let i = 0; i < instances.length; i += 1) {
+      mesh.getMatrixAt(i, _instanceMatrix);
+      pooled.setMatrixAt(i, _instanceMatrix);
+    }
+    pooled.commit();
+  });
 
   // Lazy registration to avoid Rapier WASM borrow panics across segments
   const registeredHandlesRef = useRef<Set<number>>(new Set());
@@ -236,23 +267,23 @@ export default function FloatingObjectManager({
   if (!path || instances.length === 0) return null;
 
   return (
-    <InstancedRigidBodies
-      ref={bodiesRef}
-      instances={instances}
-      type="dynamic"
-      colliders="cuboid"
-      mass={FLOATING_OBJECT.DEBRIS_DENSITY * FLOATING_OBJECT.DEBRIS_VOLUME * 0.001}
-      linearDamping={0.8}
-      angularDamping={0.6}
-      friction={0.3}
-      restitution={0.2}
-      canSleep={false}
-    >
-      <NonEmptyInstancedMesh
-        args={[geometry, material, instances.length]}
-        receiveShadow
-        castShadow
-      />
-    </InstancedRigidBodies>
+    <>
+      <InstancedRigidBodies
+        ref={bodiesRef}
+        instances={instances}
+        type="dynamic"
+        colliders="cuboid"
+        mass={FLOATING_OBJECT.DEBRIS_DENSITY * FLOATING_OBJECT.DEBRIS_VOLUME * 0.001}
+        linearDamping={0.8}
+        angularDamping={0.6}
+        friction={0.3}
+        restitution={0.2}
+        canSleep={false}
+      >
+        <NonEmptyInstancedMesh ref={physicsMeshRef} args={[geometry, hiddenMaterial, instances.length]} />
+      </InstancedRigidBodies>
+      {/* Same space as the physics mesh: InstancedRigidBodies adds no transform of its own. */}
+      <group ref={pooled.anchorRef} />
+    </>
   );
 }

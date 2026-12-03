@@ -152,6 +152,31 @@ describe('InstancePoolRegistry (#595 B.1)', () => {
     expect(pool.size).toBe(0);
   });
 
+  it('packs and commits a spec’s extra attributes', () => {
+    const packed = packPooledItems(
+      [{ position: new THREE.Vector3(), attributes: { phase: 0.5, dir: [1, 2] } }, { position: new THREE.Vector3() }],
+      false,
+      { phase: 1, dir: 2 },
+    );
+    expect(Array.from(packed.attributes!.phase!)).toEqual([0.5, 0]);
+    expect(Array.from(packed.attributes!.dir!)).toEqual([1, 2, 0, 0]);
+    const { scene, registry } = setup();
+    const block = registry.registerDynamic({
+      key: 'fly',
+      spec: { id: 'fly', attributes: { phase: 1 } },
+      geometry: () => new THREE.BoxGeometry(),
+      material: () => new THREE.MeshBasicMaterial(),
+      ordinal: 1,
+      count: 2,
+      anchor: anchorIn(scene),
+    });
+    block.attributes.phase![1] = 0.75;
+    block.commit();
+    const phase = registry.getPool('fly')!.mesh.geometry.getAttribute('phase') as THREE.InstancedBufferAttribute;
+    expect(phase.array[1]).toBe(0.75);
+    expect(phase.updateRanges).toHaveLength(1);
+  });
+
   it('passes the spec’s render order to the pool mesh', () => {
     const { scene, registry, register } = setup({ renderOrder: 1 });
     register(anchorIn(scene), 1, [1]);

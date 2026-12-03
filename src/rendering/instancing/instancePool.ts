@@ -59,6 +59,8 @@ export interface PoolBlockInput {
   matrices: Float32Array;
   /** 3 floats per instance (linear RGB); null = white. */
   colors: Float32Array | null;
+  /** Per-instance attributes the pool declares (`attributes`), itemSize floats per instance; missing = 0. */
+  attributes?: Readonly<Record<string, Float32Array>> | null;
 }
 
 interface PoolBlock {
@@ -68,6 +70,7 @@ interface PoolBlock {
   readonly count: number;
   readonly matrices: Float32Array;
   readonly colors: Float32Array | null;
+  readonly attributes: Readonly<Record<string, Float32Array>> | null;
   readonly sphere: THREE.Sphere;
   visible: boolean;
 }
@@ -84,6 +87,11 @@ export interface InstancePoolOptions {
   receiveShadow: boolean;
   /** `mesh.renderOrder`: a transparent kind that must draw after the water (sun shafts, foam). */
   renderOrder?: number;
+  /**
+   * Per-instance attributes beyond the matrix and colour that the material
+   * reads (name → itemSize), e.g. a critter's wing-flap phase.
+   */
+  attributes?: Readonly<Record<string, number>>;
   /** Called when growth swaps the mesh: remove `previous` from the scene, add `next`. */
   onReplace?: (previous: THREE.InstancedMesh, next: THREE.InstancedMesh) => void;
   /** Initial capacity (rounded up to CAPACITY_STEP). */
@@ -170,7 +178,10 @@ export class InstancePool {
   readonly material: THREE.Material;
   readonly colors: boolean;
   private readonly ownsMaterial: boolean;
-  private readonly geometry: THREE.InstancedBufferGeometry;
+  /** The current mesh's geometry. Without extra attributes every mesh shares one; with them each mesh has its own. */
+  private geometry: THREE.InstancedBufferGeometry;
+  /** Extra per-instance attributes: name → itemSize. */
+  private readonly attributeSizes: ReadonlyArray<readonly [string, number]>;
   /** The geometry's own bounding sphere, before any instance matrix. */
   private readonly localSphere: THREE.Sphere;
   private readonly castShadow: boolean;
@@ -201,6 +212,7 @@ export class InstancePool {
     this.renderOrder = options.renderOrder ?? 0;
     this.onReplace = options.onReplace;
     this.geometry = poolGeometry(options.geometry, options.ownsGeometry);
+    this.attributeSizes = Object.entries(options.attributes ?? {});
     this.localSphere = this.geometry.boundingSphere?.clone() ?? new THREE.Sphere();
     this.mesh = this.createMesh(roundCapacity(options.capacity ?? CAPACITY_STEP));
   }
@@ -245,6 +257,7 @@ export class InstancePool {
       count,
       matrices: input.matrices,
       colors: input.colors,
+      attributes: input.attributes ?? null,
       sphere: instancesBoundingSphere(this.localSphere, input.matrices, count, new THREE.Sphere()),
       visible,
     };
@@ -271,11 +284,23 @@ export class InstancePool {
    * its instances on the CPU (birds, fish) writes every frame. Unknown tokens
    * are ignored.
    */
-  update(token: number, matrices: Float32Array, colors?: Float32Array | null): void {
+  update(
+    token: number,
+    matrices: Float32Array,
+    colors?: Float32Array | null,
+    attributes?: Readonly<Record<string, Float32Array>> | null,
+  ): void {
     const block = this.blocks.find((b) => b.token === token);
     if (!block) return;
     block.matrices.set(matrices.subarray(0, block.count * 16));
     if (colors && block.colors) block.colors.set(colors.subarray(0, block.count * 3));
+    if (attributes && block.attributes) {
+      for (const [name, size] of this.attributeSizes) {
+        const from = attributes[name];
+        const to = block.attributes[name];
+        if (from && to) to.set(from.subarray(0, block.count * size));
+      }
+    }
     instancesBoundingSphere(this.localSphere, block.matrices, block.count, block.sphere);
     if (block.visible) {
       this.writeBlock(block);
@@ -357,6 +382,7 @@ export class InstancePool {
       const to = Math.min(this.dirtyTo, this.capacity);
       markRange(this.mesh.instanceMatrix, from, to, 16);
       if (this.mesh.instanceColor) markRange(this.mesh.instanceColor, from, to, 3);
+      for (const [name, size] of this.attributeSizes) markRange(this.extra(name), from, to, size);
       this.dirtyFrom = Infinity;
       this.dirtyTo = 0;
     }
@@ -427,7 +453,47 @@ export class InstancePool {
     return ordinal >= focus ? ordinal - focus : BEHIND + (focus - ordinal);
   }
 
+  /** The current geometry's extra attribute `name`. */
+  private extra(name: string): THREE.InstancedBufferAttribute {
+    return this.geometry.getAttribute(name) as THREE.InstancedBufferAttribute;
+  }
+
+  /**
+   * A geometry for a mesh of `capacity`: the shared one when the pool has no
+   * extra attributes; otherwise a new one over the same base attributes with
+   * extra instanced attributes of that capacity (zeroed).
+   */
+  private geometryFor(capacity: number): THREE.InstancedBufferGeometry {
+    if (this.attributeSizes.length === 0) return this.geometry;
+    const base = this.geometry;
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setIndex(base.getIndex());
+    for (const [name, attribute] of Object.entries(base.attributes)) {
+      if (!this.attributeSizes.some(([extra]) => extra === name)) geometry.setAttribute(name, attribute);
+    }
+    for (const group of base.groups) geometry.addGroup(group.start, group.count, group.materialIndex);
+    geometry.setDrawRange(base.drawRange.start, base.drawRange.count);
+    geometry.boundingSphere = base.boundingSphere ? base.boundingSphere.clone() : new THREE.Sphere();
+    geometry.instanceCount = base.instanceCount;
+    geometry.name = base.name;
+    for (const [name, size] of this.attributeSizes) {
+      geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size));
+    }
+    return geometry;
+  }
+
+  /** Free a replaced geometry's own (extra) buffers, not the base attributes the next one shares. */
+  private retireGeometry(previous: THREE.InstancedBufferGeometry): void {
+    if (previous === this.geometry) return;
+    previous.setIndex(null);
+    for (const name of Object.keys(previous.attributes)) {
+      if (!this.attributeSizes.some(([extra]) => extra === name)) previous.deleteAttribute(name);
+    }
+    previous.dispose();
+  }
+
   private createMesh(capacity: number): THREE.InstancedMesh {
+    this.geometry = this.geometryFor(capacity);
     const mesh = new THREE.InstancedMesh(this.geometry, this.material, capacity);
     mesh.name = `pool:${this.key}`;
     mesh.castShadow = this.castShadow;
@@ -451,11 +517,17 @@ export class InstancePool {
 
   private grow(needed: number): void {
     const previous = this.mesh;
+    const previousGeometry = this.geometry;
     const next = this.createMesh(roundCapacity(Math.max(needed, previous.instanceMatrix.count * 2)));
     next.instanceMatrix.array.set(previous.instanceMatrix.array.subarray(0, this.used * 16));
     if (next.instanceColor && previous.instanceColor) {
       next.instanceColor.array.set(previous.instanceColor.array.subarray(0, this.used * 3));
     }
+    for (const [name, size] of this.attributeSizes) {
+      const from = previousGeometry.getAttribute(name) as THREE.InstancedBufferAttribute;
+      this.extra(name).array.set((from.array as Float32Array).subarray(0, this.used * size));
+    }
+    this.retireGeometry(previousGeometry);
     next.matrix.copy(previous.matrix);
     next.matrixWorld.copy(previous.matrixWorld);
     this.mesh = next;
@@ -473,11 +545,15 @@ export class InstancePool {
     const to = from + delta;
     matrices.copyWithin(to * 16, from * 16, this.used * 16);
     colors?.copyWithin(to * 3, from * 3, this.used * 3);
+    for (const [name, size] of this.attributeSizes) {
+      (this.extra(name).array as Float32Array).copyWithin(to * size, from * size, this.used * size);
+    }
     const end = this.used + delta;
     if (delta < 0) {
       // Clear the vacated tail so it stays degenerate.
       matrices.fill(0, end * 16, this.used * 16);
       colors?.fill(1, end * 3, this.used * 3);
+      for (const [name, size] of this.attributeSizes) (this.extra(name).array as Float32Array).fill(0, end * size, this.used * size);
     }
     for (const block of this.blocks) if (block.start >= from) block.start += delta;
     this.markDirty(Math.min(from, to), Math.max(this.used, end));
@@ -491,6 +567,12 @@ export class InstancePool {
     if (colors) {
       if (block.colors) colors.set(block.colors, block.start * 3);
       else colors.fill(1, block.start * 3, (block.start + block.count) * 3);
+    }
+    for (const [name, size] of this.attributeSizes) {
+      const array = this.extra(name).array as Float32Array;
+      const values = block.attributes?.[name];
+      if (values) array.set(values.subarray(0, block.count * size), block.start * size);
+      else array.fill(0, block.start * size, (block.start + block.count) * size);
     }
     this.markDirty(block.start, block.start + block.count);
   }
