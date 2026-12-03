@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -6,11 +6,10 @@ import { WATER_LEVEL } from '../../constants/game';
 import type { BiomeDecorationProps } from './types';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createFishBodyMaterial, createFishRingMaterial, updateCritterMaterialTime } from '../../materials/critters/createCritterMaterials';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { usePooledLayer, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { sinHash } from '../../math/hash';
 
 const DUMMY_OBJ = new THREE.Object3D();
-const TEMP_COLOR = new THREE.Color();
 const LOCAL_FORWARD = new THREE.Vector3(0, 0, 1);
 const TEMP_VEL = new THREE.Vector3();
 const TEMP_QUAT = new THREE.Quaternion();
@@ -64,65 +63,95 @@ const paintTailWeight = (geo: THREE.BufferGeometry): THREE.BufferGeometry => {
   return geo;
 };
 
-export default function Fish({ transforms }: BiomeDecorationProps) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-  const ringRef = useRef<THREE.InstancedMesh>(null);
+/** Body: nose-to-mid frustum + mid-to-tail frustum + flattened tail fin + dorsal fin. */
+const buildBodyGeometry = (): THREE.BufferGeometry => {
+  const front = new THREE.CylinderGeometry(0.04, 0.2, 0.5, 8);
+  front.rotateX(Math.PI / 2);
+  front.translate(0, 0, 0.25);
 
-  // Body: nose-to-mid frustum + mid-to-tail frustum + flattened tail fin + dorsal fin
-  const geometry = useMemo(() => {
-    const front = new THREE.CylinderGeometry(0.04, 0.2, 0.5, 8);
-    front.rotateX(Math.PI / 2);
-    front.translate(0, 0, 0.25);
+  const back = new THREE.CylinderGeometry(0.2, 0.05, 0.6, 8);
+  back.rotateX(Math.PI / 2);
+  back.translate(0, 0, -0.3);
 
-    const back = new THREE.CylinderGeometry(0.2, 0.05, 0.6, 8);
-    back.rotateX(Math.PI / 2);
-    back.translate(0, 0, -0.3);
+  const tailFin = new THREE.ConeGeometry(0.26, 0.4, 4);
+  tailFin.rotateX(Math.PI / 2);
+  tailFin.rotateY(Math.PI / 4);
+  tailFin.scale(1, 0.18, 1);
+  tailFin.translate(0, 0, -0.78);
 
-    const tailFin = new THREE.ConeGeometry(0.26, 0.4, 4);
-    tailFin.rotateX(Math.PI / 2);
-    tailFin.rotateY(Math.PI / 4);
-    tailFin.scale(1, 0.18, 1);
-    tailFin.translate(0, 0, -0.78);
+  const dorsalFin = new THREE.PlaneGeometry(0.32, 0.18);
+  dorsalFin.rotateY(Math.PI / 2);
+  dorsalFin.translate(0, 0.18, -0.05);
 
-    const dorsalFin = new THREE.PlaneGeometry(0.32, 0.18);
-    dorsalFin.rotateY(Math.PI / 2);
-    dorsalFin.translate(0, 0.18, -0.05);
+  [front, back, tailFin, dorsalFin].forEach((g) => g.computeVertexNormals());
 
-    [front, back, tailFin, dorsalFin].forEach((g) => g.computeVertexNormals());
+  const merged = mergeCompatibleGeometries([front, back, tailFin, dorsalFin]);
+  merged.computeVertexNormals();
+  paintTailWeight(merged);
+  // The material has vertexColors on and the shape has no colour of its own:
+  // white, so the instance colour alone tints it. Without the attribute the
+  // GLSL program read whatever generic value the GL context last held there
+  // (the node material skips vertex colour on a geometry without one).
+  const white = new Float32Array(merged.getAttribute('position').count * 3).fill(1);
+  merged.setAttribute('color', new THREE.BufferAttribute(white, 3));
+  return merged;
+};
 
-    const merged = mergeCompatibleGeometries([front, back, tailFin, dorsalFin]);
-    merged.computeVertexNormals();
-    paintTailWeight(merged);
-    return merged;
-  }, []);
+const buildRingGeometry = (): THREE.BufferGeometry => {
+  const geo = new THREE.RingGeometry(0.3, 0.5, 20);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+};
 
-  const ringGeometry = useMemo(() => {
-    const geo = new THREE.RingGeometry(0.3, 0.5, 20);
-    geo.rotateX(-Math.PI / 2);
-    return geo;
-  }, []);
-
-  const ringMaterial = useMemo(() => {
-    const mat = new THREE.MeshBasicMaterial({
-      color: '#dff6ff',
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    return createFishRingMaterial(resolveMaterialBackend().backend, mat);
-  }, []);
-
-  const material = useMemo(() => {
-    const mat = new THREE.MeshStandardMaterial({
+const createBodyMaterial = (): THREE.Material =>
+  createFishBodyMaterial(
+    resolveMaterialBackend().backend,
+    new THREE.MeshStandardMaterial({
       color: '#ffffff',
       roughness: 0.35,
       metalness: 0.25,
       vertexColors: true,
       side: THREE.DoubleSide,
-    });
-    return createFishBodyMaterial(resolveMaterialBackend().backend, mat);
-  }, []);
+    }),
+  );
 
+const createRingMaterial = (): THREE.Material =>
+  createFishRingMaterial(
+    resolveMaterialBackend().backend,
+    new THREE.MeshBasicMaterial({
+      color: '#dff6ff',
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+
+/**
+ * Bodies: one pool for every segment (#595 B.1), rewritten each frame. The
+ * swim wave reads the per-instance `instancePhase` / `instanceFreq` the pool
+ * carries beside the colour.
+ */
+const BODY_POOL: PoolSpec = {
+  id: 'fish-body',
+  castShadow: true,
+  colors: true,
+  attributes: { instancePhase: 1, instanceFreq: 1 },
+  frame: (material, state) => updateCritterMaterialTime(material, state.clock.elapsedTime),
+};
+
+/**
+ * Landing rings: one pool, opacity per instance (`ringAlpha`). Render order
+ * 0.5 like the rock foam: a pooled mesh sorts by the whole treadmill's bounds,
+ * and a ring on the surface must still draw after the water (0).
+ */
+const RING_POOL: PoolSpec = { id: 'fish-ring', renderOrder: 0.5, attributes: { ringAlpha: 1 } };
+
+/** A ring slot with nothing to show: no area, at its fish (keeps the block's bounds tight). */
+const hideRing = (target: THREE.Matrix4, at: THREE.Vector3): THREE.Matrix4 =>
+  target.makeScale(0, 0, 0).setPosition(at);
+const HIDDEN_RING = new THREE.Matrix4();
+
+export default function Fish({ transforms }: BiomeDecorationProps) {
   // Per-fish behaviour state: base transform, schooling wander params, jump timing
   const fish = useMemo(() => {
     if (!transforms) return [];
@@ -132,11 +161,17 @@ export default function Fish({ transforms }: BiomeDecorationProps) {
       const palette = isSilver ? SILVER_PALETTE : DARK_PALETTE;
       const color = new THREE.Color(palette[Math.floor(hash(seed + 1.3) * palette.length)]);
       color.multiplyScalar(0.85 + hash(seed + 2.6) * 0.3);
+      const scale = t.scale ? t.scale.x : 1;
+      // Where a fish past MAX_ANIMATED stays: its placement, unmoved.
+      DUMMY_OBJ.position.copy(t.position);
+      DUMMY_OBJ.rotation.copy(t.rotation || new THREE.Euler());
+      DUMMY_OBJ.scale.setScalar(scale);
+      DUMMY_OBJ.updateMatrix();
 
       return {
         base: t.position.clone(),
-        rotation: t.rotation || new THREE.Euler(),
-        scale: t.scale ? t.scale.x : 1,
+        rest: DUMMY_OBJ.matrix.clone(),
+        scale,
         color,
         phase: hash(seed + 3.9),
         freq: 4.0 + hash(seed + 5.2) * 3.0,
@@ -154,58 +189,34 @@ export default function Fish({ transforms }: BiomeDecorationProps) {
     });
   }, [transforms]);
 
-  useEffect(() => {
-    if (!meshRef.current || !fish.length) return;
-    const mesh = meshRef.current;
-
-    const phases = new Float32Array(fish.length);
-    const freqs = new Float32Array(fish.length);
-    fish.forEach((f, i) => {
-      phases[i] = f.phase;
-      freqs[i] = f.freq;
-      TEMP_COLOR.copy(f.color);
-      mesh.setColorAt(i, TEMP_COLOR);
-    });
-    mesh.geometry.setAttribute('instancePhase', new THREE.InstancedBufferAttribute(phases, 1));
-    mesh.geometry.setAttribute('instanceFreq', new THREE.InstancedBufferAttribute(freqs, 1));
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-
-    fish.forEach((f, i) => {
-      DUMMY_OBJ.position.copy(f.base);
-      DUMMY_OBJ.rotation.copy(f.rotation);
-      DUMMY_OBJ.scale.setScalar(f.scale);
-      DUMMY_OBJ.updateMatrix();
-      mesh.setMatrixAt(i, DUMMY_OBJ.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-
-    if (ringRef.current) {
-      const animated = Math.min(fish.length, MAX_ANIMATED);
-      const alphas = new Float32Array(animated);
-      ringRef.current.geometry.setAttribute('ringAlpha', new THREE.InstancedBufferAttribute(alphas, 1));
-      for (let i = 0; i < animated; i++) {
-        RING_DUMMY.position.set(0, -1000, 0);
-        RING_DUMMY.scale.setScalar(0.0001);
-        RING_DUMMY.updateMatrix();
-        ringRef.current.setMatrixAt(i, RING_DUMMY.matrix);
-      }
-      ringRef.current.instanceMatrix.needsUpdate = true;
-    }
-  }, [fish]);
+  const animatedCount = Math.min(fish.length, MAX_ANIMATED);
+  const body = usePooledLayer({
+    spec: BODY_POOL,
+    geometry: buildBodyGeometry,
+    material: createBodyMaterial,
+    count: fish.length,
+  });
+  const ring = usePooledLayer({
+    spec: RING_POOL,
+    geometry: buildRingGeometry,
+    material: createRingMaterial,
+    count: animatedCount,
+  });
 
   useFrame((state, delta) => {
+    if (!fish.length) return;
     const t = state.clock.elapsedTime;
-    updateCritterMaterialTime(material, t);
 
-    if (!meshRef.current || !fish.length) return;
-    const mesh = meshRef.current;
-    const ring = ringRef.current;
-    const animated = Math.min(fish.length, MAX_ANIMATED);
-    const ringAlphas = ring?.geometry.attributes.ringAlpha;
-    let ringsChanged = false;
-
-    for (let i = 0; i < animated; i++) {
+    for (let i = 0; i < fish.length; i++) {
       const f = fish[i];
+      body.setColorAt(i, f.color);
+      body.setAttributeAt('instancePhase', i, f.phase);
+      body.setAttributeAt('instanceFreq', i, f.freq);
+      if (i >= animatedCount) {
+        body.setMatrixAt(i, f.rest);
+        continue;
+      }
+
       const angle = f.angleOffset + t * f.wanderSpeed;
       const x = f.base.x + Math.cos(angle) * f.wanderRadius;
       let y = f.base.y;
@@ -249,48 +260,34 @@ export default function Fish({ transforms }: BiomeDecorationProps) {
       DUMMY_OBJ.quaternion.copy(TEMP_QUAT);
       DUMMY_OBJ.scale.setScalar(f.scale);
       DUMMY_OBJ.updateMatrix();
-      mesh.setMatrixAt(i, DUMMY_OBJ.matrix);
+      body.setMatrixAt(i, DUMMY_OBJ.matrix);
 
-      // Animate the splash ring for this fish slot, if active
-      if (ring && ringAlphas) {
-        if (f.ringLife > 0) {
-          f.ringLife = Math.max(0, f.ringLife - delta);
-          const age = 1 - f.ringLife / RING_LIFETIME;
-          const ringScale = 0.2 + age * 1.6;
-          RING_DUMMY.position.set(f.ringX, WATER_LEVEL + 0.01, f.ringZ);
-          RING_DUMMY.scale.setScalar(ringScale);
-          RING_DUMMY.updateMatrix();
-          ring.setMatrixAt(i, RING_DUMMY.matrix);
-          ringAlphas.array[i] = (1 - age) * 0.6;
-        } else if (ringAlphas.array[i] !== 0) {
-          ringAlphas.array[i] = 0;
-        }
-        ringsChanged = true;
+      // The splash ring for this fish slot, if active
+      if (f.ringLife > 0) {
+        f.ringLife = Math.max(0, f.ringLife - delta);
+        const age = 1 - f.ringLife / RING_LIFETIME;
+        const ringScale = 0.2 + age * 1.6;
+        RING_DUMMY.position.set(f.ringX, WATER_LEVEL + 0.01, f.ringZ);
+        RING_DUMMY.scale.setScalar(ringScale);
+        RING_DUMMY.updateMatrix();
+        ring.setMatrixAt(i, RING_DUMMY.matrix);
+        ring.setAttributeAt('ringAlpha', i, (1 - age) * 0.6);
+      } else {
+        ring.setMatrixAt(i, hideRing(HIDDEN_RING, f.base));
+        ring.setAttributeAt('ringAlpha', i, 0);
       }
     }
 
-    mesh.instanceMatrix.needsUpdate = true;
-    if (ring && ringsChanged && ringAlphas) {
-      ring.instanceMatrix.needsUpdate = true;
-      ringAlphas.needsUpdate = true;
-    }
+    body.commit();
+    ring.commit();
   });
 
   if (!fish.length) return null;
 
   return (
     <group>
-      <NonEmptyInstancedMesh
-        ref={meshRef}
-        args={[geometry, material, fish.length]}
-        frustumCulled={false}
-        castShadow
-      />
-      <NonEmptyInstancedMesh
-        ref={ringRef}
-        args={[ringGeometry, ringMaterial, Math.min(fish.length, MAX_ANIMATED)]}
-        frustumCulled={false}
-      />
+      <group ref={body.anchorRef} />
+      <group ref={ring.anchorRef} />
     </group>
   );
 }

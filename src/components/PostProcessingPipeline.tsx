@@ -268,9 +268,12 @@ class RenderScaleUpscalePass extends Pass {
  * - **MSAA lives here, on the one target that needs it.** `samples` is set on
  *   target A from the latched AA tier before the draw; every later target stays
  *   single-sampled (#519 B.5). three reallocates the target on its next bind.
- * - **Shadows once.** Later passes that re-render the scene (SSAOPass's normal
- *   pass) would otherwise re-render every shadow map for an override material
- *   that never samples them. The driver's `render()` restores `autoUpdate`.
+ * - **Shadows once.** three's `render()` updates the shadow maps *before* it
+ *   hands the scene to this pass (r185 `WebGLRenderer.render`: `shadowMap.render`,
+ *   then `skipSceneRender` when the output has a render pass), so this pass and
+ *   every later one that re-renders the scene (SSAOPass's normal pass) run with
+ *   `autoUpdate` off. Switching it off only after this pass's draw rendered every
+ *   shadow caster twice a frame (#595 B.3). The driver's `render()` restores it.
  * - **Scene depth for the passes after it.** `depthTexture` is published so god
  *   rays sample the depth this frame wrote, whichever buffer they read colour from.
  */
@@ -288,6 +291,8 @@ class SceneRenderPass extends RenderPass {
     deltaTime: number,
     maskActive: boolean,
   ) {
+    // The enclosing render() has already drawn this frame's shadow maps.
+    renderer.shadowMap.autoUpdate = false;
     if (readBuffer.samples !== this.samples) {
       readBuffer.samples = this.samples;
       readBuffer.dispose();
@@ -313,7 +318,6 @@ class SceneRenderPass extends RenderPass {
       readBuffer.scissor.copy(_previousSceneScissor);
       readBuffer.scissorTest = previousScissorTest;
     }
-    renderer.shadowMap.autoUpdate = false;
   }
 }
 

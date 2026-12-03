@@ -1,42 +1,32 @@
-import React, { useMemo } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { Instance } from '@react-three/drei';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import { useDriftwoodAssets } from './DebrisAssets';
+import { buildDriftwoodGeometry, createDriftwoodBaseMaterial } from './DebrisAssets';
 import {
   createRiverSurfaceMaterial,
   updateRiverSurfaceMaterial,
 } from '../../materials/river/createRiverSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps } from './types';
-import { NonEmptyInstances } from '../NonEmptyInstances';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 
 const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
-interface DriftwoodInstance {
-  key: string;
-  position: THREE.Vector3;
-  rotation: THREE.Euler;
-  scale: THREE.Vector3;
-}
+const createDriftwoodMaterial = (): THREE.Material =>
+  createRiverSurfaceMaterial(resolveMaterialBackend().backend, createDriftwoodBaseMaterial(), { enableMoss: false });
+
+/** One pool across every segment (#595 B.1). */
+const DRIFTWOOD_POOL: PoolSpec = {
+  id: 'driftwood',
+  castShadow: true,
+  receiveShadow: true,
+  frame: (material, state) => updateRiverSurfaceMaterial(material, state.clock.elapsedTime),
+};
 
 export default function Driftwood({ transforms }: BiomeDecorationProps) {
-  const { geometry, material: baseMaterial } = useDriftwoodAssets();
-
-  const material = useMemo(
-    () => createRiverSurfaceMaterial(resolveMaterialBackend().backend, baseMaterial, { enableMoss: false }),
-    [baseMaterial]
-  );
-
-  useFrame((state) => {
-    updateRiverSurfaceMaterial(material, state.clock.elapsedTime);
-  });
-
-  const instances = useMemo((): DriftwoodInstance[] => {
+  const items = useMemo((): PooledItem[] => {
     if (!transforms) return [];
-    return transforms.map((t, i) => ({
-      key: `driftwood-${i}`,
+    return transforms.map((t) => ({
       position: t.position,
       rotation: t.rotation ?? DEFAULT_ROTATION,
       scale: t.scale ?? DEFAULT_SCALE,
@@ -46,15 +36,11 @@ export default function Driftwood({ transforms }: BiomeDecorationProps) {
   if (!transforms || transforms.length === 0) return null;
 
   return (
-    <NonEmptyInstances range={instances.length} geometry={geometry} material={material} castShadow receiveShadow>
-      {instances.map((data) => (
-        <Instance
-          key={data.key}
-          position={data.position}
-          rotation={data.rotation}
-          scale={data.scale}
-        />
-      ))}
-    </NonEmptyInstances>
+    <PooledInstances
+      spec={DRIFTWOOD_POOL}
+      geometry={buildDriftwoodGeometry}
+      material={createDriftwoodMaterial}
+      items={items}
+    />
   );
 }

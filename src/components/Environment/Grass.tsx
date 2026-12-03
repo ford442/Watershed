@@ -1,12 +1,10 @@
-import React, { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import { Instance } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeScopedDecorationProps } from './types';
-import { NonEmptyInstances } from '../NonEmptyInstances';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { sinHash } from '../../math/hash';
 
 const BASE_COLORS = {
@@ -56,71 +54,66 @@ const buildBlade = (
   return geo;
 };
 
-export default function Grass({ transforms, biome = 'canyonSummer' }: BiomeScopedDecorationProps) {
-  const grassRef = useRef<THREE.InstancedMesh>(null);
-  const baseColor = biome === 'slotCanyon' ? BASE_COLORS.slotCanyon : BASE_COLORS.default;
-  const tipColor = biome === 'slotCanyon' ? TIP_COLORS.slotCanyon : TIP_COLORS.default;
+/** Grass pools by palette: every segment of one palette shares one draw (#595 B.1). */
+const GRASS_POOL: PoolSpec = {
+  id: 'grass',
+  receiveShadow: true,
+  colors: true,
+  frame: (material, state) => updateVegetationSurfaceMaterial(material, state.clock.elapsedTime),
+};
 
-  // Geometry: 3 crossed tapered blade cards, individually wind-animated
-  const geometry = useMemo(() => {
-    const base = new THREE.Color(baseColor);
-    const tip = new THREE.Color(tipColor);
+/** 3 crossed tapered blade cards, vertex-coloured base → tip. */
+function buildGrassGeometry(baseColor: string, tipColor: string): THREE.BufferGeometry {
+  const base = new THREE.Color(baseColor);
+  const tip = new THREE.Color(tipColor);
+  const blades = [
+    buildBlade(1.0, 0.16, 0.18, base, tip),
+    buildBlade(0.85, 0.14, 0.22, base, tip).rotateY(Math.PI / 3),
+    buildBlade(0.95, 0.15, 0.15, base, tip).rotateY(-Math.PI / 3),
+  ];
+  const merged = mergeGeometries(blades) || blades[0];
+  merged.computeVertexNormals();
+  return merged;
+}
 
-    const blades = [
-      buildBlade(1.0, 0.16, 0.18, base, tip),
-      buildBlade(0.85, 0.14, 0.22, base, tip).rotateY(Math.PI / 3),
-      buildBlade(0.95, 0.15, 0.15, base, tip).rotateY(-Math.PI / 3),
-    ];
-
-    const merged = mergeGeometries(blades) || blades[0];
-    merged.computeVertexNormals();
-    return merged;
-  }, [baseColor, tipColor]);
-
-  // Material: vertex-colored, with per-blade wind sway
-  const material = useMemo(() => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.85,
-      metalness: 0,
-      side: THREE.DoubleSide,
-      vertexColors: true,
-    });
-    return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 1.0, windStrength: 0.07, windSpeed: 1.6 });
-  }, []);
-
-  useFrame((state) => {
-    updateVegetationSurfaceMaterial(material, state.clock.elapsedTime);
+/** Vertex-coloured, with per-blade wind sway. */
+function createGrassMaterial(): THREE.Material {
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.85,
+    metalness: 0,
+    side: THREE.DoubleSide,
+    vertexColors: true,
   });
+  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 1.0, windStrength: 0.07, windSpeed: 1.6 });
+}
 
-  const instances = useMemo(() => {
+export default function Grass({ transforms, biome = 'canyonSummer' }: BiomeScopedDecorationProps) {
+  const palette = biome === 'slotCanyon' ? 'slotCanyon' : 'default';
+
+  const items = useMemo((): PooledItem[] => {
     if (!transforms) return [];
     return transforms.map((t, i) => {
-        const seed = t.position.x * 0.31 + t.position.z * 0.19 + i * 1.17;
-        const shade = 0.85 + hash(seed) * 0.3;
-        return {
-            key: `grass-${i}`,
-            position: t.position,
-            rotation: t.rotation,
-            scale: t.scale,
-            color: new THREE.Color(0xffffff).multiplyScalar(shade),
-        };
+      const seed = t.position.x * 0.31 + t.position.z * 0.19 + i * 1.17;
+      const shade = 0.85 + hash(seed) * 0.3;
+      return {
+        position: t.position,
+        rotation: t.rotation,
+        scale: t.scale,
+        color: new THREE.Color(0xffffff).multiplyScalar(shade),
+      };
     });
   }, [transforms]);
 
   if (!transforms || transforms.length === 0) return null;
 
   return (
-    <NonEmptyInstances ref={grassRef} range={instances.length} geometry={geometry} material={material} receiveShadow>
-      {instances.map((data) => (
-        <Instance
-          key={data.key}
-          position={data.position}
-          rotation={data.rotation}
-          scale={data.scale}
-          color={data.color}
-        />
-      ))}
-    </NonEmptyInstances>
+    <PooledInstances
+      spec={GRASS_POOL}
+      variant={palette}
+      geometry={() => buildGrassGeometry(BASE_COLORS[palette], TIP_COLORS[palette])}
+      material={createGrassMaterial}
+      items={items}
+    />
   );
 }

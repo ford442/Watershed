@@ -219,7 +219,7 @@ describe('createComposerDriver (renderer.setEffects, #534 E)', () => {
     expect(godRays.material.uniforms.tDepth.value).toBe(target.depthTexture);
   });
 
-  it('renders shadow maps once per frame: in the scene pass, not again in SSAO', () => {
+  it('renders shadow maps once per frame: in three’s render(), not again in the scene pass or SSAO', () => {
     const { driver } = build();
     const scenePass = driver.effects[0] as unknown as {
       render: (r: THREE.WebGLRenderer, w: unknown, rb: unknown, d: number, m: boolean) => void;
@@ -233,8 +233,9 @@ describe('createComposerDriver (renderer.setEffects, #534 E)', () => {
       render: () => autoUpdateAtDraw.push(renderer.shadowMap.autoUpdate),
     };
     scenePass.render(renderer as unknown as THREE.WebGLRenderer, null, sceneTarget(), 0, false);
-    expect(autoUpdateAtDraw).toEqual([true]);
-    // Every later scene render in this frame (SSAO's normal pass) skips the shadow update.
+    // three's render() updated the shadow maps before it handed the scene to this pass (#595 B.3).
+    expect(autoUpdateAtDraw).toEqual([false]);
+    // Every later scene render in this frame (SSAO's normal pass) skips the shadow update too.
     expect(renderer.shadowMap.autoUpdate).toBe(false);
   });
 

@@ -14,6 +14,10 @@
  * above the baseline's AND the raw p95 grew by more than `floorMs` (a 20 % rise
  * on a 30 µs span is noise, not a regression). Ungated metrics are reported.
  *
+ * A rule with `"unit": "count"` gates a trace counter that counts work, not
+ * time (`main/renderer draw calls`, #595 B.3): the box's speed does not move it,
+ * so its change is raw, and its floor is `floor` (in the counter's own units).
+ *
  * Files (verification/perf-baselines/):
  *   <name>.json      { calibrationMs, metrics: { key: { n, p50, p95 } }, recordedAt, note }
  *   tolerance.json   { default: { maxRegression, floorMs }, suites: { <name>: { gated: { key: {…overrides} } } } }
@@ -109,13 +113,15 @@ export function compareToBaseline(suite, current, baseline, tolerance) {
       rows.push({ key, gate: rule ? 'gated' : 'report', base: base?.p95 ?? null, now: now?.p95 ?? null, change: null, verdict: 'new/absent' });
       continue;
     }
-    const baseUnits = base.p95 / baseline.calibrationMs;
-    const nowUnits = now.p95 / current.calibrationMs;
-    const change = nowUnits / baseUnits - 1;
+    const count = rule?.unit === 'count';
+    const change = count
+      ? now.p95 / base.p95 - 1
+      : now.p95 / current.calibrationMs / (base.p95 / baseline.calibrationMs) - 1;
+    const floor = count ? (rule.floor ?? 0) : rule?.floorMs;
     let verdict = 'ok';
-    if (rule && change > rule.maxRegression && now.p95 - base.p95 > rule.floorMs) {
+    if (rule && change > rule.maxRegression && now.p95 - base.p95 > floor) {
       verdict = `REGRESSED > ${Math.round(rule.maxRegression * 100)} %`;
-      failures.push({ key, change, base: base.p95, now: now.p95 });
+      failures.push({ key, change, base: base.p95, now: now.p95, unit: count ? '' : ' ms' });
     } else if (!rule) {
       verdict = 'report only';
     }
@@ -140,7 +146,8 @@ export function reportComparison(label, result, current, baseline) {
   console.table(result.rows);
   for (const key of result.missing) console.error(`  ✗ gated metric ${key} has no samples in this run`);
   for (const f of result.failures) {
-    console.error(`  ✗ ${f.key}: p95 ${round(f.base, 3)} → ${round(f.now, 3)} ms (${(f.change * 100).toFixed(1)} % normalised)`);
+    const how = f.unit ? 'normalised' : 'raw count';
+    console.error(`  ✗ ${f.key}: p95 ${round(f.base, 3)} → ${round(f.now, 3)}${f.unit} (${(f.change * 100).toFixed(1)} % ${how})`);
   }
   return result.failures.length === 0 && result.missing.length === 0;
 }

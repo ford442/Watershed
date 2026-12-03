@@ -1,8 +1,8 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { BiomeId } from '../../configs/biomes';
 import type { FallingLeavesProps } from './types';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { createRng } from '../../math/random';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
@@ -15,7 +15,6 @@ const LEAF_PALETTES: Record<string, string[]> = {
   canyonAutumn: ['#d35400', '#e67e22', '#f1c40f', '#c0392b', '#a04000'],
 };
 
-const DUMMY_OBJ = new THREE.Object3D();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
 /** Leaf colours for a biome — shared with WindLeaves. */
@@ -25,57 +24,40 @@ export function resolveLeafPalette(biome: BiomeId | string | undefined): string[
   return LEAF_PALETTES.summer;
 }
 
+function buildLeafGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(0.3, 0.3);
+  geo.rotateX(-Math.PI / 2);
+  geo.rotateY(Math.PI / 4);
+  return geo;
+}
+
+// Nothing in it depends on `floating`, so both layers share one material.
+const createLeafMaterial = () => new THREE.MeshBasicMaterial({ color: '#ffffff' });
+
+/** One leaf pool across every segment, for both the falling and floating layers (#595 B.1). */
+const LEAF_POOL: PoolSpec = { id: 'falling-leaves', castShadow: true, receiveShadow: true, colors: true };
+
 export default function FallingLeaves({
   transforms,
   biome = 'canyonSummer',
 }: FallingLeavesProps) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-
-  const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(0.3, 0.3);
-    geo.rotateX(-Math.PI / 2);
-    geo.rotateY(Math.PI / 4);
-    return geo;
-  }, []);
-
-  // Built once: nothing in it depends on `floating`. It used to be keyed on it, so a
-  // prop change built a second material and dropped the first undisposed.
-  const material = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff' }), []);
-
-  useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh || !transforms || transforms.length === 0) return;
-
+  const items = useMemo((): PooledItem[] => {
+    if (!transforms) return [];
     const palette = resolveLeafPalette(biome);
-    const color = new THREE.Color();
-
-    transforms.forEach((t, i) => {
-      DUMMY_OBJ.position.copy(t.position);
-      DUMMY_OBJ.rotation.set(0, t.rotation?.y ?? 0, 0);
-      DUMMY_OBJ.scale.copy(t.scale ?? DEFAULT_SCALE);
-      DUMMY_OBJ.updateMatrix();
-
-      mesh.setMatrixAt(i, DUMMY_OBJ.matrix);
-
+    return transforms.map((t) => {
       const hex = palette[Math.floor(random() * palette.length)] ?? palette[0];
-      color.set(hex);
+      const color = new THREE.Color(hex);
       color.offsetHSL(0, 0, (random() - 0.5) * 0.1);
-
-      mesh.setColorAt(i, color);
+      return {
+        position: t.position,
+        rotation: new THREE.Euler(0, t.rotation?.y ?? 0, 0),
+        scale: t.scale ?? DEFAULT_SCALE,
+        color,
+      };
     });
-
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [transforms, biome]);
 
   if (!transforms || transforms.length === 0) return null;
 
-  return (
-    <NonEmptyInstancedMesh
-      ref={meshRef}
-      args={[geometry, material, transforms.length]}
-      castShadow
-      receiveShadow
-    />
-  );
+  return <PooledInstances spec={LEAF_POOL} geometry={buildLeafGeometry} material={createLeafMaterial} items={items} />;
 }

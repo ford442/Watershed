@@ -1,30 +1,47 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BiomeDecorationProps } from './types';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createFireflyMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/dual/materialUniformBag';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { usePooledPointLights } from '../../rendering/sceneLightPool';
 import { sinHash } from '../../math/hash';
 
-const DUMMY_OBJ = new THREE.Object3D();
 const MAX_LIGHTS = 5;
 const SEED = 8.731;
 const GLOW_LIGHT = { color: '#ffdd55', distance: 3, decay: 2 } as const;
 
 const hash = (n: number): number => sinHash(n * SEED);
 
+const buildFireflyGeometry = (): THREE.BufferGeometry => new THREE.TetrahedronGeometry(0.1, 0);
+const createMaterial = (): THREE.Material =>
+  createFireflyMaterial(resolveMaterialBackend().backend, { colorBase: new THREE.Color('#ffdd55') });
+
+/**
+ * One pool for every segment's fireflies (#595 B.1). The shader seeds each
+ * firefly's swarm / blink from its instance translation, which the pool keeps
+ * (segment and pool share the track's space). Additive, no depth write: drawn
+ * after the water (render order 1) so a firefly over the river is never
+ * covered by a water surface that sorted behind it.
+ */
+const FIREFLY_POOL: PoolSpec = {
+  id: 'firefly',
+  renderOrder: 1,
+  frame: (material, state) => {
+    const u = materialUniformBag(material);
+    if (u?.time) u.time.value = state.clock.elapsedTime;
+  },
+};
+
 export default function Fireflies({ transforms }: BiomeDecorationProps) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
   const groupRef = useRef<THREE.Group>(null);
 
-  const geometry = useMemo(() => new THREE.TetrahedronGeometry(0.1, 0), []);
-
-  const material = useMemo(
-    () => createFireflyMaterial(resolveMaterialBackend().backend, { colorBase: new THREE.Color('#ffdd55') }),
-    [],
+  // Position only: the swarm motion is the shader's.
+  const items = useMemo<PooledItem[]>(
+    () => (transforms ?? []).map((t) => ({ position: t.position })),
+    [transforms],
   );
 
   const glowFireflies = useMemo(() => {
@@ -56,8 +73,6 @@ export default function Fireflies({ transforms }: BiomeDecorationProps) {
 
   useFrame((state) => {
     const time = state.clock.elapsedTime;
-    const u = materialUniformBag(material);
-    if (u?.time) u.time.value = time;
 
     const group = groupRef.current;
     glowFireflies.forEach((f, i) => {
@@ -77,27 +92,11 @@ export default function Fireflies({ transforms }: BiomeDecorationProps) {
     });
   });
 
-  useEffect(() => {
-    if (!meshRef.current || !transforms || transforms.length === 0) return;
-
-    const mesh = meshRef.current;
-
-    transforms.forEach((t, i) => {
-      DUMMY_OBJ.position.copy(t.position);
-      DUMMY_OBJ.rotation.set(0, 0, 0);
-      DUMMY_OBJ.scale.setScalar(1.0);
-      DUMMY_OBJ.updateMatrix();
-      mesh.setMatrixAt(i, DUMMY_OBJ.matrix);
-    });
-
-    mesh.instanceMatrix.needsUpdate = true;
-  }, [transforms]);
-
   if (!transforms || transforms.length === 0) return null;
 
   return (
     <group ref={groupRef}>
-      <NonEmptyInstancedMesh ref={meshRef} args={[geometry, material, transforms.length]} frustumCulled={false} />
+      <PooledInstances spec={FIREFLY_POOL} geometry={buildFireflyGeometry} material={createMaterial} items={items} />
     </group>
   );
 }

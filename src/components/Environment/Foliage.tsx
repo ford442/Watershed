@@ -1,8 +1,10 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import type { RootState } from '@react-three/fiber';
 import type { BiomeDecorationTransform, FoliageProps } from './types';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
+import { resolveMaterialBackend } from '../../rendering/materialBackend';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { createRng } from '../../math/random';
 
 type PaletteSeason = 'summer' | 'autumn';
@@ -13,7 +15,7 @@ interface ColorPalette {
   grass: string[];
 }
 
-interface FoliageInstance {
+interface FoliageInstance extends PooledItem {
   position: THREE.Vector3;
   rotation: THREE.Euler;
   scale: THREE.Vector3;
@@ -46,11 +48,83 @@ function resolvePaletteSeason(biome: string): PaletteSeason {
   return biome.includes('autumn') ? 'autumn' : 'summer';
 }
 
-export default function Foliage({ transforms, biome = 'canyonSummer', density = 1.0 }: FoliageProps) {
-  const bushesRef = useRef<THREE.InstancedMesh>(null);
-  const grassRef = useRef<THREE.InstancedMesh>(null);
-  const plantsRef = useRef<THREE.InstancedMesh>(null);
+/** Low poly bush: an icosahedron sitting on the ground, y from −0.4 to 1.2. */
+function buildBushGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(1, 0);
+  geo.scale(1, 0.8, 1);
+  geo.translate(0, 0.4, 0); // Sit on ground
+  geo.computeVertexNormals();
+  return geo;
+}
 
+/** Grass blade: a plane tapered to be wider at the bottom, pivot at its base (y 0–1). */
+function buildGrassGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(1, 1, 1, 3);
+  const positions = geo.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const y = positions.getY(i);
+    const x = positions.getX(i);
+    // Taper width based on height (-0.5 to 0.5)
+    const taperFactor = 0.3 + 0.7 * ((y + 0.5) / 1.0); // 0.3 at bottom, 1.0 at top
+    positions.setX(i, x * taperFactor);
+  }
+  geo.translate(0, 0.5, 0); // Pivot at bottom
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Low poly fern-like ground plant: an open cone, y 0–0.4. */
+function buildPlantGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.ConeGeometry(1, 1, 5, 1, true);
+  geo.scale(1, 0.4, 1);
+  geo.translate(0, 0.2, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Per-instance wind instead of the old whole-mesh rotation (which swung every
+ * instance about the segment origin, metres far from it). Strength is the tip
+ * displacement in geometry units, so strength / plantHeight ≈ the old angle.
+ */
+function createBushMaterial(): THREE.Material {
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#ffffff', // White base for instance coloring
+    roughness: 0.9,
+    metalness: 0,
+  });
+  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 1.2, windStrength: 0.024, windSpeed: 1.2 });
+}
+
+function createGrassMaterial(): THREE.Material {
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.95,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 1.0, windStrength: 0.05, windSpeed: 2.5 });
+}
+
+function createPlantMaterial(): THREE.Material {
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.9,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 0.4, windStrength: 0.012, windSpeed: 1.5 });
+}
+
+const updateWind = (material: THREE.Material, state: RootState) =>
+  updateVegetationSurfaceMaterial(material, state.clock.elapsedTime);
+
+/** One pool per foliage layer across every segment (#595 B.1); colours per instance. */
+const BUSH_POOL: PoolSpec = { id: 'foliage-bush', castShadow: true, receiveShadow: true, colors: true, frame: updateWind };
+const GRASS_POOL: PoolSpec = { id: 'foliage-grass', receiveShadow: true, colors: true, frame: updateWind };
+const PLANT_POOL: PoolSpec = { id: 'foliage-plant', receiveShadow: true, colors: true, frame: updateWind };
+
+export default function Foliage({ transforms, biome = 'canyonSummer', density = 1.0 }: FoliageProps) {
   const palette = COLOR_PALETTES[resolvePaletteSeason(biome)];
 
   // Generate foliage data with variety
@@ -148,182 +222,18 @@ export default function Foliage({ transforms, biome = 'canyonSummer', density = 
     return { bushes, grass, plants };
   }, [transforms, palette, density]);
 
-  // Geometries
-  const bushGeometry = useMemo(() => {
-    // Low poly bush shape using icosahedron
-    const geo = new THREE.IcosahedronGeometry(1, 0);
-    geo.scale(1, 0.8, 1);
-    geo.translate(0, 0.4, 0); // Sit on ground
-    geo.computeVertexNormals();
-    return geo;
-  }, []);
-
-  const grassGeometry = useMemo(() => {
-    // Grass blade - tapered plane
-    const geo = new THREE.PlaneGeometry(1, 1, 1, 3);
-    const positions = geo.attributes.position;
-    
-    // Taper the grass blade to be wider at bottom, narrow at top
-    for (let i = 0; i < positions.count; i++) {
-      const y = positions.getY(i);
-      const x = positions.getX(i);
-      
-      // Taper width based on height (-0.5 to 0.5)
-      const taperFactor = 0.3 + 0.7 * ((y + 0.5) / 1.0); // 0.3 at bottom, 1.0 at top
-      positions.setX(i, x * taperFactor);
-    }
-    
-    geo.translate(0, 0.5, 0); // Pivot at bottom
-    geo.computeVertexNormals();
-    return geo;
-  }, []);
-
-  const plantGeometry = useMemo(() => {
-    // Low poly fern-like shape
-    const geo = new THREE.ConeGeometry(1, 1, 5, 1, true);
-    geo.scale(1, 0.4, 1);
-    geo.translate(0, 0.2, 0);
-    geo.computeVertexNormals();
-    return geo;
-  }, []);
-
-  // Materials
-  const bushMaterial = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
-      color: '#ffffff', // White base for instance coloring
-      roughness: 0.9,
-      metalness: 0
-    });
-  }, []);
-
-  const grassMaterial = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.95,
-      metalness: 0,
-      side: THREE.DoubleSide
-    });
-  }, []);
-
-  const plantMaterial = useMemo(() => {
-    return new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.9,
-      metalness: 0,
-      side: THREE.DoubleSide
-    });
-  }, []);
-
-  // Update instance matrices and colors
-  useEffect(() => {
-    const matrix = new THREE.Matrix4();
-    const position = new THREE.Vector3();
-    const quaternion = new THREE.Quaternion();
-    const scale = new THREE.Vector3();
-
-    const bushesMesh = bushesRef.current;
-    const grassMesh = grassRef.current;
-    const plantsMesh = plantsRef.current;
-
-    // Update bushes
-    if (bushesMesh && foliageData.bushes.length > 0) {
-      foliageData.bushes.forEach((bush, i) => {
-        position.copy(bush.position);
-        quaternion.setFromEuler(bush.rotation);
-        scale.copy(bush.scale);
-        matrix.compose(position, quaternion, scale);
-        bushesMesh.setMatrixAt(i, matrix);
-        bushesMesh.setColorAt(i, bush.color);
-      });
-      bushesMesh.instanceMatrix.needsUpdate = true;
-      if (bushesMesh.instanceColor) {
-        bushesMesh.instanceColor.needsUpdate = true;
-      }
-    }
-
-    // Update grass
-    if (grassMesh && foliageData.grass.length > 0) {
-      foliageData.grass.forEach((blade, i) => {
-        position.copy(blade.position);
-        quaternion.setFromEuler(blade.rotation);
-        scale.copy(blade.scale);
-        matrix.compose(position, quaternion, scale);
-        grassMesh.setMatrixAt(i, matrix);
-        grassMesh.setColorAt(i, blade.color);
-      });
-      grassMesh.instanceMatrix.needsUpdate = true;
-      if (grassMesh.instanceColor) {
-        grassMesh.instanceColor.needsUpdate = true;
-      }
-    }
-
-    // Update plants
-    if (plantsMesh && foliageData.plants.length > 0) {
-      foliageData.plants.forEach((plant, i) => {
-        position.copy(plant.position);
-        quaternion.setFromEuler(plant.rotation);
-        scale.copy(plant.scale);
-        matrix.compose(position, quaternion, scale);
-        plantsMesh.setMatrixAt(i, matrix);
-        plantsMesh.setColorAt(i, plant.color);
-      });
-      plantsMesh.instanceMatrix.needsUpdate = true;
-      if (plantsMesh.instanceColor) {
-        plantsMesh.instanceColor.needsUpdate = true;
-      }
-    }
-  }, [foliageData]);
-
-  // Wind sway animation
-  useFrame((state) => {
-    const time = state.clock.elapsedTime;
-    const bushesMesh = bushesRef.current;
-    const grassMesh = grassRef.current;
-    const plantsMesh = plantsRef.current;
-    
-    if (bushesMesh) {
-      bushesMesh.rotation.z = Math.sin(time * 1.2) * 0.02;
-    }
-    if (grassMesh) {
-      grassMesh.rotation.z = Math.sin(time * 2.5) * 0.05;
-      grassMesh.rotation.x = Math.cos(time * 1.8) * 0.02;
-    }
-    if (plantsMesh) {
-      plantsMesh.rotation.z = Math.sin(time * 1.5) * 0.03;
-    }
-  });
-
   if (!transforms || transforms.length === 0) return null;
 
   return (
     <group>
       {/* Bushes - Rounded shrubs */}
-      {foliageData.bushes.length > 0 && (
-        <NonEmptyInstancedMesh
-          ref={bushesRef}
-          args={[bushGeometry, bushMaterial, foliageData.bushes.length]}
-          castShadow
-          receiveShadow
-        />
-      )}
+      <PooledInstances spec={BUSH_POOL} geometry={buildBushGeometry} material={createBushMaterial} items={foliageData.bushes} />
 
       {/* Grass blades */}
-      {foliageData.grass.length > 0 && (
-        <NonEmptyInstancedMesh
-          ref={grassRef}
-          args={[grassGeometry, grassMaterial, foliageData.grass.length]}
-          receiveShadow
-        />
-      )}
+      <PooledInstances spec={GRASS_POOL} geometry={buildGrassGeometry} material={createGrassMaterial} items={foliageData.grass} />
 
       {/* Ground plants */}
-      {foliageData.plants.length > 0 && (
-        <NonEmptyInstancedMesh
-          ref={plantsRef}
-          args={[plantGeometry, plantMaterial, foliageData.plants.length]}
-          receiveShadow
-        />
-      )}
+      <PooledInstances spec={PLANT_POOL} geometry={buildPlantGeometry} material={createPlantMaterial} items={foliageData.plants} />
     </group>
   );
 }

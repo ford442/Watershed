@@ -1,20 +1,13 @@
-import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng } from '../../math/random';
 
 export type TreeSpecies = 'conifer' | 'broadleaf' | 'birch' | 'snag';
 
-export interface TreeVariant {
-  type: TreeSpecies;
-  geometry: THREE.BufferGeometry;
+/** What a species' material reads; its geometry comes from `buildTreeGeometry`. */
+interface TreeSpeciesLook {
   swayAmount: number;
   baseTint: string;
-}
-
-export interface TreeAssetsResult {
-  variants: TreeVariant[];
-  species: TreeSpecies[];
 }
 
 interface WindFoliageOptions {
@@ -45,8 +38,6 @@ interface ScatterLeafCardsOptions {
   spread?: number;
   elongated?: boolean;
 }
-
-const TREE_SPECIES: TreeSpecies[] = ['conifer', 'broadleaf', 'birch', 'snag'];
 
 const mergeCompatibleGeometries = (geometries: THREE.BufferGeometry[]): THREE.BufferGeometry => {
   if (!geometries.length) return new THREE.BufferGeometry();
@@ -217,170 +208,168 @@ const createBranch = (length: number, radius: number, rotationZ: number, y: numb
   return branch;
 };
 
-export function useTreeAssets(): TreeAssetsResult {
-  const variants = useMemo(() => {
-    const coniferTrunk = addWindAndFoliageAttrs(
-      addBarkRidges(applyVertexColor(
-        new THREE.CylinderGeometry(0.15, 0.25, 1.5, 6).translate(0, 0.75, 0),
-        '#4a3a2e'
-      )),
-      { isFoliage: false, windBase: 0.005, windHeightScale: 0.02 }
-    );
-    const coniferFoliage = [
-      new THREE.ConeGeometry(1.4, 1.6, 7).translate(0, 1.6, 0),
-      new THREE.ConeGeometry(1.15, 1.6, 7).translate(0, 2.6, 0),
-      new THREE.ConeGeometry(0.85, 1.5, 7).translate(0, 3.6, 0),
-      new THREE.ConeGeometry(0.55, 1.3, 7).translate(0, 4.6, 0),
-    ].map((geo) => addWindAndFoliageAttrs(
-      applyVertexColor(geo, '#315c27'),
-      { isFoliage: true, windBase: 0.08, windHeightScale: 0.04 }
-    ));
-    // Needle cards break up the cone silhouette and flutter individually
-    const coniferNeedles = scatterLeafCards({
-      centers: [[0, 1.8, 0], [0, 2.8, 0], [0, 3.8, 0], [0, 4.6, 0]],
-      count: 10,
-      sizeRange: [0.5, 0.85],
-      color: '#274a1f',
-      windBase: 0.12,
-      windHeightScale: 0.045,
-      seed: 1001,
-      spread: 1.4,
-      elongated: true,
-    });
+function buildConifer(): THREE.BufferGeometry {
+  const coniferTrunk = addWindAndFoliageAttrs(
+    addBarkRidges(applyVertexColor(
+      new THREE.CylinderGeometry(0.15, 0.25, 1.5, 6).translate(0, 0.75, 0),
+      '#4a3a2e'
+    )),
+    { isFoliage: false, windBase: 0.005, windHeightScale: 0.02 }
+  );
+  const coniferFoliage = [
+    new THREE.ConeGeometry(1.4, 1.6, 7).translate(0, 1.6, 0),
+    new THREE.ConeGeometry(1.15, 1.6, 7).translate(0, 2.6, 0),
+    new THREE.ConeGeometry(0.85, 1.5, 7).translate(0, 3.6, 0),
+    new THREE.ConeGeometry(0.55, 1.3, 7).translate(0, 4.6, 0),
+  ].map((geo) => addWindAndFoliageAttrs(
+    applyVertexColor(geo, '#315c27'),
+    { isFoliage: true, windBase: 0.08, windHeightScale: 0.04 }
+  ));
+  // Needle cards break up the cone silhouette and flutter individually
+  const coniferNeedles = scatterLeafCards({
+    centers: [[0, 1.8, 0], [0, 2.8, 0], [0, 3.8, 0], [0, 4.6, 0]],
+    count: 10,
+    sizeRange: [0.5, 0.85],
+    color: '#274a1f',
+    windBase: 0.12,
+    windHeightScale: 0.045,
+    seed: 1001,
+    spread: 1.4,
+    elongated: true,
+  });
+  return mergeCompatibleGeometries([coniferTrunk, ...coniferFoliage, ...coniferNeedles]);
+}
 
-    const broadleafTrunkParts = [
-      new THREE.CylinderGeometry(0.16, 0.26, 1.8, 6).translate(0, 0.9, 0),
-      createBranch(1.1, 0.1, Math.PI / 5, 1.2),
-      createBranch(1.0, 0.09, -Math.PI / 4.5, 1.15),
-    ].map((geo) => addWindAndFoliageAttrs(
-      addBarkRidges(applyVertexColor(geo, '#5a4132')),
-      { isFoliage: false, windBase: 0.01, windHeightScale: 0.015 }
-    ));
-    const broadleafCanopyCenters: [number, number, number][] = [
-      [-0.35, 2.9, 0.15],
-      [0.45, 3.3, -0.05],
-      [0.1, 3.8, 0.35],
-      [-0.55, 3.55, -0.4],
-    ];
-    const broadleafFoliage = [
-      new THREE.IcosahedronGeometry(0.95, 1).translate(...broadleafCanopyCenters[0]),
-      new THREE.IcosahedronGeometry(1.05, 1).translate(...broadleafCanopyCenters[1]),
-      new THREE.IcosahedronGeometry(0.8, 1).translate(...broadleafCanopyCenters[2]),
-      new THREE.IcosahedronGeometry(0.6, 1).translate(...broadleafCanopyCenters[3]),
-    ].map((geo) => addWindAndFoliageAttrs(
-      applyVertexColor(geo, '#c97428'),
-      { isFoliage: true, windBase: 0.1, windHeightScale: 0.03 }
-    ));
-    // Individual leaf cards scattered through the canopy for separation + flutter
-    const broadleafLeaves = scatterLeafCards({
-      centers: broadleafCanopyCenters,
-      count: 14,
-      sizeRange: [0.4, 0.7],
-      color: '#d8852e',
-      windBase: 0.16,
-      windHeightScale: 0.03,
-      seed: 2002,
-      spread: 1.0,
-    });
-    // Hanging vines drape from the canopy underside
-    const broadleafVines = [
-      createVine([-0.2, 2.6, 0.2], 1.3, 3001),
-      createVine([0.5, 2.9, -0.1], 1.6, 3002),
-      createVine([0.0, 2.4, -0.35], 1.1, 3003),
-    ];
+function buildBroadleaf(): THREE.BufferGeometry {
+  const broadleafTrunkParts = [
+    new THREE.CylinderGeometry(0.16, 0.26, 1.8, 6).translate(0, 0.9, 0),
+    createBranch(1.1, 0.1, Math.PI / 5, 1.2),
+    createBranch(1.0, 0.09, -Math.PI / 4.5, 1.15),
+  ].map((geo) => addWindAndFoliageAttrs(
+    addBarkRidges(applyVertexColor(geo, '#5a4132')),
+    { isFoliage: false, windBase: 0.01, windHeightScale: 0.015 }
+  ));
+  const broadleafCanopyCenters: [number, number, number][] = [
+    [-0.35, 2.9, 0.15],
+    [0.45, 3.3, -0.05],
+    [0.1, 3.8, 0.35],
+    [-0.55, 3.55, -0.4],
+  ];
+  const broadleafFoliage = [
+    new THREE.IcosahedronGeometry(0.95, 1).translate(...broadleafCanopyCenters[0]),
+    new THREE.IcosahedronGeometry(1.05, 1).translate(...broadleafCanopyCenters[1]),
+    new THREE.IcosahedronGeometry(0.8, 1).translate(...broadleafCanopyCenters[2]),
+    new THREE.IcosahedronGeometry(0.6, 1).translate(...broadleafCanopyCenters[3]),
+  ].map((geo) => addWindAndFoliageAttrs(
+    applyVertexColor(geo, '#c97428'),
+    { isFoliage: true, windBase: 0.1, windHeightScale: 0.03 }
+  ));
+  // Individual leaf cards scattered through the canopy for separation + flutter
+  const broadleafLeaves = scatterLeafCards({
+    centers: broadleafCanopyCenters,
+    count: 14,
+    sizeRange: [0.4, 0.7],
+    color: '#d8852e',
+    windBase: 0.16,
+    windHeightScale: 0.03,
+    seed: 2002,
+    spread: 1.0,
+  });
+  // Hanging vines drape from the canopy underside
+  const broadleafVines = [
+    createVine([-0.2, 2.6, 0.2], 1.3, 3001),
+    createVine([0.5, 2.9, -0.1], 1.6, 3002),
+    createVine([0.0, 2.4, -0.35], 1.1, 3003),
+  ];
+  return mergeCompatibleGeometries([...broadleafTrunkParts, ...broadleafFoliage, ...broadleafLeaves, ...broadleafVines]);
+}
 
-    const birchTrunk = (() => {
-      const geo = new THREE.CylinderGeometry(0.09, 0.12, 3.7, 6).translate(0, 1.85, 0);
-      const positions = geo.getAttribute('position') as THREE.BufferAttribute;
-      const colors = new Float32Array(positions.count * 3);
-      for (let i = 0; i < positions.count; i++) {
-        const y = positions.getY(i);
-        const stripe = Math.sin(y * 7.5) > 0.55 ? 0.15 : 0;
-        colors[i * 3] = 0.84 - stripe;
-        colors[i * 3 + 1] = 0.83 - stripe;
-        colors[i * 3 + 2] = 0.79 - stripe;
-      }
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      addBarkRidges(geo, 0.015, 10);
-      addWindAndFoliageAttrs(geo, { isFoliage: false, windBase: 0.01, windHeightScale: 0.012 });
-      return geo;
-    })();
-    const birchCanopyCenters: [number, number, number][] = [
-      [-0.25, 4.0, 0],
-      [0.2, 4.4, 0.15],
-      [0.05, 4.85, -0.15],
-      [-0.45, 4.6, -0.25],
-    ];
-    const birchFoliage = [
-      new THREE.SphereGeometry(0.45, 6, 5).translate(...birchCanopyCenters[0]),
-      new THREE.SphereGeometry(0.52, 6, 5).translate(...birchCanopyCenters[1]),
-      new THREE.SphereGeometry(0.4, 6, 5).translate(...birchCanopyCenters[2]),
-      new THREE.SphereGeometry(0.32, 6, 5).translate(...birchCanopyCenters[3]),
-    ].map((geo) => addWindAndFoliageAttrs(
-      applyVertexColor(geo, '#87a95d'),
-      { isFoliage: true, windBase: 0.12, windHeightScale: 0.02 }
-    ));
-    // Dappled individual leaves for the lighter, fluttery birch canopy
-    const birchLeaves = scatterLeafCards({
-      centers: birchCanopyCenters,
-      count: 12,
-      sizeRange: [0.25, 0.45],
-      color: '#a8c97a',
-      windBase: 0.2,
-      windHeightScale: 0.02,
-      seed: 4004,
-      spread: 0.9,
-    });
+function buildBirch(): THREE.BufferGeometry {
+  const birchTrunk = (() => {
+    const geo = new THREE.CylinderGeometry(0.09, 0.12, 3.7, 6).translate(0, 1.85, 0);
+    const positions = geo.getAttribute('position') as THREE.BufferAttribute;
+    const colors = new Float32Array(positions.count * 3);
+    for (let i = 0; i < positions.count; i++) {
+      const y = positions.getY(i);
+      const stripe = Math.sin(y * 7.5) > 0.55 ? 0.15 : 0;
+      colors[i * 3] = 0.84 - stripe;
+      colors[i * 3 + 1] = 0.83 - stripe;
+      colors[i * 3 + 2] = 0.79 - stripe;
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    addBarkRidges(geo, 0.015, 10);
+    addWindAndFoliageAttrs(geo, { isFoliage: false, windBase: 0.01, windHeightScale: 0.012 });
+    return geo;
+  })();
+  const birchCanopyCenters: [number, number, number][] = [
+    [-0.25, 4.0, 0],
+    [0.2, 4.4, 0.15],
+    [0.05, 4.85, -0.15],
+    [-0.45, 4.6, -0.25],
+  ];
+  const birchFoliage = [
+    new THREE.SphereGeometry(0.45, 6, 5).translate(...birchCanopyCenters[0]),
+    new THREE.SphereGeometry(0.52, 6, 5).translate(...birchCanopyCenters[1]),
+    new THREE.SphereGeometry(0.4, 6, 5).translate(...birchCanopyCenters[2]),
+    new THREE.SphereGeometry(0.32, 6, 5).translate(...birchCanopyCenters[3]),
+  ].map((geo) => addWindAndFoliageAttrs(
+    applyVertexColor(geo, '#87a95d'),
+    { isFoliage: true, windBase: 0.12, windHeightScale: 0.02 }
+  ));
+  // Dappled individual leaves for the lighter, fluttery birch canopy
+  const birchLeaves = scatterLeafCards({
+    centers: birchCanopyCenters,
+    count: 12,
+    sizeRange: [0.25, 0.45],
+    color: '#a8c97a',
+    windBase: 0.2,
+    windHeightScale: 0.02,
+    seed: 4004,
+    spread: 0.9,
+  });
+  return mergeCompatibleGeometries([birchTrunk, ...birchFoliage, ...birchLeaves]);
+}
 
-    const snagParts = [
-      new THREE.CylinderGeometry(0.12, 0.2, 3.2, 5).translate(0, 1.6, 0),
-      createBranch(0.9, 0.08, Math.PI / 3.3, 2.1),
-      createBranch(0.7, 0.07, -Math.PI / 3.8, 1.8),
-      new THREE.ConeGeometry(0.18, 0.4, 5).rotateZ(Math.PI / 10).translate(0.05, 3.35, 0),
-    ].map((geo) => addWindAndFoliageAttrs(
-      addBarkRidges(applyVertexColor(geo, '#615246'), 0.04, 6),
-      { isFoliage: false, windBase: 0.005, windHeightScale: 0.01 }
-    ));
-    // Bracket fungus shelves give dead trees their own stark graphical interest
-    const snagFungus = [
-      createFungusShelf(1.0, 0.6, 0.16),
-      createFungusShelf(1.65, 2.4, 0.13),
-      createFungusShelf(2.2, -1.1, 0.18),
-    ];
+function buildSnag(): THREE.BufferGeometry {
+  const snagParts = [
+    new THREE.CylinderGeometry(0.12, 0.2, 3.2, 5).translate(0, 1.6, 0),
+    createBranch(0.9, 0.08, Math.PI / 3.3, 2.1),
+    createBranch(0.7, 0.07, -Math.PI / 3.8, 1.8),
+    new THREE.ConeGeometry(0.18, 0.4, 5).rotateZ(Math.PI / 10).translate(0.05, 3.35, 0),
+  ].map((geo) => addWindAndFoliageAttrs(
+    addBarkRidges(applyVertexColor(geo, '#615246'), 0.04, 6),
+    { isFoliage: false, windBase: 0.005, windHeightScale: 0.01 }
+  ));
+  // Bracket fungus shelves give dead trees their own stark graphical interest
+  const snagFungus = [
+    createFungusShelf(1.0, 0.6, 0.16),
+    createFungusShelf(1.65, 2.4, 0.13),
+    createFungusShelf(2.2, -1.1, 0.18),
+  ];
+  return mergeCompatibleGeometries([...snagParts, ...snagFungus]);
+}
 
-    const speciesVariants: TreeVariant[] = [
-      {
-        type: 'conifer',
-        geometry: mergeCompatibleGeometries([coniferTrunk, ...coniferFoliage, ...coniferNeedles]),
-        swayAmount: 0.04,
-        baseTint: '#ffffff',
-      },
-      {
-        type: 'broadleaf',
-        geometry: mergeCompatibleGeometries([...broadleafTrunkParts, ...broadleafFoliage, ...broadleafLeaves, ...broadleafVines]),
-        swayAmount: 0.07,
-        baseTint: '#fff0e0',
-      },
-      {
-        type: 'birch',
-        geometry: mergeCompatibleGeometries([birchTrunk, ...birchFoliage, ...birchLeaves]),
-        swayAmount: 0.05,
-        baseTint: '#f3f6ea',
-      },
-      {
-        type: 'snag',
-        geometry: mergeCompatibleGeometries([...snagParts, ...snagFungus]),
-        swayAmount: 0.01,
-        baseTint: '#f3e7d6',
-      },
-    ];
+const TREE_BUILDERS: Record<TreeSpecies, () => THREE.BufferGeometry> = {
+  conifer: buildConifer,
+  broadleaf: buildBroadleaf,
+  birch: buildBirch,
+  snag: buildSnag,
+};
 
-    speciesVariants.forEach((variant) => {
-      variant.geometry.computeVertexNormals();
-    });
+export const TREE_SPECIES_LOOK: Record<TreeSpecies, TreeSpeciesLook> = {
+  conifer: { swayAmount: 0.04, baseTint: '#ffffff' },
+  broadleaf: { swayAmount: 0.07, baseTint: '#fff0e0' },
+  birch: { swayAmount: 0.05, baseTint: '#f3f6ea' },
+  snag: { swayAmount: 0.01, baseTint: '#f3e7d6' },
+};
 
-    return speciesVariants;
-  }, []);
-
-  return { variants, species: TREE_SPECIES };
+/**
+ * One species' merged tree mesh (trunk, canopy, leaf cards, vines / fungus), a
+ * fresh geometry per call: the treadmill-wide tree pool builds it once per key
+ * (#595 B.1) where every segment used to build all four.
+ */
+export function buildTreeGeometry(species: TreeSpecies): THREE.BufferGeometry {
+  const geometry = TREE_BUILDERS[species]();
+  geometry.computeVertexNormals();
+  return geometry;
 }

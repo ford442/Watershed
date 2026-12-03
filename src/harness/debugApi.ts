@@ -12,6 +12,7 @@ import { getDebugTap, type DebugTaps } from '../debug/debugTaps';
 import { getSegmentFlowSpeed, getSegmentSlipperiness } from '../systems/water/segmentFlow';
 import { isTraceRecording, startTrace, stopTrace } from '../debug/trace/traceControl';
 import type { PerfettoTrace } from '../debug/trace/exportPerfetto';
+import { getFrameRenderInfo, type FrameRenderInfo } from '../rendering/frameRenderInfo';
 
 export interface WatershedDebugApi {
   readonly physicsDebug: DebugTaps['physicsDebug'];
@@ -25,6 +26,8 @@ export interface WatershedDebugApi {
   /** The entered segment's flow multiplier / slipperiness (systems/water/segmentFlow.ts). */
   readonly flowSpeed: number;
   readonly slipperiness: number;
+  /** The last completed frame's `renderer.info` over every pass (rendering/frameRenderInfo.ts), copied. */
+  readonly renderInfo: FrameRenderInfo;
   /** `?debugGpuLoss` only: force a context / device loss; null when not armed. */
   loseGpu(): string | null;
   /**
@@ -57,6 +60,7 @@ export function createDebugApi(): WatershedDebugApi {
     get shaderWarmup() { return getDebugTap('shaderWarmup'); },
     get flowSpeed() { return getSegmentFlowSpeed(); },
     get slipperiness() { return getSegmentSlipperiness(); },
+    get renderInfo() { return { ...getFrameRenderInfo() }; },
     loseGpu() {
       return getDebugTap('loseGpu')?.() ?? null;
     },

@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useMemo } from 'react';
+import { useFrame, type RootState } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useBiomeTimeOfDay } from '../../systems/biome/BiomeSystem';
+import { useBiomeStore, type BiomeStore } from '../../systems/biome/BiomeSystem';
 import { SUN_DISTANCE, useSunPosition } from '../../systems/lighting/SunPositionSystem';
 
 import type { BiomeDecorationTransform, WeatherAwareDecorationProps } from './types';
@@ -10,16 +10,16 @@ import type { MaterialBackend } from '../../rendering/materialBackend';
 import { createParticleGeometry, createParticleObject } from '../../materials/particles';
 import { createSunShaftMaterial, createSunShaftMoteMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/dual/materialUniformBag';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { createRng } from '../../math/random';
 import { useGameStore } from '../../systems/GameState';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
 const random = createRng(0xdd9ac591);
 
-const DUMMY_OBJ = new THREE.Object3D();
 const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
+const DUST_SCALE = new THREE.Vector3(0.18, 0.55, 0.18);
 const MOTES_PER_SHAFT = 6;
 const MAX_DUST_SHAFTS = 24;
 
@@ -79,51 +79,138 @@ const buildDustMotes = (backend: MaterialBackend, transforms: BiomeDecorationTra
   });
 };
 
-export default function SunShafts({
-  transforms,
-  flowSpeed = 1.0,
-  isSlotCanyon = false,
-}: WeatherAwareDecorationProps) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-  const dustRef = useRef<THREE.InstancedMesh>(null);
-  const { camera } = useThree();
-  const timeOfDay = useBiomeTimeOfDay();
-  const { sunDirection } = useSunPosition();
-  const prevCamPosRef = useRef(new THREE.Vector3());
-  const initialTimeOfDay = useRef(timeOfDay);
-  const streakStrengthRef = useRef(0);
-  const weatherType = useGameStore((s) => s.weather.type);
+/** 1 under overcast / storm, 0.6 in fog, else 0. */
+function overcastBlendFor(weatherType: string): number {
+  return weatherType === 'overcast' || weatherType === 'storm' ? 1 : weatherType === 'fog' ? 0.6 : 0;
+}
 
+/**
+ * The camera-speed streak, per pool material: what each segment's component
+ * computed from its own previous camera position and lerped value. Every
+ * segment saw the same camera, so one per pool is the same number (a segment
+ * mounted mid-run used to ease in from 0 over ~half a second; it now joins at
+ * the pool's value).
+ */
+interface StreakTracker {
+  readonly previous: THREE.Vector3;
+  /** `clock.elapsedTime` at the last update. */
+  at: number;
+  value: number;
+}
+const streaks = new WeakMap<THREE.Material, StreakTracker>();
 
-  // Geometry: Cone/Cylinder representing the light beam
-  const geometry = useMemo(() => {
-    const geo = new THREE.CylinderGeometry(2, 6, 30, 8, 1, true);
-    return geo;
-  }, []);
+function updateStreak(material: THREE.Material, state: RootState): number {
+  let tracker = streaks.get(material);
+  if (!tracker) {
+    tracker = { previous: new THREE.Vector3(), at: state.clock.elapsedTime, value: 0 };
+    streaks.set(material, tracker);
+  }
+  // The frame time from elapsedTime. The component called `clock.getDelta()`,
+  // which resets R3F's shared clock mid-frame: every caller after the first got
+  // ~0 s (a full streak), and the next frame's delta lost the time up to the call.
+  const dt = Math.max(0.0001, state.clock.elapsedTime - tracker.at);
+  tracker.at = state.clock.elapsedTime;
+  const camDelta = state.camera.position.distanceTo(tracker.previous);
+  tracker.previous.copy(state.camera.position);
+  const targetStreak = THREE.MathUtils.clamp(camDelta / dt / 30, 0, 1);
+  tracker.value = THREE.MathUtils.lerp(tracker.value, targetStreak, 0.12);
+  return tracker.value;
+}
 
-  // Custom Shader Material for Volumetric Light
-  const material = useMemo(
-    () =>
-      createSunShaftMaterial(resolveMaterialBackend().backend, {
-        flowSpeed,
-        shaftOpacity: isSlotCanyon ? 0.5 : 0.3,
-        colorBase: new THREE.Color('#fff6d8'),
-        warmTint: new THREE.Color('#ffcc88'),
-        timeOfDay: initialTimeOfDay.current,
-      }),
-    // timeOfDay is a per-frame uniform: a new hour must not rebuild (recompile) the material.
-    [flowSpeed, isSlotCanyon],
-  );
+/** Scene-wide inputs a shaft pool reads per frame, captured from the layer that built it. */
+interface ShaftSources {
+  readonly biomeStore: BiomeStore;
+  readonly sunDirection: THREE.Vector3;
+  readonly flowSpeed: number;
+  readonly shaftOpacity: number;
+}
+const shaftSources = new WeakMap<THREE.Material, ShaftSources>();
 
-  const dustGeometry = useMemo(() => new THREE.PlaneGeometry(0.12, 1.0), []);
-  const dustMaterial = useMemo(() => new THREE.MeshBasicMaterial({
+const buildShaftGeometry = () => new THREE.CylinderGeometry(2, 6, 30, 8, 1, true);
+
+function createShaftMaterial(sources: ShaftSources): THREE.Material {
+  const material = createSunShaftMaterial(resolveMaterialBackend().backend, {
+    flowSpeed: sources.flowSpeed,
+    shaftOpacity: sources.shaftOpacity,
+    colorBase: new THREE.Color('#fff6d8'),
+    warmTint: new THREE.Color('#ffcc88'),
+    timeOfDay: sources.biomeStore.getState().timeOfDay,
+  });
+  shaftSources.set(material, sources);
+  return material;
+}
+
+/** One volumetric shaft pool per (flow speed, slot canyon) across every segment (#595 B.1); after the water. */
+const SHAFT_POOL: PoolSpec = {
+  id: 'sun-shaft',
+  renderOrder: 1,
+  frame: (material, state) => {
+    const sources = shaftSources.get(material);
+    if (!sources) return;
+    const streak = updateStreak(material, state);
+    const shaftU = materialUniformBag(material);
+    if (!shaftU) return;
+    if (shaftU.time) shaftU.time.value = state.clock.elapsedTime;
+    if (shaftU.flowSpeed) shaftU.flowSpeed.value = sources.flowSpeed;
+    if (shaftU.shaftOpacity) shaftU.shaftOpacity.value = sources.shaftOpacity;
+    if (shaftU.timeOfDay) shaftU.timeOfDay.value = sources.biomeStore.getState().timeOfDay;
+    if (shaftU.speedStreak) shaftU.speedStreak.value = streak;
+    if (shaftU.sunDirection?.value instanceof THREE.Vector3) shaftU.sunDirection.value.copy(sources.sunDirection);
+    if (shaftU.overcastBlend) shaftU.overcastBlend.value = overcastBlendFor(useGameStore.getState().weather.type);
+  },
+};
+
+const buildDustGeometry = () => new THREE.PlaneGeometry(0.12, 1.0);
+
+const dustBaseOpacity = new WeakMap<THREE.Material, number>();
+
+function createDustMaterial(isSlotCanyon: boolean): THREE.Material {
+  const material = new THREE.MeshBasicMaterial({
     color: '#fff4d0',
     transparent: true,
     opacity: 0.18,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
-  }), []);
+  });
+  dustBaseOpacity.set(material, isSlotCanyon ? 0.2 : 0.12);
+  return material;
+}
+
+/** The dust streak planes, one pool per slot-canyon flag; after the shafts. */
+const DUST_POOL: PoolSpec = {
+  id: 'sun-shaft-dust',
+  renderOrder: 2,
+  frame: (material, state) => {
+    const base = dustBaseOpacity.get(material);
+    if (base === undefined) return;
+    const streak = updateStreak(material, state);
+    const overcastBlend = overcastBlendFor(useGameStore.getState().weather.type);
+    material.opacity = base + streak * 0.18 * (1 - overcastBlend * 0.6);
+  },
+};
+
+export default function SunShafts({
+  transforms,
+  flowSpeed = 1.0,
+  isSlotCanyon = false,
+}: WeatherAwareDecorationProps) {
+  const biomeStore = useBiomeStore();
+  const { sunDirection } = useSunPosition();
+  const weatherType = useGameStore((s) => s.weather.type);
+
+  // The shafts and their dust streaks: one block each in the treadmill-wide pools.
+  const { shafts, dust } = useMemo(() => {
+    const shaftItems: PooledItem[] = [];
+    const dustItems: PooledItem[] = [];
+    for (const t of transforms ?? []) {
+      const rotation = t.rotation ?? DEFAULT_ROTATION;
+      const scale = t.scale ?? DEFAULT_SCALE;
+      shaftItems.push({ position: t.position, rotation, scale });
+      dustItems.push({ position: t.position, rotation, scale: scale.clone().multiply(DUST_SCALE) });
+    }
+    return { shafts: shaftItems, dust: dustItems };
+  }, [transforms]);
 
   const materialBackend = useMemo(() => resolveMaterialBackend().backend, []);
   const moteGeometry = useMemo(
@@ -147,33 +234,9 @@ export default function SunShafts({
     return object;
   }, [moteGeometry, moteMaterial]);
 
+  // The motes stay per segment (a Points field built from this segment's shafts).
   useFrame((state) => {
-    const dt = Math.max(0.0001, state.clock.getDelta());
-    const camDelta = camera.position.distanceTo(prevCamPosRef.current);
-    prevCamPosRef.current.copy(camera.position);
-    const cameraSpeed = camDelta / dt;
-    const targetStreak = THREE.MathUtils.clamp(cameraSpeed / 30, 0, 1);
-    streakStrengthRef.current = THREE.MathUtils.lerp(streakStrengthRef.current, targetStreak, 0.12);
-
-    const overcastBlend = (weatherType === 'overcast' || weatherType === 'storm') ? 1 : weatherType === 'fog' ? 0.6 : 0;
-
-    const shaftU = materialUniformBag(material);
-    if (shaftU) {
-      if (shaftU.time) shaftU.time.value = state.clock.elapsedTime;
-      if (shaftU.flowSpeed) shaftU.flowSpeed.value = flowSpeed;
-      if (shaftU.shaftOpacity) shaftU.shaftOpacity.value = isSlotCanyon ? 0.5 : 0.3;
-      if (shaftU.timeOfDay) shaftU.timeOfDay.value = timeOfDay;
-      if (shaftU.speedStreak) shaftU.speedStreak.value = streakStrengthRef.current;
-      if (shaftU.sunDirection?.value instanceof THREE.Vector3) {
-        shaftU.sunDirection.value.copy(sunDirection);
-      }
-      if (shaftU.overcastBlend) shaftU.overcastBlend.value = overcastBlend;
-    }
-
-    if (dustMaterial) {
-      dustMaterial.opacity = (isSlotCanyon ? 0.2 : 0.12) + streakStrengthRef.current * 0.18 * (1 - overcastBlend * 0.6);
-    }
-
+    const overcastBlend = overcastBlendFor(weatherType);
     const moteU = materialUniformBag(moteMaterial);
     if (moteU) {
       if (moteU.time) moteU.time.value = state.clock.elapsedTime;
@@ -183,47 +246,24 @@ export default function SunShafts({
     }
   }, 0);
 
-  // Setup Instances
-  useEffect(() => {
-    const mesh = meshRef.current;
-    const dustMesh = dustRef.current;
-    if (!mesh || !transforms || transforms.length === 0) return;
-
-    transforms.forEach((t: BiomeDecorationTransform, i: number) => {
-      DUMMY_OBJ.position.copy(t.position);
-      DUMMY_OBJ.rotation.copy(t.rotation ?? DEFAULT_ROTATION);
-      DUMMY_OBJ.scale.copy(t.scale ?? DEFAULT_SCALE);
-      DUMMY_OBJ.updateMatrix();
-      mesh.setMatrixAt(i, DUMMY_OBJ.matrix);
-      if (dustMesh) {
-        const dustScale = (t.scale ?? DEFAULT_SCALE).clone().multiply(new THREE.Vector3(0.18, 0.55, 0.18));
-        DUMMY_OBJ.scale.copy(dustScale);
-        DUMMY_OBJ.updateMatrix();
-        dustMesh.setMatrixAt(i, DUMMY_OBJ.matrix);
-      }
-    });
-
-    mesh.instanceMatrix.needsUpdate = true;
-    if (dustMesh) {
-      dustMesh.instanceMatrix.needsUpdate = true;
-    }
-  }, [transforms]);
-
   if (!transforms || transforms.length === 0) return null;
 
+  const shaftOpacity = isSlotCanyon ? 0.5 : 0.3;
   return (
     <group>
-      <NonEmptyInstancedMesh
-        ref={meshRef}
-        args={[geometry, material, transforms.length]}
-        frustumCulled={false}
-        renderOrder={1}
+      <PooledInstances
+        spec={SHAFT_POOL}
+        variant={`${flowSpeed}|${isSlotCanyon}`}
+        geometry={buildShaftGeometry}
+        material={() => createShaftMaterial({ biomeStore, sunDirection, flowSpeed, shaftOpacity })}
+        items={shafts}
       />
-      <NonEmptyInstancedMesh
-        ref={dustRef}
-        args={[dustGeometry, dustMaterial, transforms.length]}
-        frustumCulled={false}
-        renderOrder={2}
+      <PooledInstances
+        spec={DUST_POOL}
+        variant={String(isSlotCanyon)}
+        geometry={buildDustGeometry}
+        material={() => createDustMaterial(isSlotCanyon)}
+        items={dust}
       />
       {moteObject && <primitive object={moteObject} />}
     </group>

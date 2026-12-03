@@ -1,8 +1,7 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import { Instance } from '@react-three/drei';
 import type { BiomeScopedDecorationProps } from './types';
-import { NonEmptyInstances } from '../NonEmptyInstances';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { sinHash } from '../../math/hash';
 
 const PALETTES: Record<string, string[]> = {
@@ -15,15 +14,6 @@ const PALETTES: Record<string, string[]> = {
 const CAP_TYPES = ['button', 'table', 'young'] as const;
 type CapType = typeof CAP_TYPES[number];
 
-interface MushroomInstance {
-  key: string;
-  position: THREE.Vector3;
-  gillPosition: THREE.Vector3;
-  rotation?: THREE.Euler;
-  scale?: THREE.Vector3;
-  color: THREE.Color;
-}
-
 const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
@@ -34,53 +24,64 @@ function resolvePalette(biome: string): string[] {
   return biome.includes('autumn') ? PALETTES.autumn : PALETTES.summer;
 }
 
+/** Geometry per cap type, plus the gill disc every type shares. */
+function buildCap(capType: CapType): THREE.BufferGeometry {
+  let geo: THREE.BufferGeometry;
+  if (capType === 'button') {
+    geo = new THREE.SphereGeometry(0.25, 8, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    geo.scale(1, 0.5, 1);
+    geo.translate(0, 0.3, 0);
+  } else if (capType === 'table') {
+    geo = new THREE.SphereGeometry(0.34, 9, 8, 0, Math.PI * 2, 0, Math.PI / 2.6);
+    geo.scale(1, 0.32, 1);
+    geo.translate(0, 0.22, 0);
+  } else {
+    geo = new THREE.ConeGeometry(0.16, 0.32, 7);
+    geo.translate(0, 0.42, 0);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildStem(capType: CapType): THREE.BufferGeometry {
+  const geo =
+    capType === 'button'
+      ? new THREE.CylinderGeometry(0.04, 0.06, 0.35, 5).translate(0, 0.175, 0)
+      : capType === 'table'
+        ? new THREE.CylinderGeometry(0.05, 0.07, 0.24, 5).translate(0, 0.12, 0)
+        : new THREE.CylinderGeometry(0.035, 0.045, 0.42, 5).translate(0, 0.21, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildGill(): THREE.BufferGeometry {
+  const geo = new THREE.CylinderGeometry(0.21, 0.24, 0.015, 9);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const createCapMaterial = () => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7, metalness: 0 });
+const createStemMaterial = () => new THREE.MeshStandardMaterial({ color: '#e8e8d8', roughness: 0.9, metalness: 0 });
+const createGillMaterial = () => new THREE.MeshStandardMaterial({ color: '#3a2a28', roughness: 0.95, metalness: 0 });
+
+/** One pool per part (× cap type for stem and cap) across every segment (#595 B.1). */
+const STEM_POOL: PoolSpec = { id: 'mushroom-stem', castShadow: true, receiveShadow: true };
+const GILL_POOL: PoolSpec = { id: 'mushroom-gill', receiveShadow: true };
+const CAP_POOL: PoolSpec = { id: 'mushroom-cap', castShadow: true, receiveShadow: true, colors: true };
+
+interface MushroomLayers {
+  stems: PooledItem[];
+  gills: PooledItem[];
+  caps: PooledItem[];
+}
+
 export default function Mushrooms({ transforms, biome = 'canyonSummer' }: BiomeScopedDecorationProps) {
-  const { capGeometries, stemGeometries, gillGeometry } = useMemo(() => {
-    const button = new THREE.SphereGeometry(0.25, 8, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-    button.scale(1, 0.5, 1);
-    button.translate(0, 0.3, 0);
-
-    const table = new THREE.SphereGeometry(0.34, 9, 8, 0, Math.PI * 2, 0, Math.PI / 2.6);
-    table.scale(1, 0.32, 1);
-    table.translate(0, 0.22, 0);
-
-    const young = new THREE.ConeGeometry(0.16, 0.32, 7);
-    young.translate(0, 0.42, 0);
-
-    const stemButton = new THREE.CylinderGeometry(0.04, 0.06, 0.35, 5).translate(0, 0.175, 0);
-    const stemTable = new THREE.CylinderGeometry(0.05, 0.07, 0.24, 5).translate(0, 0.12, 0);
-    const stemYoung = new THREE.CylinderGeometry(0.035, 0.045, 0.42, 5).translate(0, 0.21, 0);
-    const gill = new THREE.CylinderGeometry(0.21, 0.24, 0.015, 9);
-
-    [button, table, young, stemButton, stemTable, stemYoung, gill].forEach((g) => g.computeVertexNormals());
-
-    return {
-      capGeometries: { button, table, young } as Record<CapType, THREE.BufferGeometry>,
-      stemGeometries: { button: stemButton, table: stemTable, young: stemYoung } as Record<CapType, THREE.BufferGeometry>,
-      gillGeometry: gill,
+  const layersByCap = useMemo(() => {
+    const grouped: Record<CapType, MushroomLayers> = {
+      button: { stems: [], gills: [], caps: [] },
+      table: { stems: [], gills: [], caps: [] },
+      young: { stems: [], gills: [], caps: [] },
     };
-  }, []);
-
-  const capMaterial = useMemo(() => new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.7,
-    metalness: 0,
-  }), []);
-
-  const stemMaterial = useMemo(() => new THREE.MeshStandardMaterial({
-    color: '#e8e8d8',
-    roughness: 0.90,
-    metalness: 0,
-  }), []);
-
-  const gillMaterial = useMemo(() => new THREE.MeshStandardMaterial({
-    color: '#3a2a28',
-    roughness: 0.95,
-    metalness: 0,
-  }), []);
-
-  const instancesByCap = useMemo(() => {
-    const grouped: Record<CapType, MushroomInstance[]> = { button: [], table: [], young: [] };
     if (!transforms) return grouped;
 
     const palette = resolvePalette(biome);
@@ -98,14 +99,12 @@ export default function Mushrooms({ transforms, biome = 'canyonSummer' }: BiomeS
       const gillPosition = t.position.clone();
       gillPosition.y += capScaleY * (t.scale?.y ?? 1);
 
-      grouped[capType].push({
-        key: `mush-${i}`,
-        position: t.position,
-        gillPosition,
-        rotation: t.rotation ?? DEFAULT_ROTATION,
-        scale: t.scale ?? DEFAULT_SCALE,
-        color,
-      });
+      const rotation = t.rotation ?? DEFAULT_ROTATION;
+      const scale = t.scale ?? DEFAULT_SCALE;
+      const layers = grouped[capType];
+      layers.stems.push({ position: t.position, rotation, scale });
+      layers.gills.push({ position: gillPosition, rotation, scale });
+      layers.caps.push({ position: t.position, rotation, scale, color });
     });
 
     return grouped;
@@ -114,49 +113,30 @@ export default function Mushrooms({ transforms, biome = 'canyonSummer' }: BiomeS
   if (!transforms || transforms.length === 0) return null;
 
   return (
-    <group>
+    <>
       {CAP_TYPES.map((capType) => {
-        const instances = instancesByCap[capType];
-        if (!instances.length) return null;
-
+        const layers = layersByCap[capType];
+        if (!layers.caps.length) return null;
         return (
           <group key={capType}>
-            <NonEmptyInstances range={instances.length} geometry={stemGeometries[capType]} material={stemMaterial} castShadow receiveShadow>
-              {instances.map((d) => (
-                <Instance
-                  key={`stem-${d.key}`}
-                  position={d.position}
-                  rotation={d.rotation}
-                  scale={d.scale}
-                />
-              ))}
-            </NonEmptyInstances>
-
-            <NonEmptyInstances range={instances.length} geometry={gillGeometry} material={gillMaterial} receiveShadow>
-              {instances.map((d) => (
-                <Instance
-                  key={`gill-${d.key}`}
-                  position={d.gillPosition}
-                  rotation={d.rotation}
-                  scale={d.scale}
-                />
-              ))}
-            </NonEmptyInstances>
-
-            <NonEmptyInstances range={instances.length} geometry={capGeometries[capType]} material={capMaterial} castShadow receiveShadow>
-              {instances.map((d) => (
-                <Instance
-                  key={`cap-${d.key}`}
-                  position={d.position}
-                  rotation={d.rotation}
-                  scale={d.scale}
-                  color={d.color}
-                />
-              ))}
-            </NonEmptyInstances>
+            <PooledInstances
+              spec={STEM_POOL}
+              variant={capType}
+              geometry={() => buildStem(capType)}
+              material={createStemMaterial}
+              items={layers.stems}
+            />
+            <PooledInstances spec={GILL_POOL} geometry={buildGill} material={createGillMaterial} items={layers.gills} />
+            <PooledInstances
+              spec={CAP_POOL}
+              variant={capType}
+              geometry={() => buildCap(capType)}
+              material={createCapMaterial}
+              items={layers.caps}
+            />
           </group>
         );
       })}
-    </group>
+    </>
   );
 }

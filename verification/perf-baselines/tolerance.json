@@ -16,6 +16,12 @@
         "main: segments/segment-mount": {
           "maxRegression": 0.3,
           "floorMs": 2
+        },
+        "main/renderer draw calls": {
+          "$comment": "#595 B.3: the whole frame's draw calls (shadow, reflection, scene, post) on the rendered frame of each scripted second. A count: not calibration-normalised; deterministic up to which frame a worker-built segment mounts on.",
+          "unit": "count",
+          "maxRegression": 0.1,
+          "floor": 25
         }
       }
     },
