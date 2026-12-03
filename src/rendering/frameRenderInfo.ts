@@ -24,7 +24,15 @@ import { addAfterEffect, addEffect } from '@react-three/fiber';
 export interface RendererInfoLike {
   autoReset: boolean;
   reset(): void;
-  render: { calls: number; triangles: number; points: number; lines: number };
+  render: {
+    /** WebGLRenderer: draw calls. WebGPURenderer: `render()` calls since creation (never reset). */
+    calls: number;
+    /** WebGPURenderer only: this frame's draw calls (reset by `reset()`). */
+    drawCalls?: number;
+    triangles: number;
+    points: number;
+    lines: number;
+  };
   /** WebGLRenderer only: one entry per live program. */
   programs?: readonly unknown[] | null;
 }
@@ -32,6 +40,7 @@ export interface RendererInfoLike {
 export interface FrameRenderInfo {
   /** Frames snapshotted since attach. */
   frame: number;
+  /** The frame's draw calls, on either renderer. */
   calls: number;
   triangles: number;
   points: number;
@@ -57,7 +66,9 @@ export function getFrameRenderInfo(): Readonly<FrameRenderInfo> {
 /** Copy `info` into the snapshot. Exported for tests. */
 export function captureFrameRenderInfo(info: RendererInfoLike): void {
   snapshot.frame += 1;
-  snapshot.calls = info.render.calls;
+  // The node renderer's `render.calls` counts render() calls and is never
+  // reset; its draw calls are `drawCalls` (r185 `renderers/common/Info.js`).
+  snapshot.calls = info.render.drawCalls ?? info.render.calls;
   snapshot.triangles = info.render.triangles;
   snapshot.points = info.render.points;
   snapshot.lines = info.render.lines;
