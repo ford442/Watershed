@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -9,11 +9,10 @@ import {
   createDragonflyWingMaterial,
   updateCritterMaterialTime,
 } from '../../materials/critters/createCritterMaterials';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { usePooledLayer, type PoolSpec } from '../../rendering/instancing/InstancePools';
 import { sinHash } from '../../math/hash';
 
 const DUMMY_OBJ = new THREE.Object3D();
-const TEMP_COLOR = new THREE.Color();
 const MAX_ANIMATED = 24;
 const SEED = 12.989;
 
@@ -78,57 +77,75 @@ const buildWing = (
   return geo;
 };
 
-export default function Dragonflies({ transforms }: BiomeDecorationProps) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-  const trailRef = useRef<THREE.InstancedMesh>(null);
+const buildTrailGeometry = (): THREE.BufferGeometry => {
+  const geo = new THREE.PlaneGeometry(1, 0.05);
+  geo.translate(-0.5, 0, 0); // anchor at front edge so it stretches behind
+  return geo;
+};
 
-  const { geometry } = useMemo(() => {
-    // Body: tapered segmented cylinder + head sphere + small tail tip
-    const bodyGeo = new THREE.CylinderGeometry(0.022, 0.012, 0.5, 6);
-    bodyGeo.rotateX(Math.PI / 2);
-    const headGeo = new THREE.SphereGeometry(0.045, 8, 6);
-    headGeo.translate(0, 0, 0.25);
-    const tailGeo = new THREE.ConeGeometry(0.012, 0.08, 5);
-    tailGeo.rotateX(-Math.PI / 2);
-    tailGeo.translate(0, 0, -0.29);
+// The per-segment mesh started at opacity 0 and set 0.18 on its first frame,
+// before anything drew; a pool block draws nothing until its first commit.
+const createTrailMaterial = (): THREE.Material =>
+  new THREE.MeshBasicMaterial({
+    color: '#bfe9ff',
+    transparent: true,
+    opacity: 0.18,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
 
-    [bodyGeo, headGeo, tailGeo].forEach((g) => paintFlap(g, new THREE.Vector3(0, 0, 0), 0));
-    const bodyMerged = mergeCompatibleGeometries([bodyGeo, headGeo, tailGeo]);
-    bodyMerged.computeVertexNormals();
+/**
+ * Motion trails: one pool for every segment (#595 B.1), rewritten each frame.
+ * Additive with no depth write, drawn after the water (render order 1) so a
+ * trail over the river is never covered by a water surface that sorted behind
+ * it.
+ */
+const TRAIL_POOL: PoolSpec = { id: 'dragonfly-trail', renderOrder: 1 };
 
-    // Wings: front pair (phase +1) and back pair (phase -1), hinge at body root
-    const wings = [
-      buildWing(0.5, 0.13, 0.02, 1, 1),
-      buildWing(0.5, 0.13, 0.02, 1, -1),
-      buildWing(0.4, 0.1, 0.02, -1, 1),
-      buildWing(0.4, 0.1, 0.02, -1, -1),
-    ];
-    const wingsMerged = mergeCompatibleGeometries(wings);
-    wingsMerged.computeVertexNormals();
+/** Body: tapered segmented cylinder + head sphere + small tail tip (no flap). */
+const buildBodyGeometry = (): THREE.BufferGeometry => {
+  const bodyGeo = new THREE.CylinderGeometry(0.022, 0.012, 0.5, 6);
+  bodyGeo.rotateX(Math.PI / 2);
+  const headGeo = new THREE.SphereGeometry(0.045, 8, 6);
+  headGeo.translate(0, 0, 0.25);
+  const tailGeo = new THREE.ConeGeometry(0.012, 0.08, 5);
+  tailGeo.rotateX(-Math.PI / 2);
+  tailGeo.translate(0, 0, -0.29);
 
-    const finalGeo = mergeCompatibleGeometries([bodyMerged, wingsMerged], true);
+  [bodyGeo, headGeo, tailGeo].forEach((g) => paintFlap(g, new THREE.Vector3(0, 0, 0), 0));
+  const bodyMerged = mergeCompatibleGeometries([bodyGeo, headGeo, tailGeo]);
+  bodyMerged.computeVertexNormals();
+  return bodyMerged;
+};
 
-    return { geometry: finalGeo, animatedCount: 0 };
-  }, []);
+/** Wings: front pair (phase +1) and back pair (phase -1), hinge at body root. */
+const buildWingsGeometry = (): THREE.BufferGeometry => {
+  const wings = [
+    buildWing(0.5, 0.13, 0.02, 1, 1),
+    buildWing(0.5, 0.13, 0.02, 1, -1),
+    buildWing(0.4, 0.1, 0.02, -1, 1),
+    buildWing(0.4, 0.1, 0.02, -1, -1),
+  ];
+  const wingsMerged = mergeCompatibleGeometries(wings);
+  wingsMerged.computeVertexNormals();
+  return wingsMerged;
+};
 
-  const trailGeometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(1, 0.05);
-    geo.translate(-0.5, 0, 0); // anchor at front edge so it stretches behind
-    return geo;
-  }, []);
-
-  const bodyMaterial = useMemo(() => {
-    const mat = new THREE.MeshStandardMaterial({
+const createBodyMaterial = (): THREE.Material =>
+  createDragonflyBodyMaterial(
+    resolveMaterialBackend().backend,
+    new THREE.MeshStandardMaterial({
       color: '#dddddd',
       roughness: 0.35,
       metalness: 0.45,
       vertexColors: false,
-    });
-    return createDragonflyBodyMaterial(resolveMaterialBackend().backend, mat);
-  }, []);
+    }),
+  );
 
-  const wingMaterial = useMemo(() => {
-    const mat = new THREE.MeshPhysicalMaterial({
+const createWingMaterial = (): THREE.Material =>
+  createDragonflyWingMaterial(
+    resolveMaterialBackend().backend,
+    new THREE.MeshPhysicalMaterial({
       color: '#cdeeff',
       transparent: true,
       opacity: 0.32,
@@ -139,87 +156,95 @@ export default function Dragonflies({ transforms }: BiomeDecorationProps) {
       iridescence: 1.0,
       iridescenceIOR: 1.3,
       iridescenceThicknessRange: [100, 420],
-    });
-    return createDragonflyWingMaterial(resolveMaterialBackend().backend, mat);
-  }, []);
+    }),
+  );
 
-  const trailMaterial = useMemo(() => new THREE.MeshBasicMaterial({
-    color: '#bfe9ff',
-    transparent: true,
-    opacity: 0.0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  }), []);
+/** The flap shader's clock, once per pool material. */
+const advanceFlap = (material: THREE.Material, state: { clock: THREE.Clock }) =>
+  updateCritterMaterialTime(material, state.clock.elapsedTime);
 
+/**
+ * Body and wings: one pool each for every segment (#595 B.1), rewritten each
+ * frame. They were one mesh with two material groups; a pool draws one
+ * material, so the parts split along those groups (same vertices, same
+ * instance colour, both still cast shadows). The wing flap reads the
+ * per-instance `instancePhase` the pools carry beside the colour.
+ */
+const BODY_POOL: PoolSpec = {
+  id: 'dragonfly-body',
+  castShadow: true,
+  colors: true,
+  attributes: { instancePhase: 1 },
+  frame: advanceFlap,
+};
+/** Transparent with no depth write: after the water (render order 1), as the trails, since a pool sorts by the whole treadmill's bounds. */
+const WING_POOL: PoolSpec = { ...BODY_POOL, id: 'dragonfly-wing', renderOrder: 1 };
+
+export default function Dragonflies({ transforms }: BiomeDecorationProps) {
   // Per-instance state: base position, swarm spiral params, flap phase
   const swarms = useMemo(() => {
     if (!transforms) return [];
     return transforms.map((t, i) => {
       const seed = t.position.x * 0.37 + t.position.z * 0.29 + i * 1.71;
+      const rotation = t.rotation || new THREE.Euler();
+      const scale = t.scale ? t.scale.x : 1;
+      const color = new THREE.Color(DRAGONFLY_PALETTE[Math.floor(hash(seed + 5.5) * DRAGONFLY_PALETTE.length)]);
+      color.offsetHSL((hash(seed + 6.6) - 0.5) * 0.06, 0, 0);
+      // Where a dragonfly past MAX_ANIMATED stays: its placement, unmoved.
+      DUMMY_OBJ.position.copy(t.position);
+      DUMMY_OBJ.rotation.copy(rotation);
+      DUMMY_OBJ.scale.setScalar(scale);
+      DUMMY_OBJ.updateMatrix();
       return {
         base: t.position.clone(),
-        rotation: t.rotation || new THREE.Euler(),
-        scale: t.scale ? t.scale.x : 1,
+        rest: DUMMY_OBJ.matrix.clone(),
+        scale,
+        color,
         phase: hash(seed),
         spiralRadius: 0.25 + hash(seed + 1.1) * 0.55,
         spiralSpeed: 0.6 + hash(seed + 2.2) * 1.1,
         spiralVertical: 0.1 + hash(seed + 3.3) * 0.25,
         angleOffset: hash(seed + 4.4) * Math.PI * 2,
-        colorIndex: Math.floor(hash(seed + 5.5) * DRAGONFLY_PALETTE.length),
-        hueJitter: (hash(seed + 6.6) - 0.5) * 0.06,
       };
     });
   }, [transforms]);
 
-  // Set up per-instance attributes (instancePhase) and instance colors once
-  useEffect(() => {
-    if (!meshRef.current || !swarms.length) return;
-    const mesh = meshRef.current;
-
-    const phases = new Float32Array(swarms.length);
-    swarms.forEach((s, i) => { phases[i] = s.phase; });
-    mesh.geometry.setAttribute('instancePhase', new THREE.InstancedBufferAttribute(phases, 1));
-
-    swarms.forEach((s, i) => {
-      TEMP_COLOR.set(DRAGONFLY_PALETTE[s.colorIndex]);
-      TEMP_COLOR.offsetHSL(s.hueJitter, 0, 0);
-      mesh.setColorAt(i, TEMP_COLOR);
-    });
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-
-    // Initial static placement
-    swarms.forEach((s, i) => {
-      DUMMY_OBJ.position.copy(s.base);
-      DUMMY_OBJ.rotation.copy(s.rotation);
-      DUMMY_OBJ.scale.setScalar(s.scale);
-      DUMMY_OBJ.updateMatrix();
-      mesh.setMatrixAt(i, DUMMY_OBJ.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-
-    if (trailRef.current) {
-      for (let i = 0; i < Math.min(swarms.length, MAX_ANIMATED); i++) {
-        DUMMY_OBJ.position.set(0, -1000, 0);
-        DUMMY_OBJ.scale.setScalar(0.0001);
-        DUMMY_OBJ.updateMatrix();
-        trailRef.current.setMatrixAt(i, DUMMY_OBJ.matrix);
-      }
-      trailRef.current.instanceMatrix.needsUpdate = true;
-    }
-  }, [swarms]);
+  const body = usePooledLayer({
+    spec: BODY_POOL,
+    geometry: buildBodyGeometry,
+    material: createBodyMaterial,
+    count: swarms.length,
+  });
+  const wings = usePooledLayer({
+    spec: WING_POOL,
+    geometry: buildWingsGeometry,
+    material: createWingMaterial,
+    count: swarms.length,
+  });
+  const trail = usePooledLayer({
+    spec: TRAIL_POOL,
+    geometry: buildTrailGeometry,
+    material: createTrailMaterial,
+    count: Math.min(swarms.length, MAX_ANIMATED),
+  });
 
   useFrame((state) => {
+    if (!swarms.length) return;
     const t = state.clock.elapsedTime;
-    updateCritterMaterialTime(bodyMaterial, t);
-    updateCritterMaterialTime(wingMaterial, t);
-
-    if (!meshRef.current || !swarms.length) return;
-    const mesh = meshRef.current;
-    const trailMesh = trailRef.current;
     const animated = Math.min(swarms.length, MAX_ANIMATED);
 
-    for (let i = 0; i < animated; i++) {
+    for (let i = 0; i < swarms.length; i++) {
       const s = swarms[i];
+      body.setColorAt(i, s.color);
+      wings.setColorAt(i, s.color);
+      body.setAttributeAt('instancePhase', i, s.phase);
+      wings.setAttributeAt('instancePhase', i, s.phase);
+      if (i >= animated) {
+        body.setMatrixAt(i, s.rest);
+        wings.setMatrixAt(i, s.rest);
+        continue;
+      }
+
       const angle = s.angleOffset + t * s.spiralSpeed;
       const x = s.base.x + Math.cos(angle) * s.spiralRadius;
       const z = s.base.z + Math.sin(angle) * s.spiralRadius;
@@ -235,40 +260,29 @@ export default function Dragonflies({ transforms }: BiomeDecorationProps) {
       DUMMY_OBJ.rotation.set(0, heading, Math.sin(angle * 1.3) * 0.35); // bank into the turn
       DUMMY_OBJ.scale.setScalar(s.scale);
       DUMMY_OBJ.updateMatrix();
-      mesh.setMatrixAt(i, DUMMY_OBJ.matrix);
+      body.setMatrixAt(i, DUMMY_OBJ.matrix);
+      wings.setMatrixAt(i, DUMMY_OBJ.matrix);
 
-      if (trailMesh) {
-        const trailLen = Math.min(0.6, speed * 0.5) * s.scale;
-        DUMMY_OBJ.position.set(x, y, z);
-        DUMMY_OBJ.rotation.set(0, heading + Math.PI, 0);
-        DUMMY_OBJ.scale.set(trailLen, s.scale, 1);
-        DUMMY_OBJ.updateMatrix();
-        trailMesh.setMatrixAt(i, DUMMY_OBJ.matrix);
-      }
+      const trailLen = Math.min(0.6, speed * 0.5) * s.scale;
+      DUMMY_OBJ.position.set(x, y, z);
+      DUMMY_OBJ.rotation.set(0, heading + Math.PI, 0);
+      DUMMY_OBJ.scale.set(trailLen, s.scale, 1);
+      DUMMY_OBJ.updateMatrix();
+      trail.setMatrixAt(i, DUMMY_OBJ.matrix);
     }
 
-    mesh.instanceMatrix.needsUpdate = true;
-    if (trailMesh) {
-      trailMesh.instanceMatrix.needsUpdate = true;
-      trailMaterial.opacity = 0.18;
-    }
+    body.commit();
+    wings.commit();
+    trail.commit();
   });
 
-  if (!transforms || transforms.length === 0) return null;
+  if (!swarms.length) return null;
 
   return (
     <group>
-      <NonEmptyInstancedMesh
-        ref={meshRef}
-        args={[geometry, [bodyMaterial, wingMaterial], transforms.length]}
-        frustumCulled={false}
-        castShadow
-      />
-      <NonEmptyInstancedMesh
-        ref={trailRef}
-        args={[trailGeometry, trailMaterial, Math.min(transforms.length, MAX_ANIMATED)]}
-        frustumCulled={false}
-      />
+      <group ref={body.anchorRef} />
+      <group ref={wings.anchorRef} />
+      <group ref={trail.anchorRef} />
     </group>
   );
 }

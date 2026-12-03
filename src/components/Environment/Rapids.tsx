@@ -1,52 +1,42 @@
-import React, { useMemo, useRef, useEffect } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { BiomeDecorationProps, BiomeDecorationTransform } from './types';
-import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
 
-const DUMMY_OBJ = new THREE.Object3D();
 const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
+/**
+ * Every segment's rapids chunks in one pool (#595 B.1). Transparent on the
+ * water surface: render order 0.5 like the rock foam, after the water (0)
+ * whatever the whole treadmill's bounds sort against.
+ */
+const RAPIDS_POOL: PoolSpec = { id: 'rapids', renderOrder: 0.5 };
+
+const buildGeometry = () => new THREE.IcosahedronGeometry(0.3, 0);
+
+// The material does not read flowSpeed, so one pool serves every flow.
+const buildMaterial = () =>
+  new THREE.MeshStandardMaterial({
+    color: '#e8f4f8',
+    roughness: 0.4,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.85,
+  });
+
 export default function Rapids({ transforms }: BiomeDecorationProps) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-
-  const geometry = useMemo(() => new THREE.IcosahedronGeometry(0.3, 0), []);
-
-  const material = useMemo(() => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: '#e8f4f8',
-      roughness: 0.4,
-      metalness: 0,
-      transparent: true,
-      opacity: 0.85,
-    });
-    return mat;
-    // Built once: the material does not read flowSpeed (keying on it rebuilt it and
-    // leaked the old one on every flow change).
-  }, []);
-
-  useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh || !transforms || transforms.length === 0) return;
-
-    transforms.forEach((t: BiomeDecorationTransform, i: number) => {
-      DUMMY_OBJ.position.copy(t.position);
-      DUMMY_OBJ.rotation.copy(t.rotation ?? DEFAULT_ROTATION);
-      DUMMY_OBJ.scale.copy(t.scale ?? DEFAULT_SCALE);
-      DUMMY_OBJ.updateMatrix();
-      mesh.setMatrixAt(i, DUMMY_OBJ.matrix);
-    });
-
-    mesh.instanceMatrix.needsUpdate = true;
-  }, [transforms]);
-
-  if (!transforms || transforms.length === 0) return null;
-
-  return (
-    <NonEmptyInstancedMesh
-      ref={meshRef}
-      args={[geometry, material, transforms.length]}
-      frustumCulled={false}
-    />
+  const items = useMemo<PooledItem[]>(
+    () =>
+      (transforms ?? []).map((t: BiomeDecorationTransform) => ({
+        position: t.position,
+        rotation: t.rotation ?? DEFAULT_ROTATION,
+        scale: t.scale ?? DEFAULT_SCALE,
+      })),
+    [transforms],
   );
+
+  if (items.length === 0) return null;
+
+  return <PooledInstances spec={RAPIDS_POOL} geometry={buildGeometry} material={buildMaterial} items={items} />;
 }
