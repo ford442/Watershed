@@ -13,6 +13,7 @@ import { centrelinePilot } from './centreline';
 import { novicePilot } from './novice';
 import type { Pilot } from './pilot';
 import { racerPilot } from './racer';
+import { raftCautiousPolicy, raftNovicePolicy, raftPilot, raftPolicy, raftRacerPolicy } from './raft';
 
 export const PILOT_NAMES = ['cautious', 'centreline', 'racer', 'novice'] as const;
 export type PilotName = (typeof PILOT_NAMES)[number];
@@ -28,8 +29,24 @@ export function isPilotName(name: string): name is PilotName {
   return (PILOT_NAMES as readonly string[]).includes(name);
 }
 
-/** A fresh pilot of `name` over `run`; `seed` varies the pilot's own noise. */
+/**
+ * A fresh pilot of `name` over `run`; `seed` varies the pilot's own noise. The name is a style,
+ * the vehicle the run's: on a raft run `cautious` / `racer` / `novice` are the paddlers of
+ * pilots/raft.ts and `centreline` the plain one (no hazard hold).
+ */
 export function createNamedPilot(name: PilotName, run: HeadlessRun, seed = 0): Pilot {
+  if (run.vehicle === 'raft') {
+    switch (name) {
+      case 'cautious':
+        return raftPilot(run, name, raftCautiousPolicy());
+      case 'centreline':
+        return raftPilot(run, name, raftPolicy({ margin: null }));
+      case 'racer':
+        return raftPilot(run, name, raftRacerPolicy());
+      case 'novice':
+        return raftPilot(run, name, raftNovicePolicy({ seed: seed + 1 }));
+    }
+  }
   switch (name) {
     case 'cautious':
       return cautiousPilot(run);

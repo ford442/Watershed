@@ -89,6 +89,7 @@ describe('headless run vs the browser', () => {
     if (!plan) throw new Error('ghost cannot be replayed');
     const run = await startMeander({
       mapId: plan.mapId,
+      vehicle: plan.vehicle,
       launchHour: plan.launchHour,
       seed: plan.seed,
       conditions: plan.conditions,

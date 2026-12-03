@@ -15,7 +15,10 @@
  *
  * Options:
  *   --map <ids|all>         maps (default all)
- *   --pilot <names|all>     cautious, centreline, racer, novice (default cautious,racer,novice)
+ *   --pilot <names|all>     cautious, centreline, racer, novice (default cautious,racer,novice); on the raft
+ *                           the same names are paddlers (src/sim/headless/pilots/raft.ts)
+ *   --vehicle <v|all>       runner, raft, or all (default: each map's own — the raft on the delta,
+ *                           the runner elsewhere; all = every vehicle the baselines cover on the map)
  *   --hour <n>              launch hour (default 18); --sweep hour=A..B runs each hour in A..B
  *   --seeds <n>             seed indices 0..n-1 per cell for a seeded pilot (the novice's noise; default 1);
  *                           a deterministic pilot runs once per cell whatever --seeds says
@@ -94,6 +97,7 @@ function parseArgs(argv) {
     };
     switch (a) {
       case '--map': opts.map = next(); break;
+      case '--vehicle': opts.vehicle = next(); break;
       case '--pilot': opts.pilot = next(); break;
       case '--hour': opts.hour = Number(next()); break;
       case '--seeds': opts.seeds = Math.max(1, Math.floor(Number(next()))); break;
@@ -135,11 +139,22 @@ function readBaselines() {
     .map((f) => ({ file: f, baseline: JSON.parse(readFileSync(join(BASELINE_DIR, f), 'utf8')) }));
 }
 
-/** The default baseline matrix: every map × the three reference pilots, the campaign defaults. */
+/** The default baseline matrix: every map × its vehicles × the three reference pilots, the campaign defaults. */
 function baselineMatrix(job) {
   const specs = [];
-  for (const map of job.campaignMaps()) for (const pilot of ['cautious', 'racer', 'novice']) specs.push({ map, pilot });
+  for (const map of job.campaignMaps()) {
+    for (const vehicle of job.campaignVehicles(map)) for (const pilot of ['cautious', 'racer', 'novice']) specs.push({ map, vehicle, pilot });
+  }
   return specs;
+}
+
+/** The vehicles `--vehicle` asks for on `map`. */
+function vehiclesFor(job, map, flag) {
+  if (flag === undefined) return [job.defaultHeadlessVehicle(map)];
+  if (flag === 'all') return job.campaignVehicles(map);
+  const list = flag.split(',');
+  for (const v of list) if (v !== 'runner' && v !== 'raft') throw new Error(`unknown vehicle '${v}' (runner, raft, all)`);
+  return list;
 }
 
 async function runPool(specs, workers, onDone) {
@@ -199,9 +214,10 @@ async function main() {
       for (const p of pilots) if (!job.isPilotName(p)) throw new Error(`unknown pilot '${p}' (${job.campaignPilots().join(', ')})`);
       const hours = opts.sweep ? Array.from({ length: opts.sweep[1] - opts.sweep[0] + 1 }, (_, k) => opts.sweep[0] + k) : [opts.hour];
       specs = [];
-      for (const map of maps) for (const pilot of pilots) for (const launchHour of hours) for (let s = 0; s < (job.isSeededPilot(pilot) ? opts.seeds : 1); s += 1) {
+      for (const map of maps) for (const vehicle of vehiclesFor(job, map, opts.vehicle)) for (const pilot of pilots) for (const launchHour of hours) for (let s = 0; s < (job.isSeededPilot(pilot) ? opts.seeds : 1); s += 1) {
         specs.push({
           map,
+          vehicle,
           pilot,
           launchHour,
           seedIndex: s,
@@ -220,7 +236,7 @@ async function main() {
       done += 1;
       if (!opts.json) {
         const what = r.finished ? `finished ${r.timeSec}s` : `${r.stop} at segment ${r.furthestSegment}`;
-        console.error(`[campaign] ${String(done).padStart(String(specs.length).length)}/${specs.length} ${r.map}/${r.pilot} h${r.launchHour} s${r.seedIndex}: ${what}, ${r.deaths.length} deaths (${r.simPerWall}× real time)`);
+        console.error(`[campaign] ${String(done).padStart(String(specs.length).length)}/${specs.length} ${r.map}/${r.vehicle}/${r.pilot} h${r.launchHour} s${r.seedIndex}: ${what}, ${r.deaths.length} deaths (${r.simPerWall}× real time)`);
       }
     });
     const wallSec = (Date.now() - started) / 1000;
@@ -230,7 +246,7 @@ async function main() {
     if (opts.out) {
       mkdirSync(opts.out, { recursive: true });
       for (const r of reports) {
-        const stem = `${r.map}-runner-${r.pilot}-h${String(r.launchHour).padStart(2, '0')}-s${r.seedIndex}`;
+        const stem = `${r.map}-${r.vehicle}-${r.pilot}-h${String(r.launchHour).padStart(2, '0')}-s${r.seedIndex}`;
         const { ghost, ...report } = r;
         if (ghost) writeFileSync(join(opts.out, `${stem}.wsghost`), ghost);
         writeFileSync(join(opts.out, `${stem}.json`), `${JSON.stringify(report, null, 2)}\n`);

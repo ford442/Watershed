@@ -11,7 +11,8 @@
 import { runGameStore } from '../../../systems/GameState';
 import type { SegmentEnvelope } from '../../../systems/map/segmentFrames';
 import { getRecordedSplits } from '../../../systems/ghost/SplitRecorder';
-import { resolveActiveEnvelopeInto } from '../../../vehicles/RunnerVehicle/hooks/runnerAirControl';
+import { resolveActiveEnvelopeInto, resolveActiveRaftEnvelope } from '../../../vehicles/RunnerVehicle/hooks/runnerAirControl';
+import { getVehicleWaterLevel } from '../../../systems/water/vehicleWaterDatum';
 import type { HeadlessRun } from '../createHeadlessRun';
 import { readHeadless, stepHeadless, type HeadlessInput } from '../stepHeadless';
 
@@ -74,7 +75,8 @@ export function runUntil(run: HeadlessRun, input: HeadlessInput, options: RunUnt
     if (wipeout || !state.isWipeout || prev.isWipeout) return;
     const p = run.body.translation();
     const pos = { x: p.x, y: p.y, z: p.z };
-    const env = resolveActiveEnvelopeInto(scratchEnvelope, pos);
+    // The envelope the lifecycle checked: a raft's is depth under the surface it floats on.
+    const env = run.vehicle === 'raft' ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel()) : resolveActiveEnvelopeInto(scratchEnvelope, pos);
     wipeout = {
       frame: run.clock.frame,
       segmentIndex: state.currentSegmentIndex,

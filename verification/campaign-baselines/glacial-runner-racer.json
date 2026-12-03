@@ -3,6 +3,7 @@
   "spec": {
     "map": "glacial",
     "pilot": "racer",
+    "vehicle": "runner",
     "seedIndex": 0,
     "launchHour": 18,
     "conditions": {

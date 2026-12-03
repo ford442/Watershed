@@ -3,6 +3,7 @@
   "spec": {
     "map": "lumber",
     "pilot": "cautious",
+    "vehicle": "runner",
     "seedIndex": 0,
     "launchHour": 18,
     "conditions": {

@@ -93,7 +93,7 @@ describe('summary', () => {
     const hydro = rows[1];
     expect(hydro).toMatchObject({ runs: 3, finished: 2, medianTimeSec: 110, bestTimeSec: 100, deadliest: '7×3 3×1' });
     const table = summaryTable(rows);
-    expect(table.split('\n')[0]).toMatch(/^\| map +\| pilot +\| hour \| finish \| median/);
+    expect(table.split('\n')[0]).toMatch(/^\| map +\| vehicle \| pilot +\| hour \| finish \| median/);
     expect(table).toContain('| 2/3    | 1:50.0 | 1:40.0 |');
   });
 });

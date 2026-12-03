@@ -51,6 +51,10 @@ import { createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
 import { createRunnerSimSystem } from '../../vehicles/RunnerVehicle/runnerSimSystem';
 import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/runnerPhysicsState';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
+import { createRaftSimSystem, type RaftSimSystem } from '../../vehicles/RaftVehicle/raftSimSystem';
+import { createRaftCameraState, type RaftCameraState } from '../../vehicles/RaftVehicle/raftCameraSync';
+import { RAFT_HULL_COLLIDERS } from '../../vehicles/RaftVehicle/raftHull';
+import { computeShelfTrigger, type ShelfTrigger } from '../../vehicles/utils/shelfLaunch';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
 import { enterRun, withRun } from '../core/runScope';
@@ -58,6 +62,7 @@ import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rap
 import { loadHeadlessNative } from './nativeNode';
 import { ObstacleWorld, SegmentWorld } from './segmentWorld';
 import { createHeadlessWater, type HeadlessWater } from './headlessWater';
+import { defaultHeadlessVehicle, type HeadlessVehicle } from './vehicle';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
 import type { InputSource } from '../../input/InputHub';
 
@@ -79,6 +84,13 @@ export interface HeadlessRunOptions {
    * reach them. A pilot that leaves the centreline does.
    */
   obstacleColliders?: boolean;
+  /**
+   * The vehicle (default: the map's own when it allows only one — the delta's raft — else the
+   * runner). The raft runs main-thread physics, the page's `?physicsWorker=0` path: the page's
+   * default hands the body to the Rapier worker, which steps the same raft system and water force
+   * one frame behind (RaftVehicle.tsx).
+   */
+  vehicle?: HeadlessVehicle;
 }
 
 /** How a headless run's treadmill ended, if it did. */
@@ -105,6 +117,12 @@ export interface HeadlessRun {
   readonly water: HeadlessWater;
   readonly native: WatershedNativeModule;
   readonly runnerState: ReturnType<typeof createRunnerPhysicsState>;
+  /** The vehicle this run drives. */
+  readonly vehicle: HeadlessVehicle;
+  /** The raft's SimCore system (its state: stamina, tipping, buoyancy), on a raft run. */
+  readonly raft: RaftSimSystem | null;
+  /** The raft camera's follow state, on a raft run. */
+  readonly raftCamera: RaftCameraState | null;
   /** The page's clock for a stepped run: frames taken, and R3F's `elapsedTime` after the last. */
   readonly clock: { frame: number; simTimeSec: number; elapsed: number };
   /** The source stepHeadless last registered with the hub. */
@@ -124,6 +142,33 @@ function createCamera(): THREE.PerspectiveCamera {
   camera.position.set(0, 10, -10);
   camera.updateMatrixWorld();
   return camera;
+}
+
+/**
+ * RaftVehicle.tsx's body: dynamic, damped, the hull's two cuboids (raftHull.ts) with the
+ * `restitution={0.4}` `<RigidBody>` hands its child colliders; then the mount effect's spawn
+ * placement and its small upward kick. Its `mass={150}` is not applied: @react-three/rapier 2.x
+ * strips `mass` from the props a rigid body passes its colliders and never sets it on the body, so
+ * the page's raft weighs what its cuboids do at density 1 (~2.6 kg) — the scale the water force's
+ * `WATER_FORCE_IMPULSE_SCALE` is written for. So does this one.
+ */
+function createRaftBody(world: RAPIER.World): RAPIER.RigidBody {
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
+  const [x, y, z] = PLAYER_SPAWN.position;
+  body.setTranslation({ x, y, z }, false);
+  body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, false);
+  body.setLinearDamping(2.0);
+  body.setAngularDamping(2.5);
+  body.userData = { isPlayer: true };
+  for (const c of RAFT_HULL_COLLIDERS) {
+    const desc = RAPIER.ColliderDesc.cuboid(c.halfExtents[0], c.halfExtents[1], c.halfExtents[2])
+      .setTranslation(c.position[0], c.position[1], c.position[2]);
+    world.createCollider(desc, body).setRestitution(0.4);
+  }
+  // mountRaftSession: at spawn, then a nudge off whatever it was created on.
+  body.setTranslation({ x, y, z }, true);
+  body.applyImpulse({ x: 0, y: 2, z: 0 }, true);
+  return body;
 }
 
 /** <Physics gravity={[0, PHYSICS.GRAVITY, 0]}> with the library's defaults (react-three-rapier). */
@@ -194,11 +239,13 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
 function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: WatershedNativeModule): HeadlessRun {
   const quality = options.quality ?? 'medium';
   const map = getMapDefinition(options.mapId);
+  const vehicle = options.vehicle ?? defaultHeadlessVehicle(options.mapId);
   const store = runGameStore(ctx.run).hook;
   const { sim, events } = ctx;
 
   store.getState().setSettings({ quality });
-  setVehicleOverride('runner');
+  setVehicleOverride(vehicle);
+  store.getState().setVehicleType(vehicle);
   setProceduralSeedOverride(options.seed ?? null);
 
   // --- The run, as handleStart starts it ----------------------------------
@@ -221,9 +268,10 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
 
   // --- Physics ------------------------------------------------------------
   const world = createWorld();
-  const body = createPlayerBody(world);
+  const body = vehicle === 'raft' ? createRaftBody(world) : createPlayerBody(world);
   const camera = createCamera();
   const runnerState = createRunnerPhysicsState();
+  const shelfTriggerRef: { current: ShelfTrigger | null } = { current: null };
   const segmentWorld = new SegmentWorld(world, RAPIER);
   const obstacles = options.obstacleColliders ? new ObstacleWorld(world, RAPIER) : null;
 
@@ -336,6 +384,10 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       if (Object.keys(points).length > 0) store.getState().setSpawnPoints(points);
     }),
     events.on('watershed-run-reset', () => sim.reset()),
+    // RaftVehicle's mount: the waterfall shelf's trigger from segment 14's spawn point.
+    events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
+      if (segmentIndex === 14) shelfTriggerRef.current = computeShelfTrigger(spawnPoint);
+    }),
   ];
   initSplitRecordingListener();
 
@@ -344,7 +396,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   dirty = false;
 
   // --- Water --------------------------------------------------------------
-  const water = createHeadlessWater(native, quality, body as unknown as RapierBody);
+  const water = createHeadlessWater(native, quality, body as unknown as RapierBody, vehicle);
 
   // --- SimCore: the page's list, the world step, the runner ----------------
   const stages = {
@@ -361,17 +413,31 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       world.step(eventQueue);
     }),
   );
-  sim.register(
-    createRunnerSimSystem({
-      world: world as unknown as RapierWorld,
-      rapier: RAPIER as unknown as RapierNamespace,
+  // One vehicle is mounted at a time (VehicleMount): the runner's step, or the raft's.
+  let raft: RaftSimSystem | null = null;
+  if (vehicle === 'raft') {
+    raft = createRaftSimSystem({
       getBody: () => body as unknown as RapierBody,
-      camera,
-      vehicleState: runnerState,
       shelfLaunchFiredRef: { current: false },
-      shelfTriggerRef: { current: null },
-    }),
-  );
+      shelfTriggerRef,
+      worker: null,
+    });
+    // mountRaftSession: the tipping reset's first safe position is the spawn.
+    raft.state.tippingState.current.lastSafePosition.copy(body.translation());
+    sim.register(raft);
+  } else {
+    sim.register(
+      createRunnerSimSystem({
+        world: world as unknown as RapierWorld,
+        rapier: RAPIER as unknown as RapierNamespace,
+        getBody: () => body as unknown as RapierBody,
+        camera,
+        vehicleState: runnerState,
+        shelfLaunchFiredRef: { current: false },
+        shelfTriggerRef: { current: null },
+      }),
+    );
+  }
   // TrackManager's `useVehicleTunerSim` (#577 A.2): the tuner right after the vehicle step.
   sim.register(
     createVehicleTunerSimSystem({
@@ -400,6 +466,9 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     water,
     native,
     runnerState,
+    vehicle,
+    raft,
+    raftCamera: vehicle === 'raft' ? createRaftCameraState() : null,
     clock: { frame: 0, simTimeSec: 0, elapsed: 0 },
     input: null,
     get finish() {

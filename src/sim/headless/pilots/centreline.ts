@@ -289,3 +289,54 @@ export function centrelinePolicy(options: CentrelineOptions = {}): PilotPolicy {
 export function centrelinePilot(run: HeadlessRun, options: CentrelineOptions = {}): Pilot {
   return createPilot(run, 'centreline', centrelinePolicy(options));
 }
+
+/** Where a body is on the live centreline: polyline segment `i`, fraction `t`, the floor's height there. */
+export interface CentrelineFix {
+  i: number;
+  t: number;
+  floorY: number;
+}
+
+/**
+ * The same pursuit geometry for another vehicle's policy (the raft's): the live centreline as a
+ * polyline, the body's place on it, and points ahead along it. One per policy (it keeps a cursor).
+ */
+export interface CentrelineTracker {
+  /** Place `view` on the centreline; null while the treadmill has published too little. */
+  locate(view: Pick<PilotView, 'frames' | 'x' | 'z'>): CentrelineFix | null;
+  /** The point `distance` m of horizontal arclength down the line from `fix`. */
+  ahead(fix: CentrelineFix, distance: number, out: { x: number; y: number; z: number }): void;
+}
+
+export function createCentrelineTracker(): CentrelineTracker {
+  const state: ChainState = {
+    points: [],
+    source: null,
+    cursor: 0,
+    sprinting: false,
+    stuck: 0,
+    gaps: [],
+    jumped: new Set(),
+    gapHold: 0,
+  };
+  const fix: CentrelineFix = { i: 0, t: 0, floorY: 0 };
+  return {
+    locate(view) {
+      if (view.frames !== state.source) rebuild(state, view.frames);
+      const { points } = state;
+      if (points.length < 2) return null;
+      let found = nearest(points, state.cursor - SEARCH_BEHIND, state.cursor + SEARCH_AHEAD, view.x, view.z);
+      if (found.d2 > LOST_DISTANCE * LOST_DISTANCE) found = nearest(points, 0, points.length - 2, view.x, view.z);
+      state.cursor = found.i;
+      const a = points[found.i];
+      const b = points[found.i + 1];
+      fix.i = found.i;
+      fix.t = found.t;
+      fix.floorY = a.y + (b.y - a.y) * found.t;
+      return fix;
+    },
+    ahead(at, distance, out) {
+      walk(state.points, at.i, at.t, distance, out);
+    },
+  };
+}

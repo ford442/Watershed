@@ -19,6 +19,7 @@ import { isPilotName, isSeededPilot, PILOT_NAMES } from '../pilots/registry';
 import { baselineName, baselineOf, compareToBaseline, type Baseline } from '../report/baseline';
 import { runReport, type RunReport, type RunSpec } from '../report/runReport';
 import { applyTunables, readTunable } from '../report/tunables';
+import { campaignVehicles, defaultHeadlessVehicle } from '../vehicle';
 
 // run-state: session — the worker's one WASM module, shared by its runs (each run has its own context)
 let native: WatershedNativeModule | null = null;
@@ -39,12 +40,13 @@ export function checkOverrides(overrides: Record<string, number>): Record<string
 
 export const campaignMaps = mapRegistryIds;
 export const campaignPilots = (): string[] => [...PILOT_NAMES];
-export { isPilotName, isSeededPilot, baselineName, baselineOf, compareToBaseline };
+export { isPilotName, isSeededPilot, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };
 export type { Baseline, RunReport, RunSpec };
 
-/** One row of the summary: a (map, pilot, hour, overrides) cell over its seeds. */
+/** One row of the summary: a (map, vehicle, pilot, hour) cell over its seeds. */
 export interface SummaryRow {
   map: string;
+  vehicle: string;
   pilot: string;
   hour: number;
   runs: number;
@@ -65,11 +67,11 @@ const median = (xs: number[]): number | null => {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
 
-/** Group reports by (map, pilot, hour) — seeds fold together. */
+/** Group reports by (map, vehicle, pilot, hour) — seeds fold together. */
 export function summarize(reports: RunReport[]): SummaryRow[] {
   const groups = new Map<string, RunReport[]>();
   for (const r of reports) {
-    const key = `${r.map}\u0000${r.pilot}\u0000${r.launchHour}`;
+    const key = `${r.map}\u0000${r.vehicle}\u0000${r.pilot}\u0000${r.launchHour}`;
     const list = groups.get(key) ?? [];
     list.push(r);
     groups.set(key, list);
@@ -89,6 +91,7 @@ export function summarize(reports: RunReport[]): SummaryRow[] {
     const sim = list.reduce((n, r) => n + r.steps / 60, 0);
     rows.push({
       map: first.map,
+      vehicle: first.vehicle,
       pilot: first.pilot,
       hour: first.launchHour,
       runs: list.length,
@@ -101,7 +104,13 @@ export function summarize(reports: RunReport[]): SummaryRow[] {
     });
   }
   const mapOrder = mapRegistryIds() as string[];
-  rows.sort((a, b) => mapOrder.indexOf(a.map) - mapOrder.indexOf(b.map) || a.pilot.localeCompare(b.pilot) || a.hour - b.hour);
+  rows.sort(
+    (a, b) =>
+      mapOrder.indexOf(a.map) - mapOrder.indexOf(b.map) ||
+      b.vehicle.localeCompare(a.vehicle) ||
+      a.pilot.localeCompare(b.pilot) ||
+      a.hour - b.hour,
+  );
   return rows;
 }
 
@@ -114,9 +123,10 @@ const clock = (sec: number | null): string => {
 
 /** The summary as a Markdown table (what the terminal prints and the CI posts). */
 export function summaryTable(rows: SummaryRow[]): string {
-  const head = ['map', 'pilot', 'hour', 'finish', 'median', 'best', 'deaths', 'deadliest segments', 'sim×'];
+  const head = ['map', 'vehicle', 'pilot', 'hour', 'finish', 'median', 'best', 'deaths', 'deadliest segments', 'sim×'];
   const body = rows.map((r) => [
     r.map,
+    r.vehicle,
     r.pilot,
     String(r.hour).padStart(2, '0'),
     `${r.finished}/${r.runs}`,

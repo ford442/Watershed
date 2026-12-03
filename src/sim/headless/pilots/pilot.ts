@@ -1,5 +1,5 @@
 /**
- * pilot.ts — a headless driver for the runner (#556 C).
+ * pilot.ts — a headless driver for the runner or the raft (#556 C, #577 C.2).
  *
  * A pilot is a `HeadlessInput` (what `stepHeadless` already takes): an `InputSource` the hub
  * polls, plus the camera heading it holds. It differs from a script in one way: it reads the
@@ -53,6 +53,10 @@ export interface PilotView {
   vz: number;
   /** Horizontal speed, m/s. */
   speed: number;
+  /** Which way the vehicle's nose points, as a yaw (0 = −Z; the raft's hull, as the player watches it). */
+  heading: number;
+  /** How fast it turns, rad/s (positive turns toward −X, as `yaw`). */
+  yawRate: number;
   /** Sprint stamina, 0..1 (`useGameStore.sprintStamina`). */
   stamina: number;
   /** The store's current segment index. */
@@ -67,7 +71,7 @@ export interface PilotView {
   hazards: readonly LiveHazard[];
 }
 
-/** What a policy writes: one frame of the runner's controls. */
+/** What a policy writes: one frame of the controls (the raft reads the paddles, the runner the rest). */
 export interface PilotCommand {
   /** Strafe axis, −1..1 (pressed beyond the hub's threshold). */
   moveX: number;
@@ -79,6 +83,9 @@ export interface PilotCommand {
   yaw: number;
   /** Camera pitch, radians. */
   pitch: number;
+  /** Raft paddles (Q / E, LT / RT), 0..1; optional — a runner policy leaves them unset (0). */
+  paddleL?: number;
+  paddleR?: number;
 }
 
 export type PilotPolicy = (view: PilotView, out: PilotCommand) => void;
@@ -100,6 +107,8 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
     x: 0, y: 0, z: 0,
     vx: 0, vy: 0, vz: 0,
     speed: 0,
+    heading: 0,
+    yawRate: 0,
     stamina: 1,
     segmentIndex: 0,
     frame: 0,
@@ -123,6 +132,12 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
       view.vy = v.y;
       view.vz = v.z;
       view.speed = Math.sqrt(v.x * v.x + v.z * v.z);
+      // The nose: −Z rotated by the body (the runner's capsule is upright and never turns: 0).
+      const q = run.body.rotation();
+      const fx = -2 * (q.x * q.z + q.w * q.y);
+      const fz = -(1 - 2 * (q.x * q.x + q.y * q.y));
+      view.heading = yawToward(fx, fz);
+      view.yawRate = run.body.angvel().y;
       view.stamina = store.sprintStamina;
       view.segmentIndex = store.currentSegmentIndex;
       view.frame = run.clock.frame;
@@ -139,6 +154,8 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
       out.moveX = command.moveX;
       out.moveY = command.moveY;
       out.buttons = command.buttons;
+      out.paddleL = command.paddleL ?? 0;
+      out.paddleR = command.paddleR ?? 0;
     },
     dispose() {},
   };

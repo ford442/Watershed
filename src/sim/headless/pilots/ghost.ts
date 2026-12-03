@@ -5,7 +5,7 @@
  * `?replay=` plays. As a pilot it is `scriptedHeadlessInput(script)` unchanged — it reads nothing
  * from the run — so the campaign pin (headless.campaign.test.ts) is reproduced through the same
  * `runUntil` every other pilot uses. The plan carries what the run must be created with (map,
- * launch hour, seed, conditions): the ghost only replays on the day it was recorded on.
+ * launch hour, seed, conditions, vehicle): the ghost only replays on the day it was recorded on.
  */
 import { replayPlanFromFile, type ReplayPlan } from '../../../input/replay';
 import type { WsGhostFile } from '../../../systems/ghost/ghostExport';

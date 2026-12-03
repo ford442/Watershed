@@ -1,0 +1,17 @@
+{
+  "what": "The page's own numbers for verification/fixtures/input/meander_run.json on each map (pnpm preview, ?screenshot=1&input=script:…&map=<id>, stepScripted(60) until the segment-3 split or 40 s; launch hour 6, the page's default). The delta ran with &vehicle=runner. Pinned by src/sim/headless/browserPins.campaign.test.ts.",
+  "pins": {
+    "delta": {
+      "exact": true,
+      "splits": [[0, 0], [1, 5300], [2, 12600], [3, 17400]],
+      "checksums": ["d5e3c1c5", "aca30285", "0cac8de0", "a35e93e5"],
+      "pos": [7.524206161499023, -35.933746337890625, -271.2658996582031]
+    },
+    "hydro": {
+      "exact": false,
+      "splits": [[0, 0], [1, 5300]],
+      "checksums": ["d5e3c1c5", "08bae44f"],
+      "pos": [33.936492919921875, null, null]
+    }
+  }
+}
