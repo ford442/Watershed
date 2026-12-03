@@ -36,6 +36,7 @@
     "test": "node scripts/check-install-fresh.mjs && vitest run --project unit",
     "test:perf": "vitest run --project perf",
     "test:campaign": "vitest run --project campaign",
+    "campaign": "node scripts/campaign.mjs",
     "test:watch": "vitest --project unit",
     "test:visual-smoke": "node verification/visual_smoke.mjs",
     "test:visual-smoke:update": "UPDATE_BASELINES=1 node verification/visual_smoke.mjs",
@@ -106,6 +107,7 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2",
     "vite": "^7.3.1",
+    "vite-node": "3.2.4",
     "vitest": "^3.2.4"
   }
 }

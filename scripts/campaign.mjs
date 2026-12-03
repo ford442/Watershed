@@ -1,0 +1,268 @@
+#!/usr/bin/env node
+/**
+ * pnpm campaign — the balance lab (#577 E).
+ *
+ * Runs headless runs (src/sim/headless/report/runReport.ts) over a matrix of maps × pilots ×
+ * launch hours × seeds, fanned out over `worker_threads`, and prints a table: finish rate,
+ * median / best time, deaths and the deadliest segments. Every run is deterministic, so a table
+ * before and after a gameplay change is the change's measured effect.
+ *
+ *   pnpm campaign --map all --pilot racer,novice
+ *   pnpm campaign --map hydro --pilot cautious --sweep hour=0..23
+ *   pnpm campaign --map meander --pilot racer --set MOVEMENT.SLIDE_SPEED_BOOST=1.2 --seeds 3
+ *   pnpm campaign --baselines            # every committed baseline, compared (exit 1 on a diff)
+ *   pnpm campaign --baselines --write    # re-record them (a deliberate act in a gameplay PR)
+ *
+ * Options:
+ *   --map <ids|all>         maps (default all)
+ *   --pilot <names|all>     cautious, centreline, racer, novice (default cautious,racer,novice)
+ *   --hour <n>              launch hour (default 18); --sweep hour=A..B runs each hour in A..B
+ *   --seeds <n>             seed indices 0..n-1 per cell for a seeded pilot (the novice's noise; default 1);
+ *                           a deterministic pilot runs once per cell whatever --seeds says
+ *   --set KEY=VALUE         override a tunable for every run (repeatable; report/tunables.ts)
+ *   --max-frames <n>        per-run cap (default 40000)
+ *   --workers <n>           worker threads (default: available cores, capped by the job count)
+ *   --json                  print the reports as JSON instead of the table
+ *   --out <dir>             write every report (and summary.md / summary.json) there
+ *   --ghosts                with --out: also write each run's .wsghost (plays in the browser with ?replay=)
+ *   --baselines [--write]   run / re-record verification/campaign-baselines/
+ *
+ * TypeScript is loaded with vite-node over the repo's vite config — the loader vitest uses for
+ * `pnpm test:campaign` — so a campaign run and a campaign test run the same modules.
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const JOB_MODULE = 'src/sim/headless/campaign/campaignJob.ts';
+const BASELINE_DIR = join(root, 'verification/campaign-baselines');
+
+/** vite-node over the repo's vite config: `import('<ts>')` in plain Node. */
+async function loadTs(path) {
+  const { createServer } = await import('vite');
+  const { ViteNodeServer } = await import('vite-node/server');
+  const { ViteNodeRunner } = await import('vite-node/client');
+  const server = await createServer({
+    root,
+    configFile: join(root, 'vite.config.ts'),
+    logLevel: 'error',
+    server: { hmr: false, watch: null, preTransformRequests: false },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    clearScreen: false,
+  });
+  await server.pluginContainer.buildStart({});
+  // As vitest.config.ts: the emscripten glue loads as Node loads it (its own `new URL(…, import.meta.url)`).
+  const node = new ViteNodeServer(server, { deps: { external: [/watershed_native\.js$/, /node_modules/] } });
+  const runner = new ViteNodeRunner({
+    root: server.config.root,
+    base: server.config.base,
+    fetchModule: (id) => node.fetchModule(id),
+    resolveId: (id, importer) => node.resolveId(id, importer),
+  });
+  const mod = await runner.executeFile(join(root, path));
+  return { mod, close: () => server.close() };
+}
+
+// ─── Worker ────────────────────────────────────────────────────────────────
+if (!isMainThread) {
+  const { mod } = await loadTs(JOB_MODULE);
+  parentPort.on('message', async (msg) => {
+    if (msg.type === 'stop') process.exit(0);
+    try {
+      const report = await mod.runJob(msg.spec);
+      parentPort.postMessage({ type: 'report', id: msg.id, report });
+    } catch (error) {
+      parentPort.postMessage({ type: 'error', id: msg.id, error: String(error?.stack ?? error) });
+    }
+  });
+  parentPort.postMessage({ type: 'ready' });
+} else {
+  await main();
+}
+
+function parseArgs(argv) {
+  const opts = { set: {}, map: 'all', pilot: 'cautious,racer,novice', hour: 18, seeds: 1, json: false, write: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    const next = () => {
+      const v = argv[++i];
+      if (v === undefined) throw new Error(`${a} needs a value`);
+      return v;
+    };
+    switch (a) {
+      case '--map': opts.map = next(); break;
+      case '--pilot': opts.pilot = next(); break;
+      case '--hour': opts.hour = Number(next()); break;
+      case '--seeds': opts.seeds = Math.max(1, Math.floor(Number(next()))); break;
+      case '--max-frames': opts.maxFrames = Math.floor(Number(next())); break;
+      case '--workers': opts.workers = Math.max(1, Math.floor(Number(next()))); break;
+      case '--out': opts.out = resolve(next()); break;
+      case '--json': opts.json = true; break;
+      case '--ghosts': opts.ghosts = true; break;
+      case '--baselines': opts.baselines = true; break;
+      case '--write': opts.write = true; break;
+      case '--sweep': {
+        const m = /^hour=(\d+)\.\.(\d+)$/.exec(next());
+        if (!m) throw new Error('--sweep takes hour=A..B');
+        opts.sweep = [Number(m[1]), Number(m[2])];
+        break;
+      }
+      case '--set': {
+        const [key, value] = next().split('=');
+        if (!key || value === undefined || !Number.isFinite(Number(value))) throw new Error(`--set KEY=NUMBER, got '${argv[i]}'`);
+        opts.set[key] = Number(value);
+        break;
+      }
+      case '-h':
+      case '--help':
+        opts.help = true;
+        break;
+      default:
+        throw new Error(`unknown option ${a} (--help)`);
+    }
+  }
+  return opts;
+}
+
+function readBaselines() {
+  if (!existsSync(BASELINE_DIR)) return [];
+  return readdirSync(BASELINE_DIR)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .map((f) => ({ file: f, baseline: JSON.parse(readFileSync(join(BASELINE_DIR, f), 'utf8')) }));
+}
+
+/** The default baseline matrix: every map × the three reference pilots, the campaign defaults. */
+function baselineMatrix(job) {
+  const specs = [];
+  for (const map of job.campaignMaps()) for (const pilot of ['cautious', 'racer', 'novice']) specs.push({ map, pilot });
+  return specs;
+}
+
+async function runPool(specs, workers, onDone) {
+  const reports = new Array(specs.length);
+  let next = 0;
+  let failed = null;
+  const url = pathToFileURL(fileURLToPath(import.meta.url));
+  await Promise.all(
+    Array.from({ length: workers }, () => new Promise((resolveWorker, rejectWorker) => {
+      const worker = new Worker(url);
+      const feed = () => {
+        if (failed || next >= specs.length) {
+          worker.postMessage({ type: 'stop' });
+          return;
+        }
+        const id = next++;
+        worker.postMessage({ type: 'run', id, spec: specs[id] });
+      };
+      worker.on('message', (msg) => {
+        if (msg.type === 'ready') return feed();
+        if (msg.type === 'error') {
+          failed = new Error(`${JSON.stringify(specs[msg.id])}\n${msg.error}`);
+          worker.postMessage({ type: 'stop' });
+          return;
+        }
+        reports[msg.id] = msg.report;
+        onDone(msg.report);
+        feed();
+      });
+      worker.on('error', rejectWorker);
+      worker.on('exit', () => (failed ? rejectWorker(failed) : resolveWorker()));
+    })),
+  );
+  return reports;
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.help) {
+    const text = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+    console.log(text.slice(text.indexOf('/**') + 3, text.indexOf('*/')).replace(/^ \* ?/gm, ''));
+    return;
+  }
+  const { mod: job, close } = await loadTs(JOB_MODULE);
+  try {
+    let specs;
+    let baselines = null;
+    if (opts.baselines) {
+      baselines = opts.write ? null : readBaselines();
+      specs = opts.write ? baselineMatrix(job) : baselines.map((b) => b.baseline.spec);
+      if (specs.length === 0) throw new Error(`no baselines in ${BASELINE_DIR} (record them with --baselines --write)`);
+    } else {
+      job.checkOverrides(opts.set);
+      const maps = opts.map === 'all' ? job.campaignMaps() : opts.map.split(',');
+      for (const m of maps) if (!job.campaignMaps().includes(m)) throw new Error(`unknown map '${m}' (${job.campaignMaps().join(', ')})`);
+      const pilots = opts.pilot === 'all' ? job.campaignPilots() : opts.pilot.split(',');
+      for (const p of pilots) if (!job.isPilotName(p)) throw new Error(`unknown pilot '${p}' (${job.campaignPilots().join(', ')})`);
+      const hours = opts.sweep ? Array.from({ length: opts.sweep[1] - opts.sweep[0] + 1 }, (_, k) => opts.sweep[0] + k) : [opts.hour];
+      specs = [];
+      for (const map of maps) for (const pilot of pilots) for (const launchHour of hours) for (let s = 0; s < (job.isSeededPilot(pilot) ? opts.seeds : 1); s += 1) {
+        specs.push({
+          map,
+          pilot,
+          launchHour,
+          seedIndex: s,
+          ...(Object.keys(opts.set).length ? { overrides: opts.set } : {}),
+          ...(opts.maxFrames ? { maxFrames: opts.maxFrames } : {}),
+          ...(opts.ghosts ? { exportGhost: true } : {}),
+        });
+      }
+    }
+
+    const workers = Math.min(opts.workers ?? availableParallelism(), specs.length);
+    const started = Date.now();
+    let done = 0;
+    if (!opts.json) console.error(`[campaign] ${specs.length} runs on ${workers} workers`);
+    const reports = await runPool(specs, workers, (r) => {
+      done += 1;
+      if (!opts.json) {
+        const what = r.finished ? `finished ${r.timeSec}s` : `${r.stop} at segment ${r.furthestSegment}`;
+        console.error(`[campaign] ${String(done).padStart(String(specs.length).length)}/${specs.length} ${r.map}/${r.pilot} h${r.launchHour} s${r.seedIndex}: ${what}, ${r.deaths.length} deaths (${r.simPerWall}× real time)`);
+      }
+    });
+    const wallSec = (Date.now() - started) / 1000;
+    const rows = job.summarize(reports);
+    const table = job.summaryTable(rows);
+
+    if (opts.out) {
+      mkdirSync(opts.out, { recursive: true });
+      for (const r of reports) {
+        const stem = `${r.map}-runner-${r.pilot}-h${String(r.launchHour).padStart(2, '0')}-s${r.seedIndex}`;
+        const { ghost, ...report } = r;
+        if (ghost) writeFileSync(join(opts.out, `${stem}.wsghost`), ghost);
+        writeFileSync(join(opts.out, `${stem}.json`), `${JSON.stringify(report, null, 2)}\n`);
+      }
+      writeFileSync(join(opts.out, 'summary.json'), `${JSON.stringify(rows, null, 2)}\n`);
+      writeFileSync(join(opts.out, 'summary.md'), `${table}\n`);
+    }
+
+    if (opts.ghosts && !opts.out) console.error('[campaign] --ghosts needs --out <dir>; no ghost written');
+    if (opts.json) console.log(JSON.stringify(reports.map(({ ghost: _ghost, ...r }) => r), null, 2));
+    else console.log(`\n${table}\n\n${specs.length} runs in ${wallSec.toFixed(1)} s wall`);
+
+    if (opts.baselines && opts.write) {
+      mkdirSync(BASELINE_DIR, { recursive: true });
+      for (let i = 0; i < specs.length; i += 1) {
+        const file = join(BASELINE_DIR, job.baselineName(specs[i]));
+        writeFileSync(file, `${JSON.stringify(job.baselineOf(specs[i], reports[i]), null, 2)}\n`);
+      }
+      console.error(`[campaign] wrote ${specs.length} baselines to ${BASELINE_DIR}`);
+    } else if (baselines) {
+      const diffs = baselines.flatMap((b, i) => job.compareToBaseline(b.baseline, reports[i]));
+      if (opts.out) writeFileSync(join(opts.out, 'baseline-diff.md'), diffs.length ? `${diffs.map((d) => `- ${d}`).join('\n')}\n` : 'No change against the committed baselines.\n');
+      if (diffs.length) {
+        console.error(`\n[campaign] ${diffs.length} change(s) against verification/campaign-baselines/:`);
+        for (const d of diffs) console.error(`  - ${d}`);
+        console.error('  A deliberate change re-records them in the same PR: pnpm campaign --baselines --write');
+        process.exitCode = 1;
+      } else {
+        console.error(`[campaign] all ${baselines.length} baselines match`);
+      }
+    }
+  } finally {
+    await close();
+  }
+}

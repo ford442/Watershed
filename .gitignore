@@ -22,6 +22,8 @@ emscripten/compile_commands.json
 
 # Ephemeral verification harness outputs
 verification/output/
+# `pnpm campaign --out campaign-reports` (the CI balance step's artifact)
+/campaign-reports/
 
 .aider*
 build-analyze/

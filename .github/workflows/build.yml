@@ -463,6 +463,39 @@ jobs:
         run: pnpm test:campaign
         timeout-minutes: 10
 
+      # #577 D: every committed balance baseline (verification/campaign-baselines/: 5 maps x
+      # cautious / racer / novice) run on worker threads and compared. A gameplay change that
+      # moves a finish time past 5 %, a death, or stops a pilot finishing fails here with one
+      # line per change; a deliberate one re-records them in the same PR
+      # (`pnpm campaign --baselines --write`). The table and the diff go to the job summary and
+      # the reports to an artifact.
+      - name: Balance baselines
+        run: pnpm campaign --baselines --out campaign-reports
+        timeout-minutes: 10
+
+      - name: Balance summary
+        if: always()
+        run: |
+          if [ -f campaign-reports/summary.md ]; then
+            {
+              echo '### Headless campaign: balance'
+              echo
+              cat campaign-reports/summary.md
+              echo
+              echo '#### Against verification/campaign-baselines/'
+              echo
+              cat campaign-reports/baseline-diff.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload balance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campaign-reports
+          path: campaign-reports/
+          if-no-files-found: ignore
+
   build-with-emscripten:
     name: Build with Emscripten
     runs-on: ubuntu-latest

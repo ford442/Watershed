@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "spec": {
+    "map": "lumber",
+    "pilot": "cautious",
+    "seedIndex": 0,
+    "launchHour": 18,
+    "conditions": {
+      "temperature": 0,
+      "snowpackIndex": 0.3
+    },
+    "quality": "medium",
+    "obstacleColliders": true,
+    "maxDeaths": 5,
+    "maxFrames": 40000,
+    "stallSec": 90
+  },
+  "expect": {
+    "finished": false,
+    "stop": "gave-up",
+    "timeSec": null,
+    "finishSegment": null,
+    "furthestSegment": 37,
+    "deaths": 5,
+    "deathsBySegment": {
+      "37": 5
+    },
+    "respawns": 4,
+    "hazards": {
+      "telegraphed": 0,
+      "activated": 0,
+      "hits": 0,
+      "survived": 0
+    }
+  },
+  "tolerance": {
+    "timePct": 5
+  }
+}

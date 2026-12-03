@@ -7,7 +7,7 @@
  * sprint — and back off if already inside the margin's inner half. Once the
  * hazard is spent the pilot carries on down the centreline.
  *
- * It reads what the HUD shows the player (`hazardLive`: the phase, the anchor,
+ * It reads what the HUD shows the player (`view.hazards`: the phase, the anchor,
  * the reach), nothing a player could not see. The pair "this pilot survives,
  * the plain centreline pilot does not" is the dam release's acceptance; until a
  * pilots issue ships a policy library, the pair is this wrapper and the plain
@@ -15,7 +15,7 @@
  *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
-import { getLiveHazards } from '../../../systems/hazards/hazardLive';
+import type { LiveHazard } from '../../../systems/hazards/hazardLive';
 import { centrelinePolicy, type CentrelineOptions } from './centreline';
 import { createPilot, type Pilot, type PilotPolicy } from './pilot';
 import type { HeadlessRun } from '../createHeadlessRun';
@@ -26,8 +26,8 @@ export interface CautiousOptions extends CentrelineOptions {
 }
 
 /** The telegraphing or active hazard whose reach (plus `margin`) covers (x, z), as distance and reach; null for none. */
-function heldBy(x: number, z: number, margin: number): { distance: number; reach: number } | null {
-  for (const hazard of getLiveHazards()) {
+function heldBy(hazards: readonly LiveHazard[], x: number, z: number, margin: number): { distance: number; reach: number } | null {
+  for (const hazard of hazards) {
     if (hazard.phase === 'armed' || !hazard.anchor) continue;
     const distance = Math.hypot(x - hazard.anchor[0], z - hazard.anchor[2]);
     const reach = hazard.radius + margin;
@@ -42,7 +42,7 @@ export function cautiousPolicy(options: CautiousOptions = {}): PilotPolicy {
   const pursue = centrelinePolicy(options);
   return (view, out) => {
     pursue(view, out);
-    const held = heldBy(view.x, view.z, margin);
+    const held = heldBy(view.hazards, view.x, view.z, margin);
     if (!held) return;
     // Hold: keep facing downstream (the pursuit's yaw), drop the push and the
     // sprint, and step back while inside the inner half of the margin.

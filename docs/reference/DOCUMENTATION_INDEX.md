@@ -30,6 +30,7 @@
 | [`CODE_HEALTH_GUIDE.md`](./CODE_HEALTH_GUIDE.md) | Shader injection, geometry validation, red flags |
 | [`ALLOCATION_BASELINE.md`](./ALLOCATION_BASELINE.md) | Per-frame allocation profile, lint inventory, CI warning ratchet |
 | [`RUN_CONTEXT.md`](./RUN_CONTEXT.md) | A run as a value (#593): `defineRunState` slots, which run is active, the `check-run-state` ratchet and what stays per session |
+| [`BALANCE.md`](./BALANCE.md) | The balance lab (#577): `pnpm campaign` sweeps, run reports, pilots, the committed baselines and the rule for gameplay PRs |
 | [`TRACE.md`](./TRACE.md) | `?trace=1` / F3 → Record: one Perfetto timeline over every thread; the `test:perf-trace` p95 gate |
 
 ### Rendering & WASM

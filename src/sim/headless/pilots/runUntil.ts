@@ -36,6 +36,8 @@ export interface RunUntilOptions {
   maxFrames: number;
   /** Extra stop condition, checked after every batch. */
   until?: (run: HeadlessRun) => boolean;
+  /** Called after every batch, before the stop checks (a report's sampler). */
+  onBatch?: (run: HeadlessRun, frames: number) => void;
   /** Frames per batch (default 60). */
   batch?: number;
   /** Passed to `stepHeadless` (default 60, the smokes' cadence). */
@@ -91,6 +93,7 @@ export function runUntil(run: HeadlessRun, input: HeadlessInput, options: RunUnt
     while (stop === 'maxFrames' && frames < options.maxFrames) {
       const n = Math.min(batch, options.maxFrames - frames);
       frames += stepHeadless(run, n, input, { commitEvery });
+      options.onBatch?.(run, n);
       if (run.finish) stop = 'finished';
       else if (useGameStore.getState().isWipeout) stop = 'wipeout';
       else if (options.until?.(run)) stop = 'until';

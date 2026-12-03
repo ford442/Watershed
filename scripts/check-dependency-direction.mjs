@@ -38,6 +38,13 @@
  *     actually load (type-only edges are erased, so they do not count) — a
  *     helper two hops down that imports the store breaks a headless run as
  *     surely as the step itself. Known debts go in CLOSURE_ALLOW with a reason.
+ *
+ * Pilot observation (#577 C.1). A pilot's policy (every module in src/sim/headless/pilots/ but
+ * the plumbing in PILOT_PLUMBING) decides from a `PilotView`: what a player perceives. So a
+ * policy may import only the view's types and the pilots beside it, the input button bits, math/,
+ * and the two perceivable shapes it reads (the centreline frames, the HUD's live hazards) — never
+ * the solver, the world, the store, a vehicle step or the run itself (types included). A pilot
+ * that reads the water grid or the hull's contacts would be a ruler no player could match.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -90,6 +97,19 @@ const CLOSURE_ALLOW = new Map([
       '#556 B gives the ghost recorder the frame through ctx instead',
   ],
 ]);
+
+/** Pilot policies: src/sim/headless/pilots/ minus the plumbing that builds the view and drives the run. */
+const PILOTS_DIR = 'src/sim/headless/pilots/';
+const PILOT_PLUMBING = new Set(['pilot.ts', 'runUntil.ts', 'ghost.ts', 'registry.ts']);
+/** What a policy may import (repo-relative prefixes or files). */
+const PILOT_ALLOWED = [
+  PILOTS_DIR,
+  'src/sim/headless/createHeadlessRun.ts', // `import type { HeadlessRun }`: a factory's argument, handed to createPilot unread
+  'src/input/InputFrame.ts',
+  'src/math/',
+  'src/systems/map/segmentFrames.ts',
+  'src/systems/hazards/hazardLive.ts',
+];
 
 const BANNED_SIM_PACKAGES = /^(react|react-dom|zustand)$|^@react-three\//;
 
@@ -201,6 +221,33 @@ for (const file of walk(srcDir)) {
   }
 }
 
+// Pilot observation: a policy imports only what a player perceives (#577 C.1).
+const pilotLeaks = [];
+for (const file of walk(join(root, PILOTS_DIR))) {
+  const rel = relOf(file);
+  if (isExempt(rel) || PILOT_PLUMBING.has(rel.slice(PILOTS_DIR.length))) continue;
+  for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+    const spec = m[1] ?? m[2];
+    if (!spec.startsWith('.')) {
+      pilotLeaks.push(`${rel}: '${spec}' (a package)`);
+      continue;
+    }
+    const targetRel = relOf(resolveRelative(file, spec));
+    if (!PILOT_ALLOWED.some((ok) => targetRel === ok || (ok.endsWith('/') && targetRel.startsWith(ok)))) {
+      pilotLeaks.push(`${rel}: '${spec}' (${targetRel})`);
+    }
+  }
+}
+// The run handle a factory takes must stay unread: it is for createPilot alone.
+for (const file of walk(join(root, PILOTS_DIR))) {
+  const rel = relOf(file);
+  if (isExempt(rel) || PILOT_PLUMBING.has(rel.slice(PILOTS_DIR.length))) continue;
+  const text = readFileSync(file, 'utf8');
+  if (/\brun\.(?!ctx\b)[a-zA-Z_]/.test(text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))) {
+    pilotLeaks.push(`${rel}: reads the run (\`run.<field>\`); decide from the PilotView`);
+  }
+}
+
 // Headless sim, runtime closure from the entries.
 const simClosure = [];
 const usedAllow = new Set();
@@ -267,6 +314,13 @@ if (simDirect.length > 0 || simClosure.length > 0) {
   for (const v of simClosure) console.error(`  - closure: ${v}`);
   console.error('  Read the run through ctx.game, emit a gameEvents cue for presentation;');
   console.error('  see "Headless sim" at the top of scripts/check-dependency-direction.mjs.');
+}
+if (pilotLeaks.length > 0) {
+  failed = true;
+  console.error('[dependency-direction] Pilot policies that see more than a player (#577 C.1):');
+  for (const v of pilotLeaks) console.error(`  - ${v}`);
+  console.error('  Add what the pilot needs to PilotView (pilots/pilot.ts), from what a player perceives;');
+  console.error('  see "Pilot observation" at the top of scripts/check-dependency-direction.mjs.');
 }
 if (failed) process.exit(1);
 console.log(
