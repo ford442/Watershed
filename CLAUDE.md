@@ -12,7 +12,7 @@ pnpm start         # dev server on port 3000 (Vite)
 pnpm test          # unit tests (Vitest + Testing Library) — behaviour only
 pnpm test:perf     # wall-time / heap budgets (*.perf.test.ts), its own CI step
 pnpm test:campaign # whole runs through SimCore in Node, no browser (src/sim/headless, #556 B), its own CI job
-pnpm campaign      # the balance lab (#577): maps × pilots × hours over worker threads → finish / time / deaths table; --baselines is the CI gate (docs/reference/BALANCE.md)
+pnpm campaign      # the balance lab (#577): maps × vehicles × pilots × hours over worker threads → finish / time / deaths table; --baselines is the CI gate (docs/reference/BALANCE.md)
 pnpm lint          # ESLint (flat config, TS + react-hooks + R3F rules)
 pnpm typecheck     # tsc --noEmit + the strict-buffers ratchet + the layout/dependency-direction/GLSL/typecheck-surface/orphan/tracked-junk guards + knip (unused files / exports / deps)
 pnpm typecheck:test  # tsc over the tests too (tsconfig.test.json; tsconfig.json has no vitest globals)

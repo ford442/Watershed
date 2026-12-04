@@ -2,7 +2,8 @@
  * baseline.ts — a run report against its committed baseline (#577 D.2).
  *
  * `verification/campaign-baselines/<map>-<vehicle>-<pilot>.json` holds the spec a baseline was
- * run with and the numbers it read. A report is compared field by field:
+ * run with (its vehicle included: a spec without one is the map's own, the raft on the delta) and
+ * the numbers it read. A report is compared field by field:
  *
  *   - `finished` must not flip from true to false: a pilot that could finish a map and no longer
  *     can is a balance regression whatever else moved (the "cautious must finish" rule);
@@ -18,6 +19,7 @@
  */
 import type { RunReport, RunSpec } from './runReport';
 import { resolveRunSpec, RUN_REPORT_SCHEMA } from './runReport';
+import { defaultHeadlessVehicle } from '../vehicle';
 
 export interface BaselineExpect {
   finished: boolean;
@@ -40,9 +42,15 @@ export interface Baseline {
 
 export const DEFAULT_TIME_TOLERANCE_PCT = 5;
 
-/** The file name a spec's baseline lives under. */
-export function baselineName(spec: Pick<RunSpec, 'map' | 'pilot'>): string {
-  return `${spec.map}-runner-${spec.pilot}.json`;
+/** The file name a spec's baseline lives under (`<map>-<vehicle>-<pilot>.json`). */
+export function baselineName(spec: Pick<RunSpec, 'map' | 'pilot' | 'vehicle'>): string {
+  return `${spec.map}-${spec.vehicle ?? defaultHeadlessVehicle(spec.map)}-${spec.pilot}.json`;
+}
+
+/** How a baseline names its run in a diff line: `meander/cautious`, or `delta/raft/cautious` off the runner. */
+function baselineLabel(spec: Pick<RunSpec, 'map' | 'pilot' | 'vehicle'>): string {
+  const vehicle = spec.vehicle ?? defaultHeadlessVehicle(spec.map);
+  return vehicle === 'runner' ? `${spec.map}/${spec.pilot}` : `${spec.map}/${vehicle}/${spec.pilot}`;
 }
 
 /** The part of a report a baseline pins. */
@@ -70,7 +78,7 @@ const fmt = (value: unknown): string => (typeof value === 'object' && value !== 
 
 /** Every way `report` differs from `baseline`, one line each; empty when it matches. */
 export function compareToBaseline(baseline: Baseline, report: RunReport): string[] {
-  const label = `${baseline.spec.map}/${baseline.spec.pilot}`;
+  const label = baselineLabel(baseline.spec);
   const out: string[] = [];
   if (baseline.schema !== RUN_REPORT_SCHEMA) {
     out.push(`${label}: baseline schema ${baseline.schema}, reports are ${RUN_REPORT_SCHEMA} — re-record it`);

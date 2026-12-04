@@ -20,7 +20,7 @@
  * them with `===`. Stepping in batches renders one frame in EVERY, so this
  * takes minutes, not an hour (a render per frame under SwiftShader is ~1 s).
  *
- * Env: WATERSHED_URL (default http://127.0.0.1:4173) · FRAMES (default 1500) ·
+ * Env: WATERSHED_URL (default http://127.0.0.1:4173) · MAP (default meander) · FRAMES (default 1500) ·
  *      EVERY (default 10) · OUT · PUPPETEER_EXECUTABLE_PATH
  */
 import puppeteer from 'puppeteer';
@@ -34,9 +34,10 @@ const BASE_URL = (process.env.WATERSHED_URL ?? 'http://127.0.0.1:4173').replace(
 const SCRIPT_PATH = '/verification/fixtures/input/meander_run.json';
 const FRAMES = Math.max(1, Number(process.env.FRAMES ?? '1500'));
 const EVERY = Math.max(1, Number(process.env.EVERY ?? '10'));
-const OUT = process.env.OUT ?? path.join(__dirname, 'fixtures', 'headless', 'meander_trace.json');
+const OUT = process.env.OUT ?? path.join(__dirname, 'fixtures', 'headless', `${process.env.MAP ?? 'meander'}_trace.json`);
 const QUALITY = 'medium';
-const QUERY = `map=meander&cleanTest=1&renderer=webgl&screenshot=1&quality=${QUALITY}&input=script:${SCRIPT_PATH}`;
+const MAP = process.env.MAP ?? 'meander';
+const QUERY = `map=${MAP}&cleanTest=1&renderer=webgl&screenshot=1&quality=${QUALITY}&input=script:${SCRIPT_PATH}`;
 
 const CHROME_ARGS = [
   '--no-sandbox',

@@ -3,6 +3,7 @@
   "spec": {
     "map": "hydro",
     "pilot": "cautious",
+    "vehicle": "runner",
     "seedIndex": 0,
     "launchHour": 18,
     "conditions": {

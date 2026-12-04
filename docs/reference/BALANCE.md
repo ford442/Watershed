@@ -26,6 +26,7 @@ prints every option.
 |--------|---------|
 | `--map <ids\|all>` | `glacial`, `lumber`, `meander`, `hydro`, `delta` (default all) |
 | `--pilot <names\|all>` | `cautious`, `centreline`, `racer`, `novice` (default `cautious,racer,novice`) |
+| `--vehicle <v\|all>` | `runner`, `raft`, or `all` (every vehicle the baselines cover on the map). Default: the map's own — the raft on the delta (`allowedVehicles: ['raft']`), the runner elsewhere |
 | `--hour <n>` / `--sweep hour=A..B` | launch hour, or one run per hour in the range (default 18) |
 | `--seeds <n>` | seed indices for a seeded pilot (the novice); deterministic pilots run once per cell |
 | `--set KEY=VALUE` | override a tunable for every run (repeatable) |
@@ -74,6 +75,20 @@ solver, the store, the world or a vehicle step, or reads the run handle.
 | `racer` | Longer look-ahead, sprints the bar down, carries 16 m/s through the air where the river ahead drops no steeper than 1 m per m (brakes to 8 m/s over steeper drops, where carried speed overshoots the line), jumps authored gaps late. Ignores hazards. |
 | `novice` | `cautious` through slower, noisier hands: a 15-frame reaction delay, a wandering heading, dropped forward input now and then, a timid sprint. Seeded (`math/random.ts`), so each seed is its own repeatable novice. |
 
+On a raft run the same four names are paddlers (`pilots/raft.ts`). The raft turns its nose with a
+one-sided stroke, pushes with both paddles, and A / D (`applyRaftSteer`) is a paddle-free shove
+across the river in world X. Every stroke frame costs stamina and nothing regenerates for 0.4 s
+after one, so a paddler strokes in a rhythm (`strokeEvery`), not with the key held. The view adds
+the hull's `heading` and `yawRate` (a player watches the raft turn); the command adds `paddleL` /
+`paddleR`.
+
+| Raft pilot | What it is |
+|------------|------------|
+| `cautious` | Aims down the centreline, A / D toward the aim point, a stroke every 70 frames while slower than 4 m/s (the current at the hull counts), a one-sided stroke when the nose is 0.5 rad off. Brakes (S) short of a telegraphing hazard. |
+| `centreline` | The same without the hazard hold |
+| `racer` | Looks further, strokes every 45 frames up to 12 m/s whatever the current, ignores hazards |
+| `novice` | `cautious` with a reaction delay, one stroke in five missed, and a wrong-way steer now and then; seeded |
+
 Any report can carry its run's `.wsghost` (`exportGhost`, `--ghosts`; `report/pilotGhost.ts`): it
 plays in the browser with `?replay=` and in Node through the ghost pilot, and says which pilot
 drove it (`pilot`), so a pilot ghost is never taken for a player's. A pilot decides every frame and
@@ -82,8 +97,9 @@ ghost's replay is: the same finish, splits within about 2 %.
 
 ## Baselines and the rule for gameplay PRs
 
-`verification/campaign-baselines/<map>-runner-<pilot>.json` holds the resolved spec (every default
-filled in) and what the run read, for the 5 maps × cautious, racer and novice. The CI's
+`verification/campaign-baselines/<map>-<vehicle>-<pilot>.json` holds the resolved spec (every
+default filled in, the vehicle too) and what the run read, for the 5 maps × the runner × cautious,
+racer and novice, plus the delta's raft × the same three (18 files). The CI's
 `Headless campaign` job runs `pnpm campaign --baselines --out campaign-reports`, which fails on:
 
 - a pilot that finished a map and no longer does (with where it last died);
@@ -103,7 +119,7 @@ description. The baseline diff in review is the change's measured effect.
 ## Current numbers
 
 Launch hour 18 (a clear evening: `temperature 0`, `snowpackIndex 0.3`), medium SWE, the page's
-obstacle colliders, the runner on every map:
+obstacle colliders, the runner on every map (and the raft on the delta, below):
 
 | map | pilot | finish | time | deaths |
 |-----|-------|--------|------|--------|
@@ -122,6 +138,9 @@ obstacle colliders, the runner on every map:
 | delta | cautious | yes | 3:33.5 | 0 |
 | delta | racer | yes | 3:34.6 | 0 |
 | delta | novice | yes | 3:44.3 | 0 |
+| delta (raft) | cautious | no (stalled, segment 0) | — | 0 |
+| delta (raft) | racer | no (stalled, segment 0) | — | 0 |
+| delta (raft) | novice | no (stalled, segment 0) | — | 0 |
 
 The dam over the day (`--map hydro --pilot cautious,racer --sweep hour=0..23`): 1:53–1:56 for the
 cautious pilot at every hour but 13–15, where the release telegraphs and it holds for the surge
@@ -139,18 +158,32 @@ What these already say:
   target speed buy little. What makes a run fast is carrying speed through drops, and doing that
   over a drop steeper than about 1 m per m is what kills (at a 1.5 limit the racer dies on glacial and
   meander). On the flat delta the racer gains nothing.
+- **The delta raft never leaves segment 0**, on the page as here (browser probes on the worker
+  and the main-thread raft, 40 s of paddles, A / D and W). It is heavier than its buoyancy: the
+  page's hull is two density-1 cuboids, 2.568 kg (`RaftVehicle`'s `mass={150}` is stripped by
+  @react-three/rapier and never reaches the body; the worker raft's `setMass(150)` is worse), so
+  the buoyancy impulse (about 0.29 N·s a frame, after `WATER_FORCE_IMPULSE_SCALE` 0.001) loses to
+  gravity (about 0.86 N·s a frame at −20) and the hull sits on the bed. At the spawn the water is
+  shallow and slows to nothing, and one stroke (14·dt) is small against linear damping 2.0.
+  `--set WATER_PHYSICS.RAFT_VOLUME=6` or `20` and other hours stall the same way. The headless
+  raft tracks the page's main-thread raft within a centimetre over a scripted minute
+  (`raft.campaign.test.ts`); the baselines pin the stall until the raft is tuned.
 - **`PHYSICS.RIVER_FLOW_FORCE` does not reach the runner**: 14 → 20 leaves every baseline
   unchanged.
 
 ## What it does not cover yet
 
-- **The raft.** Every report is the runner, on delta too (the product's delta vehicle is the raft);
-  the raft is on SimCore (#586) but not in the harness. A raft pilot (paddle from the flow at the
-  hull) and the delta raft baseline come with it, as does the seamless map hand-off chain
-  (`performSeamlessMapHandoff`).
-- **Browser pins for glacial, lumber, hydro and delta.** Only the meander is pinned `===` to the
-  page's own numbers (`headless.campaign.test.ts`); the others are trusted because they run the
-  same code, not because a browser recording says so.
+- **The worker raft.** The harness runs the raft's main-thread physics (`?physicsWorker=0`); the
+  page's default puts the raft body on the Rapier worker, with its own mass.
+- **The seamless map hand-off chain** (`performSeamlessMapHandoff`): each map runs alone.
+- **Browser pins for glacial and lumber.** The meander is pinned `===` to the page's own numbers
+  (`headless.campaign.test.ts`), the delta runner too, and hydro's splits and SWE checksums
+  (`browserPins.campaign.test.ts`). Glacial's SWE checksum parts from the page's at segment 2. Lumber
+  is bit-exact, pose and water, through frame 440 of a page trace
+  (`MAP=lumber node verification/headless_trace.mjs`); at frame 450 the SWE stage at the runner is
+  the first value to differ (2.000148 here, 2.000240 on the page), as the water front reaches the
+  runner wedged on the bank, and the pose follows. Both are water, not the runner: the lead is a
+  source of SWE inflow or disturbance those two maps have and the harness does not reproduce.
 - **Wall distances in the pilot's view.** Segment frames carry the centreline, not the banks.
 - **The Workshop's Verify river and rival ghosts from the racer** (#577 F).
 

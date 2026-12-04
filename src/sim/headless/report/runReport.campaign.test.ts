@@ -78,6 +78,7 @@ describe('run reports', () => {
     if (!ghost) throw new Error('ghost cannot be replayed');
     const run = await createHeadlessRun({
       mapId: ghost.plan.mapId,
+      vehicle: ghost.plan.vehicle,
       launchHour: ghost.plan.launchHour,
       seed: ghost.plan.seed,
       conditions: ghost.plan.conditions,

@@ -1,7 +1,8 @@
 /**
  * runReport.ts — one headless run, measured (#577 D.1).
  *
- * `runReport(spec)` builds a run (createHeadlessRun), puts a named pilot in it (pilots/registry),
+ * `runReport(spec)` builds a run (createHeadlessRun) of the map's vehicle or the one the spec
+ * names, puts a named pilot in it (pilots/registry: a runner's or a raft's of that name),
  * and drives it to the map's end the way a player would: on a wipeout it records the death (where,
  * why, when) and respawns as the wipeout screen does (respawnHeadless), until the map is finished,
  * the pilot has died `maxDeaths` times ("gave up"), or `maxFrames` runs out. What it returns is a
@@ -23,6 +24,7 @@ import { runGameStore, type QualityPreset } from '../../../systems/GameState';
 import type { RunConditions } from '../../../systems/journey/runSession';
 import { telemetryNowMs } from '../../../utils/wallClock';
 import { createHeadlessRun, type HeadlessRun } from '../createHeadlessRun';
+import { defaultHeadlessVehicle, type HeadlessVehicle } from '../vehicle';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { createNamedPilot, type PilotName } from '../pilots/registry';
 import { runUntil, type WipeoutCause } from '../pilots/runUntil';
@@ -41,6 +43,8 @@ const SAMPLE_FRAMES = 6;
 export interface RunSpec {
   map: MapRegistryId;
   pilot: PilotName;
+  /** The vehicle (default: the map's own, `defaultHeadlessVehicle` — the raft on the delta, else the runner). */
+  vehicle?: HeadlessVehicle;
   /** The pilot's own seed index (a novice's noise); default 0. */
   seedIndex?: number;
   /** Launch hour; default 18 (a clear evening, the pilots' day). */
@@ -101,8 +105,7 @@ export interface ReportHazard {
 export interface RunReport {
   schema: number;
   map: MapRegistryId;
-  /** The runner, on every map for now (the raft is not headless yet; delta's own vehicle is the raft). */
-  vehicle: 'runner';
+  vehicle: HeadlessVehicle;
   pilot: PilotName;
   seedIndex: number;
   launchHour: number;
@@ -150,11 +153,12 @@ const round = (value: number, digits = 3): number => {
 };
 
 /** `spec` with every default filled in: what a baseline stores, so a default changing later cannot change what it pins. */
-export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost'> & SpecDefaults {
-  const { exportGhost: _ghost, map, pilot, ...rest } = spec;
+export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost'> & SpecDefaults & { vehicle: HeadlessVehicle } {
+  const { exportGhost: _ghost, map, pilot, vehicle, ...rest } = spec;
   return {
     map,
     pilot,
+    vehicle: vehicle ?? defaultHeadlessVehicle(map),
     ...REPORT_DEFAULTS,
     ...rest,
     conditions: { ...REPORT_DEFAULTS.conditions, ...(spec.conditions ?? {}) },
@@ -163,7 +167,7 @@ export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost'> & Sp
 
 /** Run `spec` and measure it. `native` reuses one loaded WASM module across runs (a sweep's worker). */
 export async function runReport(spec: RunSpec, native?: WatershedNativeModule): Promise<RunReport> {
-  const cfg = { ...REPORT_DEFAULTS, ...spec };
+  const cfg = { ...REPORT_DEFAULTS, ...spec, vehicle: spec.vehicle ?? defaultHeadlessVehicle(spec.map) };
   const overrides = { ...(spec.overrides ?? {}) };
   const restore = applyTunables(overrides);
   const wallStart = telemetryNowMs();
@@ -176,6 +180,7 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
       seed: spec.proceduralSeed,
       quality: cfg.quality,
       obstacleColliders: cfg.obstacleColliders,
+      vehicle: cfg.vehicle,
       native,
     });
     const report = drive(run, cfg, overrides);
@@ -290,7 +295,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
   return {
     schema: RUN_REPORT_SCHEMA,
     map: cfg.map,
-    vehicle: 'runner',
+    vehicle: run.vehicle,
     pilot: cfg.pilot,
     seedIndex: cfg.seedIndex,
     launchHour: cfg.launchHour,

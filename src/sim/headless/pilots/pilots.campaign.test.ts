@@ -60,6 +60,7 @@ describe('ghost pilot', () => {
     const { plan } = ghost;
     live = await createHeadlessRun({
       mapId: plan.mapId,
+      vehicle: plan.vehicle,
       launchHour: plan.launchHour,
       seed: plan.seed,
       conditions: plan.conditions,
@@ -105,7 +106,8 @@ describe('centreline pilot', () => {
   });
 
   it('finishes the delta (journeyComplete at segment 21)', async () => {
-    const { run, result } = await drive('delta');
+    // The runner on the delta (the product's delta vehicle is the raft: raft.campaign.test.ts).
+    const { run, result } = await drive('delta', { vehicle: 'runner' });
     expect(result.wipeout).toBeNull();
     expect(result.stop).toBe('finished');
     expect(run.finish?.segmentIndex).toBe(21);

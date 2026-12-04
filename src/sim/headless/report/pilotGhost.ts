@@ -40,7 +40,7 @@ export function pilotGhostJson(run: HeadlessRun, pilot: string): string | null {
       currentRunFairness(mapId),
       {
         seed: getProceduralBaseSeed(),
-        vehicle: 'runner',
+        vehicle: run.vehicle,
         conditions: getActiveConditions(),
         hazards: getRecordedHazardLog(),
       },

@@ -1,0 +1,259 @@
+{
+ "what": "The page's raft on the delta under a fixed script, ?physicsWorker=0 (main-thread raft physics), launch hour = the page default. Recorded with verification/... probe from `pnpm preview`: ?map=delta&cleanTest=1&renderer=webgl&screenshot=1&input=script:<this script>&physicsWorker=0, stepScripted(60) per row; pos = vehicle body translation.",
+ "script": {
+  "version": 1,
+  "dtMs": 16.6667,
+  "frames": [
+   [
+    0,
+    0,
+    0,
+    1,
+    1,
+    0
+   ],
+   [
+    600,
+    1,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    1200,
+    0,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    2400,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  ]
+ },
+ "page": [
+  {
+   "sec": 1,
+   "segmentIndex": 0,
+   "pos": [
+    -0.024,
+    -6.734,
+    -10.033
+   ]
+  },
+  {
+   "sec": 2,
+   "segmentIndex": 0,
+   "pos": [
+    -0.023,
+    -6.734,
+    -10.033
+   ]
+  },
+  {
+   "sec": 3,
+   "segmentIndex": 0,
+   "pos": [
+    -0.023,
+    -6.734,
+    -10.033
+   ]
+  },
+  {
+   "sec": 4,
+   "segmentIndex": 0,
+   "pos": [
+    -0.023,
+    -6.734,
+    -10.033
+   ]
+  },
+  {
+   "sec": 5,
+   "segmentIndex": 0,
+   "pos": [
+    -0.023,
+    -6.741,
+    -10.033
+   ]
+  },
+  {
+   "sec": 6,
+   "segmentIndex": 0,
+   "pos": [
+    -0.022,
+    -6.741,
+    -10.033
+   ]
+  },
+  {
+   "sec": 7,
+   "segmentIndex": 0,
+   "pos": [
+    -0.022,
+    -6.741,
+    -10.033
+   ]
+  },
+  {
+   "sec": 8,
+   "segmentIndex": 0,
+   "pos": [
+    -0.022,
+    -6.741,
+    -10.033
+   ]
+  },
+  {
+   "sec": 9,
+   "segmentIndex": 0,
+   "pos": [
+    -0.022,
+    -6.741,
+    -10.033
+   ]
+  },
+  {
+   "sec": 10,
+   "segmentIndex": 0,
+   "pos": [
+    -0.022,
+    -6.749,
+    -10.033
+   ]
+  },
+  {
+   "sec": 11,
+   "segmentIndex": 0,
+   "pos": [
+    -0.021,
+    -6.749,
+    -10.033
+   ]
+  },
+  {
+   "sec": 12,
+   "segmentIndex": 0,
+   "pos": [
+    -0.021,
+    -6.749,
+    -10.033
+   ]
+  },
+  {
+   "sec": 13,
+   "segmentIndex": 0,
+   "pos": [
+    -0.021,
+    -6.749,
+    -10.033
+   ]
+  },
+  {
+   "sec": 14,
+   "segmentIndex": 0,
+   "pos": [
+    -0.021,
+    -6.749,
+    -10.033
+   ]
+  },
+  {
+   "sec": 15,
+   "segmentIndex": 0,
+   "pos": [
+    -0.02,
+    -6.749,
+    -10.033
+   ]
+  },
+  {
+   "sec": 16,
+   "segmentIndex": 0,
+   "pos": [
+    -0.017,
+    -6.758,
+    -10.033
+   ]
+  },
+  {
+   "sec": 17,
+   "segmentIndex": 0,
+   "pos": [
+    -0.017,
+    -6.758,
+    -10.034
+   ]
+  },
+  {
+   "sec": 18,
+   "segmentIndex": 0,
+   "pos": [
+    -0.017,
+    -6.758,
+    -10.034
+   ]
+  },
+  {
+   "sec": 19,
+   "segmentIndex": 0,
+   "pos": [
+    -0.016,
+    -6.758,
+    -10.034
+   ]
+  },
+  {
+   "sec": 20,
+   "segmentIndex": 0,
+   "pos": [
+    -0.016,
+    -6.758,
+    -10.034
+   ]
+  },
+  {
+   "sec": 21,
+   "segmentIndex": 0,
+   "pos": [
+    -0.017,
+    -6.758,
+    -10.037
+   ]
+  },
+  {
+   "sec": 22,
+   "segmentIndex": 0,
+   "pos": [
+    -0.017,
+    -6.767,
+    -10.037
+   ]
+  },
+  {
+   "sec": 23,
+   "segmentIndex": 0,
+   "pos": [
+    -0.017,
+    -6.767,
+    -10.037
+   ]
+  },
+  {
+   "sec": 24,
+   "segmentIndex": 0,
+   "pos": [
+    -0.017,
+    -6.767,
+    -10.037
+   ]
+  }
+ ]
+}

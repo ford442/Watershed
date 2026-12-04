@@ -1,5 +1,5 @@
 /**
- * headlessWater.ts — the water the runner floats in, stepped without React (#556 B.1).
+ * headlessWater.ts — the water the vehicle floats in, stepped without React (#556 B.1).
  *
  * Two page components run the water each frame, after the SimCore step:
  *
@@ -100,6 +100,7 @@ export function createHeadlessWater(
   native: WatershedNativeModule,
   quality: QualityPreset,
   body: RapierBody,
+  vehicleType: 'runner' | 'raft' = 'runner',
 ): HeadlessWater {
   const budget = sweBudgetForQuality(quality);
   setSWEActiveBudget(budget);
@@ -150,7 +151,7 @@ export function createHeadlessWater(
       const forces = applyWaterForces({
         bodies,
         vehicleBody: body,
-        vehicleType: 'runner',
+        vehicleType,
         workerOwnsVehicleForces: isPhysicsWorkerActive(),
         anchor,
         grid: host.grid,
