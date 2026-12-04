@@ -4,6 +4,7 @@ import App from './App';
 import { queryFlags } from './config/queryFlags';
 import { isGpuLossDebugEnabled } from './rendering/gpuLossRecovery';
 import { startNativeWasmPrefetch } from './systems/water/wasmLoader';
+import { bootStore } from './systems/persistence/store';
 
 // watershed_native.wasm: index.html preloads it; this one fetch consumes the
 // preload and holds the bytes for whichever owner loads the module — transferred
@@ -46,14 +47,23 @@ window.addEventListener('unhandledrejection', (event) => {
 
 // @react-three/rapier's Physics component initialises Rapier via its own
 // suspend() call, so no separate pre-init is needed here.
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  console.error('[index.tsx] FATAL: Root element not found!');
-  const errorDiv = document.createElement('div');
-  errorDiv.style.cssText = 'color: red; font-size: 20px; padding: 20px;';
-  errorDiv.textContent = 'ERROR: Root element #root not found in DOM';
-  document.body.appendChild(errorDiv);
-} else {
-  const root = ReactDOM.createRoot(rootElement as HTMLElement);
-  root.render(<App />);
+function mount(): void {
+  const rootElement = document.getElementById('root');
+  if (!rootElement) {
+    console.error('[index.tsx] FATAL: Root element not found!');
+    const errorDiv = document.createElement('div');
+    errorDiv.style.cssText = 'color: red; font-size: 20px; padding: 20px;';
+    errorDiv.textContent = 'ERROR: Root element #root not found in DOM';
+    document.body.appendChild(errorDiv);
+  } else {
+    const root = ReactDOM.createRoot(rootElement as HTMLElement);
+    root.render(<App />);
+  }
 }
+
+// The saved data (IndexedDB, #597 E.1) is read once, before anything reads it:
+// the settings rehydrate, the save and the renderer preference all read it
+// synchronously during the first render. bootStore never rejects — a missing or
+// slow IndexedDB boots on localStorage — and the WASM prefetch above is already
+// in flight, so the wait (one transaction, a few ms) overlaps the downloads.
+void bootStore().then(mount, mount);

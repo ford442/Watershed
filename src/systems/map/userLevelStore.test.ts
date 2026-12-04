@@ -12,7 +12,7 @@ describe('userLevelStore', () => {
     clearUserLevelsForTests();
   });
 
-  it('round-trips a schema-valid level through localStorage', () => {
+  it('round-trips a schema-valid level through the device store', () => {
     saveUserLevel('glacial-copy', glacialLevel);
     expect(listUserLevels().map((e) => e.id)).toEqual(['glacial-copy']);
     expect(loadUserLevel('glacial-copy')?.level.metadata.name).toBe('Glacial Source');

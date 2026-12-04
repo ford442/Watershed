@@ -69,7 +69,7 @@ export async function importRiverFile(file: File): Promise<UserRiver> {
   return parseRiverText(await file.text(), file.name);
 }
 
-/** Keep an imported river in the saved list (localStorage) so it is there next visit. */
+/** Keep an imported river in the saved list (the device store) so it is there next visit. */
 export function rememberRiver(river: UserRiver): void {
   try {
     saveUserLevel(river.id, river.level);

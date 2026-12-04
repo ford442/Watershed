@@ -50,6 +50,23 @@ const OWNED_GLOBALS = [
 ];
 
 /**
+ * Saved data has one owner (#597 E.1): src/systems/persistence/store.ts, which reads
+ * IndexedDB once at boot and migrated every key out of `localStorage`. A module that
+ * reads `localStorage` itself would see the pre-migration copy. Matches
+ * `window.localStorage`, `globalThis.localStorage`, `localStorage.x` and `typeof localStorage`.
+ */
+const STORAGE_OWNER = {
+  selector: [
+    "MemberExpression[property.name='localStorage']",
+    "MemberExpression[object.name='localStorage']",
+    "UnaryExpression[operator='typeof'][argument.name='localStorage']",
+  ].join(', '),
+  message: 'Save through src/systems/persistence/store.ts (storeGet / storeSet / storeRemove with a STORE_KEYS key), not localStorage.',
+};
+OWNED_GLOBALS.push(STORAGE_OWNER);
+const OWNED_GLOBALS_BUT_STORAGE = OWNED_GLOBALS.filter((rule) => rule !== STORAGE_OWNER);
+
+/**
  * `window.__*` is the harness's (#535 C): production code leaves diagnostics in
  * src/debug/debugTaps.ts and src/harness/debugApi.ts publishes them as the one typed
  * `window.__watershed` object. Matches `window.__x`, `globalThis.__x` and `(window as T).__x`.
@@ -260,6 +277,13 @@ export default tseslint.config(
       'no-restricted-syntax': ['error', ...OWNED_GLOBALS],
     },
   },
+  // The device store itself is the one module that may touch localStorage.
+  {
+    files: ['src/systems/persistence/store.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...OWNED_GLOBALS_BUT_STORAGE, HARNESS_ONLY_GLOBALS],
+    },
+  },
 
   // Player-visible text (#566): no English literal in components/ or ui/. This
   // block repeats the owned-globals entries because a later no-restricted-syntax
@@ -293,7 +317,7 @@ export default tseslint.config(
       'src/**/*.{test,spec}.{ts,tsx}',
       'src/**/__tests__/**',
       'src/**/__mocks__/**',
-      // Storage: debounced localStorage writes (I/O pacing, not sim state).
+      // Storage: debounced save writes and the IndexedDB boot timeout (I/O pacing, not sim state).
       'src/systems/persistence/**',
       // Audio: fades and idle preload scheduling are presentation. (AudioSystem.ts
       // itself is the facade now and reads no clock.)

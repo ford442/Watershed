@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { queryFlags, queryParam, editQuery } from '../config/queryFlags';
+import { STORE_KEYS, storeGet, storeSet } from '../systems/persistence/store';
 
 export const DEBUG_STAGES = {
   appBootstrap: { label: 'App Bootstrap', category: 'core', defaultEnabled: true },
@@ -37,7 +38,7 @@ export interface DebugStageController {
   setStageFailure: (stageId: DebugStageId, error: unknown) => void;
 }
 
-const STAGE_STORAGE_KEY = 'watershed.debug.stages';
+const STAGE_STORAGE_KEY = STORE_KEYS.debugStages;
 
 /** `?debug=1` (or `true`). The only switch for debug hotkeys and the inspector (#486). */
 export const parseDebugEnabled = (): boolean => {
@@ -55,7 +56,7 @@ const parseUrlStageOverrides = (): Partial<Record<DebugStageId, boolean>> => {
 const parseStoredStages = (): Partial<Record<DebugStageId, boolean>> => {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(STAGE_STORAGE_KEY);
+    const raw = storeGet(STAGE_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, boolean>;
     const result: Partial<Record<DebugStageId, boolean>> = {};
@@ -112,7 +113,7 @@ export function useDebugStages(): DebugStageController {
   const persistEnabledStages = useCallback((stages: Record<DebugStageId, boolean>) => {
     if (typeof window === 'undefined') return;
     try {
-      window.localStorage.setItem(STAGE_STORAGE_KEY, JSON.stringify(stages));
+      storeSet(STAGE_STORAGE_KEY, JSON.stringify(stages));
       if (debugEnabled) {
         const enabled = (Object.keys(stages) as DebugStageId[]).filter((id) => stages[id]);
         editQuery((params) => params.set('debugStages', enabled.join(',')));

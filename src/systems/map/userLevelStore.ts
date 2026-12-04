@@ -1,15 +1,18 @@
 /**
  * userLevelStore — workshop-scale user drainage (#391 Phase C).
  *
- * Drop JSON in public/levels/ (same-origin fetch) or persist via localStorage.
+ * Drop JSON in public/levels/ (same-origin fetch) or persist in the device store
+ * (`persistence/store.ts`: IndexedDB since #597 E.1, so a river is not held to
+ * localStorage's ~5 MB).
  * Not Steam Workshop. No accounts. Validates with assertLevelData / ajv.
  */
 
 import { wallClockEpochMs } from '../../utils/wallClock';
 import { assertLevelData } from '../../maps/assertLevelData';
 import type { LevelData } from './MapSystem';
+import { STORE_KEYS, storeGet, storeRemove, storeSet } from '../persistence/store';
 
-export const USER_LEVEL_STORAGE_KEY = 'watershed.userLevels';
+export const USER_LEVEL_STORAGE_KEY = STORE_KEYS.userLevels;
 
 export interface StoredUserLevel {
   id: string;
@@ -18,9 +21,8 @@ export interface StoredUserLevel {
 }
 
 function readAll(): StoredUserLevel[] {
-  if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(USER_LEVEL_STORAGE_KEY);
+    const raw = storeGet(USER_LEVEL_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -31,8 +33,7 @@ function readAll(): StoredUserLevel[] {
 }
 
 function writeAll(entries: StoredUserLevel[]): void {
-  if (typeof localStorage === 'undefined') return;
-  localStorage.setItem(USER_LEVEL_STORAGE_KEY, JSON.stringify(entries));
+  storeSet(USER_LEVEL_STORAGE_KEY, JSON.stringify(entries));
 }
 
 export function parseAndValidateUserLevel(raw: unknown, label = 'user-level'): LevelData {
@@ -57,6 +58,5 @@ export function listUserLevels(): StoredUserLevel[] {
 }
 
 export function clearUserLevelsForTests(): void {
-  if (typeof localStorage === 'undefined') return;
-  localStorage.removeItem(USER_LEVEL_STORAGE_KEY);
+  storeRemove(USER_LEVEL_STORAGE_KEY);
 }
