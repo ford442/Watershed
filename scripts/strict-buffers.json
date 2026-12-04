@@ -42,6 +42,7 @@
   "src/sim/linkPhysicsToSim.ts",
   "src/sim/nativeOwner.ts",
   "src/sim/simForceRequests.ts",
+  "src/sim/simForces.ts",
   "src/sim/simParticles.ts",
   "src/sim/simWorker.ts",
   "src/sim/simWorkerCore.ts",
