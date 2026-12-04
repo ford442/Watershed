@@ -111,10 +111,10 @@ export function encodeGhostSamples(samples: GhostSample[]): Float32Array {
 
   const out = new Float32Array(GHOST_V4_HEADER_FLOATS + samples.length * GHOST_FLOATS_PER_SAMPLE);
   writeHeader(out);
-  let prev = samples[0];
+  let prev = samples[0]!;
 
   for (let i = 0; i < samples.length; i += 1) {
-    const sample = samples[i];
+    const sample = samples[i]!;
     if (!isFiniteSample(sample)) continue;
 
     const offset = GHOST_V4_HEADER_FLOATS + i * GHOST_FLOATS_PER_SAMPLE;
@@ -151,6 +151,10 @@ export function encodeGhostSamples(samples: GhostSample[]): Float32Array {
  */
 export function encodeGhostBuffer(buffer: Float32Array, sampleCount: number): Float32Array {
   if (sampleCount <= 0) return new Float32Array(0);
+  // The recorder's ring is GHOST_MAX_SAMPLES long and writeIndex stops there.
+  if (buffer.length < sampleCount * GHOST_FLOATS_PER_SAMPLE) {
+    throw new RangeError('encodeGhostBuffer: short buffer');
+  }
 
   const out = new Float32Array(GHOST_V4_HEADER_FLOATS + sampleCount * GHOST_FLOATS_PER_SAMPLE);
   writeHeader(out);
@@ -165,14 +169,14 @@ export function encodeGhostBuffer(buffer: Float32Array, sampleCount: number): Fl
 
     const dst = GHOST_V4_HEADER_FLOATS + src;
     for (let j = 0; j < GHOST_POSE_FLOATS; j += 1) {
-      out[dst + j] = i === 0 ? buffer[src + j] : buffer[src + j] - buffer[prevOffset + j];
+      out[dst + j] = i === 0 ? buffer[src + j]! : buffer[src + j]! - buffer[prevOffset + j]!;
     }
     for (let j = GHOST_POSE_FLOATS; j < GHOST_FLOATS_PER_SAMPLE; j += 1) {
-      out[dst + j] = buffer[src + j];
+      out[dst + j] = buffer[src + j]!;
     }
     // Ring-buffer writers already mask; re-mask so a payload never carries PAUSE.
     const b = dst + GHOST_POSE_FLOATS + 6;
-    out[b] = Math.round(out[b]) & GHOST_BUTTON_MASK;
+    out[b] = Math.round(out[b]!) & GHOST_BUTTON_MASK;
     prevOffset = src;
   }
   return out;
@@ -199,15 +203,16 @@ export function decodeGhost(encoded: Float32Array): DecodedGhost | null {
   const sampleCount = body / stride;
   const samples = new Float32Array(sampleCount * GHOST_FLOATS_PER_SAMPLE);
 
+  // body is a whole number of strides, so src + j < encoded.length throughout.
   for (let i = 0; i < sampleCount; i += 1) {
     const src = base + i * stride;
     const dst = i * GHOST_FLOATS_PER_SAMPLE;
     for (let j = 0; j < GHOST_POSE_FLOATS; j += 1) {
-      samples[dst + j] = i === 0 ? encoded[src + j] : samples[dst + j - GHOST_FLOATS_PER_SAMPLE] + encoded[src + j];
+      samples[dst + j] = i === 0 ? encoded[src + j]! : samples[dst + j - GHOST_FLOATS_PER_SAMPLE]! + encoded[src + j]!;
     }
     if (v4) {
       for (let j = GHOST_POSE_FLOATS; j < GHOST_FLOATS_PER_SAMPLE; j += 1) {
-        samples[dst + j] = encoded[src + j];
+        samples[dst + j] = encoded[src + j]!;
       }
     }
   }
@@ -224,7 +229,7 @@ export function encodeGhostToBase64(encoded: Float32Array): string {
   const bytes = new Uint8Array(encoded.buffer, encoded.byteOffset, encoded.byteLength);
   let binary = '';
   for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
+    binary += String.fromCharCode(bytes[i]!);
   }
   return btoa(binary);
 }
