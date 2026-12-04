@@ -1,5 +1,6 @@
 {
   "files": {
-    "src/maps/registry.contract.ts": "Compile-time half of the map registry drift guard: lives outside *.test.ts so `pnpm typecheck` (which excludes tests) enforces its type assertions; registry.contract.test.ts consumes the runtime half."
+    "src/maps/registry.contract.ts": "Compile-time half of the map registry drift guard: lives outside *.test.ts so `pnpm typecheck` (which excludes tests) enforces its type assertions; registry.contract.test.ts consumes the runtime half.",
+    "src/platform/sw.ts": "The service worker's source (#597 E.2): no module imports it — vite-plugin-pwa builds it on its own (injectManifest, srcDir src/platform) to build/sw.js, which the page registers by URL (platform/serviceWorker.ts via virtual:pwa-register)."
   }
 }

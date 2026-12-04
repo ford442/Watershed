@@ -22,26 +22,19 @@ import type { GraphicsCapabilityReason } from '../rendering/probeGraphicsCapabil
 import type { BootFailureReason } from '../rendering/bootCrashGuard';
 import type { MessageKey } from '../i18n/i18n';
 import { useT } from '../i18n/useT';
+import { STORE_KEYS, storeGet, storeSet } from '../systems/persistence/store';
 
-/** localStorage key for "the player has seen this". */
-export const SAFE_GRAPHICS_ACK_KEY = 'watershed:safe-graphics-ack';
+/** Device-store key for "the player has seen this". */
+export const SAFE_GRAPHICS_ACK_KEY = STORE_KEYS.safeGraphicsAck;
 
-/** Read the acknowledgement, treating any storage failure as "not acked". */
+/** Read the acknowledgement; no saved value reads as "not acked". */
 export function readSafeGraphicsAck(): boolean {
-  try {
-    return window.localStorage.getItem(SAFE_GRAPHICS_ACK_KEY) === '1';
-  } catch {
-    return false;
-  }
+  return storeGet(SAFE_GRAPHICS_ACK_KEY) === '1';
 }
 
-/** Persist the acknowledgement. Storage failures are silent — it is a badge. */
+/** Persist the acknowledgement. A refused write lasts the session — it is a badge. */
 export function writeSafeGraphicsAck(): void {
-  try {
-    window.localStorage.setItem(SAFE_GRAPHICS_ACK_KEY, '1');
-  } catch {
-    /* private mode / quota — the badge simply reappears next load */
-  }
+  storeSet(SAFE_GRAPHICS_ACK_KEY, '1');
 }
 
 const REASON_COPY = {

@@ -13,6 +13,7 @@
 @import './styles/settings-panel.css';
 @import './styles/run-results.css';
 @import './styles/access.css';
+@import './styles/platform.css';
 
 /* ---- River Workshop (src/workshop/, lazy) ------------------------------- */
 .workshop-root {

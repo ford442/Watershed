@@ -6,10 +6,10 @@
  *
  *   pnpm test:a11y
  *
- * Screens: the start menu, Options (each page), the pause menu and its Options,
- * the wipeout overlay with the run results, and the 390×844 touch layout. Each
- * at 100 % and, for the start menu, Options and touch layout, at 200 % UI scale
- * (`?uiScale=2`). A serious or critical axe violation fails the run.
+ * Screens: the start menu (also with its INSTALL button, #597 E.3), Options (each
+ * page), the pause menu and its Options, the wipeout overlay with the run results,
+ * and the 390×844 touch layout. Each at 100 % and, for the start menu, Options and
+ * touch layout, at 200 % UI scale (`?uiScale=2`). A serious or critical axe violation fails the run.
  *
  * Clip check: at every scale, every visible button / tab / input on the screen
  * must sit inside the viewport or inside a scroll container that can reach it
@@ -200,8 +200,20 @@ async function menuScreens(browser, scale) {
   await openMenu(page, q);
   const tag = `menu@${Math.round(scale * 100)}`;
   await audit(page, `${tag}_start`);
-  // The last of the start menu's secondary buttons is Options (the Workshop's comes first).
-  await page.evaluate(() => [...document.querySelectorAll('.start-menu-settings-btn')].pop()?.click());
+  // #597 E.3: the INSTALL button shows only while Chromium offers install, which a
+  // headless page never is; a stand-in `beforeinstallprompt` puts it on the menu.
+  await page.evaluate(() => {
+    const offer = new Event('beforeinstallprompt', { cancelable: true });
+    Object.assign(offer, { prompt: async () => {}, userChoice: Promise.resolve({ outcome: 'dismissed' }) });
+    window.dispatchEvent(offer);
+  });
+  await page.waitForSelector('.start-menu-install-btn', { timeout: 10_000 });
+  await audit(page, `${tag}_start_install`);
+  // The last of the start menu's secondary buttons is Options (the Workshop's comes
+  // first, INSTALL after it).
+  await page.evaluate(() =>
+    [...document.querySelectorAll('.start-menu-settings-btn:not(.start-menu-install-btn)')].pop()?.click(),
+  );
   await auditOptions(page, tag);
   await page.close();
 }

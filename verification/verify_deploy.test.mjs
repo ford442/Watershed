@@ -14,6 +14,7 @@ import {
   checkIsolationHeaders,
   checkIsolationParity,
   checkPreviewConfig,
+  checkWebManifest,
   decodeHtml,
   isLocalUrl,
   nativePairStamp,
@@ -21,6 +22,8 @@ import {
   parseBuildIdMeta,
   parseContentType,
   parseEntryScript,
+  parseManifestLink,
+  parsePrecacheUrls,
   parseTitle,
 } from './verify_deploy.mjs';
 
@@ -211,6 +214,11 @@ describe('checkHtaccess', () => {
     expect(checkHtaccess(shipped.replace('.wasm', '')).join('\n')).toMatch(/\.wasm/);
   });
 
+  it('requires the web manifest MIME type (#597 E.2)', () => {
+    expect(shipped).toMatch(/AddType application\/manifest\+json \.webmanifest/);
+    expect(checkHtaccess(shipped.replace(/^\s*AddType.*$/m, '')).join('\n')).toMatch(/manifest\+json/);
+  });
+
   it('guards every block with IfModule so a missing module is not an HTTP 500', () => {
     const opens = shipped.match(/<IfModule\s/g) ?? [];
     const closes = shipped.match(/<\/IfModule>/g) ?? [];
@@ -242,7 +250,7 @@ describe('cache policy (#485 D)', () => {
       expect(HASHED_ASSET_RE.test(n), n).toBe(true);
       expect(REVALIDATED_RE.test(n), n).toBe(false);
     }
-    for (const n of ['index.html', 'BUILD_ID', 'watershed_native.js', 'watershed_native.wasm']) {
+    for (const n of ['index.html', 'BUILD_ID', 'watershed_native.js', 'watershed_native.wasm', 'sw.js', 'manifest.webmanifest']) {
       expect(REVALIDATED_RE.test(n), n).toBe(true);
       expect(HASHED_ASSET_RE.test(n), n).toBe(false);
     }
@@ -252,6 +260,11 @@ describe('cache policy (#485 D)', () => {
     expect(checkHtaccessCachePolicy(shipped)).toEqual([]);
     expect(checkHtaccessCachePolicy(shipped.replace(/immutable/g, 'public')).join('\n')).toMatch(/immutable/);
     expect(checkHtaccessCachePolicy(shipped.replace(/"no-cache"/g, '"public"')).join('\n')).toMatch(/no-cache/);
+  });
+
+  it('the service worker and the manifest revalidate (#597 E.2), and dropping either is caught', () => {
+    expect(checkHtaccessCachePolicy(shipped.replace('|sw\\.js', '')).join('\n')).toMatch(/sw\.js/);
+    expect(checkHtaccessCachePolicy(shipped.replace('|manifest\\.webmanifest', '')).join('\n')).toMatch(/manifest\.webmanifest/);
   });
 
   it('treats the stamped emcc pair (the URL the loader fetches) as immutable, the bare name not', () => {
@@ -308,5 +321,59 @@ describe('WASM provenance stamp (the #469 provenance-mismatch)', () => {
     expect(bundleDeclaresStamp(`const S='${stamp}';`, stamp)).toBe(true);
     // 2026-10-07 live bundle: stamped 48807a27dda538ad, served pair hashes to e2d26214c2863608.
     expect(bundleDeclaresStamp('x={stamp:"48807a27dda538ad"}', stamp)).toBe(false);
+  });
+});
+
+describe('installable shell (#597 E.2)', () => {
+  const dirUrl = 'https://example.test/watershed/';
+  const manifestUrl = `${dirUrl}manifest.webmanifest`;
+  const files = new Set(['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png']);
+  const hasFile = (rel) => files.has(rel);
+  const good = {
+    name: 'Watershed',
+    short_name: 'Watershed',
+    start_url: './',
+    scope: './',
+    display: 'fullscreen',
+    icons: [
+      { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  };
+
+  it('finds the manifest link the plugin injects', () => {
+    expect(parseManifestLink('<head><link rel="icon" href="a.png"><link rel="manifest" href="./manifest.webmanifest"></head>')).toBe(
+      './manifest.webmanifest',
+    );
+    expect(parseManifestLink('<link href="x.webmanifest" rel="manifest" />')).toBe('x.webmanifest');
+    expect(parseManifestLink('<head></head>')).toBeNull();
+  });
+
+  it('accepts the shipped manifest shape', () => {
+    expect(checkWebManifest(good, { manifestUrl, dirUrl, hasFile })).toEqual([]);
+    // A query on start_url (a launch flag) still starts in the directory.
+    expect(checkWebManifest({ ...good, start_url: './?source=pwa' }, { manifestUrl, dirUrl, hasFile })).toEqual([]);
+  });
+
+  it('rejects a start_url or scope outside the directory (a root-relative path on a sub-directory deploy)', () => {
+    expect(checkWebManifest({ ...good, start_url: '/' }, { manifestUrl, dirUrl, hasFile }).join('\n')).toMatch(/start_url/);
+    expect(checkWebManifest({ ...good, scope: '/' }, { manifestUrl, dirUrl, hasFile }).join('\n')).toMatch(/scope/);
+  });
+
+  it('rejects a browser display mode, missing icon sizes and icons the build lacks', () => {
+    expect(checkWebManifest({ ...good, display: 'browser' }, { manifestUrl, dirUrl, hasFile }).join('\n')).toMatch(/display/);
+    const only512 = { ...good, icons: good.icons.slice(1) };
+    expect(checkWebManifest(only512, { manifestUrl, dirUrl, hasFile }).join('\n')).toMatch(/192x192/);
+    // A maskable-only 192 does not count for "any".
+    const maskable192 = { ...good, icons: [{ ...good.icons[0], purpose: 'maskable' }, good.icons[1]] };
+    expect(checkWebManifest(maskable192, { manifestUrl, dirUrl, hasFile }).join('\n')).toMatch(/192x192/);
+    expect(checkWebManifest(good, { manifestUrl, dirUrl, hasFile: () => false })).toHaveLength(3);
+    expect(checkWebManifest({ ...good, name: undefined, short_name: undefined }, { manifestUrl, dirUrl, hasFile })).toHaveLength(1);
+  });
+
+  it('reads the precache list workbox injects into sw.js', () => {
+    const sw = 'precacheAndRoute([{"revision":"abc","url":"index.html"},{"revision":null,"url":"assets/index-AbCdEf12.js"}],{});';
+    expect(parsePrecacheUrls(sw)).toEqual(['index.html', 'assets/index-AbCdEf12.js']);
   });
 });

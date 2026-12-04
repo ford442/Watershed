@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa';
+import { PRECACHE_GLOBS, precacheTransform } from './scripts/precache-plan.mjs';
 
 function readWasmArtifactStamp(): string {
   const stampFile = path.resolve('src/systems/water/wasmArtifactStamp.ts');
@@ -253,6 +255,59 @@ const DREI_GAMEPLAY_MODULES = [
   'core/PointerLockControls', // InnerExperience
 ].map((m) => `@react-three/drei/${m}.js`);
 
+/** The web app manifest (#597 E.2). Relative `id` / `start_url` / `scope`: the build is
+ *  served from a directory (…/watershed/), like everything else here (`base: './'`). */
+const WEB_MANIFEST: Partial<ManifestOptions> = {
+  id: './',
+  name: 'Watershed',
+  short_name: 'Watershed',
+  description: 'A first-person downhill run down a river canyon, from alpine source to valley delta.',
+  lang: 'en',
+  start_url: './',
+  scope: './',
+  display: 'fullscreen',
+  display_override: ['fullscreen', 'standalone'],
+  orientation: 'landscape',
+  background_color: '#0a1218',
+  theme_color: '#0a1218',
+  categories: ['games'],
+  icons: [
+    { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+};
+
+/** The service worker and the manifest (#597 E.2). `injectManifest`: our own worker,
+ *  src/platform/sw.ts, built to build/sw.js with the precache list scripts/precache-plan.mjs
+ *  computes (what a default player can reach: the boot path and its lazy chunks, not the
+ *  opt-in GPU backends). Registration is ours too (`injectRegister: false`): a lazy chunk
+ *  at idle (src/platform/startPlatform.ts). An update waits for the player (`prompt`). No
+ *  COOP/COEP anywhere — nothing here needs cross-origin isolation. Vitest merges this config:
+ *  there the plugin is off. */
+function pwaPlugins(): Plugin[] {
+  return VitePWA({
+    disable: Boolean(process.env.VITEST),
+    strategies: 'injectManifest',
+    srcDir: 'src/platform',
+    filename: 'sw.ts',
+    registerType: 'prompt',
+    injectRegister: false,
+    manifestFilename: 'manifest.webmanifest',
+    includeManifestIcons: false, // the precache globs name the icons
+    manifest: WEB_MANIFEST,
+    injectManifest: {
+      globPatterns: PRECACHE_GLOBS,
+      // vendor-three (1.2 MB) and Rapier's wasm (1.6 MB) are boot assets.
+      maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+      manifestTransforms: [precacheTransform(path.resolve('build'))],
+      rollupFormat: 'iife',
+      sourcemap: false,
+    },
+    devOptions: { enabled: false },
+  }) as Plugin[];
+}
+
 /** `pnpm build:analyze` (= `ANALYZE=1 vite build`): a treemap + raw module graph of the
  *  production bundle under build-analyze/ (outside build/, so the manifest guard and the
  *  deploy zip never see it). Dev-only: the import is lazy, so a normal build and Vitest
@@ -279,6 +334,7 @@ export default defineConfig({
     rapierWasmAssetPlugin(),
     rapierWasmPreloadPlugin(),
     nativeWasmPreloadPlugin(),
+    ...pwaPlugins(),
     ...analyzePlugins,
   ],
   resolve: {

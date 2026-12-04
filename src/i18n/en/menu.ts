@@ -81,6 +81,8 @@ export const menu = {
   'menu.start.keyHint': 'ENTER',
   'menu.workshop': 'RIVER WORKSHOP',
   'menu.workshop.aria': 'Open the River Workshop',
+  'menu.install': 'INSTALL',
+  'menu.install.aria': 'Install Watershed as an app that also plays offline',
   'menu.options': 'OPTIONS',
   'menu.options.aria': 'Open Options',
   'menu.hint.moveKeys': 'WASD / ↑←↓→',

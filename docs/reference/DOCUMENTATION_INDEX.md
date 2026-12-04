@@ -24,6 +24,7 @@
 | [`BOARD.md`](./BOARD.md) | The live issue board and the remainder of closed ones (one screen) |
 | [`TESTING.md`](./TESTING.md) | CI, harnesses, known friction log |
 | [`DEPLOY_AUDIT.md`](./DEPLOY_AUDIT.md) | Live-vs-build provenance; DirectoryIndex shadow; `verify:deploy` |
+| [`OFFLINE.md`](./OFFLINE.md) | Saved data in IndexedDB (the device store, its migration), the service worker / precache, install, `test:offline-smoke` (#597 E) |
 | [`BUILD_HYGIENE.md`](./BUILD_HYGIENE.md) | Build determinism; the unhashed-passenger manifest contract; `check-build-manifest.mjs` |
 | [`QUICK_TROUBLESHOOTING.md`](./QUICK_TROUBLESHOOTING.md) | Something broken right now |
 | [`STARTUP_DIAGNOSTICS.md`](./STARTUP_DIAGNOSTICS.md) | Blank scene / shader / load failures |

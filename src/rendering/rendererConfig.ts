@@ -1,7 +1,8 @@
 import type { RendererPreference } from './types';
 import { currentSearch, editQuery } from '../config/queryFlags';
+import { STORE_KEYS, storeGet, storeSet } from '../systems/persistence/store';
 
-const STORAGE_KEY = 'watershed.renderer.preference';
+const STORAGE_KEY = STORE_KEYS.rendererPreference;
 // NOTE: 'webgpu' is accepted as a preference but currently results in a WebGL2
 // fallback. The live renderer is WebGL-only; see docs/reference/RENDERER_CONTRACT.md.
 
@@ -10,12 +11,8 @@ export function parseRendererPreference(search = currentSearch()): RendererPrefe
   if (raw === 'webgl' || raw === 'webgpu') return raw;
 
   if (typeof window !== 'undefined') {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored === 'webgl' || stored === 'webgpu') return stored;
-    } catch {
-      // ignore storage failures
-    }
+    const stored = storeGet(STORAGE_KEY);
+    if (stored === 'webgl' || stored === 'webgpu') return stored;
   }
 
   // Default: WebGL2 — the only live renderer. The 'webgpu' preference is a no-op
@@ -30,11 +27,7 @@ export function syncRendererPreferenceToUrl(preference: RendererPreference): voi
 
 export function persistRendererPreference(preference: RendererPreference): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, preference);
-  } catch {
-    // ignore storage failures
-  }
+  storeSet(STORAGE_KEY, preference); // never throws
   syncRendererPreferenceToUrl(preference);
 }
 

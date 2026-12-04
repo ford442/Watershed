@@ -1,0 +1,115 @@
+/**
+ * precache-plan.mjs — what the service worker precaches (#597 E.2), for vite.config.ts.
+ *
+ * The precache is what "ready to play offline" promises, so it is the game a default
+ * player can reach, not only its boot:
+ *   - index.html, the web manifest (vite-plugin-pwa adds it itself) and the page icon
+ *     (icons/icon-192.png, index.html's `rel="icon"`); the other icons are not: the
+ *     browser stores an installed app's icon itself;
+ *   - the boot path: what index.html names (the entry script, its modulepreloads, the
+ *     CSS, Rapier's preloaded wasm), then, transitively, those chunks' static imports
+ *     and the workers / worklets / wasm they start (`new URL("x", import.meta.url)`:
+ *     the sim worker, the wind worklet, the Basis transcoder);
+ *   - every lazy chunk reachable from there (`import("./x.js")`): a run's water
+ *     reflection and perf monitor, the pause menu and Options, the Workshop, the raft,
+ *     the KTX2 path — a first visit that only saw the menu must still start a run
+ *     offline (verification/offline_smoke.mjs);
+ *   - the WASM pair (watershed_native.{js,wasm}) and the `core` pack.
+ * Not the opt-in GPU backends (PRECACHE_OPT_IN: three's node renderer behind
+ * `?material=tsl` / `?renderer=webgpu`, the WGSL solver behind `?swe=wgsl`, the
+ * native-WebGPU chores), nor anything reached only through them: ~0.85 MB a default
+ * session never fetches. Those, biome packs, textures and sounds are cached at runtime
+ * as they are used (platform/swRoutes.ts), including what the first visit fetched
+ * before the worker took control.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Globs (relative to build/) the precache is drawn from; `precacheTransform` trims `assets/`. */
+export const PRECACHE_GLOBS = [
+  'index.html',
+  'icons/icon-192.png',
+  'assets/*.{js,css,wasm}',
+  'watershed_native.{js,wasm}',
+  'packs/core/*',
+];
+
+/**
+ * Lazy chunks left to the runtime cache, by Rollup chunk name (`[name]-[hash]`): the
+ * opt-in GPU backends. A device that opts in caches them on first use. Each pattern
+ * must still match a chunk (`precacheTransform` warns otherwise), so a rename cannot
+ * silently move a backend into the precache.
+ */
+export const PRECACHE_OPT_IN = [
+  /^three\.(webgpu|tsl)-/, // three's node renderer: ?material=tsl / ?renderer=webgpu
+  /NodeMaterials?-/, // the TSL twins of every surface
+  /^nodePostPipeline-/, // the node post chain
+  /^WgslSweSim-/, // ?swe=wgsl on native WebGPU
+  /^webgpuDispatch-/, // gpu chores' native-WebGPU dispatch + WGSL kernels
+];
+
+const HTML_ASSET_REF = /(?:src|href)=["']\.?\/?(assets\/[^"'?#]+)/g;
+const STATIC_IMPORT = /\bfrom\s*["'](\.\/[^"']+)["']|\bimport\s*["'](\.\/[^"']+)["']/g;
+const DYNAMIC_IMPORT = /\bimport\(\s*["'](\.\/[^"']+)["']\s*\)/g;
+const URL_REF = /new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g;
+
+const isOptIn = (rel, optIn) => optIn.some((re) => re.test(path.posix.basename(rel)));
+
+/**
+ * `assets/…` files a default player can reach: index.html's references, closed over
+ * static imports, `new URL(…, import.meta.url)` references (workers, worklets, wasm)
+ * and dynamic imports, never entering a chunk `optIn` names. `readAsset(rel)` returns
+ * a JS chunk's text (null when absent).
+ */
+export function playAssetClosure(indexHtml, readAsset, optIn = PRECACHE_OPT_IN) {
+  const keep = new Set();
+  const queue = [];
+  const add = (rel) => {
+    const clean = rel.split(/[?#]/)[0];
+    if (!clean.startsWith('assets/') || keep.has(clean) || isOptIn(clean, optIn)) return;
+    keep.add(clean);
+    if (clean.endsWith('.js')) queue.push(clean);
+  };
+  for (const m of indexHtml.matchAll(HTML_ASSET_REF)) add(m[1]);
+  while (queue.length > 0) {
+    const rel = queue.shift();
+    const text = readAsset(rel);
+    if (text == null) continue;
+    const dir = path.posix.dirname(rel);
+    for (const m of text.matchAll(STATIC_IMPORT)) add(path.posix.join(dir, m[1] ?? m[2]));
+    for (const m of text.matchAll(DYNAMIC_IMPORT)) add(path.posix.join(dir, m[1]));
+    for (const m of text.matchAll(URL_REF)) {
+      if (/^[a-z]+:/i.test(m[1]) || m[1].startsWith('/')) continue; // absolute: not a sibling asset
+      add(path.posix.join(dir, m[1]));
+    }
+  }
+  return keep;
+}
+
+/**
+ * workbox-build `manifestTransforms` entry: keep every non-`assets/` file the globs
+ * matched, and of `assets/` only the play closure. Reads build/ from `outDir`.
+ */
+export function precacheTransform(outDir, optIn = PRECACHE_OPT_IN) {
+  return async (entries) => {
+    const indexHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+    const keep = playAssetClosure(
+      indexHtml,
+      (rel) => {
+        const file = path.join(outDir, rel);
+        return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+      },
+      optIn,
+    );
+    const warnings = [];
+    for (const rel of keep) {
+      if (!entries.some((e) => e.url === rel)) warnings.push(`precache: ${rel} is reachable but matched no glob`);
+    }
+    for (const re of optIn) {
+      if (!entries.some((e) => e.url.startsWith('assets/') && re.test(path.posix.basename(e.url)))) {
+        warnings.push(`precache: opt-in pattern ${re} matches no chunk (renamed?)`);
+      }
+    }
+    return { manifest: entries.filter((e) => !e.url.startsWith('assets/') || keep.has(e.url)), warnings };
+  };
+}
