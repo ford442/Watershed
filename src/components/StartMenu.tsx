@@ -39,6 +39,7 @@ import type { LevelData } from '../systems/map/MapSystem.types';
 import { useT } from '../i18n/useT';
 import { formatMinutes, formatNumber } from '../i18n/format';
 import { mapLabel } from '../i18n/mapLabel';
+import { promptInstall, useCanInstall } from '../platform/installPrompt';
 
 // Today's River pulls in the day generator; it loads after the menu paints.
 const TodaysRiverChunk = lazyComponent(() => import('./TodaysRiverCard'));
@@ -103,6 +104,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   onPreloadWorkshop,
 }) => {
   const t = useT();
+  const canInstall = useCanInstall();
   const completedMaps = useMemo(() => getCompletedMaps(), []);
   const lastMapId = useMemo(() => getLastMapId(), []);
   const maps = useMemo(() => listMapsForMenu(), []);
@@ -396,6 +398,18 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             >
               {t('menu.options')}
             </button>
+
+            {/* #597 E.3: only while the browser offers install (Chromium's beforeinstallprompt). */}
+            {canInstall && (
+              <button
+                type="button"
+                className="start-menu-settings-btn start-menu-install-btn"
+                onClick={() => void promptInstall()}
+                aria-label={t('menu.install.aria')}
+              >
+                {t('menu.install')}
+              </button>
+            )}
           </div>
         )}
 

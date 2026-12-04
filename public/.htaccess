@@ -18,9 +18,12 @@
 </IfModule>
 
 # The transport charset must agree with the bytes (UTF-8, as Vite emits them).
+# The web manifest (#597 E.2) gets its registered type: some Apache mime.types
+# lists predate it and would serve it as application/octet-stream.
 <IfModule mod_mime.c>
   AddDefaultCharset UTF-8
-  AddCharset UTF-8 .html .js .wasm
+  AddCharset UTF-8 .html .js .wasm .webmanifest
+  AddType application/manifest+json .webmanifest
 </IfModule>
 
 # `Header` and `Header always` write to different tables; a vhost may use either.
@@ -42,6 +45,13 @@
 # every visit or a deploy would be invisible. `Header set` (not `always`) only
 # touches successful responses, so a 404 for a hashed name is never pinned.
 #
+# The service worker (#597 E.2): sw.js and manifest.webmanifest are fixed names too.
+# A cached sw.js would delay every update by its max-age (browsers cap that at 24 h,
+# but no-cache makes the update check exact); the worker's own precache holds the
+# hashed assets by URL + revision, so it never serves a stale build after an update.
+# Its scope is this directory (sw.js sits in it): no Service-Worker-Allowed header,
+# and no cross-origin isolation either — the offline shell needs none.
+#
 # The emcc pair is fetched as watershed_native.{js,wasm}?v=<stamp> (withArtifactStamp,
 # wasmLoader.ts). The stamp is
 # sha256(glue || wasm)[:16], so the stamped URL is as content-addressed as a hashed
@@ -61,7 +71,7 @@
   <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css|wasm)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
-  <FilesMatch "^(index\.html|BUILD_ID|watershed_native\..*)$">
+  <FilesMatch "^(index\.html|BUILD_ID|watershed_native\..*|sw\.js|manifest\.webmanifest)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
   <FilesMatch "\.(ktx2|jpg|png|mp3|wav|json|glb)$">

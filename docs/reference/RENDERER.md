@@ -105,7 +105,7 @@ When every attempt fails, `App` returns `<GraphicsUnsupported>` and never mounts
 
 `degraded` shows a persistent, dismissible badge (`SafeGraphicsBadge`), not a toast — the machine that triggers this is the least able to afford an animated overlay during boot, and a 4-second toast fired during a slow boot is a notification nobody sees. It reuses the `wasm-init-banner` visual language rather than adding a second notification system; the WASM banner's own logic is untouched. The badge is hidden in clean-test and capture runs.
 
-**Acknowledgement persists, the tier does not.** Dismissal is stored in `localStorage` (`watershed:safe-graphics-ack`), so a player who has seen the explanation does not see it every load; the *tier* is re-probed every load, so a one-off driver hiccup does not downgrade anyone permanently.
+**Acknowledgement persists, the tier does not.** Dismissal is stored in the device store (`watershed:safe-graphics-ack`; IndexedDB, `localStorage` as fallback — [`OFFLINE.md`](./OFFLINE.md)), so a player who has seen the explanation does not see it every load; the *tier* is re-probed every load, so a one-off driver hiccup does not downgrade anyone permanently.
 
 ### Boot-crash guard
 
@@ -621,7 +621,7 @@ components may mount a light (`sceneLightPool.test.ts` scans `src/`).
 | `src/rendering/createRenderer.ts` | Async renderer factory |
 | `src/rendering/nativeWebgpuGate.ts` | Native WebGPU (`forceWebGL: false`) gate — open while no residual GLSL host remains and post is ported |
 | `scripts/glsl-hosts-allowlist.json` | Residual / dual / dormant GLSL construction sites |
-| `src/rendering/rendererConfig.ts` | URL param + localStorage parsing, capture-mode and software-GL gates |
+| `src/rendering/rendererConfig.ts` | URL param + saved-preference (device store) parsing, capture-mode and software-GL gates |
 | `src/workshop/Workshop.tsx` | River Workshop Canvas on the shared contract |
 | `src/rendering/rendererState.ts` | Active backend diagnostics |
 | `src/rendering/WireframeDebug.tsx` | Scene wireframe helper |

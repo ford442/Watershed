@@ -1,5 +1,5 @@
 /**
- * ghostCodec.ts — Delta-encoded ghost trajectory compression for localStorage.
+ * ghostCodec.ts — Delta-encoded ghost trajectory compression for the saved PB (device store).
  *
  * A sample is 15 floats: 7 pose — position (x,y,z) + quaternion (x,y,z,w),
  * delta-encoded (first sample absolute, the rest deltas from the previous) —

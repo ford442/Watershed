@@ -9,7 +9,8 @@
  *   lives in the store *actions*, not in structure.
  *
  * PERSISTENCE:
- * - Persisted to localStorage under 'watershed-settings' (version 4 — #486 D added
+ * - Persisted to the device store (`persistence/store.ts`, IndexedDB since #597 E.1)
+ *   under 'watershed-settings' (version 4 — #486 D added
  *   comfort / haptics / gamepad / touch, #566 the UI language, #558 UI scale,
  *   colour vision, captions and the assists; an older file migrates by
  *   backfilling defaults).
@@ -17,8 +18,8 @@
  *   action/setting is backfilled instead of dropped.
  * - skipHydration + an explicit rehydrate() at app root, with a `_hasHydrated`
  *   flag, kills the flash-of-defaults / SSR-style hydration mismatch.
- * - The storage is wrapped so a throwing setItem (private mode / quota) degrades
- *   to in-memory instead of crashing boot.
+ * - The device store never throws: a refused write (private mode / quota) is kept
+ *   in memory instead of crashing boot.
  */
 
 import { create } from 'zustand';
@@ -54,6 +55,7 @@ import {
  */
 export const SETTINGS_VERSION = 4;
 import { clamp } from '../../math/scalar';
+import { STORE_KEYS, isStoreKey, storeGet, storeRemove, storeSet } from '../persistence/store';
 
 // ---------------------------------------------------------------------------
 // State + actions
@@ -229,57 +231,18 @@ const holdMode = (v: unknown, fallback: HoldMode): HoldMode =>
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 
 // ---------------------------------------------------------------------------
-// Storage wrapper — degrade to in-memory on a throwing setItem.
+// Storage — the device store (IndexedDB, #597 E.1), which already degrades to
+// memory when its backend refuses a write (private mode / quota).
 // ---------------------------------------------------------------------------
 
 export function createSafeStorage(): StateStorage {
-  const memory = new Map<string, string>();
-  let backendUsable = true;
-
-  const backend = (): Storage | null => {
-    if (typeof window === 'undefined') return null;
-    try {
-      return window.localStorage;
-    } catch {
-      return null;
-    }
-  };
-
   return {
-    getItem: (name) => {
-      if (backendUsable) {
-        try {
-          const ls = backend();
-          if (ls) {
-            const v = ls.getItem(name);
-            if (v !== null) return v;
-          }
-        } catch {
-          backendUsable = false;
-        }
-      }
-      return memory.has(name) ? memory.get(name)! : null;
-    },
+    getItem: (name) => (isStoreKey(name) ? storeGet(name) : null),
     setItem: (name, value) => {
-      // Always keep an in-memory copy so reads work even if the backend fails.
-      memory.set(name, value);
-      if (!backendUsable) return;
-      try {
-        const ls = backend();
-        ls?.setItem(name, value);
-      } catch {
-        // Private mode / quota exceeded — stop touching the backend, keep memory.
-        backendUsable = false;
-      }
+      if (isStoreKey(name)) storeSet(name, value);
     },
     removeItem: (name) => {
-      memory.delete(name);
-      if (!backendUsable) return;
-      try {
-        backend()?.removeItem(name);
-      } catch {
-        backendUsable = false;
-      }
+      if (isStoreKey(name)) storeRemove(name);
     },
   };
 }
@@ -477,7 +440,7 @@ export const useSettingsStore = create<SettingsStore>()(
       setHasHydrated: (value) => set({ _hasHydrated: value }),
     }),
     {
-      name: 'watershed-settings',
+      name: STORE_KEYS.settings,
       version: SETTINGS_VERSION,
       storage: createJSONStorage(() => createSafeStorage()),
       skipHydration: true,

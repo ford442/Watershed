@@ -15,6 +15,7 @@
  */
 
 import { currentSearch } from '../config/queryFlags';
+import { STORE_KEYS, storeGet, storeSet } from '../systems/persistence/store';
 export type MaterialBackend = 'glsl' | 'tsl';
 
 export type MaterialBackendReason =
@@ -33,7 +34,7 @@ export interface MaterialBackendDecision {
 export interface MaterialBackendEnvironment {
   /** Query string (with or without a leading '?'). Defaults to the page's (`currentSearch()`). */
   search?: string;
-  /** Stored preference from the debug toggle. Defaults to localStorage. */
+  /** Stored preference from the debug toggle. Defaults to the device store. */
   stored?: MaterialBackend | null;
   /**
    * Whether a node-capable renderer can be constructed here. False forces glsl —
@@ -52,7 +53,7 @@ export const MATERIAL_BACKEND_REASON_LABELS: Record<MaterialBackendReason, strin
   'renderer-fallback': 'node renderer failed to start — GLSL fallback for this session',
 };
 
-const STORAGE_KEY = 'watershed.material.backend';
+const STORAGE_KEY = STORE_KEYS.materialBackend;
 
 export function isMaterialBackend(value: unknown): value is MaterialBackend {
   return value === 'glsl' || value === 'tsl';
@@ -68,21 +69,13 @@ export function parseMaterialBackendParam(search?: string): MaterialBackend | nu
 
 export function readStoredMaterialBackend(): MaterialBackend | null {
   if (typeof window === 'undefined') return null;
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return isMaterialBackend(stored) ? stored : null;
-  } catch {
-    return null;
-  }
+  const stored = storeGet(STORAGE_KEY);
+  return isMaterialBackend(stored) ? stored : null;
 }
 
 export function persistMaterialBackend(backend: MaterialBackend): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, backend);
-  } catch {
-    // ignore storage failures (private mode / quota)
-  }
+  storeSet(STORAGE_KEY, backend); // never throws (private mode / quota keep it in memory)
 }
 
 /**

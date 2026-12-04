@@ -6,6 +6,7 @@ import {
   createSafeStorage,
 } from './useSettingsStore';
 import { DEFAULT_BINDINGS, DEFAULT_PAD_BINDINGS } from './settingsDerive';
+import { resetStoreForTests } from '../persistence/store';
 
 const reset = () =>
   useSettingsStore.setState({
@@ -173,10 +174,18 @@ describe('createSafeStorage — degrades to memory on throwing setItem', () => {
       throw new DOMException('QuotaExceededError');
     });
     const storage = createSafeStorage();
-    expect(() => storage.setItem('k', 'v')).not.toThrow();
+    expect(() => storage.setItem('watershed-settings', 'v')).not.toThrow();
     // Value is retrievable from the in-memory fallback even though the backend failed.
-    expect(storage.getItem('k')).toBe('v');
+    expect(storage.getItem('watershed-settings')).toBe('v');
     throwingSetItem.mockRestore();
+    resetStoreForTests();
+  });
+
+  it('keeps nothing under a name the device store does not own', () => {
+    const storage = createSafeStorage();
+    storage.setItem('not-a-watershed-key', 'v');
+    expect(storage.getItem('not-a-watershed-key')).toBeNull();
+    expect(window.localStorage.getItem('not-a-watershed-key')).toBeNull();
   });
 });
 

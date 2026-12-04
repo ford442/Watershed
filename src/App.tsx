@@ -34,6 +34,14 @@ export type { GraphicsBoot } from './boot/useRendererBoot';
 
 // `?debug=1` / `?sweDebug=1` only (#485 C): a player never fetches the inspector.
 const DevOverlays = lazyComponent(() => import('./harness/DevOverlays')).Component;
+// The installable, offline shell (#597 E): decided at idle, in its own chunk; a harness
+// or dev page fetches that decision and nothing else (platform/startPlatform.ts).
+const startPlatformAtIdle = () =>
+  whenIdle(() => {
+    import('./platform/startPlatform')
+      .then((m) => m.startPlatform())
+      .catch((error: unknown) => console.warn('[platform] offline shell unavailable', error));
+  });
 
 export interface AppProps {
   /** Test seam: pre-negotiated graphics boot. Production negotiates its own. */
@@ -43,6 +51,7 @@ export interface AppProps {
 function App({ graphicsBoot }: AppProps = {}) {
   const debug = useDebugStages();
   useEffect(() => whenIdle(preloadOverlays), []);
+  useEffect(startPlatformAtIdle, []);
   // Boot first: its quality clamps run before the session rehydrates settings.
   const boot = useRendererBoot(graphicsBoot);
   const game = useGamePhase(debug, boot.bootReady);

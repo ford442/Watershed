@@ -1,10 +1,11 @@
 /**
- * PersistenceSystem.ts — Versioned, schema-validated localStorage for Watershed saves.
+ * PersistenceSystem.ts — Versioned, schema-validated saves for Watershed.
  *
  * Stores per-map/seed bests, ghost payloads, graphics settings, vehicle preference,
  * ghost visibility, campaign progress (last map + completed maps), and the
  * river bed the runs have eroded (per map segment).
- * Hydrates Zustand on boot; debounced subscribe for writes.
+ * Hydrates Zustand on boot; debounced subscribe for writes. The bytes live in the
+ * device store (`store.ts`: IndexedDB, read once at boot, #597 E.1).
  */
 
 import type { GameSettings } from '../GameState';
@@ -15,14 +16,15 @@ import { launchWeatherOverride } from '../../utils/launchWeatherOverride';
 import { DEFAULT_WEATHER_INTENSITY, type RunWeather } from '../map/weatherInflow';
 import type { WeatherType } from '../../constants/weather';
 import { decodeErosionPlane, encodeErosionPlane } from '../../terrain/erosionCodec';
+import { STORE_KEYS, storeGet, storeRemove, storeSet } from './store';
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
 export const PERSISTENCE_VERSION = 1 as const;
-export const STORAGE_KEY = 'watershed_save_v1';
-const LEGACY_HIGH_SCORE_KEY = 'watershed_highscore';
+export const STORAGE_KEY = STORE_KEYS.save;
+const LEGACY_HIGH_SCORE_KEY = STORE_KEYS.legacyHighScore;
 const PERSIST_DEBOUNCE_MS = 400;
 
 export interface RunBest {
@@ -287,7 +289,7 @@ export function loadPersistence(): PersistencePayload {
   }
 
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
+    const stored = storeGet(STORAGE_KEY);
     if (stored) {
       const parsed = normalizePayload(JSON.parse(stored));
       if (parsed) {
@@ -308,7 +310,7 @@ export function loadPersistence(): PersistencePayload {
 function flushPersistence(): void {
   if (typeof window === 'undefined' || !cache) return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
+    storeSet(STORAGE_KEY, JSON.stringify(cache));
   } catch (error) {
     console.warn('[Persistence] Failed to write save data', error);
   }
@@ -352,7 +354,7 @@ function migrateLegacyHighScore(data: PersistencePayload): PersistencePayload {
   if (typeof window === 'undefined') return data;
 
   try {
-    const raw = window.localStorage.getItem(LEGACY_HIGH_SCORE_KEY);
+    const raw = storeGet(LEGACY_HIGH_SCORE_KEY);
     if (!raw) return data;
 
     const parsed = Number.parseInt(raw, 10);
@@ -368,7 +370,7 @@ function migrateLegacyHighScore(data: PersistencePayload): PersistencePayload {
       };
     }
 
-    window.localStorage.removeItem(LEGACY_HIGH_SCORE_KEY);
+    storeRemove(LEGACY_HIGH_SCORE_KEY);
   } catch {
     // ignore migration errors
   }
