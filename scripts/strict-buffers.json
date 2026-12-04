@@ -62,6 +62,7 @@
   "src/systems/pools/ParticlePool.ts",
   "src/systems/pools/PillarFragmentRegistry.ts",
   "src/systems/vehicle/vehicleTunerSimSystem.ts",
+  "src/terrain/erosion.ts",
   "src/terrain/erosionCodec.ts",
   "src/terrain/meshMath.ts",
   "src/terrain/placement.ts",
