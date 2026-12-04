@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 /// <reference types="@webgpu/types" />
+/// <reference types="vite-plugin-pwa/vanillajs" />
 
 interface Window {
   // Diagnostics: one `window.__watershed` object, declared and installed by src/harness/debugApi.ts.

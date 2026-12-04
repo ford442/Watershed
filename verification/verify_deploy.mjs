@@ -20,6 +20,13 @@
  * must look like production. vite.config.ts is checked statically for a
  * preview block that sets COOP/COEP on every run; with --preview-url the live
  * and preview directory URLs must also send the same isolation headers.
+ *
+ * The installable, offline shell (#597 E.2): index.html links the web manifest; the
+ * live manifest is the build's, its start_url and scope are the directory, its
+ * icons are served; sw.js is the build's and so is every file it precaches (a stale
+ * one would be cached under the new revision until the next deploy); both revalidate.
+ * The render check then registers sw.js in headless Chrome: it must install (every
+ * precached URL answered), and its scope must be the directory URL.
  */
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -251,6 +258,9 @@ export function checkHtaccess(text) {
   for (const ext of ['.html', '.js', '.wasm']) {
     if (!addCharset.includes(ext)) failures.push(`.htaccess lacks "AddCharset UTF-8 ${ext}"`);
   }
+  if (!active.some((l) => /^AddType\s+application\/manifest\+json\s+(?:\S+\s+)*\.webmanifest\b/i.test(l))) {
+    failures.push('.htaccess lacks "AddType application/manifest+json .webmanifest" (#597 E.2)');
+  }
   const isolation = /^Header(?:\s+(?:always|onsuccess|early))?\s+(?:set|add|append|merge|edit\*?|echo)\s+Cross-Origin-(?:Opener|Embedder)-Policy\b/i;
   for (const line of active.filter((l) => isolation.test(l))) {
     failures.push(`.htaccess sets cross-origin isolation (${line}); the web build must not require COOP/COEP`);
@@ -276,7 +286,7 @@ export const HASHED_ASSET_RE = /-[A-Za-z0-9_-]{8}\.(js|css|wasm)$/;
 /** The emcc pair under its artifact stamp (`withArtifactStamp`): content-derived, so immutable like a hash. */
 export const STAMPED_NATIVE_RE = /(^|\/)watershed_native\.(js|wasm)\?(.*&)?v=[0-9a-f]{16}(&|$)/;
 /** Names that keep their name when their bytes change: must be revalidated. */
-export const REVALIDATED_RE = /^(index\.html|BUILD_ID|watershed_native\..*)$/;
+export const REVALIDATED_RE = /^(index\.html|BUILD_ID|watershed_native\..*|sw\.js|manifest\.webmanifest)$/;
 
 function cacheDirectives(value) {
   const out = new Map();
@@ -321,7 +331,65 @@ export function checkHtaccessCachePolicy(text) {
   if (!active.some((l) => /^<If\s+".*watershed_native.*QUERY_STRING.*v=.*"\s*>$/i.test(l))) {
     failures.push('.htaccess has no <If> giving the stamped watershed_native.*?v= form the immutable policy');
   }
+  // #597 E.2: the worker and the manifest keep their names across deploys.
+  const noCacheNames = active.filter((l) => /^<FilesMatch\s+"\^\(.*index\\\.html/i.test(l)).join(' ');
+  for (const name of ['sw\\.js', 'manifest\\.webmanifest']) {
+    if (!noCacheNames.includes(name)) {
+      failures.push(`.htaccess: the no-cache FilesMatch does not name ${name.replace('\\', '')} (a cached worker delays every update)`);
+    }
+  }
   return failures;
+}
+
+/** The `<link rel="manifest">` href index.html carries, or null. */
+export function parseManifestLink(html) {
+  for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+    if (/\brel=["']manifest["']/i.test(m[0])) return /\bhref=["']([^"']+)["']/i.exec(m[0])?.[1] ?? null;
+  }
+  return null;
+}
+
+/**
+ * The web manifest's install contract (#597 E.2): a name, start_url and scope that
+ * resolve to the game's directory, an app display mode, 192 and 512 PNG icons, every
+ * icon a file `hasFile(rel)` knows. `manifestUrl` is where it was fetched from;
+ * `dirUrl` the directory URL.
+ */
+export function checkWebManifest(manifest, { manifestUrl, dirUrl, hasFile }) {
+  const failures = [];
+  if (!manifest || typeof manifest !== 'object') return ['manifest: not a JSON object'];
+  if (!manifest.name && !manifest.short_name) failures.push('manifest: no name / short_name');
+  for (const key of ['start_url', 'scope']) {
+    if (typeof manifest[key] !== 'string') {
+      failures.push(`manifest: no ${key}`);
+      continue;
+    }
+    const resolved = new URL(manifest[key], manifestUrl);
+    resolved.search = '';
+    if (resolved.href !== dirUrl) failures.push(`manifest: ${key} resolves to ${resolved.href}, not the directory ${dirUrl}`);
+  }
+  if (!['fullscreen', 'standalone', 'minimal-ui'].includes(manifest.display)) {
+    failures.push(`manifest: display ${JSON.stringify(manifest.display)} is not an app display mode`);
+  }
+  if (manifest.prefer_related_applications === true) failures.push('manifest: prefer_related_applications blocks install');
+  const icons = Array.isArray(manifest.icons) ? manifest.icons : [];
+  const anyPurpose = (icon) => !icon.purpose || String(icon.purpose).split(/\s+/).includes('any');
+  for (const size of ['192x192', '512x512']) {
+    if (!icons.some((icon) => anyPurpose(icon) && String(icon.sizes).split(/\s+/).includes(size) && /png/.test(icon.type ?? icon.src))) {
+      failures.push(`manifest: no ${size} PNG icon for purpose "any"`);
+    }
+  }
+  for (const icon of icons) {
+    const href = new URL(icon.src, manifestUrl).href;
+    const rel = href.startsWith(dirUrl) ? href.slice(dirUrl.length) : null;
+    if (!rel || !hasFile(rel)) failures.push(`manifest: icon ${icon.src} is not a file of the build`);
+  }
+  return failures;
+}
+
+/** The URLs build/sw.js precaches (workbox's injected `{"revision":…,"url":"…"}` list). */
+export function parsePrecacheUrls(swText) {
+  return [...swText.matchAll(/"url":"([^"]+)"/g)].map((m) => m[1]);
 }
 
 function resolveChrome(puppeteer) {
@@ -341,7 +409,7 @@ function resolveChrome(puppeteer) {
  * Load the directory URL in headless Chrome. Reads the DOM only (no WebGL), so it needs
  * a browser but no GPU. A launch failure is a failure, not a silent skip (`--skip-render`).
  */
-export async function renderCheck(url, expectedTitle) {
+export async function renderCheck(url, expectedTitle, { serviceWorker = false } = {}) {
   const failures = [];
   let puppeteer;
   try {
@@ -372,6 +440,35 @@ export async function renderCheck(url, expectedTitle) {
       failures.push(`render: document.title is ${JSON.stringify(info.title)}, expected ${JSON.stringify(expectedTitle)}`);
     }
     if (info.coep) failures.push(`render: response carries Cross-Origin-Embedder-Policy: ${info.coep}`);
+    if (serviceWorker) {
+      // #597 E.2. A headless page never registers on its own (webdriver; swPolicy.ts),
+      // so register the built worker directly: installing fetches every precached URL.
+      const dirUrl = new URL('./', url).href;
+      info.sw = await page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.register('./sw.js');
+        const worker = reg.installing ?? reg.waiting ?? reg.active;
+        const state = await new Promise((resolve) => {
+          if (!worker) return resolve('none');
+          if (worker.state === 'activated' || worker.state === 'redundant') return resolve(worker.state);
+          const timer = setTimeout(() => resolve(`timeout (${worker.state})`), 90_000);
+          worker.addEventListener('statechange', () => {
+            if (worker.state === 'activated' || worker.state === 'redundant') {
+              clearTimeout(timer);
+              resolve(worker.state);
+            }
+          });
+        });
+        await reg.unregister();
+        return { scope: reg.scope, state };
+      });
+      if (info.sw.scope !== dirUrl) failures.push(`service worker: scope ${info.sw.scope}, expected the directory ${dirUrl}`);
+      if (info.sw.state !== 'activated') {
+        failures.push(
+          `service worker: install ended ${info.sw.state}` +
+            (info.sw.state === 'redundant' ? ' — a precached URL failed to fetch, so the game cannot boot offline' : ''),
+        );
+      }
+    }
     return { failures, info };
   } catch (err) {
     return { failures: [`render check could not run: ${err instanceof Error ? err.message : err}`], info: null };
@@ -595,6 +692,76 @@ async function main() {
   // Everything below reads the directory URL's own document, decoded as a browser would.
   const htmlDec = docs.directory;
 
+  // #597 E.2: the web manifest and the service worker, live vs build/.
+  const dirUrl = new URL('./', args.url).href;
+  const manifestHref = parseManifestLink(htmlDec.text);
+  if (!manifestHref) {
+    fail(failures, 'directory URL names no <link rel="manifest"> (not installable)');
+  } else {
+    const manifestUrl = joinUrl(args.url, manifestHref);
+    try {
+      const res = await fetchBuf(manifestUrl);
+      if (!res.ok) fail(failures, `manifest HTTP ${res.status}: ${manifestHref}`);
+      else {
+        // The type comes from .htaccess's AddType, which a local static server does not run.
+        if (checkCache && !/^application\/(manifest\+)?json\b/i.test(res.contentType)) {
+          fail(failures, `manifest: Content-Type ${JSON.stringify(res.contentType)}, expected application/manifest+json`);
+        }
+        if (checkCache) {
+          for (const f of checkCacheControl('manifest.webmanifest', res.cacheControl, 'revalidate')) fail(failures, f);
+        }
+        let manifest = null;
+        try {
+          manifest = JSON.parse(res.buf.toString('utf8'));
+        } catch (err) {
+          fail(failures, `manifest is not JSON: ${err instanceof Error ? err.message : err}`);
+        }
+        if (manifest) {
+          const manifestFailures = checkWebManifest(manifest, { manifestUrl, dirUrl, hasFile: (rel) => built.has(rel) });
+          for (const f of manifestFailures) fail(failures, f);
+          if (!manifestFailures.length) ok(`manifest: start_url / scope are the directory, ${manifest.icons.length} icons in build/`);
+          for (const icon of manifest.icons ?? []) {
+            const iconRes = await fetchBuf(new URL(icon.src, manifestUrl).href).catch(() => null);
+            if (!iconRes?.ok) fail(failures, `manifest icon not served: ${icon.src} (HTTP ${iconRes?.status ?? 'error'})`);
+          }
+        }
+      }
+    } catch (err) {
+      fail(failures, `manifest fetch threw: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+  const swLocal = built.get('sw.js');
+  if (!swLocal) {
+    fail(failures, 'build/sw.js missing (vite-plugin-pwa) — the game cannot boot offline');
+  } else {
+    try {
+      const sw = await fetchBuf(joinUrl(args.url, 'sw.js'));
+      if (!sw.ok) fail(failures, `sw.js HTTP ${sw.status}`);
+      else {
+        if (!/javascript/i.test(sw.contentType)) fail(failures, `sw.js: Content-Type ${JSON.stringify(sw.contentType)} (a worker must be JavaScript)`);
+        if (checkCache) for (const f of checkCacheControl('sw.js', sw.cacheControl, 'revalidate')) fail(failures, f);
+        if (sha256(sw.buf) !== swLocal.sha256) fail(failures, 'sw.js differs from build/sw.js (a stale worker precaches the old build)');
+        else ok('sw.js matches build/');
+        // Every precached file must be the build's: workbox caches whatever it is served
+        // under the build's revision, so a stale file would stick until the next deploy.
+        const urls = parsePrecacheUrls(sw.buf.toString('utf8'));
+        let drift = 0;
+        for (const rel of urls) {
+          const local = built.get(rel);
+          const live = await fetchBuf(joinUrl(args.url, rel)).catch(() => null);
+          if (!local) fail(failures, `sw.js precaches ${rel}, which build/ does not have`);
+          else if (!live?.ok) fail(failures, `precached ${rel}: HTTP ${live?.status ?? 'error'} — the worker cannot install`);
+          else if (sha256(live.buf) !== local.sha256) fail(failures, `precached ${rel} differs from build/`);
+          else continue;
+          drift += 1;
+        }
+        if (!drift) ok(`sw.js precaches ${urls.length} files, every one served as built`);
+      }
+    } catch (err) {
+      fail(failures, `sw.js fetch threw: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
   const liveBuildId = parseBuildIdMeta(htmlDec.text);
   const localBuildIdPath = path.join(args.buildDir, 'BUILD_ID');
   const localBuildId = fs.existsSync(localBuildIdPath)
@@ -760,11 +927,14 @@ async function main() {
     note('render check skipped (--skip-render)');
   } else {
     console.log(`\nRendering ${args.url} in headless Chrome`);
-    const render = await renderCheck(args.url, builtIndexText == null ? null : parseTitle(builtIndexText));
+    const render = await renderCheck(args.url, builtIndexText == null ? null : parseTitle(builtIndexText), {
+      serviceWorker: built.has('sw.js'),
+    });
     for (const f of render.failures) fail(failures, f);
     if (render.info && !render.failures.length) {
       ok(
-        `render: characterSet=${render.info.characterSet} title=${JSON.stringify(render.info.title)} scripts=${render.info.scripts}`,
+        `render: characterSet=${render.info.characterSet} title=${JSON.stringify(render.info.title)} scripts=${render.info.scripts}` +
+          (render.info.sw ? `; service worker installed, scope ${render.info.sw.scope}` : ''),
       );
     }
   }

@@ -23,6 +23,14 @@ charset or sets COOP/COEP. A headless-Chrome render check then requires the dire
 `document.characterSet === "UTF-8"`, at least one script, and the game's `<title>`.
 `--skip-render` skips only that last step (no Chrome available); the verdict then says so.
 
+The installable shell (#597 E, [`OFFLINE.md`](./OFFLINE.md)): index.html must link the web manifest;
+the live manifest's `start_url` and `scope` must resolve to the directory and its icons must be
+build files that are served; `sw.js` and **every file it precaches** must be byte-identical to
+`build/` (workbox caches whatever it is served under the build's revision, so a stale file would
+stick until the next deploy); against a non-local URL both revalidate and the manifest is served as
+`application/manifest+json`. The render check then registers `sw.js` in headless Chrome: the install
+must reach `activated` (every precached URL answered) with the directory URL as its scope.
+
 ```bash
 pnpm build
 pnpm verify:deploy                          # live directory URL

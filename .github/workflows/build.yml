@@ -257,7 +257,8 @@ jobs:
 
   # #558 E: axe-core over the start menu, every Options page, pause, the
   # wipeout results and the touch layout (100 / 150 / 200 % UI scale), plus a
-  # clipped-control check. Serious / critical violations fail the job.
+  # clipped-control check. Serious / critical violations fail the job. Then the
+  # offline shell (#597 E): install, then boot and run with the server gone.
   a11y:
     name: Accessibility audit
     needs: build-without-emscripten
@@ -276,12 +277,23 @@ jobs:
         run: pnpm test:a11y
         timeout-minutes: 15
 
-      - name: Upload a11y report
+      # #597 E.2 / E.3: the installable, offline shell. Its own preview of build/ on
+      # 4181 (it stops the server mid-run): one online visit installs the service
+      # worker (scope, control, Chrome's installability check, the notice's axe run),
+      # then a fresh tab with the server gone must boot to the menu and start a run.
+      - name: Offline boot smoke (installable shell)
+        if: success() || failure()
+        run: pnpm test:offline-smoke
+        timeout-minutes: 10
+
+      - name: Upload a11y + offline smoke reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: a11y-output
-          path: verification/output/a11y/
+          path: |
+            verification/output/a11y/
+            verification/output/offline-smoke/
           if-no-files-found: warn
           retention-days: 14
 

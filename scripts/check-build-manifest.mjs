@@ -56,6 +56,13 @@ const EXPECTED_PASSENGERS = [
   'Rock031_1K-JPG_NormalGL.jpg',
   'Rock031_1K-JPG_Roughness.jpg',
   'collision.wav',
+  // The installable app's icons (#597 E.2): named by build/manifest.webmanifest and
+  // index.html (rel="icon": the 192; apple-touch-icon), rendered from
+  // assets/icons/icon.svg by scripts/build-icons.mjs.
+  'icons/apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
   'levels/README.md',
   // Authored asset packs (#536 A; scripts/build-assets.mjs from assets/src/). Each
   // .glb is fetched as <file>?v=<stamp>, the stamp read from its pack's manifest;
@@ -111,7 +118,16 @@ const EXPECTED_PASSENGERS = [
 const PASSENGER_EXCLUDED = new Set();
 
 /** Unhashed files build/ is allowed to contain besides the passengers. */
-const EXPECTED_GENERATED_UNHASHED = ['index.html', 'BUILD_ID'];
+const EXPECTED_GENERATED_UNHASHED = [
+  'index.html',
+  'BUILD_ID',
+  // vite-plugin-pwa (#597 E.2). Both names are fixed by the platform, not by us: the
+  // web manifest is linked from index.html, and the worker's URL is its identity —
+  // the browser byte-compares sw.js on every navigation and installs a changed one
+  // (its precache list carries a revision per file). .htaccess serves both no-cache.
+  'manifest.webmanifest',
+  'sw.js',
+];
 
 /** Retired asset lanes. Their presence means a stale tree or a resurrected
  *  dead file. The WGSL compute lane was retired with #256 path B; src/shaders/
@@ -637,6 +653,38 @@ if (opts.budget) {
       check(limit !== undefined, `--budget: pack '${pack}' has no ceiling in build-budget.json packMaxBytes`);
       if (limit !== undefined) {
         check(bytes <= limit, `--budget: pack '${pack}' is ${bytes} B, over its ${limit} B ceiling (+${bytes - limit} B)`);
+      }
+    }
+
+    /* The service worker's precache (#597 E.2): what installing downloads, in the
+       background, before the game reports "ready to play offline" — the boot path and
+       the lazy chunks a default player can reach (scripts/precache-plan.mjs). */
+    if (budget.precacheMaxBytes) {
+      const swFile = path.join(buildDir, 'sw.js');
+      check(fs.existsSync(swFile), '--budget: build/sw.js missing (vite-plugin-pwa injectManifest)');
+      if (fs.existsSync(swFile)) {
+        const urls = [...fs.readFileSync(swFile, 'utf8').matchAll(/"url":"([^"]+)"/g)].map((m) => m[1]);
+        const byPath = new Map(manifest.map((e) => [e.path, e]));
+        let precacheBytes = 0;
+        for (const url of urls) {
+          const file = byPath.get(url);
+          check(file !== undefined, `--budget: sw.js precaches ${url}, which build/ does not have`);
+          if (file) precacheBytes += file.size;
+        }
+        check(urls.includes('index.html'), '--budget: sw.js does not precache index.html (no offline boot)');
+        check(urls.includes(entryPath), `--budget: sw.js does not precache the entry ${entryPath}`);
+        for (const c of bootChunks) check(urls.includes(c.path), `--budget: sw.js does not precache the boot chunk ${c.path}`);
+        process.stdout.write(
+          `${`PRECACHE (sw.js, ${urls.length} files)`.padEnd(46)}${pad(kB(precacheBytes), 11)}${pad('', 11)}` +
+            `${pad(kB(budget.precacheMaxBytes), 11)}  ${precacheBytes <= budget.precacheMaxBytes ? 'ok' : 'OVER'}\n`,
+        );
+        check(
+          precacheBytes <= budget.precacheMaxBytes,
+          `--budget: the service worker precaches ${precacheBytes} B, over the ${budget.precacheMaxBytes} B ceiling ` +
+            `(+${precacheBytes - budget.precacheMaxBytes} B). An opt-in path's chunk may have joined the play closure ` +
+            '(PRECACHE_OPT_IN in scripts/precache-plan.mjs), or raise build-budget.json with a reason.',
+        );
+        notes.push(`--budget: precache ${urls.length} files, ${kB(precacheBytes)}`);
       }
     }
 

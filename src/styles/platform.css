@@ -1,0 +1,58 @@
+/* Service-worker toast (src/ui/ServiceWorkerToast.tsx, #597 E.2). Bottom-right: the
+   safe-graphics badge owns bottom-left. Above the menus (start / settings 200, pause 150),
+   where its notices nearly always land (the worker reports while the game boots), and
+   below the loader (10000) and the touch layer (9000), so during a touch run it never
+   covers JUMP. */
+.sw-toast {
+  position: fixed;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 250;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  max-width: min(24rem, calc(100vw - 1.5rem));
+  padding: 0.625rem 0.75rem;
+  background: rgba(8, 28, 38, 0.94);
+  color: #d7f3ff;
+  border: 1px solid rgba(94, 197, 232, 0.5);
+  border-radius: 8px;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.sw-toast__text {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+
+.sw-toast__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.sw-toast__button {
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid rgba(215, 243, 255, 0.45);
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sw-toast__button--primary {
+  background: #1f8fb8;
+  border-color: #1f8fb8;
+  color: #fff;
+}
+
+.sw-toast__button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}

@@ -9,7 +9,8 @@
     "src/rendering/compute/particleParity.ts",
     "scripts/generate-sounds.mjs",
     "scripts/author/raft-hull.mjs",
-    "src/sim/headless/campaign/campaignJob.ts"
+    "src/sim/headless/campaign/campaignJob.ts",
+    "src/platform/sw.ts"
   ],
   "project": [
     "src/**/*.{ts,tsx}"

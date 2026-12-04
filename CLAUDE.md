@@ -20,6 +20,7 @@ pnpm build         # production build → build/ (hidden sourcemaps → build-so
 pnpm build:full    # build:wasm, then build — the deploy path (build_and_patch.py); needs the pinned emcc
 pnpm build:wasm    # rebuild public/watershed_native.* — needs emcc 4.0.23 (`bash scripts/emsdk-pinned.sh`)
 pnpm build:assets  # assets/src/<pack>/*.glb → public/packs/<pack>/ (meshopt + baked LODs + manifest); `pnpm build` runs it first
+pnpm build:icons   # assets/icons/icon.svg → public/icons/*.png (the install icons; committed)
 pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src/ builds to
 ```
 
@@ -38,6 +39,7 @@ pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src
 | Build | Vite 7 |
 | Shaders | GLSL (injected via `onBeforeCompile`) by default; opt-in NodeMaterial/TSL backend via `?material=tsl` (#256 path A) |
 | Package manager | pnpm only (`packageManager`, `preinstall` guard) |
+| Saved data / offline | IndexedDB via idb-keyval (`systems/persistence/store.ts`); vite-plugin-pwa `injectManifest` + Workbox service worker (`platform/`) — [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md) |
 
 ---
 
@@ -54,6 +56,7 @@ src/
 ├── workshop/                    # River Workshop (lazy chunk, StartMenu → RIVER WORKSHOP; ?editor=1 opens it at boot): workshopStore (zustand + zundo undo/redo, LevelData as truth), editorSegments, inspector / biome / path / validation panels
 ├── i18n/                        # ★ t() / useT() over typed catalogs (#566): en/*.ts is the key source (entry), locales/<id>.json lazy; format.ts on Intl. ESLint bans JSX literals in components/ + ui/
 ├── config/queryFlags.ts         # ★ The only reader of the query string (queryFlags / queryParam / editQuery); ESLint bans location.search elsewhere
+├── platform/                    # Installable offline shell (#597 E): sw.ts (the service worker → build/sw.js), swRoutes / swPolicy (pure), lazy registration + update notice (startPlatform → serviceWorker), installPrompt (Start menu INSTALL)
 ├── Experience.tsx               # Scene root: LOD/Biome providers, InnerExperience
 ├── index.tsx                    # Entry: Rapier pre-init, global handlers
 ├── style.css                    # UI, loader, overlays
@@ -96,6 +99,7 @@ src/
 │   ├── reach/ReachStreamer.ts   # Reach manifest streaming (ReachManager host: experience/)
 │   ├── events/GameEvents.ts     # The one typed event bus (gameEvents.emit / on) — no window CustomEvents
 │   ├── GameState.ts             # ★ Zustand store — the only root *.ts (no barrel)
+│   ├── persistence/store.ts     # ★ The device's saved data: IndexedDB snapshot read before React mounts, sync storeGet / storeSet; ESLint owns localStorage here
 │   ├── biome/BiomeSystem.tsx    # Biome look only: per-provider store (useBiomeStore / useBiomeSelector / useBiomeId / useBiomeTimeOfDay) + useBiomeSetters
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
 │   ├── gameplay/                # ★ GameplayProfile per segment (flow cap, surface, cold, wind) — gameplay never reads a palette (#521 B)
@@ -324,6 +328,7 @@ pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless C
 pnpm test:particle-compute        # GPU particle kernel on WebGPU + the WebGL2 node backend vs its CPU reference, every particle material drawn (headless Chromium)
 pnpm test:visual-smoke:tsl        # the same gate on the `?material=tsl` backend (needs `pnpm preview`)
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
+pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
 pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/ (needs `pnpm preview`)
 ```
 
@@ -346,11 +351,13 @@ Manual checklist before every commit:
 ```bash
 python3 build_and_patch.py    # pnpm build:full → build/, then invokes deploy.py
 python3 deploy.py             # zips build/ and uploads to storage.noahcohn.com (Contabo)
-pnpm verify:deploy            # after an upload: both live URLs decode as UTF-8 build/index.html + headless render
+pnpm verify:deploy            # after an upload: both live URLs decode as UTF-8 build/index.html + headless render; the manifest, sw.js and every precached file as built, and a real SW install scoped to the directory
 ```
 
 `public/.htaccess` (copied into `build/`) owns the directory: `DirectoryIndex index.html`, a UTF-8 charset,
-and no COOP/COEP (the web build is single-threaded). See [`docs/reference/DEPLOY_AUDIT.md`](./docs/reference/DEPLOY_AUDIT.md).
+and no COOP/COEP (the web build is single-threaded). `sw.js` and `manifest.webmanifest` keep their names
+across deploys, so they revalidate like `index.html`. See [`docs/reference/DEPLOY_AUDIT.md`](./docs/reference/DEPLOY_AUDIT.md)
+and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 
 ---
 
@@ -400,4 +407,6 @@ and no COOP/COEP (the web build is single-threaded). See [`docs/reference/DEPLOY
 | `src/maps/registry.ts` | Active map switch point |
 | `src/workshop/Workshop.tsx` / `workshopStore.ts` | River Workshop (player river editor): one lazy chunk (`workshopMaxBytes`), undo/redo store |
 | `src/systems/map/riverShare.ts` | `#river=` share link + `.wsriver` v2 (deflate) envelope; lazy (fflate) |
+| `src/systems/persistence/store.ts` | Saved data: one IndexedDB namespace (`STORE_KEYS`), sync reads from the boot snapshot, one-time migration from `localStorage`, fallback to it |
+| `src/platform/sw.ts` / `scripts/precache-plan.mjs` | Service worker (Workbox, `injectManifest`) and what it precaches: the boot path + every lazy chunk a default player reaches, not the opt-in GPU backends (`precacheMaxBytes`) |
 | `src/style.css` | All UI chrome |
