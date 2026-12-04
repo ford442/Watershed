@@ -48,4 +48,5 @@ SimCore migration (#586), and the first hazard (#587) are not pending work.
 | Lint warnings | see `--max-warnings` in `.github/workflows/build.yml` | [`ALLOCATION_BASELINE.md`](./ALLOCATION_BASELINE.md) |
 | Entry / boot / total JS | ceilings in `build-budget.json` | [`BUILD_HYGIENE.md`](./BUILD_HYGIENE.md) |
 | WASM toolchain | `emscripten/EMCC_VERSION` | [`WASM.md`](../../WASM.md) |
+| `noUncheckedIndexedAccess` | every file under the ratcheted dirs in `scripts/check-strict-buffers.mjs` listed in `scripts/strict-buffers.json` (0 errors left there since #574 D.5) | `tsconfig.strict-buffers.json` |
 | GLSL vs TSL per-host mismatch | `maxMismatch` per scene in `src/debug/hostParity.ts` (lower only) | [`RENDERER.md`](./RENDERER.md#per-host-parity-555-a2) |
