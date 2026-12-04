@@ -37,7 +37,7 @@ function srgbToLinear(c: number): number {
 export function rgb(hex: string): Rgb {
   const match = /^#([A-Fa-f\d]{6})$/.exec(hex);
   if (!match) throw new Error(`rgb: expected #rrggbb, got ${hex}`);
-  const value = Math.floor(parseInt(match[1], 16));
+  const value = Math.floor(parseInt(match[1]!, 16));
   return {
     r: srgbToLinear(((value >> 16) & 255) / 255),
     g: srgbToLinear(((value >> 8) & 255) / 255),
@@ -118,7 +118,13 @@ const distanceToSquared = (a: Vec3, b: Vec3) => {
 /** Curve.arcLengthDivisions */
 const ARC_LENGTH_DIVISIONS = 200;
 
-/** CatmullRomCurve3: `getPoint(t)` and `getLength()`, nothing else. */
+/**
+ * CatmullRomCurve3: `getPoint(t)` and `getLength()`, nothing else.
+ *
+ * Needs two points (three reads p[0], p[1], p[l−2], p[l−1] unguarded); every
+ * index in `getPoint` is then in range for t ∈ [0, 1] — taken mod l, or
+ * clamped to [0, l−1] by the end-point branches.
+ */
 export class CatmullRomPath {
   private readonly px = new CubicPoly();
   private readonly py = new CubicPoly();
@@ -130,7 +136,9 @@ export class CatmullRomPath {
     readonly closed = false,
     readonly curveType: CurveType = 'centripetal',
     readonly tension = 0.5,
-  ) {}
+  ) {
+    if (points.length < 2) throw new RangeError('CatmullRomPath: < 2 points');
+  }
 
   getPoint(t: number): Vec3 {
     const points = this.points;
@@ -150,28 +158,24 @@ export class CatmullRomPath {
     let p0: Vec3;
     let p3: Vec3;
     if (this.closed || intPoint > 0) {
-      p0 = points[(intPoint - 1) % l];
+      p0 = points[(intPoint - 1) % l]!;
     } else {
       // extrapolate first point: (p[0] − p[1]) + p[0]
-      p0 = {
-        x: points[0].x - points[1].x + points[0].x,
-        y: points[0].y - points[1].y + points[0].y,
-        z: points[0].z - points[1].z + points[0].z,
-      };
+      const a = points[0]!;
+      const b = points[1]!;
+      p0 = { x: a.x - b.x + a.x, y: a.y - b.y + a.y, z: a.z - b.z + a.z };
     }
 
-    const p1 = points[intPoint % l];
-    const p2 = points[(intPoint + 1) % l];
+    const p1 = points[intPoint % l]!;
+    const p2 = points[(intPoint + 1) % l]!;
 
     if (this.closed || intPoint + 2 < l) {
-      p3 = points[(intPoint + 2) % l];
+      p3 = points[(intPoint + 2) % l]!;
     } else {
       // extrapolate last point: (p[l−1] − p[l−2]) + p[l−1]
-      p3 = {
-        x: points[l - 1].x - points[l - 2].x + points[l - 1].x,
-        y: points[l - 1].y - points[l - 2].y + points[l - 1].y,
-        z: points[l - 1].z - points[l - 2].z + points[l - 1].z,
-      };
+      const a = points[l - 1]!;
+      const b = points[l - 2]!;
+      p3 = { x: a.x - b.x + a.x, y: a.y - b.y + a.y, z: a.z - b.z + a.z };
     }
 
     if (this.curveType === 'centripetal' || this.curveType === 'chordal') {
@@ -302,35 +306,40 @@ export function computeVertexNormals(
   index: Uint16Array | Uint32Array,
   normals: Float32Array,
 ): void {
+  // Whole triangles over one vertex set: with these, every read below is in
+  // range as long as each index names a vertex — which is what an index is.
+  if (index.length % 3 !== 0 || normals.length !== positions.length || positions.length % 3 !== 0) {
+    throw new RangeError('computeVertexNormals: sizes');
+  }
   normals.fill(0);
   for (let i = 0; i < index.length; i += 3) {
-    const a = index[i] * 3;
-    const b = index[i + 1] * 3;
-    const c = index[i + 2] * 3;
+    const a = index[i]! * 3;
+    const b = index[i + 1]! * 3;
+    const c = index[i + 2]! * 3;
     // cb = pC − pB, ab = pA − pB, cb × ab
-    const cbx = positions[c] - positions[b];
-    const cby = positions[c + 1] - positions[b + 1];
-    const cbz = positions[c + 2] - positions[b + 2];
-    const abx = positions[a] - positions[b];
-    const aby = positions[a + 1] - positions[b + 1];
-    const abz = positions[a + 2] - positions[b + 2];
+    const cbx = positions[c]! - positions[b]!;
+    const cby = positions[c + 1]! - positions[b + 1]!;
+    const cbz = positions[c + 2]! - positions[b + 2]!;
+    const abx = positions[a]! - positions[b]!;
+    const aby = positions[a + 1]! - positions[b + 1]!;
+    const abz = positions[a + 2]! - positions[b + 2]!;
     const nx = cby * abz - cbz * aby;
     const ny = cbz * abx - cbx * abz;
     const nz = cbx * aby - cby * abx;
-    normals[a] += nx;
-    normals[a + 1] += ny;
-    normals[a + 2] += nz;
-    normals[b] += nx;
-    normals[b + 1] += ny;
-    normals[b + 2] += nz;
-    normals[c] += nx;
-    normals[c + 1] += ny;
-    normals[c + 2] += nz;
+    normals[a]! += nx;
+    normals[a + 1]! += ny;
+    normals[a + 2]! += nz;
+    normals[b]! += nx;
+    normals[b + 1]! += ny;
+    normals[b + 2]! += nz;
+    normals[c]! += nx;
+    normals[c + 1]! += ny;
+    normals[c + 2]! += nz;
   }
   for (let i = 0; i < normals.length; i += 3) {
-    const x = normals[i];
-    const y = normals[i + 1];
-    const z = normals[i + 2];
+    const x = normals[i]!;
+    const y = normals[i + 1]!;
+    const z = normals[i + 2]!;
     const inv = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
     normals[i] = x * inv;
     normals[i + 1] = y * inv;

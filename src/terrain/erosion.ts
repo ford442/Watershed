@@ -87,7 +87,8 @@ export function erosionRate(q: number): number {
 /**
  * Integrate one solver step of `dt` into `plane` (hull-grid layout) from the
  * field under the segment. Vertices outside the window or on dry cells are
- * left alone. Returns the largest |ΔE| written.
+ * left alone, and so is any past the end of a short plane. Returns the
+ * largest |ΔE| written.
  */
 export function accumulateErosion(
   plane: Float32Array,
@@ -105,9 +106,10 @@ export function accumulateErosion(
   const maxGz = field.height - 1;
   let moved = 0;
   for (let iz = 0; iz <= segmentsZ; iz += 1) {
-    const gz = (rows[iz * 3 + 2] - originZ) / cellSize;
+    // `rows` holds segmentsZ + 1 path points (SegmentBedGrid).
+    const gz = (rows[iz * 3 + 2]! - originZ) / cellSize;
     if (!(gz >= 0 && gz <= maxGz)) continue;
-    const rowX = rows[iz * 3] - half;
+    const rowX = rows[iz * 3]! - half;
     for (let ix = 0; ix < cols; ix += 1) {
       const gx = (rowX + ix * cellX - originX) / cellSize;
       if (!(gx >= 0 && gx <= maxGx)) continue;
@@ -120,6 +122,7 @@ export function accumulateErosion(
       );
       const i = iz * cols + ix;
       const before = plane[i];
+      if (before === undefined) continue;
       const next = Math.max(-E_LIMIT, Math.min(E_LIMIT, before + erosionRate(speed * depth) * dt));
       if (!Number.isFinite(next)) continue;
       plane[i] = next;
@@ -133,6 +136,8 @@ export function accumulateErosion(
  * Floor offset at hull-grid coordinates (gx ∈ [0, segmentsX], gz ∈ [0, segmentsZ]),
  * interpolated over the hull's triangles (a, b, d) / (b, c, d) — the split the
  * trimesh and bathymetrySampler use — so it is exact at every hull vertex.
+ * `plane` is `erosionPlaneSize` long; the cell is clamped into the grid, so
+ * its four corners are in it.
  */
 export function erosionOffsetAtGrid(
   plane: Float32Array,
@@ -146,10 +151,10 @@ export function erosionOffsetAtGrid(
   const iz = Math.max(0, Math.min(segmentsZ - 1, Math.floor(gz)));
   const fx = Math.max(0, Math.min(1, gx - ix));
   const fz = Math.max(0, Math.min(1, gz - iz));
-  const oa = erosionOffset(plane[iz * cols + ix]);
-  const od = erosionOffset(plane[iz * cols + ix + 1]);
-  const ob = erosionOffset(plane[(iz + 1) * cols + ix]);
-  const oc = erosionOffset(plane[(iz + 1) * cols + ix + 1]);
+  const oa = erosionOffset(plane[iz * cols + ix]!);
+  const od = erosionOffset(plane[iz * cols + ix + 1]!);
+  const ob = erosionOffset(plane[(iz + 1) * cols + ix]!);
+  const oc = erosionOffset(plane[(iz + 1) * cols + ix + 1]!);
   return fx + fz <= 1
     ? oa + (od - oa) * fx + (ob - oa) * fz
     : oc + (ob - oc) * (1 - fx) + (od - oc) * (1 - fz);
@@ -158,7 +163,7 @@ export function erosionOffsetAtGrid(
 /** Largest |E| difference between two planes. */
 export function erosionPlaneDelta(a: Float32Array, b: Float32Array): number {
   let max = 0;
-  for (let i = 0; i < a.length; i += 1) max = Math.max(max, Math.abs(a[i] - (b[i] ?? 0)));
+  for (let i = 0; i < a.length; i += 1) max = Math.max(max, Math.abs(a[i]! - (b[i] ?? 0)));
   return max;
 }
 
@@ -168,12 +173,18 @@ export function erosionPlaneIsZero(plane: Float32Array): boolean {
   return true;
 }
 
+/** A built mesh's position attribute: every builder writes one. */
+function positionsOf(buffers: GeometryBuffers): Float32Array {
+  const position = buffers.attributes.position;
+  if (!position) throw new Error('erosion: no position');
+  return position.array;
+}
+
 /** `buffers` with `offsetOf(vertex)` added to every y, normals recomputed. */
 function offsetY(buffers: GeometryBuffers, offsetOf: (vertex: number) => number): GeometryBuffers {
-  const source = buffers.attributes.position.array;
-  const positions = source.slice();
+  const positions = positionsOf(buffers).slice();
   const count = positions.length / 3;
-  for (let i = 0; i < count; i += 1) positions[i * 3 + 1] += offsetOf(i);
+  for (let i = 0; i < count; i += 1) positions[i * 3 + 1]! += offsetOf(i);
   const attributes: GeometryBuffers['attributes'] = {
     ...buffers.attributes,
     position: { array: positions, itemSize: 3 },
@@ -203,15 +214,16 @@ export function erodeSegmentMeshes(
   if (!bed || plane.length !== erosionPlaneSize(bed) || erosionPlaneIsZero(plane)) return base;
   const { segmentsX, segmentsZ } = bed;
 
+  // plane, h and the hull's vertices are all erosionPlaneSize(bed) long (checked above for plane).
   const h = bed.h.slice();
-  for (let i = 0; i < h.length; i += 1) h[i] += erosionOffset(plane[i]);
+  for (let i = 0; i < h.length; i += 1) h[i]! += erosionOffset(plane[i]!);
 
-  const collision = base.collision ? offsetY(base.collision, (i) => erosionOffset(plane[i])) : null;
+  const collision = base.collision ? offsetY(base.collision, (i) => erosionOffset(plane[i]!)) : null;
 
   let canyon = base.canyon;
   if (canyon) {
     const vCols = visualSegmentsX + 1;
-    const vRows = canyon.attributes.position.array.length / 3 / vCols;
+    const vRows = positionsOf(canyon).length / 3 / vCols;
     const vSegmentsZ = vRows - 1;
     if (Number.isInteger(vRows) && vSegmentsZ >= 1) {
       canyon = offsetY(canyon, (i) => {

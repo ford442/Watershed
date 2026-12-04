@@ -107,7 +107,8 @@ function jsIntegrate(
   release: (p: VFXParticle) => void,
 ) {
   for (let i = from; i < particles.length; i += 1) {
-    if (!jsUpdate(particles[i])) release(particles[i]);
+    const p = particles[i]!;
+    if (!jsUpdate(p)) release(p);
   }
 }
 
@@ -118,9 +119,10 @@ function createMainSplashIntegrator(mod: WatershedNativeModule, cap: number): Sp
     integrate(particles, dt, gravityY, damp, jsUpdate, release) {
       const n = Math.min(particles.length, cap);
       if (n > 0 && slot.ptr) {
+        // The views are `cap` long and n ≤ min(particles.length, cap).
         const { px, py, pz, vx, vy, vz, life, maxLife } = bindSplashViews(slot);
         for (let i = 0; i < n; i += 1) {
-          const p = particles[i];
+          const p = particles[i]!;
           px[i] = p.position.x;
           py[i] = p.position.y;
           pz[i] = p.position.z;
@@ -132,12 +134,12 @@ function createMainSplashIntegrator(mod: WatershedNativeModule, cap: number): Sp
         }
         mod.stepSplashParticles(slot.ptr, cap, n, dt, gravityY, damp);
         for (let i = 0; i < n; i += 1) {
-          const p = particles[i];
-          p.position.set(px[i], py[i], pz[i]);
-          p.velocity.set(vx[i], vy[i], vz[i]);
-          p.life = life[i];
+          const p = particles[i]!;
+          p.position.set(px[i]!, py[i]!, pz[i]!);
+          p.velocity.set(vx[i]!, vy[i]!, vz[i]!);
+          p.life = life[i]!;
           p.rotation += p.rotationSpeed * dt;
-          if (life[i] < 0) release(p);
+          if (life[i]! < 0) release(p);
         }
       }
       jsIntegrate(particles, slot.ptr ? n : 0, jsUpdate, release);
@@ -165,13 +167,14 @@ function createWorkerSplashIntegrator(channel: SimParticleChannel, cap: number):
     const n = result.count;
     const wire = new Float32Array(result.buffer, 0, n * 8);
     const { refs, generations, dt } = snapshot;
+    // The worker steps exactly the n particles posted: refs / generations are n long.
     for (let i = 0; i < n; i += 1) {
-      const p = refs[i];
+      const p = refs[i]!;
       // Released (and maybe re-spawned) while its step was in flight: drop it.
       if (!p.active || p.generation !== generations[i]) continue;
-      p.position.set(wire[i], wire[n + i], wire[2 * n + i]);
-      p.velocity.set(wire[3 * n + i], wire[4 * n + i], wire[5 * n + i]);
-      p.life = wire[6 * n + i];
+      p.position.set(wire[i]!, wire[n + i]!, wire[2 * n + i]!);
+      p.velocity.set(wire[3 * n + i]!, wire[4 * n + i]!, wire[5 * n + i]!);
+      p.life = wire[6 * n + i]!;
       p.rotation += p.rotationSpeed * dt;
       if (p.life < 0) release(p);
     }
@@ -200,7 +203,7 @@ function createWorkerSplashIntegrator(channel: SimParticleChannel, cap: number):
       const n = refs.length;
       const wire = channel.splashBuffer(n);
       for (let i = 0; i < n; i += 1) {
-        const p = refs[i];
+        const p = refs[i]!;
         wire[i] = p.position.x;
         wire[n + i] = p.position.y;
         wire[2 * n + i] = p.position.z;
@@ -283,7 +286,7 @@ function createMainWaterfallIntegrator(
       const n = Math.max(0, Math.min(active, cap));
       seed = mod.stepWaterfallParticles(ptr, cap, n, dt, chute.width, chute.height, chute.depthZ, seed);
       const { px, py, pz, scale } = bindWaterfallViews(mod, ptr, cap, views);
-      for (let i = 0; i < n; i += 1) write(i, px[i], py[i], pz[i], scale[i]);
+      for (let i = 0; i < n; i += 1) write(i, px[i]!, py[i]!, pz[i]!, scale[i]!);
       return n;
     },
     dispose() {
@@ -311,7 +314,7 @@ function createWorkerWaterfallIntegrator(
       if (result) {
         const n = result.count;
         const wire = new Float32Array(result.buffer, 0, n * 4);
-        for (let i = 0; i < n; i += 1) write(i, wire[i], wire[n + i], wire[2 * n + i], wire[3 * n + i]);
+        for (let i = 0; i < n; i += 1) write(i, wire[i]!, wire[n + i]!, wire[2 * n + i]!, wire[3 * n + i]!);
         channel.recycle(result.buffer);
         written = n;
       }

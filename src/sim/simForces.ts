@@ -99,35 +99,41 @@ export function writeForceSample(
   out[o + 16] = config.turbulenceFrequency;
 }
 
+/*
+ * The result readers take a row the caller posted: `index` below the count it
+ * sent (waterForceBridge) or row 0 of a one-sample result (the Rapier worker),
+ * so the whole row is inside `results`.
+ */
+
 export function readForceResult(results: Float64Array, index: number): NativeWaterForceResult {
   const o = index * FORCE_RESULT_STRIDE;
   return {
-    forceX: results[o + 0],
-    forceY: results[o + 1],
-    forceZ: results[o + 2],
-    buoyancy: results[o + 3],
-    drag: results[o + 4],
-    flow: results[o + 5],
-    turbulence: results[o + 6],
-    submergedRatio: results[o + 7],
+    forceX: results[o + 0]!,
+    forceY: results[o + 1]!,
+    forceZ: results[o + 2]!,
+    buoyancy: results[o + 3]!,
+    drag: results[o + 4]!,
+    flow: results[o + 5]!,
+    turbulence: results[o + 6]!,
+    submergedRatio: results[o + 7]!,
   };
 }
 
-/** The flow sample the worker used for result `index`. */
 /** The worker's native batch refused result `index` (FORCE_FLAG_REFUSED): apply nothing. */
 export function isForceRefused(results: Float64Array, index: number): boolean {
-  return (results[index * FORCE_RESULT_STRIDE + WATER_FORCE_OUTPUT_STRIDE + 5] & FORCE_FLAG_REFUSED) !== 0;
+  return (results[index * FORCE_RESULT_STRIDE + WATER_FORCE_OUTPUT_STRIDE + 5]! & FORCE_FLAG_REFUSED) !== 0;
 }
 
+/** The flow sample the worker used for result `index`. */
 export function readForceFlow(results: Float64Array, index: number): SWEFlowSample {
   const o = index * FORCE_RESULT_STRIDE + WATER_FORCE_OUTPUT_STRIDE;
-  const flags = results[o + 5];
+  const flags = results[o + 5]!;
   return {
-    dirX: results[o + 0],
-    dirZ: results[o + 1],
-    speed: results[o + 2],
-    surfaceOffset: results[o + 3],
-    depth: results[o + 4],
+    dirX: results[o + 0]!,
+    dirZ: results[o + 1]!,
+    speed: results[o + 2]!,
+    surfaceOffset: results[o + 3]!,
+    depth: results[o + 4]!,
     wet: (flags & FORCE_FLAG_WET) !== 0,
     source: (flags & FORCE_FLAG_SWE) !== 0 ? 'swe' : 'fallback',
   };
@@ -196,11 +202,15 @@ function reserve(wasm: WatershedNativeModule, batch: MutableSimForceBatch, count
   batch.outputPtr = 0;
   batch.refusedPtr = 0;
   batch.capacity = 0;
-  [batch.inputPtr, batch.outputPtr, batch.refusedPtr] = allocateGrids(wasm, [
+  // One pointer per count, in order.
+  const [inputPtr, outputPtr, refusedPtr] = allocateGrids(wasm, [
     capacity * WATER_FORCE_INPUT_STRIDE,
     capacity * WATER_FORCE_OUTPUT_STRIDE,
     capacity,
   ]);
+  batch.inputPtr = inputPtr!;
+  batch.outputPtr = outputPtr!;
+  batch.refusedPtr = refusedPtr!;
   batch.capacity = capacity;
   batch.configs = new Float64Array(capacity * CONFIG_WIDTH);
   // The heap is fixed-size: views made with the blocks last as long as they do.
@@ -209,9 +219,10 @@ function reserve(wasm: WatershedNativeModule, batch: MutableSimForceBatch, count
   batch.refused = heapF32(wasm, batch.refusedPtr, capacity);
 }
 
+/** `a` and `b` are config rows below `count`, inside the `capacity × CONFIG_WIDTH` block. */
 function sameAtFloat32(configs: Float64Array, a: number, b: number): boolean {
   for (let k = 0; k < CONFIG_WIDTH; k += 1) {
-    if (!Object.is(Math.fround(configs[a + k]), Math.fround(configs[b + k]))) return false;
+    if (!Object.is(Math.fround(configs[a + k]!), Math.fround(configs[b + k]!))) return false;
   }
   return true;
 }
@@ -239,34 +250,39 @@ export function computeSimForces(
 ): SimForceStats {
   const batch = handle as MutableSimForceBatch;
   if (batch.disposed || count <= 0) return { calls: 0, computeMicros: 0 };
+  // simWorkerCore clamps count to the samples it got and sizes `out` for it.
+  if (samples.length < count * FORCE_SAMPLE_STRIDE || out.length < count * FORCE_RESULT_STRIDE) {
+    throw new RangeError('computeSimForces: short buffers');
+  }
   const t0 = now();
   reserve(wasm, batch, count);
+  // reserve() made input / output / refused / configs at least `count` rows.
   const { input, configs } = batch;
 
   for (let i = 0; i < count; i += 1) {
     const s = i * FORCE_SAMPLE_STRIDE;
     const flow = sampleSWEFlow({
-      worldX: samples[s + 0],
-      worldZ: samples[s + 2],
-      flowSpeed: samples[s + 6],
+      worldX: samples[s + 0]!,
+      worldZ: samples[s + 2]!,
+      flowSpeed: samples[s + 6]!,
       grid,
       enabled: grid !== null,
       stageSpeedBoost: SWE_STAGE_SPEED_BOOST,
     });
     const inBase = i * WATER_FORCE_INPUT_STRIDE;
-    input[inBase + 0] = samples[s + 0];
-    input[inBase + 1] = samples[s + 1];
-    input[inBase + 2] = samples[s + 2];
-    input[inBase + 3] = samples[s + 3];
-    input[inBase + 4] = samples[s + 4];
-    input[inBase + 5] = samples[s + 5];
+    input[inBase + 0] = samples[s + 0]!;
+    input[inBase + 1] = samples[s + 1]!;
+    input[inBase + 2] = samples[s + 2]!;
+    input[inBase + 3] = samples[s + 3]!;
+    input[inBase + 4] = samples[s + 4]!;
+    input[inBase + 5] = samples[s + 5]!;
     input[inBase + 6] = flow.dirX;
     input[inBase + 7] = flow.dirZ;
 
     const c = i * CONFIG_WIDTH;
-    configs[c + 0] = flow.speed * samples[s + 7];
-    configs[c + 1] = stagedWaterLevel(samples[s + 8], flow);
-    for (let k = 2; k < CONFIG_WIDTH; k += 1) configs[c + k] = samples[s + 7 + k];
+    configs[c + 0] = flow.speed * samples[s + 7]!;
+    configs[c + 1] = stagedWaterLevel(samples[s + 8]!, flow);
+    for (let k = 2; k < CONFIG_WIDTH; k += 1) configs[c + k] = samples[s + 7 + k]!;
 
     const r = i * FORCE_RESULT_STRIDE + WATER_FORCE_OUTPUT_STRIDE;
     out[r + 0] = flow.dirX;
@@ -282,9 +298,9 @@ export function computeSimForces(
   for (let i = 1; i <= count; i += 1) {
     if (i < count && sameAtFloat32(configs, start * CONFIG_WIDTH, i * CONFIG_WIDTH)) continue;
     const c = start * CONFIG_WIDTH;
-    const flowSpeed: MetresPerSecond = configs[c + 0];
-    const waterLevel: Metres = configs[c + 1];
-    const raftMass: Kilograms = configs[c + 2];
+    const flowSpeed: MetresPerSecond = configs[c + 0]!;
+    const waterLevel: Metres = configs[c + 1]!;
+    const raftMass: Kilograms = configs[c + 2]!;
     const status = wasm.computeWaterForcesBatch(
       batch.inputPtr + start * WATER_FORCE_INPUT_STRIDE * 4,
       batch.outputPtr + start * WATER_FORCE_OUTPUT_STRIDE * 4,
@@ -293,13 +309,13 @@ export function computeSimForces(
       flowSpeed,
       waterLevel,
       raftMass,
-      configs[c + 3],
-      configs[c + 4],
-      configs[c + 5],
-      configs[c + 6],
-      configs[c + 7],
-      configs[c + 8],
-      configs[c + 9],
+      configs[c + 3]!,
+      configs[c + 4]!,
+      configs[c + 5]!,
+      configs[c + 6]!,
+      configs[c + 7]!,
+      configs[c + 8]!,
+      configs[c + 9]!,
     );
     if (status === WS_PARTIAL) {
       // Some rows refused (ABI 18): already zeros, flagged in `refused`.
@@ -319,8 +335,8 @@ export function computeSimForces(
   for (let i = 0; i < count; i += 1) {
     const o = i * WATER_FORCE_OUTPUT_STRIDE;
     const r = i * FORCE_RESULT_STRIDE;
-    for (let k = 0; k < WATER_FORCE_OUTPUT_STRIDE; k += 1) out[r + k] = output[o + k];
-    if (refused[i] !== 0) out[r + WATER_FORCE_OUTPUT_STRIDE + 5] |= FORCE_FLAG_REFUSED;
+    for (let k = 0; k < WATER_FORCE_OUTPUT_STRIDE; k += 1) out[r + k] = output[o + k]!;
+    if (refused[i] !== 0) out[r + WATER_FORCE_OUTPUT_STRIDE + 5]! |= FORCE_FLAG_REFUSED;
   }
   return { calls, computeMicros: Math.round((now() - t0) * 1000) };
 }
