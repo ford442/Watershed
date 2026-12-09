@@ -6,7 +6,7 @@
  * wildflowers, ferns, mushrooms, reeds, rimTrees.
  */
 
-import { sampleTile, TerrainBand } from '../terrainTile';
+import { sampleTile, TerrainBand } from '../terrainTileSample';
 import {
   input,
   L,

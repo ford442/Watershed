@@ -11,14 +11,8 @@
 
 import { WATER_LEVEL } from '../../constants/game';
 import { clamp01 } from '../../math/scalar';
-import {
-  bandBit,
-  createTileSample,
-  sampleTile,
-  TerrainBand,
-  type TerrainTile,
-  type TileSample,
-} from '../terrainTile';
+import type { TerrainTile } from '../terrainTile';
+import { bandBit, createTileSample, sampleTile, TerrainBand, type TileSample } from '../terrainTileSample';
 import type { SegmentPath } from '../segmentMeshBuild';
 import type { Vec3 } from '../meshMath';
 import {

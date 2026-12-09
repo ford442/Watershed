@@ -7,15 +7,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTerrainTile,
   buildWallShellTile,
-  createTileSample,
-  sampleBand,
-  sampleTile,
-  TerrainBand,
   TerrainProfile,
   TERRAIN_SLOT_FLOOR_LIFT,
-  TileBranch,
   type TerrainTile,
 } from '../terrainTile';
+import { createTileSample, sampleBand, sampleTile, TerrainBand, TileBranch } from '../terrainTileSample';
 import { TERRAIN_FIXTURES, WALL_SHELL_FIXTURES } from './terrainFixtures';
 
 const fixture = (name: string) => {

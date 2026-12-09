@@ -4,7 +4,7 @@
  * Categories: icicles, iceSheets.
  */
 
-import { bandBit, sampleTile, TerrainBand, TileBranch } from '../terrainTile';
+import { bandBit, sampleTile, TerrainBand, TileBranch } from '../terrainTileSample';
 import { PlacementAnchor } from './format';
 import { bankStart, glacier, tube, s, flowYaw, side, edge, PI, W, type PlacementRngs } from './row';
 import { DRY, type PlacementWriter } from './writer';

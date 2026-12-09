@@ -15,11 +15,10 @@
  */
 import { isAutumnLike, type BiomeId } from '../configs/biomes';
 import type { TrackBiomeProfile } from '../configs/TrackBiomes';
-import { SHADERS, WALL_WATERLINE_Y, WATER_LEVEL } from '../constants/game';
+import { SHADERS, WATER_LEVEL } from '../constants/game';
 import type { ChannelProfileSample } from './types';
 import {
   buildTerrainTile,
-  buildWallShellHeights,
   packChannelProfile,
   sampleChannelShape,
   TerrainProfile,
@@ -38,7 +37,7 @@ import {
   type Rgb,
   type Vec3,
 } from './meshMath';
-import { clamp, smoothstep } from '../math/scalar';
+import { clamp } from '../math/scalar';
 import type { SegmentPlacementInput } from './placement/inputs';
 
 /** What the builders need of a path — THREE.CatmullRomCurve3 and meshMath's CatmullRomPath both are one. */
@@ -166,12 +165,12 @@ function safePathPoint(segmentPath: SegmentPath, t: number, segmentId: number): 
  * Path point per grid row (row iz sits at t = iz / segmentsZ): every vertex of
  * a row shares it, so the curve is evaluated once per row, not once per vertex.
  */
-function rowPathPoints(segmentPath: SegmentPath, segmentsZ: number, segmentId: number): Vec3[] {
+export function rowPathPoints(segmentPath: SegmentPath, segmentsZ: number, segmentId: number): Vec3[] {
   return Array.from({ length: segmentsZ + 1 }, (_, iz) => safePathPoint(segmentPath, iz / segmentsZ, segmentId));
 }
 
 /** Write path point + local tile offset into a vertex, or the fallback when non-finite. */
-function setTileVertex(positions: Float32Array, i: number, point: Vec3, x: number, y: number, fallbackY = 0): void {
+export function setTileVertex(positions: Float32Array, i: number, point: Vec3, x: number, y: number, fallbackY = 0): void {
   const finalX = point.x + x;
   const finalY = point.y + y;
   const finalZ = point.z;
@@ -188,7 +187,7 @@ function setTileVertex(positions: Float32Array, i: number, point: Vec3, x: numbe
 }
 
 /** Zero any non-finite position; true when there was one (normals are then left as built). */
-function sanitizePositions(positions: Float32Array): boolean {
+export function sanitizePositions(positions: Float32Array): boolean {
   let hasNaN = false;
   for (let i = 0; i < positions.length; i++) {
     if (!Number.isFinite(positions[i])) {
@@ -199,7 +198,7 @@ function sanitizePositions(positions: Float32Array): boolean {
   return hasNaN;
 }
 
-function validLength(ctx: GeometryBuildContext, what: string): number | null {
+export function validLength(ctx: GeometryBuildContext, what: string): number | null {
   const len = ctx.segmentPath.getLength();
   if (!len || len <= 0 || !Number.isFinite(len)) {
     console.warn(`[TrackSegment ${ctx.segmentId}] Invalid pathLength${what}: ${len}`);
@@ -321,13 +320,13 @@ export interface SegmentBedGrid {
   rows: Float32Array;
 }
 
-interface HullTile {
+export interface HullTile {
   tile: TerrainTile;
   rowPoints: Vec3[];
   len: number;
 }
 
-function hullTile(ctx: GeometryBuildContext): HullTile | null {
+export function hullTile(ctx: GeometryBuildContext): HullTile | null {
   const { segmentPath, segmentId, canyonWidth } = ctx;
   const len = validLength(ctx, ' for collision');
   if (len === null) return null;
@@ -341,7 +340,7 @@ function hullTile(ctx: GeometryBuildContext): HullTile | null {
   return { tile, rowPoints: rowPathPoints(segmentPath, tile.segmentsZ, segmentId), len };
 }
 
-function collisionFromHull(ctx: GeometryBuildContext, hull: HullTile): GeometryBuffers {
+export function collisionFromHull(ctx: GeometryBuildContext, hull: HullTile): GeometryBuffers {
   const { tile, rowPoints, len } = hull;
   const { segmentsX, segmentsZ } = tile;
   const grid = planeGrid(ctx.canyonWidth, len, segmentsX, segmentsZ);
@@ -362,7 +361,7 @@ function collisionFromHull(ctx: GeometryBuildContext, hull: HullTile): GeometryB
   return { attributes, index: grid.index };
 }
 
-function bedFromHull(ctx: GeometryBuildContext, hull: HullTile): SegmentBedGrid {
+export function bedFromHull(ctx: GeometryBuildContext, hull: HullTile): SegmentBedGrid {
   const { tile, rowPoints } = hull;
   const rows = new Float32Array(rowPoints.length * 3);
   rowPoints.forEach((p, i) => {
@@ -387,141 +386,6 @@ export function buildCollisionBuffers(ctx: GeometryBuildContext): GeometryBuffer
 export function buildBedGrid(ctx: GeometryBuildContext): SegmentBedGrid | null {
   const hull = hullTile(ctx);
   return hull ? bedFromHull(ctx, hull) : null;
-}
-
-// ---------------------------------------------------------------------------
-// Outer wall shell
-// ---------------------------------------------------------------------------
-
-/** The outer canyon walls, strata-coloured, with moss / high-water masks and a triplanar-ish uv2. */
-export function buildWallShellBuffers(ctx: GeometryBuildContext): GeometryBuffers | null {
-  const { segmentPath, segmentId, canyonWidth, biomeProfile, isSlotCanyon, isGlacier } = ctx;
-  const len = validLength(ctx, ' for wall');
-  if (len === null) return null;
-
-  const shellWidth = isSlotCanyon ? canyonWidth * 0.92 : canyonWidth * 1.5;
-  const segmentsX = 24;
-  const segmentsZ = Math.max(2, Math.floor(len / 2));
-  const shellHeights = buildWallShellHeights({
-    pathLength: len,
-    shellWidth,
-    segmentsX,
-    segmentsZ,
-    profile: isSlotCanyon ? TerrainProfile.SLOT : TerrainProfile.OPEN,
-    wallHeight: biomeProfile.wallHeight,
-    segmentId,
-  });
-  if (!shellHeights) {
-    console.warn(`[TrackSegment ${segmentId}] Invalid wall shell (width ${shellWidth})`);
-    return null;
-  }
-  const rowPoints = rowPathPoints(segmentPath, segmentsZ, segmentId);
-
-  const grid = planeGrid(shellWidth, len, segmentsX, segmentsZ);
-  const { positions, count } = grid;
-  const colors = new Float32Array(count * 3);
-  const mossMask = new Float32Array(count);
-  const highWaterMask = new Float32Array(count);
-
-  const bandPalette = biomeProfile.id === 'cavern'
-    ? { waterline: rgb('#101519'), lower: rgb('#262e34'), mid: rgb('#3a444c'), upper: rgb('#4e5860'), rim: rgb('#6a747c') }
-    : isSlotCanyon
-    ? { waterline: rgb('#2f1a12'), lower: rgb('#7e4123'), mid: rgb('#a95a32'), upper: rgb('#cc8353'), rim: rgb('#d2b08d') }
-    : isGlacier
-      ? { waterline: rgb('#1a2830'), lower: rgb('#3a5868'), mid: rgb('#607888'), upper: rgb('#8aaabb'), rim: rgb('#d0e8f0') }
-      : { waterline: rgb('#24170f'), lower: rgb('#5c3721'), mid: rgb('#87614b'), upper: rgb('#ae9173'), rim: rgb('#c8baa0') };
-  const rimGrey = rgb('#9a948b');
-  const c: Rgb = { r: 1, g: 1, b: 1 };
-
-  // count × 3 positions, count shell heights, segmentsZ + 1 row points: in range.
-  for (let i = 0; i < count; i++) {
-    const xLocal = positions[i * 3]!;
-    const zLocal = positions[i * 3 + 2]!;
-
-    // Wall height above the path point: terrainTile.ts buildWallShellHeights (#487).
-    const localY = shellHeights[i]!;
-    const strataWarp =
-      Math.sin(zLocal * 0.14 + xLocal * 0.06 + segmentId * 0.17) * (isSlotCanyon ? 1.6 : 1.1) +
-      Math.cos(zLocal * 0.22 - xLocal * 0.09) * (isSlotCanyon ? 0.8 : 0.55);
-
-    const relY = localY - WALL_WATERLINE_Y;
-    const warpedRelY = relY + strataWarp;
-
-    if (warpedRelY < 0.5) {
-      const blend = smoothstep(warpedRelY, -0.5, 0.5);
-      lerpRgb(copyRgb(c, bandPalette.waterline), bandPalette.lower, blend);
-    } else if (warpedRelY < 4.0) {
-      const blend = smoothstep(warpedRelY, 0.5, 4.0);
-      lerpRgb(copyRgb(c, bandPalette.lower), bandPalette.mid, blend);
-    } else if (warpedRelY < 12.0) {
-      const blend = smoothstep(warpedRelY, 4.0, 12.0);
-      lerpRgb(copyRgb(c, bandPalette.mid), bandPalette.upper, blend * 0.25);
-    } else if (warpedRelY < 18.0) {
-      const blend = smoothstep(warpedRelY, 12.0, 18.0);
-      lerpRgb(copyRgb(c, bandPalette.mid), bandPalette.upper, blend);
-    } else if (warpedRelY < 26.0) {
-      const blend = smoothstep(warpedRelY, 18.0, 26.0);
-      const rimTint = lerpRgb({ ...bandPalette.rim }, rimGrey, 0.3 + blend * 0.25);
-      lerpRgb(copyRgb(c, bandPalette.upper), rimTint, blend);
-    } else {
-      lerpRgb(copyRgb(c, bandPalette.rim), rimGrey, 0.55);
-    }
-
-    const noise1 = Math.sin(zLocal * 0.5 + xLocal * 0.3) * 0.5 + 0.5;
-    const noise2 = Math.sin(zLocal * 1.2 + xLocal * 0.8) * 0.5 + 0.5;
-    const seedNoise = Math.sin(zLocal * 0.77 + segmentId * 0.31) * 0.5 + 0.5;
-    const detailNoise = noise1 * 0.08 + noise2 * 0.04 + seedNoise * 0.05;
-    const verticalFade = clamp((warpedRelY + 2.0) / 24.0, 0, 1);
-    scaleRgb(c, 0.78 + detailNoise + verticalFade * 0.18);
-
-    const bandNoise = Math.sin(zLocal * 0.3 + xLocal * 0.5) * 0.5 + 0.5;
-    const bandNoise2 = Math.cos(zLocal * 0.7 - xLocal * 0.4) * 0.5 + 0.5;
-    const normalizedWallHeight = isSlotCanyon ? 22 : 15;
-    const heightAboveWater = Math.max(0, Math.min(1, relY / normalizedWallHeight));
-    const mossBand = Math.max(0, 1.0 - Math.abs(heightAboveWater - 0.08) / 0.13) * bandNoise;
-    const lichenBand = Math.max(0, 1.0 - Math.abs(heightAboveWater - 0.24) / 0.11) * bandNoise2;
-    const floodMarkBand =
-      Math.max(0, 1.0 - Math.abs(heightAboveWater - 0.38) / 0.06) * (0.7 + bandNoise * 0.3);
-
-    mossMask[i] = Math.max(mossBand, lichenBand * 0.7);
-    highWaterMask[i] = floodMarkBand;
-
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
-
-    setTileVertex(positions, i, rowPoints[Math.floor(i / (segmentsX + 1))]!, xLocal, localY, 10);
-  }
-
-  const uv2 = new Float32Array(count * 2);
-  for (let i = 0; i < count; i++) {
-    const wx = positions[i * 3]!;
-    const wy = positions[i * 3 + 1]!;
-    const wz = positions[i * 3 + 2]!;
-    const scale = 0.07;
-    const triplanarBlend = Math.abs(wy - WALL_WATERLINE_Y) / 12;
-    const u1 = wx * scale;
-    const v1 = wz * scale * 0.42;
-    const u2 = (wx + wz) * scale * 0.65 + Math.sin(wy * 0.06) * 0.12;
-    const v2 = wy * scale * 0.28 + Math.cos((wx - wz) * 0.04) * 0.08;
-    const blend = Math.min(1, Math.max(0, triplanarBlend));
-    uv2[i * 2] = u1 * (1 - blend) + u2 * blend;
-    uv2[i * 2 + 1] = v1 * (1 - blend) + v2 * blend;
-  }
-
-  if (!sanitizePositions(positions)) computeVertexNormals(positions, grid.index, grid.normals);
-  return {
-    attributes: {
-      position: { array: positions, itemSize: 3 },
-      normal: { array: grid.normals, itemSize: 3 },
-      uv: { array: grid.uvs, itemSize: 2 },
-      color: { array: colors, itemSize: 3 },
-      mossMask: { array: mossMask, itemSize: 1 },
-      highWaterMask: { array: highWaterMask, itemSize: 1 },
-      uv2: { array: uv2, itemSize: 2 },
-    },
-    index: grid.index,
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -578,32 +442,6 @@ export function buildWaterBuffers(ctx: GeometryBuildContext): GeometryBuffers | 
   };
 }
 
-/** Build all four meshes of a segment and its bed grid; the hull tile is built once for both. */
-export function buildSegmentMeshBuffers(ctx: GeometryBuildContext): SegmentMeshBuffers {
-  const hull = hullTile(ctx);
-  return {
-    canyon: buildCanyonBuffers(ctx),
-    collision: hull ? collisionFromHull(ctx, hull) : null,
-    wallShell: buildWallShellBuffers(ctx),
-    water: buildWaterBuffers(ctx),
-    bed: hull ? bedFromHull(ctx, hull) : null,
-  };
-}
-
-/** Every array buffer in `meshes` (bed included), once, for postMessage's transfer list. */
-export function segmentMeshTransferables(meshes: SegmentMeshBuffers): ArrayBuffer[] {
-  const out = new Set<ArrayBuffer>();
-  for (const mesh of [meshes.canyon, meshes.collision, meshes.wallShell, meshes.water]) {
-    if (!mesh) continue;
-    for (const { array } of Object.values(mesh.attributes)) out.add(array.buffer as ArrayBuffer);
-    if (mesh.index) out.add(mesh.index.buffer as ArrayBuffer);
-  }
-  if (meshes.bed) {
-    out.add(meshes.bed.h.buffer as ArrayBuffer);
-    out.add(meshes.bed.rows.buffer as ArrayBuffer);
-  }
-  return [...out];
-}
 
 // ---------------------------------------------------------------------------
 // The spec that crosses to the sim worker

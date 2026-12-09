@@ -23,7 +23,8 @@ import { getTrackBiomeProfile } from '../../configs/TrackBiomes';
 import { BED_DATUM, BATHYMETRY_DRY_BED, createSegmentBathymetrySource } from '../../systems/water/bathymetrySampler';
 import { SWE_MEAN_DEPTH } from '../../systems/water/SWEHeightField';
 import { ICE_TUBE_PROFILE } from '../../components/TrackSegment/hooks/geometryBuilders';
-import { buildSegmentMeshBuffers, type GeometryBuildContext, type GeometryBuffers } from '../segmentMeshBuild';
+import { type GeometryBuildContext, type GeometryBuffers } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../segmentMeshAssemble';
 import { TERRAIN_SLOT_FLOOR_LIFT } from '../terrainTile';
 
 function rng(seed: number): () => number {

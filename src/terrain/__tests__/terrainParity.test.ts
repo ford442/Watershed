@@ -16,12 +16,8 @@ import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
 import { loadNativeFromDisk, nativePairOnDisk } from '../../testing/nativeFromDisk';
 import { TERRAIN_CHANNEL_STRIDE, TerrainProfile } from '../terrainTile';
 import { TERRAIN_FIXTURES } from './terrainFixtures';
-import {
-  buildSegmentMeshBuffers,
-  contextFromSpec,
-  type GeometryBuffers,
-  type SegmentMeshSpec,
-} from '../segmentMeshBuild';
+import { contextFromSpec, type GeometryBuffers, type SegmentMeshSpec } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../segmentMeshAssemble';
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
 import type { SimWorkerResponse } from '../../sim/simWorkerProtocol';
 
