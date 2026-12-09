@@ -30,7 +30,7 @@ import {
   modelWorldMatrix,
   cameraPosition,
   diffuseColor,
-  materialReference,
+  reference,
   smoothstep,
   mix,
   dot,
@@ -114,7 +114,9 @@ function buildRiverAlbedo(
   viewDir: Vec3Node,
 ) {
   const map = material.map;
-  const color = materialReference('color', 'color') as unknown as Vec3Node;
+  // Bound to this material, not to whichever one draws: the shadow pass derives
+  // its own NodeMaterial (no `.color`) and runs this graph against it.
+  const color = reference('color', 'color', material) as unknown as Vec3Node;
   if (!map) {
     return { albedo: vec4(color, 1) as unknown as Vec4Node, parallaxOffset: vec2(0, 0) as unknown as Vec2Node };
   }

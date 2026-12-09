@@ -258,7 +258,7 @@ export const storage = createNode('storage');
 export const subBuild = createNode('subBuild');
 export const transformNormal = createNode('transformNormal');
 // …and the river / canyon twins' GLSL-faithful varyings.
-export const materialReference = createNode('materialReference');
+export const reference = createNode('reference');
 export const normalGeometry = createNode('normalGeometry');
 // …and the moon twin's terminator on the final fragment.
 export const output = createNode('output');
