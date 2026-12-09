@@ -17,8 +17,6 @@ Status lives in the issues. Only the remainder table below is hand-written.
 
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
-| #608 | P0 | Foundation: closed≠landed board audit, native compile DB that matches CMake (emcc 4.0.23, IEEE, C++20), stricter tsconfig, split the 18 modules over 600 lines |  |
-| #609 | P1 | Rendering: TSL by default for real, one WebGPURenderer creation path, WebGPU auto, reversed-Z, delete the 11 GLSL hosts (#594 re-cut — closed, not landed) |  |
 | #610 | P1 | Content: logJam, iceBridge and flashFlood end to end — sim, telegraph, authoring, baselines (only damRelease ships today) |  |
 | #611 | P2 | Progression & Workshop: River Stones + cosmetic unlocks, schema-driven Workshop timeline, in-browser headless Verify river (#597 remainder) |  |
 | #612 | P2 | Director mode: deterministic offline replay → WebCodecs + mediabunny MP4 export with camera rails |  |
