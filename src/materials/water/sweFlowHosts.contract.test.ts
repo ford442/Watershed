@@ -14,7 +14,11 @@ import { WATER_TEXTURE_UNIFORM_NAMES, WATER_UNIFORM_NAMES } from './waterUniform
 const root = resolve(__dirname, '../..');
 // The GLSL sources were hoisted out of FlowingWater.tsx into module constants (#466 audit B).
 const glslSource = readFileSync(resolve(root, 'components/flowingWaterGlsl.ts'), 'utf8');
-const tslSource = readFileSync(resolve(root, 'materials/water/WaterNodeMaterial.ts'), 'utf8');
+// The TSL host is split by stage (#559 split): uniforms, vertex-stage surface solve, fragment graph, material.
+const tslColorSource = readFileSync(resolve(root, 'materials/water/waterNodeColor.ts'), 'utf8');
+const tslSource = ['WaterNodeMaterial', 'waterNodeUniforms', 'waterNodeSurface', 'waterNodeColor']
+  .map((name) => readFileSync(resolve(root, `materials/water/${name}.ts`), 'utf8'))
+  .join('\n');
 
 const TUNABLES = [
   'SWE_STREAK_MIN_SPEED',
@@ -36,13 +40,11 @@ function glslFragment(): string {
   return glslSource.slice(start, end);
 }
 
-/** Slice of `buildColorNode` (the TSL fragment graph) out of WaterNodeMaterial.ts. */
+/** Slice of `buildColorNode` (the TSL fragment graph) out of waterNodeColor.ts. */
 function tslFragment(): string {
-  const start = tslSource.indexOf('function buildColorNode');
+  const start = tslColorSource.indexOf('function buildColorNode');
   expect(start, 'buildColorNode not found').toBeGreaterThan(-1);
-  const end = tslSource.indexOf('export function createWaterNodeMaterial', start);
-  expect(end).toBeGreaterThan(start);
-  return tslSource.slice(start, end);
+  return tslColorSource.slice(start);
 }
 
 describe('sweFlowMap uniform', () => {

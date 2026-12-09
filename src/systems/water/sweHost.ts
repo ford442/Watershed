@@ -22,70 +22,41 @@
 import * as THREE from 'three';
 import type { WatershedNativeModule } from './wasmAbi';
 import type { SweEventCall, SweSim, SweStepInput } from './sweSim';
-import type { SimWorkerProxy } from '../../sim/createSimWorkerProxy';
-import { packHalfFloats } from './halfFloatPack';
-import { isWorkerSweSim, type WorkerSweSim } from '../../sim/workerSweSim';
-import {
-  SWE_MEAN_DEPTH,
-  consumeSWEDisturbances,
-  updateSWEHeightFieldSnapshot,
-} from './SWEHeightField';
+import { isWorkerSweSim } from '../../sim/workerSweSim';
+import { SWE_MEAN_DEPTH, consumeSWEDisturbances, updateSWEHeightFieldSnapshot } from './SWEHeightField';
 import { sweStepInterval, type SWEBudget } from './sweQuality';
-import { SWE_REST_INFLOW, advanceSweWindow, type SweInflow, type SweWindow } from './sweScroll';
-import {
-  createRiverRouter,
-  routedEdgeInflow,
-  type RiverRouter,
-  type RouterRelease,
-  type RouterWeather,
-  type RoutingForecast,
-} from './riverRouter';
-import { getHazardRelease } from '../hazards/hazardLive';
-import { getRoutingReach, routingChainIndex, type RoutingReach } from '../map/routingReach';
-import { DEFAULT_FORECAST_INPUTS } from '../../constants/forecast';
-import {
-  getBathymetryRevision,
-  getRegisteredBathymetryCount,
-  getRegisteredBathymetrySource,
-  sampleBathymetryInto,
-} from './bathymetrySampler';
-import { publishSWEBedSnapshot } from './sweBedDebug';
+import { SWE_REST_INFLOW, advanceSweWindow, type SweWindow } from './sweScroll';
+import { getRoutingReach } from '../map/routingReach';
+import { getRegisteredBathymetrySource } from './bathymetrySampler';
 import { setSweChecksumGrid } from './sweChecksum';
 import { setSweStageWindow } from './sweStageProbe';
-import { useGameStore } from '../GameState';
 import { runHeightfieldChores } from '../../rendering/gpuChores';
 import type { SWEFlowGrid } from './sampleSWEFlow';
 import { GRAVITY } from '../../constants/game';
 import { applyHydroEventsToGrid, parseHydroEvents } from './hydroEvents';
-import { ACTIVE_MAP_ID } from '../../maps/registry';
+import { getActiveLaunchHour, getRunMap, getRunSession } from '../journey/runSession';
 import {
-  getActiveConditions,
-  getActiveLaunchHour,
-  getActiveWeather,
-  getRunMap,
-  getRunSession,
-} from '../journey/runSession';
-import { getDirectorOverSegment } from '../weather/weatherDirector';
-import { createWeatherSurgeState, resetWeatherSurge, stepWeatherSurge, type WeatherSurgeState } from './weatherSurge';
+  createWeatherSurgeState,
+  resetWeatherSurge,
+  stepWeatherSurge,
+  type WeatherSurgeState,
+} from './weatherSurge';
 import { accumulateFieldErosion } from './erosionField';
 import type { ErosionFieldView } from '../../terrain/erosion';
-import { launchWeatherOf } from '../weather/weatherScript';
 import { traceEnd, traceName, traceStart } from '../../debug/trace/traceProbe';
+import { applyDisturbances, refreshBed, uploadHeightTexture, type BedState } from './sweHostField';
+import {
+  currentRouter,
+  playerChainIndex,
+  routedInflow,
+  routerReleaseNow,
+  routerWeatherNow,
+  syncWorkerRouter,
+  type RouterState,
+  type WorkerRouterState,
+} from './sweHostRouting';
 
 const SWE_STEP_SPAN = traceName('swe-step');
-
-function worldToGridIndex(
-  worldX: number,
-  worldZ: number,
-  originX: number,
-  originZ: number,
-  budget: SWEBudget,
-): { gx: number; gz: number } | null {
-  const gx = Math.round((worldX - originX) / budget.cellSize);
-  const gz = Math.round((worldZ - originZ) / budget.cellSize);
-  if (gx < 0 || gx >= budget.width || gz < 0 || gz >= budget.height) return null;
-  return { gx, gz };
-}
 
 export function toFlowGrid(
   grid: SweSim,
@@ -103,128 +74,6 @@ export function toFlowGrid(
     originX,
     originZ,
   };
-}
-
-function applyDisturbances(
-  grid: SweSim,
-  originX: number,
-  originZ: number,
-  disturbances: ReturnType<typeof consumeSWEDisturbances>,
-  budget: SWEBudget,
-): void {
-  for (const d of disturbances) {
-    const center = worldToGridIndex(d.worldX, d.worldZ, originX, originZ, budget);
-    if (!center) continue;
-
-    const radiusCells = Math.max(1, Math.ceil(d.radius / budget.cellSize));
-    for (let dz = -radiusCells; dz <= radiusCells; dz += 1) {
-      for (let dx = -radiusCells; dx <= radiusCells; dx += 1) {
-        const gx = center.gx + dx;
-        const gz = center.gz + dz;
-        if (gx < 0 || gx >= grid.width || gz < 0 || gz >= grid.height) continue;
-        const dist = Math.hypot(dx, dz) * budget.cellSize;
-        if (dist > d.radius) continue;
-        const falloff = Math.exp(-(dist * dist) / Math.max(d.radius * d.radius, 0.01));
-        const idx = gz * grid.width + gx;
-        grid.addSurface(idx, d.amplitude * falloff);
-      }
-    }
-  }
-}
-
-/**
- * Pack the field into the two half-float DataTextures and flag them for upload
- * (#533, #554 B.1). The sources are the sim's `h` (the heap view on wasm-main,
- * the mirror on wasm-worker / wgsl) and the RGBA plane `packSurface` returns —
- * packed by one native call here on wasm-main, by the worker (or the GPU)
- * before the frame crossed. Each texture owns one Uint16Array, allocated with
- * it; this is one table-driven pass per value (packHalfFloats, ~0.1 ms for a
- * 128 × 80 window) and allocates nothing. Half floats are what makes the
- * textures linearly filterable on every WebGL2 GPU (RGBA32F needs
- * OES_texture_float_linear, which most mobile GPUs lack), so the surface
- * samples η and flow smoothly instead of in cell-sized steps.
- */
-function uploadHeightTexture(
-  grid: SweSim,
-  texture: THREE.DataTexture,
-  flowTexture: THREE.DataTexture,
-  originX: number,
-  originZ: number,
-  budget: SWEBudget,
-): void {
-  packHalfFloats(grid.h, texture.image.data as Uint16Array);
-  texture.needsUpdate = true;
-  // Same fieldVersion, same origin: (u, w, depth, div) for the field `h` holds.
-  packHalfFloats(grid.packSurface(SWE_MEAN_DEPTH), flowTexture.image.data as Uint16Array);
-  flowTexture.needsUpdate = true;
-  updateSWEHeightFieldSnapshot({
-    texture,
-    flowTexture,
-    originX,
-    originZ,
-    cellSize: budget.cellSize,
-    width: budget.width,
-    height: budget.height,
-    displacementScale: budget.displacementScale,
-    enabled: true,
-  });
-}
-
-export interface BedState {
-  valid: boolean;
-  revision: number;
-  originX: number;
-  originZ: number;
-}
-
-/**
- * Re-rasterize the canyon floor into `grid.b` when the sampling window has
- * moved a whole cell or the treadmill has swapped segments. Every cell is
- * rewritten, so a recycled slot cannot leak its predecessor's bed. The frame
- * scrolls the field first, so this overwrites a bed that is already in the new
- * index frame, with the world-correct floor.
- */
-function refreshBed(
-  grid: SweSim,
-  originX: number,
-  originZ: number,
-  budget: SWEBudget,
-  state: BedState,
-): void {
-  const revision = getBathymetryRevision();
-  // The window only ever moves by whole cells (advanceSweWindow), so half a cell
-  // is a threshold no rounding can miss — a scroll always re-rasterizes.
-  const moved =
-    Math.abs(originX - state.originX) >= budget.cellSize * 0.5 ||
-    Math.abs(originZ - state.originZ) >= budget.cellSize * 0.5;
-  if (state.valid && revision === state.revision && !moved) return;
-
-  const covered = sampleBathymetryInto(
-    grid.b,
-    originX,
-    originZ,
-    budget.cellSize,
-    grid.width,
-    grid.height,
-  );
-  const repaired = grid.commitBed();
-
-  state.valid = true;
-  state.revision = revision;
-  state.originX = originX;
-  state.originZ = originZ;
-
-  publishSWEBedSnapshot({
-    bed: grid.b,
-    width: grid.width,
-    height: grid.height,
-    cellSize: budget.cellSize,
-    originX,
-    originZ,
-    coveredCells: covered,
-    repairedCells: repaired,
-    sourceCount: getRegisteredBathymetryCount(),
-  });
 }
 
 /** Integrate one step of the field's shear into the live segments' erosion planes. */
@@ -249,114 +98,6 @@ function erodeUnder(state: SweHostState, grid: SweSim, originX: number, originZ:
 /** Seconds of slack in the step-rate compare (see sweHostFrame). */
 const SWE_STEP_EPSILON = 1e-6;
 
-export interface RouterState {
-  router: RiverRouter | null;
-  /** The run (`runId`) the router was spun up for; a new run (or hour) re-routes from launch. */
-  session: number | null;
-  launchHour: number;
-}
-
-/**
- * The router for the current run, rebuilt when the run or its launch hour
- * changes. Null without the ABI-10 exports — the window then steps with every
- * edge transmissive, exactly as before routing.
- */
-function currentRouter(wasm: WatershedNativeModule | null, state: RouterState): RiverRouter | null {
-  if (!wasm) return null;
-  const session = getRunSession()?.runId ?? null;
-  const launchHour = getActiveLaunchHour();
-  if (state.router && state.session === session && state.launchHour === launchHour) return state.router;
-  state.router?.dispose();
-  state.router = createRiverRouter(wasm, getRoutingReach(), launchHour, { forecast: runRoutingForecast() });
-  state.session = session;
-  state.launchHour = launchHour;
-  return state.router;
-}
-
-/**
- * The forecast the run's router spins up on: the day's melt inputs and the
- * weather at launch (script step 0). Later steps arrive per step (setWeather).
- */
-function runRoutingForecast(): RoutingForecast {
-  const { temperature, snowpackIndex, weatherScript } = getActiveConditions();
-  return { ...DEFAULT_FORECAST_INPUTS, temperature, snowpackIndex, weather: launchWeatherOf(weatherScript) };
-}
-
-/**
- * The river weather this step routes: the WeatherDirector's, as a fresh value
- * for the worker message, with the segment it sits over resolved to its reach.
- */
-function routerWeatherNow(): RouterWeather {
-  const weather = getActiveWeather();
-  const over = getDirectorOverSegment();
-  const overChainIndex =
-    over === null ? null : routingChainIndex(getRoutingReach(), getRunSession()?.mapId ?? ACTIVE_MAP_ID, over);
-  return { type: weather.type, intensity: weather.intensity, overChainIndex };
-}
-
-/**
- * A hazard's release this step (#578 A) — an open dam's gates — on the routed
- * chain: the discharge joins at the top of the hazard's segment. A fresh value
- * for the worker message; null when nothing is releasing or the segment is off
- * the chain (a player river past the campaign's end).
- */
-function routerReleaseNow(): RouterRelease | null {
-  const release = getHazardRelease();
-  if (!release) return null;
-  const chainIndex = routingChainIndex(
-    getRoutingReach(),
-    getRunSession()?.mapId ?? ACTIVE_MAP_ID,
-    release.segmentIndex,
-  );
-  return chainIndex === null ? null : { discharge: release.discharge, chainIndex };
-}
-
-/** The player's position on the routed chain, or null off it. */
-function playerChainIndex(reach: RoutingReach): number | null {
-  const mapId = getRunSession()?.mapId ?? ACTIVE_MAP_ID;
-  return routingChainIndex(reach, mapId, useGameStore.getState().currentSegmentIndex);
-}
-
-/** Routed state for the player's segment, as the (η, u, w) an entering cell takes. */
-function routedInflow(router: RiverRouter | null): { edgeEta: number; inflow: SweInflow } | null {
-  if (!router) return null;
-  return routedEdgeInflow(router, playerChainIndex(router.reach), SWE_MEAN_DEPTH, GRAVITY);
-}
-
-export interface WorkerRouterState {
-  /** Proxy the router was sent to; a different one (never, today) re-sends. */
-  proxy: SimWorkerProxy | null;
-  session: number | null;
-  launchHour: number;
-  reach: RoutingReach | null;
-}
-
-/**
- * `currentRouter` for the `wasm-worker` backend: the router lives in the sim
- * worker. (Re)send it when the run or its launch hour changes — the same
- * trigger, at the same point in the frame, as the main-thread rebuild — and
- * return the chain index the frame's SCROLL / STEP carry. No native call here.
- */
-function syncWorkerRouter(grid: WorkerSweSim, state: WorkerRouterState): number | null {
-  const session = getRunSession()?.runId ?? null;
-  const launchHour = getActiveLaunchHour();
-  if (state.proxy !== grid.proxy || state.session !== session || state.launchHour !== launchHour || !state.reach) {
-    const reach = getRoutingReach();
-    grid.proxy.post({
-      type: 'ROUTER',
-      reach,
-      launchHour,
-      forecast: runRoutingForecast(),
-      H: SWE_MEAN_DEPTH,
-      g: GRAVITY,
-    });
-    state.proxy = grid.proxy;
-    state.session = session;
-    state.launchHour = launchHour;
-    state.reach = reach;
-  }
-  return playerChainIndex(state.reach);
-}
 
 /** Everything the field keeps between frames; the component holds one per mount. */
 export interface SweHostState {

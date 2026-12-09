@@ -330,7 +330,7 @@ export default tseslint.config(
       // Loader: the native-module init timeout.
       'src/systems/water/wasmLoader.ts',
       // Diagnostic: the dev-only WGSL ↔ WASM parity page waits on GPU readback.
-      'src/systems/water/sweParity.ts',
+      'src/systems/water/sweParityScroll.ts',
     ],
     rules: {
       // Zero steady-state allocation on the sim / frame path (#521 D): a `new`
