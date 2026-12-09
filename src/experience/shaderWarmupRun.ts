@@ -36,7 +36,8 @@ import {
   type WarmupRenderer,
 } from '../rendering/shaderWarmup';
 import type { QualityPreset } from '../systems/GameState';
-import { createComposerDriver, createNodeDriver, nodeStructureFor } from '../components/PostProcessingPipeline';
+import { createComposerDriver } from '../components/postProcessing/composerDriver';
+import { createNodeDriver, nodeStructureFor } from '../components/postProcessing/nodeDriver';
 import type { WebGPURenderer } from 'three/webgpu';
 import {
   DEFAULT_POST_TUNING,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { createComposerDriver, type EffectsDriver } from './PostProcessingPipeline';
+import { createComposerDriver, type EffectsDriver } from './postProcessing/composerDriver';
 import {
   AA_TIER_HOLD_FRAMES,
   DEFAULT_POST_TUNING,
