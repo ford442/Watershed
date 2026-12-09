@@ -5,8 +5,8 @@
  * Residual construction sites are listed in scripts/glsl-hosts-allowlist.json.
  * The post stack's node twin landed in epic #434 B2
  * (src/components/postProcessing/nodePostPipeline.ts), so both halves hold and
- * `?material=tsl&renderer=webgpu` negotiates native WebGPU. Adding a residual
- * host back closes the gate again.
+ * `rendererApi.ts` may pick native WebGPU (`auto`, `?renderer=webgpu`). Adding a
+ * residual host back closes the gate again and pins the node renderer to WebGL2.
  */
 import allowlist from '../../scripts/glsl-hosts-allowlist.json';
 
@@ -18,9 +18,4 @@ export function residualGlslHostCount(): number {
 
 export function canEnableNativeWebgpu(): boolean {
   return POST_STACK_PORTED && residualGlslHostCount() === 0;
-}
-
-/** Node renderer must keep the WebGL2 backend while this returns true. */
-export function mustForceWebGLForNodeRenderer(): boolean {
-  return !canEnableNativeWebgpu();
 }

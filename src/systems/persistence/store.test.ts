@@ -50,6 +50,8 @@ describe('the key registry', () => {
         'watershed.renderer.preference',
         'watershed:safe-graphics-ack',
         'watershed.debug.stages',
+        // Added after the store landed (#609): the GLSL escape-hatch counter.
+        'watershed.material.glslEscapeHatch',
       ]),
     );
     expect(isStoreKey('watershed-settings')).toBe(true);

@@ -387,7 +387,11 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
                 createGameRenderer(props, {
                   preference: 'webgl',
                   contextOptions: EDITOR_CONTEXT_OPTIONS,
+                  // drei's <Grid> is a ShaderMaterial, which the node renderer
+                  // cannot draw: the Workshop stays on WebGLRenderer until it
+                  // has a node grid (the GLSL deletion's last non-game Canvas).
                   materialBackend: 'glsl',
+                  surface: 'tool',
                 })
               }
             >

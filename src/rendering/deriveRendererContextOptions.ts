@@ -98,17 +98,13 @@ export type RendererCreationAttributes = Pick<
 /** Default ACES exposure — matches THREE.WebGLRenderer default of 1.0. */
 export const DEFAULT_TONE_MAPPING_EXPOSURE = 1.0;
 
-/**
- * Logarithmic depth is intentionally off for all presets.
- *
- * Evaluated for long canyon Z ranges (#337): the track treadmill keeps only
- * ~7 active segments (~hundreds of units of Z), fog far is typically ≤220, and
- * shadow cameras use far=200. Enabling `logarithmicDepthBuffer` would require
- * log-depth chunks in every custom ShaderMaterial (FlowingWater, CanyonMaterial,
- * RiverShader injections) for modest Z-fighting benefit. Keep the THREE default
- * (false); revisit only if a non-treadmill long-haul camera path ships.
+/*
+ * Depth precision: no logarithmic depth (it would need log-depth chunks in every
+ * material and disables early-Z). The node renderer runs reversed-Z on native
+ * WebGPU instead (`reversedDepthFor` in rendererApi.ts, #609) — a renderer
+ * parameter decided with the graphics API, not a context attribute, so it is
+ * not part of this contract.
  */
-export const LOGARITHMIC_DEPTH_BUFFER_ENABLED = false;
 
 /**
  * `desynchronized` is intentionally not part of the contract.
@@ -275,7 +271,7 @@ export function canvasDprRange(dprCeiling: number): [number, number] {
  */
 export function toContextAttributes(
   options: RendererContextOptions
-): RendererCreationAttributes & { logarithmicDepthBuffer: boolean } {
+): RendererCreationAttributes {
   return {
     antialias: options.antialias,
     alpha: options.alpha,
@@ -284,7 +280,6 @@ export function toContextAttributes(
     stencil: options.stencil,
     failIfMajorPerformanceCaveat: options.failIfMajorPerformanceCaveat,
     powerPreference: options.powerPreference,
-    logarithmicDepthBuffer: LOGARITHMIC_DEPTH_BUFFER_ENABLED,
   };
 }
 

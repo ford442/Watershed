@@ -58,9 +58,9 @@ const BOOT_RETRIES = Math.max(1, Number(process.env.VISUAL_BOOT_RETRIES ?? '3'))
 const SCREENSHOT_TIMEOUT_MS = Math.max(1_000, Number(process.env.VISUAL_SCREENSHOT_TIMEOUT_MS ?? '15000'));
 const TELEPORT_TIMEOUT_MS = Math.max(1_000, Number(process.env.VISUAL_TELEPORT_TIMEOUT_MS ?? '30000'));
 /**
- * Extra query appended to every shot, e.g. VISUAL_EXTRA_QUERY='material=tsl' for
- * the #256 path A matrix. Capture/baseline names get a suffix so a TSL run never
- * overwrites the GLSL baselines.
+ * Extra query appended to every shot, e.g. VISUAL_EXTRA_QUERY='material=glsl' for
+ * the GLSL escape hatch (#609; the default boot is TSL). Capture/baseline names get
+ * a suffix so an escape-hatch run never overwrites the default baselines.
  */
 const EXTRA_QUERY = (process.env.VISUAL_EXTRA_QUERY ?? '').replace(/^[?&]/, '');
 const LABEL_SUFFIX = process.env.VISUAL_LABEL_SUFFIX ?? (EXTRA_QUERY ? `__${EXTRA_QUERY.replace(/[^a-z0-9]+/gi, '-')}` : '');
@@ -912,7 +912,7 @@ async function run() {
       'First-person post-start SwiftShader frames are sky-only — never gate on them.',
       'Force ?renderer=webgl; WebGPU errors under SwiftShader (lightNodeClass).',
       'Refresh baselines: UPDATE_BASELINES=1 pnpm test:visual-smoke:update (prefer a machine that can boot topdown).',
-      'Material matrix: VISUAL_EXTRA_QUERY=material=tsl pnpm test:visual-smoke captures the #256 path A backend into __material-tsl baselines.',
+      'Material matrix: the default boot is TSL (#609); pnpm test:visual-smoke:glsl captures the ?material=glsl escape hatch into __material-glsl baselines.',
       'Contrast gates (#400): lumber trestle hour 6 vs 14, glacial ice tube vs open melt-out. Advisory — report.contrasts records the ratio and any skip reason, but they never fail the run, because SwiftShader in-run frames are mostly sky/HUD (F-1). The mechanics are gated by trestleSpan.test.ts and geometryBuilders.test.ts.',
     ],
   };

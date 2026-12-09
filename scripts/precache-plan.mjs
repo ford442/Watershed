@@ -15,12 +15,12 @@
  *     the KTX2 path — a first visit that only saw the menu must still start a run
  *     offline (verification/offline_smoke.mjs);
  *   - the WASM pair (watershed_native.{js,wasm}) and the `core` pack.
- * Not the opt-in GPU backends (PRECACHE_OPT_IN: three's node renderer behind
- * `?material=tsl` / `?renderer=webgpu`, the WGSL solver behind `?swe=wgsl`, the
- * native-WebGPU chores), nor anything reached only through them: ~0.85 MB a default
- * session never fetches. Those, biome packs, textures and sounds are cached at runtime
- * as they are used (platform/swRoutes.ts), including what the first visit fetched
- * before the worker took control.
+ * Since #609 that includes three's node renderer, the TSL twins and the node post
+ * chain (the default boot builds them), and the native-WebGPU chores (`auto` picks
+ * WebGPU on a hardware adapter). Not the opt-in WGSL solver (PRECACHE_OPT_IN,
+ * `?swe=wgsl`), nor anything reached only through it. That, biome packs, textures
+ * and sounds are cached at runtime as they are used (platform/swRoutes.ts),
+ * including what the first visit fetched before the worker took control.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,13 +39,13 @@ export const PRECACHE_GLOBS = [
  * opt-in GPU backends. A device that opts in caches them on first use. Each pattern
  * must still match a chunk (`precacheTransform` warns otherwise), so a rename cannot
  * silently move a backend into the precache.
+ *
+ * The node renderer (`three.webgpu`, `*NodeMaterial(s)`, `nodePostPipeline`) and the
+ * native-WebGPU chores left this list with #609: they are the default boot now, and
+ * an offline first run that could not fetch them would fall back to GLSL.
  */
 export const PRECACHE_OPT_IN = [
-  /^three\.(webgpu|tsl)-/, // three's node renderer: ?material=tsl / ?renderer=webgpu
-  /NodeMaterials?-/, // the TSL twins of every surface
-  /^nodePostPipeline-/, // the node post chain
   /^WgslSweSim-/, // ?swe=wgsl on native WebGPU
-  /^webgpuDispatch-/, // gpu chores' native-WebGPU dispatch + WGSL kernels
 ];
 
 const HTML_ASSET_REF = /(?:src|href)=["']\.?\/?(assets\/[^"'?#]+)/g;

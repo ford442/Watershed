@@ -4,7 +4,7 @@ Committed reference PNGs for `verification/visual_smoke.mjs` (CI job `visual-smo
 
 | File | Beat | Gate |
 |------|------|------|
-| `00_start_menu.png` | Start menu over WebGL canyon (`?cleanTest=1&renderer=webgl&screenshot=1`) | **Required** |
+| `00_start_menu.png` | Start menu over the canyon (`?cleanTest=1&renderer=webgl&screenshot=1`) | **Required** |
 | `01_spawn_topdown.png` | Glacier/spawn top-down (`no-pointer-lock`, segment −3) | Best-effort (skipped on F-8) |
 | `02_waterfall_topdown.png` | Waterfall top-down (segment 14) | Best-effort |
 | `03_slot_topdown.png` | Slot canyon top-down (segment 21) | Best-effort |
@@ -15,29 +15,21 @@ Committed reference PNGs for `verification/visual_smoke.mjs` (CI job `visual-smo
 | `11_glacial_hour06.png` / `12_glacial_hour14.png` | Glacial start segment at a 06:00 / 14:00 launch (the sun moves) | Best-effort |
 | `13_meander_hour06.png` / `14_meander_hour14.png` | Meander segment 2 at a 06:00 / 14:00 launch | Best-effort |
 
-**`__material-tsl` twins** (#555 A.1): every row above also has a `<label>__material-tsl.png`,
-captured with `?material=tsl` (`pnpm test:visual-smoke:tsl`, a required CI step since #555 A). The
-gate is the same. The node boot is slower on SwiftShader, so its top-down teleports soft-skip more
-often than the GLSL ones; each TSL baseline was captured from a run where the teleport landed
-(13/14 only with `VISUAL_TELEPORT_TIMEOUT_MS=120000 VISUAL_SCREENSHOT_TIMEOUT_MS=120000`: the first
-frame after the meander teleport takes longer than CI's 15 s screenshot limit, so CI soft-skips them).
+**The default set is TSL (#609).** The unsuffixed PNGs are the default boot: node materials on
+`WebGPURenderer`'s WebGL2 backend (every shot forces `renderer=webgl`, and `auto` keeps a capture run on
+WebGL2 anyway). They are the former `__material-tsl` twins, renamed when the default flipped — the frames
+are the same code path (`?material=tsl` then, the default now).
 
-**Update (#594 B.2, 2026-12-02): the "no canyon" gap is not a backend gap any more.** On the current
-build, `01_spawn_topdown` and `13_meander_hour06` captured with `?material=glsl` and `?material=tsl`
-differ on 0.07 % of pixels. Neither draws walls in those frames: the spawn top-down is all fog, and the
-meander one shows the river, the fog and the birds on both backends. The unsuffixed GLSL baselines
-below are the stale set (the GLSL `01_spawn_topdown` sits at 72 % against its own baseline and passes
-only because the shot is best-effort). Re-bless both sets from CI when the default flips (#594 C.2).
+**`__material-glsl` twins** (#609): every row above also has a `<label>__material-glsl.png`, the former
+unsuffixed GLSL set, captured with `?material=glsl` (`pnpm test:visual-smoke:glsl`, the `visual-smoke-glsl`
+CI job) for as long as the one-release escape hatch exists. Delete them with it.
 
-**What the TSL set showed (2026-11-12) — record of the node path then, not a look to keep.** Phase B
-of #555 re-blesses these once the node path draws the scene:
-
-- `01_spawn_topdown`, `13_meander_hour06`, `14_meander_hour14` — **no canyon**: fog colour, the runner
-  marker and a few birds. GLSL draws the channel, rocks, trees and planks in the same frames.
-- `11` / `12` glacial hours — the waterline band only; the walls above it are missing on TSL too.
-- `02_waterfall_topdown` / `03_slot_topdown` — the WIPEOUT overlay (the teleport lands off-track),
-  as `03` does on GLSL; `05_delta_beach` — the "Campaign Complete" overlay.
-- `04_delta_open_water` — fog/bloom-heavy, like its GLSL twin.
+History of the node set (#555 A.1): the node boot is slower on SwiftShader, so its top-down teleports
+soft-skip more often than the GLSL ones; each baseline was captured from a run where the teleport landed
+(13/14 only with `VISUAL_TELEPORT_TIMEOUT_MS=120000 VISUAL_SCREENSHOT_TIMEOUT_MS=120000`: the first frame
+after the meander teleport takes longer than CI's 15 s screenshot limit, so CI soft-skips them). On
+#594 B.2's build `01_spawn_topdown` and `13_meander_hour06` differed between the backends on 0.07 % of
+pixels, and the GLSL set (now `__material-glsl`) was the stale one.
 
 **Gate** (#518 C): a best-effort shot over threshold is informational. The run fails on the
 required shot (structural or over threshold), on any shot that captured with **no baseline here**
@@ -54,10 +46,10 @@ pnpm preview --host 127.0.0.1 --port 4173 &
 UPDATE_BASELINES=1 WATERSHED_URL=http://127.0.0.1:4173 pnpm test:visual-smoke:update
 ```
 
-The TSL set, one or more labels at a time (`VISUAL_ONLY` takes a comma list):
+The GLSL escape-hatch set, one or more labels at a time (`VISUAL_ONLY` takes a comma list):
 
 ```bash
-UPDATE_BASELINES=1 WATERSHED_URL=http://127.0.0.1:4173 VISUAL_ONLY=01_spawn_topdown pnpm test:visual-smoke:tsl:update
+UPDATE_BASELINES=1 WATERSHED_URL=http://127.0.0.1:4173 VISUAL_ONLY=01_spawn_topdown pnpm test:visual-smoke:glsl:update
 ```
 
 Or against the dev server:

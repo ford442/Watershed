@@ -1,15 +1,32 @@
 /**
- * Renderer — WebGL2 (WebGPU experimental / no-op): the active renderer, the
- * adaptive render-scale valve, the preference toggle (#559 C, from
- * `DebugPanel.tsx`).
+ * Renderer — WebGPU auto / WebGL2: the active renderer and why, the adaptive
+ * render-scale valve, the preference toggle (#559 C, from `DebugPanel.tsx`;
+ * auto since #609).
  */
 import React, { useSyncExternalStore } from 'react';
 import { getRendererDiagnostics, subscribeRendererDiagnostics } from '../../rendering/rendererState';
 import type { RendererPreference } from '../../rendering/types';
+import type { RendererApiReason } from '../../rendering/rendererApi';
 import { useQualityPreset, useRenderScale } from '../../systems/GameState';
 import { RENDER_SCALE_MAX } from '../../rendering/renderScale';
 import { canvasDprRange, deriveRendererContextOptions } from '../../rendering/deriveRendererContextOptions';
 import { MetricRow, SectionTitle } from './primitives';
+
+/** Why the node renderer runs where it does — here, not in rendererApi.ts, to keep it off the entry chunk. */
+const RENDERER_API_REASON_LABELS: Record<RendererApiReason, string> = {
+  'query-webgl': 'forced by ?renderer=webgl',
+  'query-webgpu': 'forced by ?renderer=webgpu',
+  'query-webgpu-no-gpu': '?renderer=webgpu, but this browser has no navigator.gpu',
+  'auto-webgpu': 'auto: hardware WebGPU adapter',
+  'auto-no-gpu': 'auto: no navigator.gpu',
+  'auto-no-adapter': 'auto: requestAdapter() returned null',
+  'auto-fallback-adapter': 'auto: software (fallback) WebGPU adapter',
+  'auto-probe-timeout': 'auto: adapter probe timed out',
+  'auto-previous-failure': 'auto: the previous boot failed — WebGL2 this time',
+  'auto-device-lost': 'auto: WebGPU device lost earlier this session',
+  'auto-capture': 'auto: capture run keeps the WebGL2 baselines',
+  'gate-closed': 'native WebGPU gate closed (residual GLSL host)',
+};
 
 export function RendererSection({
   rendererPreference,
@@ -24,9 +41,14 @@ export function RendererSection({
 
   return (
     <>
-      <SectionTitle>Renderer — WebGL2 (WebGPU experimental / no-op)</SectionTitle>
+      <SectionTitle>Renderer — WebGPU (auto) / WebGL2</SectionTitle>
       <div style={{ marginBottom: 6, color: '#d0d0d0' }}>
         Active: <span style={{ color: '#9fd6ff' }}>{rendererDiagnostics.rendererName}</span>
+        {rendererDiagnostics.rendererApiReason && (
+          <div style={{ color: '#888', fontSize: 10 }}>
+            {RENDERER_API_REASON_LABELS[rendererDiagnostics.rendererApiReason]}
+          </div>
+        )}
       </div>
       {/* The valve is the only graphics knob that moves on its own while the
           player is not looking at a menu — make it legible. */}
@@ -44,7 +66,7 @@ export function RendererSection({
         hint="adaptive valve closed — frame time is over budget, resolution traded for headroom"
       />
       <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-        {(['webgpu', 'webgl'] as RendererPreference[]).map((mode) => (
+        {(['auto', 'webgpu', 'webgl'] as RendererPreference[]).map((mode) => (
           <button
             key={mode}
             type="button"
@@ -65,12 +87,13 @@ export function RendererSection({
               fontSize: 11,
             }}
           >
-            {mode === 'webgpu' ? 'WebGPU' : 'WebGL2'}
+            {mode === 'auto' ? 'Auto' : mode === 'webgpu' ? 'WebGPU' : 'WebGL2'}
           </button>
         ))}
       </div>
       <div style={{ color: '#888', fontSize: 10, marginBottom: 4 }}>
-        URL: <code>?renderer=webgl</code> (live) or <code>?renderer=webgpu</code> (falls back to WebGL2)
+        URL: <code>?renderer=auto</code> (default), <code>?renderer=webgpu</code> or{' '}
+        <code>?renderer=webgl</code> (node materials only; GLSL is always WebGL2)
       </div>
     </>
   );

@@ -6,11 +6,12 @@
 import type { ActiveRendererBackend, RendererDiagnostics, RendererPreference } from './types';
 
 const _diagnostics: RendererDiagnostics = {
-  preference: 'webgl',
+  preference: 'auto',
   activeBackend: 'webgl',
   rendererName: 'WebGLRenderer',
   webgpuAvailable: false,
-  materialBackend: 'glsl',
+  materialBackend: 'tsl',
+  rendererApiReason: null,
 };
 
 type Listener = () => void;
@@ -51,7 +52,7 @@ export function getRendererDisplayName(
   activeBackend: ActiveRendererBackend
 ): string {
   if (activeBackend === 'webgpu') return 'WebGPURenderer';
-  if (activeBackend === 'webgl2-fallback') return 'WebGPURenderer (WebGL2 fallback)';
+  if (activeBackend === 'webgl2-fallback') return 'WebGPURenderer (WebGL2 backend)';
   if (preference === 'webgpu') return 'WebGLRenderer (forced debug)';
   return 'WebGLRenderer';
 }

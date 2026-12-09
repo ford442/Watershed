@@ -1,6 +1,6 @@
 /**
- * Materials — GLSL (live) / TSL (migration): the active backend and the
- * toggle (#256 path A; #559 C, from `DebugPanel.tsx`).
+ * Materials — TSL (default) / GLSL (escape hatch): the active backend, the
+ * toggle, and how often this device has used the GLSL escape hatch (#609).
  */
 import React, { useSyncExternalStore } from 'react';
 import { getRendererDiagnostics, subscribeRendererDiagnostics } from '../../rendering/rendererState';
@@ -9,6 +9,7 @@ import {
   requestedMaterialBackend,
   type MaterialBackend,
 } from '../../rendering/materialBackend';
+import { readGlslEscapeHatch } from '../../rendering/glslEscapeHatch';
 import { MetricRow, SectionTitle } from './primitives';
 
 export function MaterialsSection({
@@ -22,10 +23,11 @@ export function MaterialsSection({
   // Re-read on every diagnostics change: a renderer fallback pins the session
   // to glsl just before it publishes `materialBackend: 'glsl'`.
   const requestedBackend = requestedMaterialBackend();
+  const escapeHatch = readGlslEscapeHatch();
 
   return (
     <>
-      <SectionTitle>Materials — GLSL (live) / TSL (migration)</SectionTitle>
+      <SectionTitle>Materials — TSL (default) / GLSL (escape hatch)</SectionTitle>
       <MetricRow
         label="Active backend"
         value={rendererDiagnostics.materialBackend}
@@ -36,8 +38,18 @@ export function MaterialsSection({
             : 'requested TSL but the node renderer or material could not be built'
         }
       />
+      <MetricRow
+        label="GLSL boots (device)"
+        value={String(escapeHatch.total)}
+        t={escapeHatch.total === 0 ? 'ok' : 'warn'}
+        hint={
+          escapeHatch.lastReason
+            ? `last: ${MATERIAL_BACKEND_REASON_LABELS[escapeHatch.lastReason]}`
+            : 'the legacy backend has not been needed here'
+        }
+      />
       <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-        {(['glsl', 'tsl'] as MaterialBackend[]).map((backend) => (
+        {(['tsl', 'glsl'] as MaterialBackend[]).map((backend) => (
           <button
             key={backend}
             type="button"
@@ -63,8 +75,8 @@ export function MaterialsSection({
         ))}
       </div>
       <div style={{ fontSize: 10, color: '#888', marginBottom: 6 }}>
-        URL: <code>?material=glsl</code> (live) or <code>?material=tsl</code> (NodeMaterial;
-        remounts the Canvas onto WebGPURenderer with a WebGL2 backend)
+        URL: <code>?material=tsl</code> (default: NodeMaterial on WebGPURenderer) or{' '}
+        <code>?material=glsl</code> (legacy WebGLRenderer; kept one release, counted)
       </div>
     </>
   );

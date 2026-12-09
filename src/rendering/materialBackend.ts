@@ -4,14 +4,14 @@
  * Path A of the WebGPU migration (#256) moves materials to NodeMaterial/TSL
  * *before* flipping the renderer, so the two risks land separately:
  *
- *   glsl  — legacy ShaderMaterial / onBeforeCompile, classic THREE.WebGLRenderer.
- *   tsl   — NodeMaterial graphs. These CANNOT run on THREE.WebGLRenderer: it has
- *           no node pipeline. They run on WebGPURenderer with `forceWebGL: true`
- *           (WebGL2 on the wire), or on native WebGPU with `?renderer=webgpu`
- *           while `nativeWebgpuGate.ts` is open (no residual GLSL host, post
- *           ported — true since epic #434).
- *
- * Default stays `glsl`. Production is unchanged unless the flag is set.
+ *   tsl   — NodeMaterial graphs on `WebGPURenderer`: native WebGPU where the
+ *           adapter probe passes (`rendererApi.ts`), its WebGL2 backend
+ *           otherwise. The default since #609.
+ *   glsl  — legacy ShaderMaterial / onBeforeCompile on the classic
+ *           THREE.WebGLRenderer. Kept for one release as an escape hatch
+ *           (`?material=glsl`, the debug panel), and as the last fallback when
+ *           no node renderer can start. Every GLSL boot is counted
+ *           (`glslEscapeHatch.ts`) so the deletion can be judged on evidence.
  */
 
 import { currentSearch } from '../config/queryFlags';
@@ -22,7 +22,8 @@ export type MaterialBackendReason =
   | 'query-tsl'
   | 'query-glsl'
   | 'stored-tsl'
-  | 'default-glsl'
+  | 'stored-glsl'
+  | 'default-tsl'
   | 'unsupported'
   | 'renderer-fallback';
 
@@ -48,7 +49,8 @@ export const MATERIAL_BACKEND_REASON_LABELS: Record<MaterialBackendReason, strin
   'query-tsl': 'forced by ?material=tsl',
   'query-glsl': 'forced by ?material=glsl',
   'stored-tsl': 'enabled in debug panel',
-  'default-glsl': 'default (legacy GLSL)',
+  'stored-glsl': 'legacy GLSL chosen in debug panel (escape hatch)',
+  'default-tsl': 'default (node materials)',
   unsupported: 'no node-capable renderer available',
   'renderer-fallback': 'node renderer failed to start — GLSL fallback for this session',
 };
@@ -129,7 +131,7 @@ export function resetSessionMaterialBackend(): void {
  * Resolve the material backend, and why. Every input can be injected.
  *
  * Precedence: session pin (renderer fallback) > `?material=` > stored debug
- * preference > default glsl. Capability gating collapses any tsl decision back
+ * preference > default tsl. Capability gating collapses any tsl decision back
  * to glsl.
  *
  * This is the *material host* entry point: a call with no injected query
@@ -159,21 +161,16 @@ export function requestedMaterialBackend(
 
 function decideMaterialBackend(env: MaterialBackendEnvironment): MaterialBackendDecision {
   const supported = env.nodeRendererSupported ?? detectNodeRendererSupport();
-  const query = parseMaterialBackendParam(env.search);
+  const tslOr = (reason: MaterialBackendReason): MaterialBackendDecision =>
+    supported ? { backend: 'tsl', reason } : { backend: 'glsl', reason: 'unsupported' };
 
+  const query = parseMaterialBackendParam(env.search);
   if (query === 'glsl') return { backend: 'glsl', reason: 'query-glsl' };
-  if (query === 'tsl') {
-    return supported
-      ? { backend: 'tsl', reason: 'query-tsl' }
-      : { backend: 'glsl', reason: 'unsupported' };
-  }
+  if (query === 'tsl') return tslOr('query-tsl');
 
   const stored = env.stored !== undefined ? env.stored : readStoredMaterialBackend();
-  if (stored === 'tsl') {
-    return supported
-      ? { backend: 'tsl', reason: 'stored-tsl' }
-      : { backend: 'glsl', reason: 'unsupported' };
-  }
+  if (stored === 'glsl') return { backend: 'glsl', reason: 'stored-glsl' };
+  if (stored === 'tsl') return tslOr('stored-tsl');
 
-  return { backend: 'glsl', reason: 'default-glsl' };
+  return tslOr('default-tsl');
 }

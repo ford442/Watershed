@@ -13,6 +13,9 @@ import { getSegmentFlowSpeed, getSegmentSlipperiness } from '../systems/water/se
 import { isTraceRecording, startTrace, stopTrace } from '../debug/trace/traceControl';
 import type { PerfettoTrace } from '../debug/trace/exportPerfetto';
 import { getFrameRenderInfo, type FrameRenderInfo } from '../rendering/frameRenderInfo';
+import { readGlslEscapeHatch, type GlslEscapeHatchTally } from '../rendering/glslEscapeHatch';
+import { getRendererDiagnostics } from '../rendering/rendererState';
+import type { RendererDiagnostics } from '../rendering/types';
 
 export interface WatershedDebugApi {
   readonly physicsDebug: DebugTaps['physicsDebug'];
@@ -28,6 +31,10 @@ export interface WatershedDebugApi {
   readonly slipperiness: number;
   /** The last completed frame's `renderer.info` over every pass (rendering/frameRenderInfo.ts), copied. */
   readonly renderInfo: FrameRenderInfo;
+  /** The live renderer: class, graphics API and why, material backend (rendering/rendererState.ts), copied. */
+  readonly renderer: RendererDiagnostics;
+  /** How often this device booted the legacy GLSL escape hatch, and why (#609). */
+  glslEscapeHatch(): GlslEscapeHatchTally;
   /** `?debugGpuLoss` only: force a context / device loss; null when not armed. */
   loseGpu(): string | null;
   /**
@@ -61,6 +68,8 @@ export function createDebugApi(): WatershedDebugApi {
     get flowSpeed() { return getSegmentFlowSpeed(); },
     get slipperiness() { return getSegmentSlipperiness(); },
     get renderInfo() { return { ...getFrameRenderInfo() }; },
+    get renderer() { return { ...getRendererDiagnostics() }; },
+    glslEscapeHatch: readGlslEscapeHatch,
     loseGpu() {
       return getDebugTap('loseGpu')?.() ?? null;
     },

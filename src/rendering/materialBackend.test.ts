@@ -18,10 +18,31 @@ const capable = (over: Partial<MaterialBackendEnvironment> = {}): MaterialBacken
 });
 
 describe('resolveMaterialBackend', () => {
-  it('defaults to the legacy GLSL backend — production is unchanged', () => {
+  it('defaults to node materials (TSL) — #609', () => {
     expect(resolveMaterialBackend(capable())).toEqual({
+      backend: 'tsl',
+      reason: 'default-tsl',
+    });
+  });
+
+  it('keeps ?material=glsl as the escape hatch over the default', () => {
+    expect(resolveMaterialBackend(capable({ search: '?material=glsl' }))).toEqual({
       backend: 'glsl',
-      reason: 'default-glsl',
+      reason: 'query-glsl',
+    });
+  });
+
+  it('honours a stored GLSL debug-panel choice, with its own reason', () => {
+    expect(resolveMaterialBackend(capable({ stored: 'glsl' }))).toEqual({
+      backend: 'glsl',
+      reason: 'stored-glsl',
+    });
+  });
+
+  it('falls back to GLSL by default where no node renderer can exist', () => {
+    expect(resolveMaterialBackend(capable({ nodeRendererSupported: false }))).toEqual({
+      backend: 'glsl',
+      reason: 'unsupported',
     });
   });
 
@@ -55,7 +76,10 @@ describe('resolveMaterialBackend', () => {
   });
 
   it('ignores an unrecognised ?material value', () => {
-    expect(resolveMaterialBackend(capable({ search: '?material=wgsl' })).backend).toBe('glsl');
+    expect(resolveMaterialBackend(capable({ search: '?material=wgsl' }))).toEqual({
+      backend: 'tsl',
+      reason: 'default-tsl',
+    });
   });
 
   it('accepts a query string with or without the leading ?', () => {

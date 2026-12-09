@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { RendererPreference } from './types';
-import { persistRendererPreference } from './rendererConfig';
 import { applyRendererContextOptions } from './applyRendererContextOptions';
 import {
   toContextAttributes,
@@ -10,14 +9,18 @@ import {
   getSessionMaterialBackend,
   hasSceneResolvedTsl,
   pinSessionMaterialBackend,
+  requestedMaterialBackend,
   type MaterialBackend,
 } from './materialBackend';
+import { isGlslBootReason, recordGlslBoot } from './glslEscapeHatch';
+import { decideRendererApi, reversedDepthFor, type RendererApiDecision } from './rendererApi';
+import type { BootFailureReason } from './bootCrashGuard';
 import { updateRendererDiagnostics } from './rendererState';
 import { loadNodeMaterials } from '../materials/nodeMaterials';
 import { loadNodePost } from '../components/postProcessing/nodePostLoader';
 import { bridgeCoreNodeClasses, type NodeClassExports } from './nodeLibraryBridge';
 import { extractRendererGpuDevice, registerSessionGpuDevice } from './gpuChores/device';
-import { mustForceWebGLForNodeRenderer } from './nativeWebgpuGate';
+import { canEnableNativeWebgpu } from './nativeWebgpuGate';
 import { GL_CONTEXT_NAME, webGLContextAttributesFor } from './contextAttributes';
 
 export interface GameRendererOptions {
@@ -27,10 +30,21 @@ export interface GameRendererOptions {
   /** Quality-derived tone mapping, color space, and shadow configuration. */
   contextOptions?: RendererContextOptions;
   /**
-   * Material implementation the scene will build (#256 path A). `tsl` requires a
-   * node-capable renderer; `glsl` (default) keeps the classic WebGLRenderer.
+   * Material implementation the scene will build (#256 path A). `tsl` (default
+   * since #609) builds `WebGPURenderer`; `glsl` — the one-release escape hatch,
+   * and the Workshop's drei `Grid` — keeps the classic WebGLRenderer.
    */
   materialBackend?: MaterialBackend;
+  /**
+   * `game` (default) is the run's Canvas: its GLSL boots are counted
+   * (`glslEscapeHatch.ts`). `tool` is an authoring Canvas that asks for GLSL on
+   * purpose (the Workshop) and is not a use of the escape hatch.
+   */
+  surface?: 'game' | 'tool';
+  /** How the previous boot of this tab failed (`bootCrashGuard`): `auto` keeps WebGL2 after one. */
+  previousBootFailure?: BootFailureReason | null;
+  /** Capture run (`?screenshot=1`): `auto` keeps the WebGL2 backend the baselines were taken on. */
+  captureMode?: boolean;
 }
 
 /**
@@ -56,26 +70,24 @@ export class MaterialBackendFallbackError extends Error {
 /**
  * Creates the Three.js renderer for the game Canvas.
  *
- * @invariant On the DEFAULT path (`materialBackend: 'glsl'`) this function always
- *   returns a THREE.WebGLRenderer, and the `webgpu` preference stays a no-op
- *   fallback to WebGL2. Legacy GLSL materials (RiverShader onBeforeCompile,
- *   FlowingWater ShaderMaterial, GLSL post-processing) are incompatible with
- *   WebGPURenderer's NodeMaterial pipeline and crashed production twice
- *   (PRs #252 and #253). That rule is unchanged.
+ * @invariant One creation path on the default boot (#609): `WebGPURenderer`
+ *   with node materials, on native WebGPU when `decideRendererApi` says so and
+ *   on its WebGL2 backend otherwise. On WebGL2 the context is created here from
+ *   the attribute object the boot probe tested, and handed to the renderer;
+ *   native WebGPU gets explicit parameters (`nativeWebGPURendererParameters`),
+ *   plus reversed-Z (`reversedDepthFor`).
  *
- *   `materialBackend: 'tsl'` (#256 path A, opt-in via `?material=tsl`) is the one
- *   exception: TSL materials need a node pipeline, so a WebGPURenderer is created
- *   with `forceWebGL: true` — WebGL2 on the wire, node materials above it. A real
- *   WebGPU backend (`forceWebGL: false`) is gated on an empty residual GLSL
- *   allowlist plus a ported (or skipped) post stack — see nativeWebgpuGate.ts.
+ *   Fallback ladder, each step only when the one above cannot start:
+ *     native WebGPU → WebGPURenderer on WebGL2 → THREE.WebGLRenderer + GLSL.
+ *   The last rung pins the session to glsl before any material host resolves,
+ *   and is counted (`glslEscapeHatch.ts`) like `?material=glsl`.
  *
- *   Either node path honors the boot graphics contract: on WebGL2 the context is
- *   created here from the attribute object the probe tested and passed in as
- *   `context`; native WebGPU gets explicit parameters
- *   (`nativeWebGPURendererParameters`) rather than WebGL attributes.
+ *   `materialBackend: 'glsl'` (the escape hatch, the Workshop) returns
+ *   THREE.WebGLRenderer, whatever the renderer preference: GLSL materials crash
+ *   inside WebGPURenderer's node pipeline (PRs #252 and #253).
  *
- *   See docs/reference/RENDERER_CONTRACT.md before changing the return type or fallback
- *   logic.
+ *   See docs/reference/RENDERER_CONTRACT.md before changing the return type or
+ *   fallback logic.
  */
 export async function createGameRenderer(
   canvasProps: THREE.WebGLRendererParameters,
@@ -86,10 +98,11 @@ export async function createGameRenderer(
     antialias = true,
     powerPreference = 'high-performance',
     contextOptions,
+    surface = 'game',
   } = options;
   // A session already pinned to glsl by an earlier fallback does not retry the
   // node renderer on a remount (context loss, epoch bump).
-  const materialBackend = getSessionMaterialBackend()?.backend ?? options.materialBackend ?? 'glsl';
+  const materialBackend = getSessionMaterialBackend()?.backend ?? options.materialBackend ?? 'tsl';
 
   // Quality-derived context attributes (alpha/depth/stencil/caveat/…) when the
   // caller passed a contract; otherwise just the two legacy knobs. These are
@@ -110,6 +123,10 @@ export async function createGameRenderer(
     outputBufferType: THREE.HalfFloatType,
   };
 
+  const countGlslBoot = (reason: string) => {
+    if (surface === 'game' && isGlslBootReason(reason)) recordGlslBoot(reason);
+  };
+
   // `context`: a WebGL2 context already created on this canvas with exactly
   // these parameters (the TSL path below). Reused rather than asking again.
   const createWebGLRenderer = (context?: WebGL2RenderingContext) => {
@@ -124,33 +141,47 @@ export async function createGameRenderer(
       applyRendererContextOptions(renderer, contextOptions);
     }
     registerSessionGpuDevice(null);
+    updateRendererDiagnostics({ materialBackend: 'glsl', rendererApiReason: null });
     return renderer;
   };
 
-  // TSL materials cannot run on THREE.WebGLRenderer — they need WebGPURenderer.
-  // Native WebGPU opens only behind canEnableNativeWebgpu() (nativeWebgpuGate.ts).
   if (materialBackend === 'tsl') {
-    const forceWebGL = mustForceWebGLForNodeRenderer() || preference !== 'webgpu';
     const fallBackToGlsl = (context?: WebGL2RenderingContext) => {
       console.warn(
         '[Renderer] Node-capable renderer unavailable — falling back to WebGLRenderer with GLSL materials.'
       );
       // Pin before any host resolves: every material host re-reads the backend
-      // from the URL / storage (still `tsl`) and would find the node modules
-      // loaded — NodeMaterials on a WebGLRenderer.
+      // from the URL / storage (`tsl`, or the default) and would find the node
+      // modules loaded — NodeMaterials on a WebGLRenderer.
       pinSessionMaterialBackend({ backend: 'glsl', reason: 'renderer-fallback' });
       updateRendererDiagnostics({ materialBackend: 'glsl' });
+      countGlslBoot('renderer-fallback');
       if (hasSceneResolvedTsl()) throw new MaterialBackendFallbackError();
       return createWebGLRenderer(context);
     };
 
-    if (!forceWebGL) {
+    const decision: RendererApiDecision = await decideRendererApi({
+      preference,
+      nativeAllowed: canEnableNativeWebgpu(),
+      previousFailure: options.previousBootFailure ?? null,
+      captureMode: options.captureMode ?? false,
+      ...(contextAttributes.powerPreference && contextAttributes.powerPreference !== 'default'
+        ? { powerPreference: contextAttributes.powerPreference }
+        : {}),
+    });
+    updateRendererDiagnostics({ rendererApiReason: decision.reason });
+
+    if (decision.api === 'webgpu') {
       const nativeRenderer = await createNodeRenderer({
         parameters: nativeWebGPURendererParameters(canvasProps, contextAttributes),
         contextOptions,
         clearOpaque: true,
       });
-      return nativeRenderer ?? fallBackToGlsl();
+      if (nativeRenderer) return nativeRenderer;
+      // Nothing usable came back (three's own WebGL2 fallback failed too).
+      // The WebGL2 rung below asks this canvas for a context; if WebGPU
+      // already configured it, that returns null and the GLSL rung takes over.
+      console.warn('[Renderer] Native WebGPU did not start — trying the WebGL2 backend.');
     }
 
     // The node WebGL2 backend would build its own attribute object (antialias
@@ -170,27 +201,30 @@ export async function createGameRenderer(
     if (!context) return fallBackToGlsl();
 
     const nodeRenderer = await createNodeRenderer({
-      parameters: { ...webglParameters, context, forceWebGL: true, trackTimestamp: true },
+      parameters: {
+        ...webglParameters,
+        context,
+        forceWebGL: true,
+        trackTimestamp: true,
+        reversedDepthBuffer: reversedDepthFor('webgl2'),
+      },
       contextOptions,
       clearOpaque: false,
     });
     return nodeRenderer ?? fallBackToGlsl(context);
   }
 
-  // Live renderer: custom GLSL shaders require the classic WebGLRenderer.
-  if (preference === 'webgl') {
-    return createWebGLRenderer();
+  // The GLSL escape hatch (or an authoring Canvas): classic WebGLRenderer.
+  countGlslBoot(getSessionMaterialBackend()?.reason ?? requestedMaterialBackend().reason);
+  if (preference === 'webgpu') {
+    // GLSL materials crash inside WebGPURenderer's node pipeline (PRs #252,
+    // #253): `webgpu` means nothing here. Not persisted — the preference still
+    // applies the next time the session is on node materials.
+    console.warn(
+      '[Renderer] ?renderer=webgpu is ignored on the GLSL material backend — WebGLRenderer. ' +
+        'See docs/reference/RENDERER_CONTRACT.md.'
+    );
   }
-
-  // `preference === 'webgpu'` is currently a deliberate no-op fallback.
-  // WebGPURenderer is NOT instantiated because legacy GLSL materials crash
-  // inside its NodeMaterial pipeline. Issue #256 path A will replace the
-  // legacy materials with NodeMaterial/TSL before re-enabling WebGPURenderer.
-  console.warn(
-    '[Renderer] WebGPU preference is experimental/no-op — Legacy GLSL materials are incompatible ' +
-      'with WebGPURenderer, so the game falls back to WebGLRenderer. See docs/reference/RENDERER_CONTRACT.md.'
-  );
-  persistRendererPreference('webgl');
   return createWebGLRenderer();
 }
 
@@ -201,6 +235,8 @@ export interface NodeRendererParameters extends Omit<THREE.WebGLRendererParamete
   /** True keeps the WebGL2 backend; false lets the renderer negotiate WebGPU. */
   forceWebGL?: boolean;
   trackTimestamp?: boolean;
+  /** Reversed-Z (`reversedDepthFor`). */
+  reversedDepthBuffer?: boolean;
 }
 
 /** What the native WebGPU path passes — and nothing else. */
@@ -224,6 +260,12 @@ export interface NativeWebGPURendererParameters {
    * uses `timestamp-query`, which three requests when the adapter has it.
    */
   trackTimestamp: true;
+  /**
+   * Reversed-Z (#609 item 5): near → 1, far → 0 in a float depth buffer, so
+   * precision is spent at range instead of in the first metre. three flips the
+   * projection, the depth compare, the clear and the shadow compare with it.
+   */
+  reversedDepthBuffer: boolean;
 }
 
 /**
@@ -260,6 +302,7 @@ export function nativeWebGPURendererParameters(
     ...(powerPreference ? { powerPreference } : {}),
     forceWebGL: false,
     trackTimestamp: true,
+    reversedDepthBuffer: reversedDepthFor('webgpu'),
   };
 }
 
@@ -306,7 +349,7 @@ interface NodeRendererRequest {
 /**
  * Build the node-capable renderer, or null when it cannot be created.
  *
- * `three/webgpu` is imported lazily so the default GLSL path never pays for the
+ * `three/webgpu` is imported lazily so the GLSL escape hatch never pays for the
  * WebGPU bundle, and every failure mode (missing module, no adapter, init
  * rejection) resolves to null rather than throwing into the Canvas.
  */

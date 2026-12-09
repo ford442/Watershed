@@ -251,7 +251,7 @@ Puppeteer is the one browser-automation stack (the Python Playwright scripts wer
 ```bash
 pnpm build
 pnpm preview --host 127.0.0.1 --port 4173 &
-WATERSHED_URL=http://127.0.0.1:4173 pnpm test:visual-smoke        # + :tsl for the ?material=tsl backend
+WATERSHED_URL=http://127.0.0.1:4173 pnpm test:visual-smoke        # default (TSL); + :glsl for the ?material=glsl escape hatch
 UPDATE_BASELINES=1 WATERSHED_URL=http://127.0.0.1:4173 pnpm test:visual-smoke:update   # refresh baselines on purpose
 ```
 
@@ -516,7 +516,7 @@ PR CI runs a headless capture path (no manual steps) in `.github/workflows/build
 1. `pnpm build` (Emscripten **not** required — `vite build` alone, shipping the committed WASM pair; `pnpm build:full` recompiles it first)
 2. `vite preview` on `127.0.0.1:4173`
 3. `pnpm test:visual-smoke` → `verification/visual_smoke.mjs`
-4. `pnpm test:visual-smoke:tsl` — the same shots with `?material=tsl`, against the `__material-tsl` baselines (#555 A.1)
+4. `pnpm test:visual-smoke:glsl` — the same shots on the one-release `?material=glsl` escape hatch, against the `__material-glsl` baselines (#609; until #609 the default was GLSL and this step ran `?material=tsl`)
 5. `pnpm test:post-parity` — GLSL vs TSL: the post chain, and one scene per dual material host with its own pixelmatch budget (#555 A.2; [`RENDERER.md`](./RENDERER.md#per-host-parity-555-a2))
 6. `pnpm test:warmup-report` — the boot shader warm-up's program counts on both backends; fails only when a backend cannot be measured (#555 A.3)
 
