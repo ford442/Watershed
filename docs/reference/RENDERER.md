@@ -418,23 +418,29 @@ The budgets are a ratchet set just above SwiftShader's measurement when the scen
 
 | Scene | Host | Mismatch | Budget | What differs |
 |---|---|---|---|---|
-| canyon wall | `CanyonMaterial.ts` | 0.00% | 0.5% | — |
-| river bank | `RiverShader.ts` | 0.00% | 0.5% | — |
-| rocks | `RockShader.ts` | 2.12% | 2.5% | the TSL twin has the albedo map (#580) but not the GLSL wetness / streak / dust / rim terms |
-| trees | `TreeShader.ts` | 0.72% | 1% | silhouette edges (wind sway terms) |
-| vegetation | `VegetationShader.ts` | 2.03% | 3% | blade tips (sway phase) |
+| canyon wall | `CanyonMaterial.ts` | 0.00% | 0.5% | — (mean \|Δ\| was 5.2/255: per-fragment normals, fbm heights and a 4-octave streak; stage-for-stage port, #555 A.2) |
+| canyon wall low | `CanyonMaterial.ts` | 0.00% | 0.5% | — (the waterline: wetness, moss band, high-water mark, caustics) |
+| river bank | `RiverShader.ts` | 0.00% | 0.5% | — (mean \|Δ\| was 1.6/255) |
+| river waterline | `RiverShader.ts` | 0.00% | 0.5% | — (moss, wet darkening and caustics across the water line) |
+| river debris | `RiverShader.ts` | 0.00% | 0.5% | — (instanced, untextured, instance colour, no moss) |
+| rocks | `RockShader.ts` | 0.00% | 0.5% | — (was 2.12%: wetness / streak / dust / rim terms, #555 A.2) |
+| trees | `TreeShader.ts` | 0.00% | 0.5% | — (was 0.72%: sway phase, card mask, SSS, wet sheen) |
+| vegetation | `VegetationShader.ts` | 0.00% | 0.5% | — (was 2.03%: blade sway phase from the instance origin) |
 | water | `createWaterMaterial.ts` | 0.00% | 0.5% | streak detail, under the pixel threshold |
-| sky | `createSkyMaterials.ts` | 0.04% | 0.5% | twinkle edges (was 1.55%: TSL stars drew no points, #594 B.2) |
+| sky | `createSkyMaterials.ts` | 0.00% | 0.5% | star sprite edges, max \|Δ\| 8/255 (was 1.55%: TSL stars drew no points, #594 B.2; 0.04%: 2-octave clouds, camera-lit moon) |
+| sky dusk | `createSkyMaterials.ts` | 0.00% | 0.5% | star sprite edges, max \|Δ\| 10/255 (was 1.46%: golden clouds, moon terminator) |
 | weather | `createWeatherParticleMaterial.ts` | 0.00% | 0.5% | — (was 61.06%: no visible rain / snow / splash, #594 B.2) |
-| critters | `createCritterMaterials.ts` | 0.27% | 1% | wing flap (the TSL twin builds `flapAngle` and never applies it — needs the raw instance matrix: the hinge turns before instancing) |
-| vfx | `vfxDualFactory.ts` | 0.32% | 1% | sheet streak detail (was 7.91%: TSL mist drew nothing, the rainbow had no fresnel, #594 B.2) |
+| critters | `createCritterMaterials.ts` | 0.00% | 0.5% | — (was 0.27% without wings in the scene: the flap never applied; the wings now have their own twin) |
+| vfx | `vfxDualFactory.ts` | 0.32% | 0.5% | sheet streak detail (was 7.91%: TSL mist drew nothing, the rainbow had no fresnel, #594 B.2) |
 | post chain | `PostProcessingPipeline.tsx` | Δ luma ≤ 0.19% | 2% | (the existing #466 scenarios) |
 
 **Point particles on the node renderer (#594 B.2).** A `THREE.Points` draws one pixel per particle on both node backends: WebGPU has no point size, and three's WebGL2 node backend pins `gl_PointSize = 1.0`. Every sized particle layer (rain, snow, splashes, stars, sun-shaft motes) is built through `src/materials/particles.ts`: `THREE.Points` on GLSL, and on TSL one quad drawn `count` times (`InstancedBufferGeometry`, per-particle attributes under their GLSL names, the centre as `particleCenter`) with a `PointsNodeMaterial` on its sprite path. `materials/tsl/pointSprites.ts` writes `gl_PointSize` as `sizeNode` with the same meaning (no three attenuation, divided by the DPR three multiplies in). Hosts update the per-particle centre through `particleCenters(geometry)`, never `attributes.position`.
 
 **Fog (#594 B.2).** Every scene is drawn under a linear fog in its background colour (`Fog(bg, 4, 40)`, the run's `Fog(color, 20, 150)` scaled to the scenes), so the numbers above are with fog. A GLSL `ShaderMaterial` never fogs; a node material does unless `fog: false`. Without scene fog the harness could not see that: the node sky (stars at 150–280 m, past the run fog's far plane) measured clean and drew no stars in a run. Every node twin of a `ShaderMaterial` host sets `fog: false` (the VFX factory does it for all of them); twins of built-in materials (`onBeforeCompile` hosts) keep three's fog on both sides.
 
-The weather, sky and VFX gaps closed in #594 B.2 (the rock albedo in #580). What remains is under 2.5 % per scene: rock wetness / streak / dust / rim terms, vegetation and tree sway phase, and the critter wing flap.
+The weather, sky and VFX gaps closed in #594 B.2 (the rock albedo in #580). #555 A.2 closed the rest bar the VFX sheet: the twins now port their GLSL hosts stage for stage. pixelmatch at 0.15 hides a mean |Δ| of about 5/255, so the residue was also read at thresholds 0.05 / 0.02; every scene but vfx, water and weather is now within 1/255 except star sprite edges.
+
+**Stage hooks (`materials/tsl/stageHooks.ts`).** Two GLSL edits have no node-material slot. A vertex edit to `transformed` runs in mesh space *before* `instanceMatrix`, while r185's `positionNode` runs after instancing: `setPreInstancePosition(material, node)` re-implements `instance()` so the node lands first, and exposes the instance origin (`instanceMatrix[3].xyz`) as `instanceOrigin` for per-instance phases (foliage, critter flap / swim). A `color_fragment` edit sees colour × map × vertex / instance colour, which `colorNode` does not: `setDiffuseColorPost(material, rgb)` rewrites `diffuseColor` after it resolves (rocks, river). `stageHooks.test.ts` pins the r185 bundle statements these mirror, so a three upgrade that moves them fails a test. The harness's node renderer calls `shareInstancePrograms` as the game does, so instance matrices arrive as instanced attributes on both sides.
 
 ## Why the default path still has no live WebGPU renderer
 
