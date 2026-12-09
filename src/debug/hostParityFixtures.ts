@@ -83,8 +83,8 @@ export function rockAlbedo(): THREE.DataTexture {
  */
 export function channelGeometry(radius = 7, length = 30): THREE.BufferGeometry {
   const geometry = new THREE.PlaneGeometry(1, 1, 64, 48);
-  const pos = geometry.attributes.position as THREE.BufferAttribute;
-  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  const pos = geometry.attributes['position'] as THREE.BufferAttribute;
+  const uv = geometry.attributes['uv'] as THREE.BufferAttribute;
   const n = pos.count;
   const color = new Float32Array(n * 3);
   const mossMask = new Float32Array(n);
@@ -117,7 +117,7 @@ export function channelGeometry(radius = 7, length = 30): THREE.BufferGeometry {
 export function treeGeometry(): THREE.BufferGeometry {
   const geometry = new THREE.ConeGeometry(1.1, 3.2, 14, 8);
   geometry.translate(0, 2.1, 0);
-  const pos = geometry.attributes.position as THREE.BufferAttribute;
+  const pos = geometry.attributes['position'] as THREE.BufferAttribute;
   const n = pos.count;
   const windFactor = new Float32Array(n);
   const isFoliage = new Float32Array(n).fill(1);
@@ -136,7 +136,7 @@ export function treeGeometry(): THREE.BufferGeometry {
   geometry.setAttribute('isFoliage', new THREE.BufferAttribute(isFoliage, 1));
   geometry.setAttribute('isFoliageCard', new THREE.BufferAttribute(isFoliageCard, 1));
   geometry.setAttribute('leafSeed', new THREE.BufferAttribute(leafSeed, 1));
-  geometry.setAttribute('cardUv', (geometry.attributes.uv as THREE.BufferAttribute).clone());
+  geometry.setAttribute('cardUv', (geometry.attributes['uv'] as THREE.BufferAttribute).clone());
   geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
   return geometry;
 }

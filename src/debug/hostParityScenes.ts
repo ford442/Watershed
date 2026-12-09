@@ -290,7 +290,7 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
           size: (_, rng) => 1.5 + rng() * 2.5,
         },
       );
-      splashGeometry.setAttribute('origin', (splashGeometry.attributes.position as THREE.BufferAttribute).clone());
+      splashGeometry.setAttribute('origin', (splashGeometry.attributes['position'] as THREE.BufferAttribute).clone());
       const splash = particleLayer(backend, splashGeometry, splashMaterial);
 
       const materials = [rain.material, snow.material, splashMaterial] as THREE.Material[];
@@ -310,7 +310,7 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
     camera: { position: [0, 2.2, 3.5], target: [0, 0.6, 0] },
     build(backend) {
       const body = new THREE.BoxGeometry(0.9, 0.06, 0.12, 8, 1, 1);
-      const bodyPos = body.attributes.position as THREE.BufferAttribute;
+      const bodyPos = body.attributes['position'] as THREE.BufferAttribute;
       const hinge = new Float32Array(bodyPos.count * 3);
       const flap = new Float32Array(bodyPos.count);
       for (let i = 0; i < bodyPos.count; i += 1) {
@@ -329,7 +329,7 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
 
       const fishGeometry = new THREE.ConeGeometry(0.12, 0.7, 10, 6);
       fishGeometry.rotateX(Math.PI / 2);
-      const fishPos = fishGeometry.attributes.position as THREE.BufferAttribute;
+      const fishPos = fishGeometry.attributes['position'] as THREE.BufferAttribute;
       const tail = new Float32Array(fishPos.count);
       for (let i = 0; i < fishPos.count; i += 1) tail[i] = THREE.MathUtils.clamp(fishPos.getZ(i) / 0.35, 0, 1);
       fishGeometry.setAttribute('aTailWeight', new THREE.BufferAttribute(tail, 1));
@@ -378,7 +378,7 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
         foamColor: new THREE.Color('#ffffff'),
       });
       const sheetGeometry = new THREE.PlaneGeometry(4, 6, 24, 36);
-      const sheetUv = sheetGeometry.attributes.uv as THREE.BufferAttribute;
+      const sheetUv = sheetGeometry.attributes['uv'] as THREE.BufferAttribute;
       const depth = new Float32Array(sheetUv.count);
       for (let i = 0; i < sheetUv.count; i += 1) depth[i] = 1 - sheetUv.getY(i);
       sheetGeometry.setAttribute('curtainDepth', new THREE.BufferAttribute(depth, 1));
