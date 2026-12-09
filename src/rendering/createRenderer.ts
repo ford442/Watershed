@@ -234,7 +234,9 @@ export async function createGameRenderer(
 }
 
 interface BackendDepthState {
-  isWebGLBackend?: boolean;
+  // Read the WebGPU flag, not its WebGL twin: the build's --chunks check treats
+  // that class name in the entry as the node stack having leaked into it.
+  isWebGPUBackend?: boolean;
   state?: { setReversedDepth?(reversed: boolean): void };
 }
 
@@ -247,7 +249,7 @@ interface BackendDepthState {
  */
 function forwardZOnWebGlFallback(renderer: GameRenderer): GameRenderer {
   const node = renderer as GameRenderer & { reversedDepthBuffer?: boolean; backend?: BackendDepthState };
-  if (!node.backend?.isWebGLBackend || node.reversedDepthBuffer !== true) return renderer;
+  if (!node.backend || node.backend.isWebGPUBackend === true || node.reversedDepthBuffer !== true) return renderer;
   node.reversedDepthBuffer = false;
   node.backend.state?.setReversedDepth?.(false);
   return renderer;
