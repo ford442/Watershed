@@ -49,19 +49,19 @@ export function extendRockMaterial(
     try {
         material.onBeforeCompile = (shader) => {
             try {
-                shader.uniforms.uWaterLevel = { value: waterLevel };
-                shader.uniforms.uMossStrength = { value: mossStrength };
-                shader.uniforms.uMossColor = { value: new THREE.Color(mossColor) };
-                shader.uniforms.uLichenColor = { value: new THREE.Color(lichenColor) };
-                shader.uniforms.uStreakStrength = { value: streakStrength };
-                shader.uniforms.uStreakColor = { value: new THREE.Color(streakColor) };
-                shader.uniforms.uBandStrength = { value: bandStrength };
-                shader.uniforms.uBandScale = { value: bandScale };
-                shader.uniforms.uDustStrength = { value: dustStrength };
-                shader.uniforms.uDustColor = { value: new THREE.Color(dustColor) };
-                shader.uniforms.uWetnessRange = { value: wetnessRange };
-                shader.uniforms.uRimStrength = { value: rimStrength };
-                shader.uniforms.uRimColor = { value: new THREE.Color(rimColor) };
+                shader.uniforms['uWaterLevel'] = { value: waterLevel };
+                shader.uniforms['uMossStrength'] = { value: mossStrength };
+                shader.uniforms['uMossColor'] = { value: new THREE.Color(mossColor) };
+                shader.uniforms['uLichenColor'] = { value: new THREE.Color(lichenColor) };
+                shader.uniforms['uStreakStrength'] = { value: streakStrength };
+                shader.uniforms['uStreakColor'] = { value: new THREE.Color(streakColor) };
+                shader.uniforms['uBandStrength'] = { value: bandStrength };
+                shader.uniforms['uBandScale'] = { value: bandScale };
+                shader.uniforms['uDustStrength'] = { value: dustStrength };
+                shader.uniforms['uDustColor'] = { value: new THREE.Color(dustColor) };
+                shader.uniforms['uWetnessRange'] = { value: wetnessRange };
+                shader.uniforms['uRimStrength'] = { value: rimStrength };
+                shader.uniforms['uRimColor'] = { value: new THREE.Color(rimColor) };
 
                 const vertexPreamble = [
                     'varying vec3 vRockWorldPos;',
@@ -219,11 +219,11 @@ export function extendRockMaterial(
                     );
                 }
 
-                material.userData.rockShader = shader;
-                material.userData.rockShaderFailed = false;
+                material.userData['rockShader'] = shader;
+                material.userData['rockShaderFailed'] = false;
             } catch (error) {
-                material.userData.rockShader = null;
-                material.userData.rockShaderFailed = true;
+                material.userData['rockShader'] = null;
+                material.userData['rockShaderFailed'] = true;
                 console.error('RockShader: Error compiling shader injection:', error);
             }
         };

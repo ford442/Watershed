@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { BiomeScopedDecorationProps } from './types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { sinHash } from '../../math/hash';
 
 const PALETTES: Record<string, string[]> = {
@@ -21,7 +22,7 @@ const hash = (n: number): number => sinHash(n * 5.371);
 
 function resolvePalette(biome: string): string[] {
   if (PALETTES[biome]) return PALETTES[biome];
-  return biome.includes('autumn') ? PALETTES.autumn : PALETTES.summer;
+  return biome.includes('autumn') ? PALETTES['autumn'] : PALETTES['summer'];
 }
 
 /** Geometry per cap type, plus the gill disc every type shares. */

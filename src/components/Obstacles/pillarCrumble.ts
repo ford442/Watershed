@@ -64,7 +64,7 @@ export function isPlayerRigidBody(
 ): boolean {
   if (!body) return false;
   const userData = body.userData as Record<string, unknown> | undefined;
-  if (userData?.isPlayer === true) return true;
+  if (userData?.['isPlayer'] === true) return true;
   try {
     return body.bodyType?.() === rapierDynamicType;
   } catch {

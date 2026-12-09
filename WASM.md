@@ -221,7 +221,12 @@ overwrite the WASM database, including when the symlink is dangling. Do not comm
 generated databases or symlink them to the repo root.
 
 All `emscripten/build*/` directories and the database beside sources are ignored.
-`scripts/check-tracked-junk.mjs` warns, without failing or deleting anything, about
+`pnpm typecheck:native` fails (it never deletes anything) when `emscripten/build/` was configured
+by another emcc than `EMCC_VERSION` (`build.sh` stamps `build/.emcc-version`) or its database
+differs from what `CMakeLists.txt` asks for in Release — `-std=c++20`, `-ffp-contract=off`,
+`-msimd128`, `-O3`, no `-ffast-math` (`scripts/native-compdb.mjs --verify`; `pnpm native:compdb`
+runs it after configuring). The fix is printed: `rm -rf emscripten/build* && bash scripts/emsdk-pinned.sh && pnpm native:compdb`.
+Plain `pnpm typecheck` still only warns, through `scripts/check-tracked-junk.mjs`, about
 untracked/ignored build directories whose directory mtime predates the latest git
 commit changing `EMCC_VERSION`. The reference is the commit timestamp, not the pin
 file's checkout mtime; unavailable git history, including a last-change result at
@@ -231,13 +236,14 @@ The repo-root `.clangd` selects `emscripten/build` for shipping TUs and headers.
 Warnings, SIMD and optimisation come from the actual Release database, not synthetic
 WASM flags over host commands. Only target and the repo-local pinned sysroot are
 explicitly added: the `em++` wrapper injects these implicitly, which clangd cannot
-assume without driver discovery. This gives the editor the shipping SIMD branch,
+assume without driver discovery. They are not in the committed `.clangd`: `pnpm native:compdb`
+writes them into the ignored `emscripten/.clangd` from the emsdk that configured the database
+(`$EMSDK`, else `em-config CACHE`), so a pin in `WATERSHED_EMSDK_DIR` or a system emsdk works unchanged. This gives the editor the shipping SIMD branch,
 wasm32's 32-bit `size_t`, and the actual Release flags.
 Host-only sources (`host_smoke.cpp`, `*_fuzz.cpp`, `fuzz_input.h`, `*_goldens.h`,
 `native_digest.h`) select `emscripten/build-host` instead. The pinned emsdk must be
-available for the WASM database and its C++ headers. The editor sysroot is under
-`./emsdk`, installed by `scripts/emsdk-pinned.sh`; another pinned SDK location needs
-that sysroot path adjusted locally. Host smoke pins buoyancy, one `calculateWaterForce` fixture,
+available for the WASM database and its C++ headers. The editor sysroot is the one under
+the emsdk `scripts/emsdk-pinned.sh` installed (default `./emsdk`). Host smoke pins buoyancy, one `calculateWaterForce` fixture,
 and a 32×24 SWE step (CFL clamp + damping + bump golden).
 
 ### Warnings (#559 B)

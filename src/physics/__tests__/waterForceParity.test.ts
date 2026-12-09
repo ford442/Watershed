@@ -129,7 +129,7 @@ describe('water-force refusal (ABI 18) — TypeScript fallback', () => {
 // opt-in via WATERSHED_WASM_INTEGRATION=1. Load from disk (file:// + instantiateWasm)
 // the same way emscripten/smoke_test.mjs does — getWasm() uses the Vite public URL
 // which jsdom cannot import.
-const runNative = process.env.WATERSHED_WASM_INTEGRATION === '1' && nativePairOnDisk();
+const runNative = process.env['WATERSHED_WASM_INTEGRATION'] === '1' && nativePairOnDisk();
 const describeNative = runNative ? describe : describe.skip;
 
 

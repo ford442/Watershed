@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { decodeGhostFromBase64, GHOST_FLOATS_PER_SAMPLE, readGhostInput, type DecodedGhost } from '../systems/ghost/ghostCodec';
 import { importGhostFromJson, type WsGhostFile } from '../systems/ghost/ghostExport';
 import { isMapRegistryId, type MapRegistryId } from '../maps/registry';
-import type { RunConditions } from '../systems/journey/runSession';
+import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { normalizeWeatherScript } from '../systems/weather/weatherScript';
 import { createInputFrame, INPUT_FIXED_DT_MS } from './InputFrame';
 import type { InputScript, InputScriptRow } from './sources/ScriptedSource';

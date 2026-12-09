@@ -12,12 +12,12 @@ export function updateRiverNodeMaterial(
   options: { waterLevel?: number; weatherWetness?: number } | number = {}
 ) {
   const refs = material.userData.riverUniforms;
-  refs.uTime.value = time;
+  refs['uTime'].value = time;
   if (typeof options === 'number') {
-    refs.uWaterLevel.value = options;
+    refs['uWaterLevel'].value = options;
   } else if (options && typeof options === 'object') {
-    if (options.waterLevel !== undefined) refs.uWaterLevel.value = options.waterLevel;
-    if (options.weatherWetness !== undefined) refs.uWeatherWetness.value = options.weatherWetness;
+    if (options.waterLevel !== undefined) refs['uWaterLevel'].value = options.waterLevel;
+    if (options.weatherWetness !== undefined) refs['uWeatherWetness'].value = options.weatherWetness;
   }
 }
 

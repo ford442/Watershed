@@ -21,13 +21,8 @@ import { describe, expect, it } from 'vitest';
 import { mapRegistryIds } from '../../maps/registry';
 import { erodeSegmentMeshes, erosionPlaneSize } from '../erosion';
 import { buildSegmentPlacements } from '../placement';
-import {
-  buildSegmentMeshBuffers,
-  CANYON_VISUAL_SEGMENTS_X,
-  contextFromSpec,
-  segmentMeshSpec,
-  type SegmentMeshBuffers,
-} from '../segmentMeshBuild';
+import { CANYON_VISUAL_SEGMENTS_X, contextFromSpec, segmentMeshSpec, type SegmentMeshBuffers } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../segmentMeshAssemble';
 import { BUFFER_GOLDENS, type BufferDigest } from './bufferGoldenValues';
 import { walkMap } from './segmentWalk';
 
@@ -85,7 +80,7 @@ function computeGoldens(): Record<string, BufferDigest> {
 
 describe('segment buffer goldens', () => {
   const actual = computeGoldens();
-  if (process.env.GOLDENS_PRINT === '1') console.log(JSON.stringify(actual, null, 2));
+  if (process.env['GOLDENS_PRINT'] === '1') console.log(JSON.stringify(actual, null, 2));
 
   it('covers every map', () => {
     expect(Object.keys(actual).sort()).toEqual(Object.keys(BUFFER_GOLDENS).sort());

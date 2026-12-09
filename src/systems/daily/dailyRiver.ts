@@ -14,7 +14,7 @@ import { listMapsForMenu } from '../../maps/campaign';
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
 import { fnv1a32 } from '../../math/hash';
 import { createRng, forkSeed, rngInt, rngRange, type Rng } from '../../math/random';
-import type { RunConditions } from '../journey/runSession';
+import type { RunConditions } from '../journey/runSessionTypes';
 import { segmentAtReachFraction } from '../weather/reachFraction';
 import { normalizeWeatherScript, type WeatherScript } from '../weather/weatherScript';
 

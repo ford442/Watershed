@@ -44,16 +44,16 @@ describe('updateFlowingWaterUniforms texture slots', () => {
     updateFlowingWaterUniforms(material, frame);
 
     // No flow map and no SWE field yet: both fall back to the shared black pixel.
-    expect(material.uniforms.flowMap.value).toBe(getBlackReflectionFallback());
-    expect(material.uniforms.sweHeightMap.value).toBe(getBlackReflectionFallback());
-    expect(material.uniforms.sweFlowMap.value).toBe(getBlackReflectionFallback());
-    expect(material.uniforms.reflectionTexture.value).toBe(getBlackReflectionFallback());
+    expect(material.uniforms['flowMap'].value).toBe(getBlackReflectionFallback());
+    expect(material.uniforms['sweHeightMap'].value).toBe(getBlackReflectionFallback());
+    expect(material.uniforms['sweFlowMap'].value).toBe(getBlackReflectionFallback());
+    expect(material.uniforms['reflectionTexture'].value).toBe(getBlackReflectionFallback());
   });
 
   it('passes a real flow map through', () => {
     const material = makeWaterMaterial();
     const flowMap = new THREE.DataTexture(new Uint8Array(4), 1, 1);
     updateFlowingWaterUniforms(material, { ...frame, flowMap });
-    expect(material.uniforms.flowMap.value).toBe(flowMap);
+    expect(material.uniforms['flowMap'].value).toBe(flowMap);
   });
 });

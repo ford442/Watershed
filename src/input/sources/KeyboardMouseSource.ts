@@ -105,16 +105,16 @@ export class KeyboardMouseSource implements InputSource {
 
   poll(out: InputDeviceScratch): void {
     const keys = this.getKeys();
-    let forward = keys.forward === true;
-    let backward = keys.backward === true;
-    let leftward = keys.leftward === true;
-    let rightward = keys.rightward === true;
-    let jump = keys.jump === true;
+    let forward = keys['forward'] === true;
+    let backward = keys['backward'] === true;
+    let leftward = keys['leftward'] === true;
+    let rightward = keys['rightward'] === true;
+    let jump = keys['jump'] === true;
     // Sprint/dodge flow through the rebindable map; the raw Shift/Alt refs stay
     // as a fallback so held modifiers still register.
-    let sprint = keys.sprint === true || this.shift;
-    let brake = keys.brake === true;
-    let dodge = keys.dodge === true || this.alt;
+    let sprint = keys['sprint'] === true || this.shift;
+    let brake = keys['brake'] === true;
+    let dodge = keys['dodge'] === true || this.alt;
 
     const mask = this.mouseMask;
     if (mask !== 0) {

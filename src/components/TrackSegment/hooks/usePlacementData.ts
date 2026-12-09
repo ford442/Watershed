@@ -99,8 +99,8 @@ export function placementInputFor(opts: {
   return {
     mapId: getRunSession()?.mapId ?? ACTIVE_MAP_ID,
     layout: placementLayoutSpec(opts),
-    rocks: overridesOf(opts.config?.decorations?.rocks),
-    trees: overridesOf(opts.config?.decorations?.trees),
+    rocks: overridesOf(opts.config?.decorations?.['rocks']),
+    trees: overridesOf(opts.config?.decorations?.['trees']),
   };
 }
 
@@ -117,8 +117,8 @@ export function usePlacementInput(opts: {
   flowSpeed: number;
 }): SegmentPlacementInput {
   const { type, biome, biomeProfile, config, flowSpeed } = opts;
-  const rocks = config?.decorations?.rocks;
-  const trees = config?.decorations?.trees;
+  const rocks = config?.decorations?.['rocks'];
+  const trees = config?.decorations?.['trees'];
   const lodQuality = config?.lodQuality;
   const particleCount = config?.particleCount;
   const rockDensity = config?.rockDensity;

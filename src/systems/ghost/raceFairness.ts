@@ -12,7 +12,8 @@
 
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
 import { getActiveMapId, getActiveRunKey } from '../../utils/runContext';
-import { getActiveConditions, getActiveLaunchHour, runConditionsFairnessKey } from '../journey/runSession';
+import { getActiveConditions, getActiveLaunchHour } from '../journey/runSession';
+import { runConditionsFairnessKey } from '../journey/runSessionTypes';
 import { getQualityPresetNow } from '../GameState';
 import { parseHydroEvents, type HydroEvent } from '../water/hydroEvents';
 import { hazardsFairnessPart } from '../hazards/hazardFairness';

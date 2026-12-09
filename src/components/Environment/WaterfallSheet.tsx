@@ -38,7 +38,7 @@ export default function WaterfallSheet({
 
   const geometry = useMemo(() => {
     const geo = new THREE.PlaneGeometry(width, height, 28, 36);
-    const positions = geo.attributes.position;
+    const positions = geo.attributes['position'];
     const curtainDepth = new Float32Array(positions.count);
     const billow = Math.tan((fanAngle * Math.PI) / 180) * 0.08;
 
@@ -77,9 +77,9 @@ export default function WaterfallSheet({
   useFrame((state) => {
     const t = state.clock.elapsedTime;
     const coreU = materialUniformBag(coreRef.current?.material as THREE.Material | undefined);
-    if (coreU?.time) coreU.time.value = t;
+    if (coreU?.['time']) coreU['time'].value = t;
     const overlayU = materialUniformBag(overlayRef.current?.material as THREE.Material | undefined);
-    if (overlayU?.time) overlayU.time.value = t;
+    if (overlayU?.['time']) overlayU['time'].value = t;
   });
 
   return (

@@ -20,13 +20,8 @@ import { getMapDefinition, mapRegistryIds } from '../../maps/registry';
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
 import type { SimWorkerResponse } from '../../sim/simWorkerProtocol';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
-import {
-  buildCanyonTile,
-  buildSegmentMeshBuffers,
-  contextFromSpec,
-  segmentMeshSpec,
-  type GeometryBuildContext,
-} from '../segmentMeshBuild';
+import { buildCanyonTile, contextFromSpec, segmentMeshSpec, type GeometryBuildContext } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../segmentMeshAssemble';
 import { buildSegmentPlacements } from '../placement';
 import {
   auxAnchor,
@@ -39,7 +34,7 @@ import {
   readPlacements,
   type PlacementCategory,
 } from '../placement/format';
-import { createTileSample, sampleTile, TerrainBand, TileBranch } from '../terrainTile';
+import { createTileSample, sampleTile, TerrainBand, TileBranch } from '../terrainTileSample';
 import { LATE_INDEX, walkMap } from './segmentWalk';
 
 const MAPS = mapRegistryIds();
@@ -128,7 +123,7 @@ describe('placement buffer — surface contract', () => {
     const table = Object.keys(counts)
       .map((c) => `${c}\t${counts[c as PlacementCategory]}\t${maxDev[c as PlacementCategory]!.toFixed(4)}`)
       .join('\n');
-    if (process.env.PLACEMENT_TABLE === '1') console.log(`category\tinstances\tmax |Δ·n| (m)\n${table}`);
+    if (process.env['PLACEMENT_TABLE'] === '1') console.log(`category\tinstances\tmax |Δ·n| (m)\n${table}`);
     expect(Object.keys(counts).length).toBeGreaterThan(8);
   });
 
@@ -200,7 +195,7 @@ describe('placement buffer — caps and overrides', () => {
   it('snap: false keeps the legacy position of the seg-14 launch slab', () => {
     const def = getMapDefinition('meander');
     const manager = new ProceduralMapManager(def.levelData, def.fallbackProgression, {}, def.continuation ?? null);
-    const rocks = manager.getChunkConfig(14).decorations?.rocks;
+    const rocks = manager.getChunkConfig(14).decorations?.['rocks'];
     expect(Array.isArray(rocks)).toBe(true);
     const slab = (rocks as { snap?: boolean; localX: number; localZ: number }[])[0];
     expect(slab.snap).toBe(false);
@@ -256,8 +251,8 @@ describe('BUILD_TILE carries the placements', () => {
     expect(placements.byteLength).toBe(0);
     expect(posted.byteLength).toBeGreaterThan(0);
     // The meshes are unchanged by the ride-along.
-    expect(tile.response.meshes?.canyon?.attributes.position.array).toEqual(
-      buildSegmentMeshBuffers(ctx).canyon?.attributes.position.array,
+    expect(tile.response.meshes?.canyon?.attributes['position'].array).toEqual(
+      buildSegmentMeshBuffers(ctx).canyon?.attributes['position'].array,
     );
   });
 

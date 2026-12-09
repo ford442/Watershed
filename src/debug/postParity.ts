@@ -17,7 +17,7 @@
  * target), which no per-pass test could see.
  */
 import * as THREE from 'three';
-import { createComposerDriver } from '../components/PostProcessingPipeline';
+import { createComposerDriver } from '../components/postProcessing/composerDriver';
 import { createNodePostPipeline } from '../components/postProcessing/nodePostPipeline';
 import {
   DEFAULT_POST_TUNING,
@@ -35,7 +35,7 @@ import {
 } from './parityFrame';
 
 /** The dual host these scenarios gate (scripts/check-glsl-hosts.mjs reads it). */
-export const POST_PARITY_HOSTS = ['src/components/PostProcessingPipeline.tsx'] as const;
+export const POST_PARITY_HOSTS = ['src/components/postProcessing/composerPasses.ts'] as const;
 
 export interface ParityScenario {
   name: string;

@@ -4,14 +4,8 @@ import { WATER_LEVEL } from '../../../constants/game';
 import { hasFiniteCoordinates } from '../utils';
 import type { PlungeImpactPlacement, SegmentKind } from '../types';
 import type { TubeProfile } from '../../../terrain/terrainTile';
-import {
-  buildCanyonBuffers,
-  buildCollisionBuffers,
-  buildWallShellBuffers,
-  buildWaterBuffers,
-  type GeometryBuffers,
-  type GeometryBuildContext,
-} from '../../../terrain/segmentMeshBuild';
+import { buildCanyonBuffers, buildCollisionBuffers, buildWaterBuffers, type GeometryBuffers, type GeometryBuildContext } from '../../../terrain/segmentMeshBuild';
+import { buildWallShellBuffers } from '../../../terrain/segmentMeshWall';
 
 // The profile lives in src/terrain/terrainTile.ts (#487; the one canyon
 // profile since the C++ tile was retired) and the mesh builders in
@@ -154,7 +148,7 @@ export function computePlungeImpactPlacement(
 
 /** Assert buffer attribute values contain no NaN/Infinity. */
 export function geometryHasFinitePositions(geometry: THREE.BufferGeometry): boolean {
-  const positions = geometry.attributes.position;
+  const positions = geometry.attributes['position'];
   if (!positions || positions.count <= 0) return false;
   const arr = positions.array;
   for (let i = 0; i < arr.length; i++) {

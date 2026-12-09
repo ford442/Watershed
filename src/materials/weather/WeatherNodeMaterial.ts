@@ -111,7 +111,7 @@ export function createWeatherParticleNodeMaterial(init: WeatherParticleInit): Po
     return vec4(tint, a.mul(vertexAlpha).mul(nd(globalAlpha)));
   })();
 
-  material.userData.uniforms = { time, fallSpeed, windX, windZ, cameraPos, globalAlpha };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time, fallSpeed, windX, windZ, cameraPos, globalAlpha };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }

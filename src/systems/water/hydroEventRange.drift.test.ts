@@ -22,13 +22,13 @@ const props = schema.properties.hydroEvents.items.properties;
 
 describe('hydro event range: schema = parseHydroEvents = native maxima', () => {
   it('radius', () => {
-    expect(props.radius.maximum).toBe(SWE_EVENT_MAX_RADIUS);
-    expect(HYDRO_EVENT_RADIUS_RANGE).toEqual({ min: props.radius.minimum, max: props.radius.maximum });
+    expect(props['radius'].maximum).toBe(SWE_EVENT_MAX_RADIUS);
+    expect(HYDRO_EVENT_RADIUS_RANGE).toEqual({ min: props['radius'].minimum, max: props['radius'].maximum });
   });
 
   it('strength', () => {
-    expect(props.strength.maximum).toBe(SWE_EVENT_MAX_STRENGTH);
-    expect(HYDRO_EVENT_STRENGTH_RANGE).toEqual({ min: props.strength.minimum, max: props.strength.maximum });
+    expect(props['strength'].maximum).toBe(SWE_EVENT_MAX_STRENGTH);
+    expect(HYDRO_EVENT_STRENGTH_RANGE).toEqual({ min: props['strength'].minimum, max: props['strength'].maximum });
   });
 
   it('parseHydroEvents drops an event the solver would refuse, keeps one at the limits', () => {

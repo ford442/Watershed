@@ -10,7 +10,8 @@ import type { MaterialBackend } from '../../rendering/materialBackend';
 import { createParticleGeometry, createParticleObject } from '../../materials/particles';
 import { createSunShaftMaterial, createSunShaftMoteMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/dual/materialUniformBag';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
 import { useGameStore } from '../../systems/GameState';
 
@@ -150,13 +151,13 @@ const SHAFT_POOL: PoolSpec = {
     const streak = updateStreak(material, state);
     const shaftU = materialUniformBag(material);
     if (!shaftU) return;
-    if (shaftU.time) shaftU.time.value = state.clock.elapsedTime;
-    if (shaftU.flowSpeed) shaftU.flowSpeed.value = sources.flowSpeed;
-    if (shaftU.shaftOpacity) shaftU.shaftOpacity.value = sources.shaftOpacity;
-    if (shaftU.timeOfDay) shaftU.timeOfDay.value = sources.biomeStore.getState().timeOfDay;
-    if (shaftU.speedStreak) shaftU.speedStreak.value = streak;
-    if (shaftU.sunDirection?.value instanceof THREE.Vector3) shaftU.sunDirection.value.copy(sources.sunDirection);
-    if (shaftU.overcastBlend) shaftU.overcastBlend.value = overcastBlendFor(useGameStore.getState().weather.type);
+    if (shaftU['time']) shaftU['time'].value = state.clock.elapsedTime;
+    if (shaftU['flowSpeed']) shaftU['flowSpeed'].value = sources.flowSpeed;
+    if (shaftU['shaftOpacity']) shaftU['shaftOpacity'].value = sources.shaftOpacity;
+    if (shaftU['timeOfDay']) shaftU['timeOfDay'].value = sources.biomeStore.getState().timeOfDay;
+    if (shaftU['speedStreak']) shaftU['speedStreak'].value = streak;
+    if (shaftU['sunDirection']?.value instanceof THREE.Vector3) shaftU['sunDirection'].value.copy(sources.sunDirection);
+    if (shaftU['overcastBlend']) shaftU['overcastBlend'].value = overcastBlendFor(useGameStore.getState().weather.type);
   },
 };
 
@@ -239,10 +240,10 @@ export default function SunShafts({
     const overcastBlend = overcastBlendFor(weatherType);
     const moteU = materialUniformBag(moteMaterial);
     if (moteU) {
-      if (moteU.time) moteU.time.value = state.clock.elapsedTime;
-      if (moteU.flowSpeed) moteU.flowSpeed.value = flowSpeed;
+      if (moteU['time']) moteU['time'].value = state.clock.elapsedTime;
+      if (moteU['flowSpeed']) moteU['flowSpeed'].value = flowSpeed;
       const sunFacing = THREE.MathUtils.clamp((sunDirection.y * SUN_DISTANCE) / 60, 0.25, 1.0);
-      if (moteU.sunFacing) moteU.sunFacing.value = sunFacing * (1 - overcastBlend * 0.5);
+      if (moteU['sunFacing']) moteU['sunFacing'].value = sunFacing * (1 - overcastBlend * 0.5);
     }
   }, 0);
 

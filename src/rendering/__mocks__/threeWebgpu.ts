@@ -14,9 +14,9 @@ import * as THREE from 'three';
  * each assignment is mirrored into `userData.__nodeSlots`.
  */
 function recordNodeSlot(material: THREE.Material, slot: string, value: unknown): void {
-  const slots = (material.userData.__nodeSlots ?? {}) as Record<string, unknown>;
+  const slots = (material.userData['__nodeSlots'] ?? {}) as Record<string, unknown>;
   slots[slot] = value;
-  material.userData.__nodeSlots = slots;
+  material.userData['__nodeSlots'] = slots;
 }
 
 /**
@@ -32,7 +32,7 @@ type BasicNodeSlot<K extends 'colorNode' | 'positionNode' | 'opacityNode'> = THR
 type StandardNodeSlot<K extends 'colorNode' | 'positionNode' | 'roughnessNode'> = THREE.MeshStandardMaterial[K];
 
 export class MeshBasicNodeMaterial extends THREE.MeshBasicMaterial {
-  lights = true;
+  override lights = true;
   private _nodeProps: Record<string, unknown> = {};
 
   constructor(parameters: THREE.MeshBasicMaterialParameters = {}) {
@@ -40,27 +40,27 @@ export class MeshBasicNodeMaterial extends THREE.MeshBasicMaterial {
     (this as any).type = 'MeshBasicNodeMaterial';
   }
 
-  set colorNode(value: BasicNodeSlot<'colorNode'>) {
-    this._nodeProps.colorNode = value;
+  override set colorNode(value: BasicNodeSlot<'colorNode'>) {
+    this._nodeProps['colorNode'] = value;
     recordNodeSlot(this, 'colorNode', value);
   }
-  get colorNode(): BasicNodeSlot<'colorNode'> {
+  override get colorNode(): BasicNodeSlot<'colorNode'> {
     return UNSET_NODE;
   }
 
-  set positionNode(value: BasicNodeSlot<'positionNode'>) {
-    this._nodeProps.positionNode = value;
+  override set positionNode(value: BasicNodeSlot<'positionNode'>) {
+    this._nodeProps['positionNode'] = value;
     recordNodeSlot(this, 'positionNode', value);
   }
-  get positionNode(): BasicNodeSlot<'positionNode'> {
+  override get positionNode(): BasicNodeSlot<'positionNode'> {
     return UNSET_NODE;
   }
 
-  set opacityNode(value: BasicNodeSlot<'opacityNode'>) {
-    this._nodeProps.opacityNode = value;
+  override set opacityNode(value: BasicNodeSlot<'opacityNode'>) {
+    this._nodeProps['opacityNode'] = value;
     recordNodeSlot(this, 'opacityNode', value);
   }
-  get opacityNode(): BasicNodeSlot<'opacityNode'> {
+  override get opacityNode(): BasicNodeSlot<'opacityNode'> {
     return UNSET_NODE;
   }
 }
@@ -96,26 +96,26 @@ export class MeshStandardNodeMaterial extends THREE.MeshStandardMaterial {
 
   // Absorb TSL node graph assignments from createRiverNodeMaterial() so the
   // Jest WebGLRenderer stub compiles this as a plain MeshStandardMaterial.
-  set colorNode(value: StandardNodeSlot<'colorNode'>) {
-    this._nodeProps.colorNode = value;
+  override set colorNode(value: StandardNodeSlot<'colorNode'>) {
+    this._nodeProps['colorNode'] = value;
     recordNodeSlot(this, 'colorNode', value);
   }
-  get colorNode(): StandardNodeSlot<'colorNode'> {
+  override get colorNode(): StandardNodeSlot<'colorNode'> {
     return UNSET_NODE;
   }
 
-  set roughnessNode(value: StandardNodeSlot<'roughnessNode'>) {
-    this._nodeProps.roughnessNode = value;
+  override set roughnessNode(value: StandardNodeSlot<'roughnessNode'>) {
+    this._nodeProps['roughnessNode'] = value;
   }
-  get roughnessNode(): StandardNodeSlot<'roughnessNode'> {
+  override get roughnessNode(): StandardNodeSlot<'roughnessNode'> {
     return UNSET_NODE;
   }
 
-  set positionNode(value: StandardNodeSlot<'positionNode'>) {
-    this._nodeProps.positionNode = value;
+  override set positionNode(value: StandardNodeSlot<'positionNode'>) {
+    this._nodeProps['positionNode'] = value;
     recordNodeSlot(this, 'positionNode', value);
   }
-  get positionNode(): StandardNodeSlot<'positionNode'> {
+  override get positionNode(): StandardNodeSlot<'positionNode'> {
     return UNSET_NODE;
   }
 }

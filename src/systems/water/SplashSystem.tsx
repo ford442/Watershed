@@ -18,12 +18,7 @@
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import {
-  ParticlePool,
-  VFXParticle,
-  FoamParticle,
-  MistParticle,
-} from '../pools/ParticlePool';
+import { ParticlePool, VFXParticle, FoamParticle, MistParticle } from '../pools/ParticlePool';
 import { useBiomeSelector } from '../biome/BiomeSystem';
 import { injectSWEDisturbance } from './SWEHeightField';
 import { useLOD } from '../lod/LODManager';
@@ -36,12 +31,12 @@ import {
   raftSubmergedRatio,
   resolveSplashFrameEvents,
 } from './splashSpawnMath';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
-import { createSplashBowWaveMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/dual/materialUniformBag';
 import { resolveNativeOwner } from '../../sim/nativeOwner';
 import { createSplashIntegrator, type SplashIntegrator } from '../pools/nativeParticles';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { RaftBowWave } from './RaftBowWave';
+import { writeMistInstances, writeSplashFoamInstances } from './splashInstanceWrite';
 import { pulse } from '../../input/haptics';
 import { createRng } from '../../math/random';
 import { runSimCore } from '../../sim/core/SimCore';
@@ -83,37 +78,6 @@ const createMistParticle = (): MistParticle => new MistParticle();
 
 const MAX_MIST_INSTANCES = 30;
 const PROXIMITY = 1.0;
-
-/** Raft bow-wave plane with CPU + shader deformation. */
-function RaftBowWave({
-  meshRef,
-  waterLevel,
-}: {
-  meshRef: React.MutableRefObject<THREE.Mesh | null>;
-  waterLevel: number;
-}) {
-  const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(3, 4, 16, 16);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(0, 0, -2);
-    return geo;
-  }, []);
-
-  const material = useMemo(
-    () => createSplashBowWaveMaterial(resolveMaterialBackend().backend),
-    [],
-  );
-
-  return (
-    <mesh
-      ref={meshRef}
-      geometry={geometry}
-      material={material}
-      position={[0, waterLevel, 0]}
-      visible={false}
-    />
-  );
-}
 
 export const SplashSystem: React.FC<SplashSystemProps> = ({
   playerRef,
@@ -340,7 +304,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
       const mesh = bowWaveMeshRef.current;
       if (!mesh || !isRaft) return;
 
-      const positions = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      const positions = mesh.geometry.attributes['position'] as THREE.BufferAttribute;
       const waveHeight = 0.1 * (speed / maxVelocity) * (0.8 + flowSpeed * 0.4);
       const frequency = speed * 0.5;
       const time = timeRef.current * 2;
@@ -360,7 +324,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
 
       const mat = mesh.material as THREE.Material;
       const u = materialUniformBag(mat);
-      if (u?.time) u.time.value = timeRef.current;
+      if (u?.['time']) u['time'].value = timeRef.current;
     },
     [isRaft, maxVelocity, flowSpeed],
   );
@@ -494,35 +458,12 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
 
     // Write splash + foam to shared instanced mesh
     if (instancedMeshRef.current) {
-      const allParticles = [
-        ...splashPoolRef.current.getActive(),
-        ...foamPoolRef.current.getActive(),
-      ];
-      const renderCount = Math.min(allParticles.length, maxInstances);
-
-      for (let i = 0; i < renderCount; i++) {
-        const p = allParticles[i];
-        const lifeRatio = p.getLifeRatio();
-        const age = 1 - lifeRatio;
-        let currentScale = p.scale;
-        if (age < 0.1) currentScale *= age / 0.1;
-        else currentScale *= lifeRatio;
-
-        dummy.current.position.copy(p.position);
-        dummy.current.scale.setScalar(Math.max(0, currentScale));
-        dummy.current.rotation.set(0, p.rotation, 0);
-        dummy.current.updateMatrix();
-        instancedMeshRef.current.setMatrixAt(i, dummy.current.matrix);
-      }
-
-      for (let i = renderCount; i < maxInstances; i++) {
-        dummy.current.scale.setScalar(0);
-        dummy.current.updateMatrix();
-        instancedMeshRef.current.setMatrixAt(i, dummy.current.matrix);
-      }
-
-      instancedMeshRef.current.count = renderCount;
-      instancedMeshRef.current.instanceMatrix.needsUpdate = true;
+      writeSplashFoamInstances(
+        instancedMeshRef.current,
+        [...splashPoolRef.current.getActive(), ...foamPoolRef.current.getActive()],
+        maxInstances,
+        dummy.current,
+      );
     }
 
     // Mist instances (raft)
@@ -539,26 +480,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
         });
       }
 
-      const activeMist = mistPoolRef.current.getActive();
-      const mistRender = Math.min(activeMist.length, MAX_MIST_INSTANCES);
-
-      for (let i = 0; i < mistRender; i++) {
-        const p = activeMist[i];
-        // Scale-fade replaces unused per-instance alpha
-        const fade = p.getLifeRatio();
-        dummy.current.position.copy(p.position);
-        dummy.current.scale.setScalar(p.scale * (0.5 + fade * 0.5));
-        dummy.current.rotation.set(0, 0, p.rotation);
-        dummy.current.updateMatrix();
-        mistMeshRef.current.setMatrixAt(i, dummy.current.matrix);
-      }
-      for (let i = mistRender; i < MAX_MIST_INSTANCES; i++) {
-        dummy.current.scale.setScalar(0);
-        dummy.current.updateMatrix();
-        mistMeshRef.current.setMatrixAt(i, dummy.current.matrix);
-      }
-      mistMeshRef.current.count = mistRender;
-      mistMeshRef.current.instanceMatrix.needsUpdate = true;
+      writeMistInstances(mistMeshRef.current, mistPoolRef.current.getActive(), dummy.current, MAX_MIST_INSTANCES);
     }
   });
 

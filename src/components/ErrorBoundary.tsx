@@ -30,7 +30,7 @@ class ErrorBoundary extends Component<Props, State> {
     };
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+  override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ErrorBoundary] Component stack:', errorInfo.componentStack);
     console.error('[ErrorBoundary] Error details:', error);
     this.setState({
@@ -41,7 +41,7 @@ class ErrorBoundary extends Component<Props, State> {
 
   // Plain t(), not useT(): this is a class, and it renders once after a crash.
   // t() is synchronous and falls back to English, so it cannot itself throw here.
-  render() {
+  override render() {
     if (this.state.hasError) {
       return (
         <div

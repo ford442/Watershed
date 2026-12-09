@@ -171,26 +171,26 @@ function createMockWebGLContext(canvas: HTMLCanvasElement): WebGLRenderingContex
     // requests `alpha: true`, so that is what a real context reports.
     getContextAttributes: vi.fn(() => ({ alpha: true, depth: true, premultipliedAlpha: true })),
     getParameter: vi.fn((p: number) => {
-      if (p === WEBGL_CONSTANTS.VERSION) return 'WebGL 1.0 (Mock)';
-      if (p === WEBGL_CONSTANTS.VENDOR) return 'Mock Vendor';
-      if (p === WEBGL_CONSTANTS.RENDERER) return 'Mock Renderer';
-      if (p === WEBGL_CONSTANTS.SHADING_LANGUAGE_VERSION) return 'WebGL GLSL ES 1.0 (Mock)';
-      if (p === WEBGL_CONSTANTS.MAX_COMBINED_TEXTURE_IMAGE_UNITS) return 8;
-      if (p === WEBGL_CONSTANTS.MAX_TEXTURE_IMAGE_UNITS) return 8;
-      if (p === WEBGL_CONSTANTS.MAX_VERTEX_TEXTURE_IMAGE_UNITS) return 4;
-      if (p === WEBGL_CONSTANTS.MAX_VERTEX_ATTRIBS) return 16;
-      if (p === WEBGL_CONSTANTS.MAX_VERTEX_UNIFORM_VECTORS) return 256;
-      if (p === WEBGL_CONSTANTS.MAX_FRAGMENT_UNIFORM_VECTORS) return 256;
-      if (p === WEBGL_CONSTANTS.MAX_VARYING_VECTORS) return 16;
-      if (p === WEBGL_CONSTANTS.MAX_TEXTURE_SIZE) return 4096;
-      if (p === WEBGL_CONSTANTS.MAX_CUBE_MAP_TEXTURE_SIZE) return 4096;
-      if (p === WEBGL_CONSTANTS.MAX_RENDERBUFFER_SIZE) return 4096;
-      if (p === WEBGL_CONSTANTS.MAX_VIEWPORT_DIMS) return new Int32Array([4096, 4096]);
-      if (p === WEBGL_CONSTANTS.SCISSOR_BOX) return new Int32Array([0, 0, canvas.width, canvas.height]);
-      if (p === WEBGL_CONSTANTS.VIEWPORT) return new Int32Array([0, 0, canvas.width, canvas.height]);
-      if (p === WEBGL_CONSTANTS.RED_BITS || p === WEBGL_CONSTANTS.GREEN_BITS || p === WEBGL_CONSTANTS.BLUE_BITS || p === WEBGL_CONSTANTS.ALPHA_BITS) return 8;
-      if (p === WEBGL_CONSTANTS.DEPTH_BITS) return 24;
-      if (p === WEBGL_CONSTANTS.STENCIL_BITS) return 8;
+      if (p === WEBGL_CONSTANTS['VERSION']) return 'WebGL 1.0 (Mock)';
+      if (p === WEBGL_CONSTANTS['VENDOR']) return 'Mock Vendor';
+      if (p === WEBGL_CONSTANTS['RENDERER']) return 'Mock Renderer';
+      if (p === WEBGL_CONSTANTS['SHADING_LANGUAGE_VERSION']) return 'WebGL GLSL ES 1.0 (Mock)';
+      if (p === WEBGL_CONSTANTS['MAX_COMBINED_TEXTURE_IMAGE_UNITS']) return 8;
+      if (p === WEBGL_CONSTANTS['MAX_TEXTURE_IMAGE_UNITS']) return 8;
+      if (p === WEBGL_CONSTANTS['MAX_VERTEX_TEXTURE_IMAGE_UNITS']) return 4;
+      if (p === WEBGL_CONSTANTS['MAX_VERTEX_ATTRIBS']) return 16;
+      if (p === WEBGL_CONSTANTS['MAX_VERTEX_UNIFORM_VECTORS']) return 256;
+      if (p === WEBGL_CONSTANTS['MAX_FRAGMENT_UNIFORM_VECTORS']) return 256;
+      if (p === WEBGL_CONSTANTS['MAX_VARYING_VECTORS']) return 16;
+      if (p === WEBGL_CONSTANTS['MAX_TEXTURE_SIZE']) return 4096;
+      if (p === WEBGL_CONSTANTS['MAX_CUBE_MAP_TEXTURE_SIZE']) return 4096;
+      if (p === WEBGL_CONSTANTS['MAX_RENDERBUFFER_SIZE']) return 4096;
+      if (p === WEBGL_CONSTANTS['MAX_VIEWPORT_DIMS']) return new Int32Array([4096, 4096]);
+      if (p === WEBGL_CONSTANTS['SCISSOR_BOX']) return new Int32Array([0, 0, canvas.width, canvas.height]);
+      if (p === WEBGL_CONSTANTS['VIEWPORT']) return new Int32Array([0, 0, canvas.width, canvas.height]);
+      if (p === WEBGL_CONSTANTS['RED_BITS'] || p === WEBGL_CONSTANTS['GREEN_BITS'] || p === WEBGL_CONSTANTS['BLUE_BITS'] || p === WEBGL_CONSTANTS['ALPHA_BITS']) return 8;
+      if (p === WEBGL_CONSTANTS['DEPTH_BITS']) return 24;
+      if (p === WEBGL_CONSTANTS['STENCIL_BITS']) return 8;
       return 0;
     }),
     getShaderPrecisionFormat: vi.fn(() => ({ precision: 23, rangeMin: 127, rangeMax: 127 })),
@@ -224,7 +224,7 @@ function createMockWebGLContext(canvas: HTMLCanvasElement): WebGLRenderingContex
     createFramebuffer: vi.fn(() => ({})),
     bindFramebuffer: vi.fn(),
     framebufferTexture2D: vi.fn(),
-    checkFramebufferStatus: vi.fn(() => WEBGL_CONSTANTS.FRAMEBUFFER_COMPLETE),
+    checkFramebufferStatus: vi.fn(() => WEBGL_CONSTANTS['FRAMEBUFFER_COMPLETE']),
     deleteFramebuffer: vi.fn(),
     createRenderbuffer: vi.fn(() => ({})),
     bindRenderbuffer: vi.fn(),
@@ -428,7 +428,7 @@ describe('createGameRenderer', () => {
 
     // Visual smoke / CI run headless Chromium on SwiftShader: if either of these
     // requested the caveat check, the harness would get no context at all.
-    expect(seen.every((attrs) => attrs.failIfMajorPerformanceCaveat === false)).toBe(true);
+    expect(seen.every((attrs) => attrs['failIfMajorPerformanceCaveat'] === false)).toBe(true);
 
     spy.mockRestore();
     degraded.dispose();
@@ -492,7 +492,7 @@ describe('createGameRenderer', () => {
     // ?screenshot=1 sets this on the Canvas side; the derived attributes are
     // spread after canvasProps, so they must not carry a preserveDrawingBuffer
     // of their own.
-    expect(seen[0]?.preserveDrawingBuffer).toBe(true);
+    expect(seen[0]?.['preserveDrawingBuffer']).toBe(true);
 
     spy.mockRestore();
     renderer.dispose();
@@ -795,9 +795,9 @@ describe('node renderer honors the boot graphics contract', () => {
 
       // ...and the renderer was given that context, not left to ask again.
       const params = await lastNodeParameters();
-      expect(params?.context).toBe(spy.mock.results[0].value);
-      expect(params?.forceWebGL).toBe(true);
-      expect(params?.trackTimestamp).toBe(true);
+      expect(params?.['context']).toBe(spy.mock.results[0].value);
+      expect(params?.['forceWebGL']).toBe(true);
+      expect(params?.['trackTimestamp']).toBe(true);
 
       spy.mockRestore();
       renderer.dispose();

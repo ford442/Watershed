@@ -1,0 +1,7 @@
+{
+  "//": "exactOptionalPropertyTypes, ratcheted file by file (#608). scripts/check-exact-optional.mjs runs this over src/ and fails on an error in any file NOT listed in scripts/exact-optional.json; the list is the debt and only shrinks.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true
+  }
+}

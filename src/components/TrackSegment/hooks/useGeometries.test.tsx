@@ -3,7 +3,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTrackBiomeProfile } from '../../../configs/TrackBiomes';
 import type { SimTileResult } from '../../../sim/simWorkerProtocol';
-import { buildSegmentMeshBuffers, contextFromSpec, type SegmentMeshSpec } from '../../../terrain/segmentMeshBuild';
+import { contextFromSpec, type SegmentMeshSpec } from '../../../terrain/segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../../../terrain/segmentMeshAssemble';
 import { buildSegmentPlacements } from '../../../terrain/placement';
 import type { SegmentPlacementInput } from '../../../terrain/placement/inputs';
 import { placementInputFor } from './usePlacementData';
@@ -82,7 +83,7 @@ describe('useGeometries worker build (#487 B)', () => {
     const meshes = buildSegmentMeshBuffers(contextFromSpec(proxy.requestTile.mock.calls[0][0]));
     await act(async () => answer({ seq: 1, meshes, placements: null, buildMicros: 1 }));
     expect(result.current.source).toBe('worker');
-    expect(result.current.canyonGeometry!.attributes.position.array).toBe(meshes.canyon!.attributes.position.array);
+    expect(result.current.canyonGeometry!.attributes['position'].array).toBe(meshes.canyon!.attributes['position'].array);
     expect(result.current.waterGeometry).not.toBeNull();
   });
 

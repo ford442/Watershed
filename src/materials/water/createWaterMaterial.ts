@@ -54,7 +54,7 @@ function createGlslWaterMaterial(request: WaterMaterialRequest): WaterMaterialHa
     vertexShader: request.glsl.vertexShader,
     fragmentShader: request.glsl.fragmentShader,
   });
-  material.userData.materialBackend = 'glsl';
+  material.userData['materialBackend'] = 'glsl';
   return { material, backend: 'glsl', uniforms };
 }
 

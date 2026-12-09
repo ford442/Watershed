@@ -17,29 +17,38 @@ Status lives in the issues. Only the remainder table below is hand-written.
 
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
-| #592 | P0 | Foundation: main green again (budget +5 kB, six #591 test failures, stale board), smokes a unit failure cannot skip, a clean native tree and a compile DB that matches the wasm flags | architecture, epic, testing, tooling |
-| #593 | P1 | Architecture: RunContext — one value owns every per-run singleton, two runs in one process (the #577 A.4 blocker) | architecture, epic |
-| #594 | P1 | Rendering: TSL by default, one context creation path, WebGPU auto (gameplay SWE stays WASM), reversed-Z depth, delete GLSL (#576 B–E re-cut) | epic, performance, rendering, webgpu |
-| #595 | P1 | GPU: particles as TSL compute, BatchedMesh decorations with GPU culling, a fine visual water field on the GPU over the deterministic WASM one (#576 F + new) | epic, performance, vfx, water-simulation, webgpu |
-| #596 | P1 | Sim: all five maps and the raft headless, racer/novice pilots, run-report baselines in CI, a worker_threads balance CLI, Workshop Verify river (#577 remainder) | dev-tooling, epic, gameplay, testing |
-| #597 | P2 | Content & platform: three more hazards + stones + unlocks, packs per biome, schema-driven Workshop timeline, IndexedDB + installable offline shell, Director (WebCodecs), river voice (#578 remainder) | editor, epic, gameplay, level-design, roadmap |
+| #608 | P0 | Foundation: closed≠landed board audit, native compile DB that matches CMake (emcc 4.0.23, IEEE, C++20), stricter tsconfig, split the 18 modules over 600 lines |  |
+| #609 | P1 | Rendering: TSL by default for real, one WebGPURenderer creation path, WebGPU auto, reversed-Z, delete the 11 GLSL hosts (#594 re-cut — closed, not landed) |  |
+| #610 | P1 | Content: logJam, iceBridge and flashFlood end to end — sim, telegraph, authoring, baselines (only damRelease ships today) |  |
+| #611 | P2 | Progression & Workshop: River Stones + cosmetic unlocks, schema-driven Workshop timeline, in-browser headless Verify river (#597 remainder) |  |
+| #612 | P2 | Director mode: deterministic offline replay → WebCodecs + mediabunny MP4 export with camera rails |  |
+| #613 | P2 | Native audio: river voice — a C++ granular/Minnaert water synth in an AudioWorklet wasm, driven by SWE flow stats |  |
 
 <!-- board:issues:end -->
 
+## Closing rule
+
+**An epic closes only when each of its items links to a SHA on `main`.** The closing comment lists
+`item → <sha> · <path>`; an item that did not land moves to a new open issue, named by number in
+that comment. "The PR merged" and "the plan says done" are not evidence. #594–#597 were closed on
+2026-12-04 with most of their items absent from the tree; the item-by-item audit is
+[`BOARD_AUDIT.md`](./BOARD_AUDIT.md) (#608).
+
 ## Remainder owned by this issue set
 
-The previous epics (#574–#578) are closed. The 2026-11-29 audit re-cut their
-remaining work into #592–#597; completed viewport scaling (#591), raft/tuner
-SimCore migration (#586), and the first hazard (#587) are not pending work.
+The 2026-12-09 audit re-cut what the closed epics (#574–#578, #592–#597) did not land. Done and not
+pending: viewport scaling (#591), raft / tuner on SimCore (#586), the first hazard (#587), the
+IndexedDB store and installable offline shell (#597 E), the headless raft and run reports (#577).
 
 | From | Remainder | Now owned by |
 |---|---|---|
-| #574 · #591 | Green build budgets and renderer tests, independent smoke gates, live board checks, native tree / compile database hygiene | #592 |
-| #577 A.4 | RunContext owns per-run state; two runs in one process | #593 |
-| #576 B–E | TSL default, one context path, WebGPU auto, reversed-Z, retire GLSL | #594 |
-| #576 F | GPU particles, batched / culled decorations, fine visual water over deterministic WASM | #595 |
-| #577 · #556 | All maps and raft headless, pilots, report baselines, balance CLI, Workshop verification | #596 |
-| #578 · #553 · #522 B–F · #536 B–E · #557 | More hazards, stones / unlocks, biome packs, Workshop timeline, offline shell, Director, river voice | #597 |
+| #574 · #592 | Closed≠landed audit, native compile DB hygiene, stricter tsconfig, module splits | #608 (this change) |
+| #576 B–E · #594 | TSL default, one context path, WebGPU auto, reversed-Z, retire the 11 GLSL hosts | #609 |
+| #578 A · #597 B | logJam, iceBridge, flashFlood, two hazards per map | #610 |
+| #578 B/D · #597 B.2–B.3, D | River Stones, unlocks, schema-driven Workshop timeline, Verify river | #611 |
+| #578 · #597 F | Director (WebCodecs MP4) | #612 |
+| #578 · #597 G | River voice | #613 |
+| everything the audit marks **NONE** | pack pipeline, live SWE preview, TransformControls, GPU water field, rival ghost, RunContext dispose on restart, … | no issue yet — see [`BOARD_AUDIT.md`](./BOARD_AUDIT.md) |
 
 ## Ratchets on `main`
 
@@ -49,4 +58,8 @@ SimCore migration (#586), and the first hazard (#587) are not pending work.
 | Entry / boot / total JS | ceilings in `build-budget.json` | [`BUILD_HYGIENE.md`](./BUILD_HYGIENE.md) |
 | WASM toolchain | `emscripten/EMCC_VERSION` | [`WASM.md`](../../WASM.md) |
 | `noUncheckedIndexedAccess` | every file under the ratcheted dirs in `scripts/check-strict-buffers.mjs` listed in `scripts/strict-buffers.json` (0 errors left there since #574 D.5) | `tsconfig.strict-buffers.json` |
+| `exactOptionalPropertyTypes` | files still in `scripts/exact-optional.json` may have errors; any other file may not; a listed file that goes clean must be removed (list only shrinks) | `tsconfig.exact-optional.json` |
+| `noImplicitOverride`, `noPropertyAccessFromIndexSignature` | global, `tsconfig.json` | — |
+| Module size | no `src` module over 550 lines (tests excluded) | `scripts/check-systems-layout.mjs` |
+| Native build tree / compile DB | `pnpm typecheck:native`: no `emscripten/build*` older than the emcc pin; DB flags match `CMakeLists.txt` | [`WASM.md`](../../WASM.md) |
 | GLSL vs TSL per-host mismatch | `maxMismatch` per scene in `src/debug/hostParity.ts` (lower only) | [`RENDERER.md`](./RENDERER.md#per-host-parity-555-a2) |

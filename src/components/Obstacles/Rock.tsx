@@ -2,8 +2,13 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { InstancedRigidBodies, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier';
-import { createRockSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
+import {
+  SCATTER_VARIANTS_BY_TYPE,
+  VARIANTS_BY_TYPE,
+  VARIANT_SHADER_OPTIONS,
+  createRockVariantMaterial,
+} from './rockVariants';
+import { ROCK_GEOMETRY_BUILDERS, useGeometryLibrary, type RockGeometryKey } from './rockGeometry';
 import {
   buildPillarFragments,
   evaluatePillarImpact,
@@ -25,81 +30,9 @@ import {
   useWorkerStaticCollider,
 } from '../../physics/workerColliderRegistry';
 import { hullSpecFromGeometry } from '../../physics/colliderSpecsFromThree';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 
-const VARIANTS_BY_TYPE = {
-  boulder: ['boulderRiverworn', 'boulderAngular'],
-  slab: ['slab'],
-  column: ['columnFractured', 'columnLayered'],
-} as const;
-
-const SCATTER_VARIANTS_BY_TYPE = {
-  boulder: ['boulderRiverworn', 'boulderAngular'],
-  slab: ['slab'],
-  column: ['scree'],
-} as const;
-
-const VARIANT_SHADER_OPTIONS: Record<
-  string,
-  {
-    mossStrength: number;
-    streakStrength: number;
-    bandStrength: number;
-    bandScale?: number;
-    dustStrength: number;
-    rimStrength: number;
-    wetnessRange?: number;
-  }
-> = {
-  boulderRiverworn: {
-    mossStrength: 0.55,
-    streakStrength: 0.15,
-    bandStrength: 0.0,
-    dustStrength: 0.1,
-    rimStrength: 0.2,
-    wetnessRange: 3.0,
-  },
-  boulderAngular: {
-    mossStrength: 0.2,
-    streakStrength: 0.45,
-    bandStrength: 0.0,
-    dustStrength: 0.18,
-    rimStrength: 0.35,
-    wetnessRange: 2.0,
-  },
-  slab: {
-    mossStrength: 0.25,
-    streakStrength: 0.2,
-    bandStrength: 0.6,
-    bandScale: 3.0,
-    dustStrength: 0.25,
-    rimStrength: 0.2,
-  },
-  columnFractured: {
-    mossStrength: 0.15,
-    streakStrength: 0.5,
-    bandStrength: 0.2,
-    bandScale: 1.6,
-    dustStrength: 0.1,
-    rimStrength: 0.4,
-  },
-  columnLayered: {
-    mossStrength: 0.3,
-    streakStrength: 0.2,
-    bandStrength: 0.75,
-    bandScale: 4.2,
-    dustStrength: 0.15,
-    rimStrength: 0.25,
-  },
-  scree: {
-    mossStrength: 0.35,
-    streakStrength: 0.1,
-    bandStrength: 0.0,
-    dustStrength: 0.45,
-    rimStrength: 0.15,
-    wetnessRange: 1.5,
-  },
-};
 
 export interface RockTransform {
   key?: string;
@@ -165,97 +98,6 @@ export interface RockProps {
   castShadow?: boolean;
 }
 
-const displaceGeometry = (geometry: THREE.BufferGeometry, seed: number, amount = 0.18, yScale = 1) => {
-  const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
-  const vertex = new THREE.Vector3();
-  const vertexNormal = new THREE.Vector3();
-
-  for (let i = 0; i < position.count; i++) {
-    vertex.fromBufferAttribute(position, i);
-    vertexNormal.fromBufferAttribute(normal, i);
-    const wave =
-      Math.sin(vertex.x * 3.7 + seed) +
-      Math.cos(vertex.y * 4.9 - seed * 0.5) +
-      Math.sin(vertex.z * 5.3 + seed * 1.7);
-    vertex.addScaledVector(vertexNormal, (wave / 3) * amount);
-    vertex.y *= yScale;
-    position.setXYZ(i, vertex.x, vertex.y, vertex.z);
-  }
-
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
-  return geometry;
-};
-
-const layerColumnGeometry = (geometry: THREE.BufferGeometry, seed = 0) => {
-  const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
-  const vertex = new THREE.Vector3();
-  const vertexNormal = new THREE.Vector3();
-
-  for (let i = 0; i < position.count; i++) {
-    vertex.fromBufferAttribute(position, i);
-    vertexNormal.fromBufferAttribute(normal, i);
-    const band = Math.floor((vertex.y + seed) * 2.2);
-    const bandOffset = band % 2 === 0 ? 0.045 : -0.035;
-    const noise = Math.sin(vertex.x * 6.1 + seed) * 0.02;
-    vertex.addScaledVector(vertexNormal, bandOffset + noise);
-    position.setXYZ(i, vertex.x, vertex.y, vertex.z);
-  }
-
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
-  return geometry;
-};
-
-const ROCK_GEOMETRY_BUILDERS = {
-  boulderRiverworn: () => displaceGeometry(new THREE.IcosahedronGeometry(1, 2), 0.7, 0.1, 0.92),
-  boulderAngular: () => displaceGeometry(new THREE.IcosahedronGeometry(1, 1), 2.4, 0.26, 0.95),
-  slab: () => {
-    const slab = displaceGeometry(new THREE.DodecahedronGeometry(1, 0), 1.9, 0.12, 0.42);
-    slab.scale(1.45, 0.65, 1.15);
-    slab.computeVertexNormals();
-    return slab;
-  },
-  columnFractured: () => {
-    const columnFractured = new THREE.CylinderGeometry(0.62, 0.82, 3.2, 7, 3);
-    displaceGeometry(columnFractured, 3.3, 0.1, 1);
-    columnFractured.translate(0, 1.6, 0);
-    columnFractured.computeVertexNormals();
-    return columnFractured;
-  },
-  columnLayered: () => {
-    const columnLayered = new THREE.CylinderGeometry(0.7, 0.9, 3.4, 8, 6);
-    layerColumnGeometry(columnLayered, 1.2);
-    columnLayered.translate(0, 1.7, 0);
-    columnLayered.computeVertexNormals();
-    return columnLayered;
-  },
-  scree: () => displaceGeometry(new THREE.IcosahedronGeometry(0.35, 0), 4.2, 0.1, 0.75),
-} satisfies Record<string, () => THREE.BufferGeometry>;
-
-type RockGeometryKey = keyof typeof ROCK_GEOMETRY_BUILDERS;
-
-/** Every variant's geometry, built only when `needed` (collidable or crumbling rocks: the scatter layer uses the pools). */
-function useGeometryLibrary(needed: boolean) {
-  return useMemo(() => {
-    const library = {} as Record<RockGeometryKey, THREE.BufferGeometry>;
-    if (!needed) return library;
-    for (const key of Object.keys(ROCK_GEOMETRY_BUILDERS) as RockGeometryKey[]) library[key] = ROCK_GEOMETRY_BUILDERS[key]();
-    return library;
-  }, [needed]);
-}
-
-/** The rock surface material for a variant, from the segment's shared rock material (or the grey default). */
-function createRockVariantMaterial(variant: string, material: THREE.MeshStandardMaterial | undefined): THREE.MeshStandardMaterial {
-  const clone = material ? material.clone() : new THREE.MeshStandardMaterial({ color: '#888', roughness: 0.9 });
-  return createRockSurfaceMaterial(
-    resolveMaterialBackend().backend,
-    clone,
-    VARIANT_SHADER_OPTIONS[variant],
-  ) as THREE.MeshStandardMaterial;
-}
 
 /**
  * Scatter rocks (no colliders) through the treadmill-wide pools (#595 B.1):

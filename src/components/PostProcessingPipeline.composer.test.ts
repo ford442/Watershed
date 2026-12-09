@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { createComposerDriver, type EffectsDriver } from './PostProcessingPipeline';
+import { createComposerDriver, type EffectsDriver } from './postProcessing/composerDriver';
 import {
   AA_TIER_HOLD_FRAMES,
   DEFAULT_POST_TUNING,
@@ -215,8 +215,8 @@ describe('createComposerDriver (renderer.setEffects, #534 E)', () => {
     const renderer = { setRenderTarget: () => {}, clear: () => {}, render: () => {} };
     (godRays as unknown as { fsQuad: { render: () => void } }).fsQuad.render = () => {};
     godRays.render(renderer, new THREE.WebGLRenderTarget(64, 64), colourOnly);
-    expect(godRays.material.uniforms.tDiffuse.value).toBe(colourOnly.texture);
-    expect(godRays.material.uniforms.tDepth.value).toBe(target.depthTexture);
+    expect(godRays.material.uniforms['tDiffuse'].value).toBe(colourOnly.texture);
+    expect(godRays.material.uniforms['tDepth'].value).toBe(target.depthTexture);
   });
 
   it('renders shadow maps once per frame: in three’s render(), not again in the scene pass or SSAO', () => {

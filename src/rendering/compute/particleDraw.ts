@@ -131,8 +131,8 @@ export function createComputeMeshMaterial(
     if (options.shading === 'standard') normalLocal.assign(rotateAbout(normalLocal, spinAxis, inst.rotation));
     return rotateAbout(local, spinAxis, inst.rotation).add(inst.center).add(vec3(0, inst.bobY, 0));
   })();
-  material.userData.uniforms = { sizeScale };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { sizeScale };
+  material.userData['materialBackend'] = 'tsl';
   return material as ComputeMeshMaterial;
 }
 
@@ -186,8 +186,8 @@ export function createComputeRainSplashMaterial(field: ParticleFieldPlanes): Com
     Discard(a.lessThan(0.05));
     return vec4(vec3(0.9, 0.95, 1.0), a.mul(vertexAlpha).mul(globalAlpha));
   })();
-  material.userData.uniforms = { globalAlpha };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { globalAlpha };
+  material.userData['materialBackend'] = 'tsl';
   return material as ComputeRainSplashMaterial;
 }
 

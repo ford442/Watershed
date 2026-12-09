@@ -48,11 +48,11 @@ describe('resolveSegmentFriction', () => {
 
   it('applies flood-state friction floors, matching the shipped values', () => {
     expect(resolveSegmentFriction({ baseFriction: ROCK_FRICTION, segmentState: 'WashedOut' }))
-      .toBe(FORECAST_FRICTION.WashedOut);
+      .toBe(FORECAST_FRICTION['WashedOut']);
     expect(resolveSegmentFriction({ baseFriction: ROCK_FRICTION, segmentState: 'Flooded' }))
-      .toBe(FORECAST_FRICTION.Flooded);
+      .toBe(FORECAST_FRICTION['Flooded']);
     expect(resolveSegmentFriction({ baseFriction: ROCK_FRICTION, segmentState: 'HighFlow' }))
-      .toBe(FORECAST_FRICTION.HighFlow);
+      .toBe(FORECAST_FRICTION['HighFlow']);
   });
 
   it('lets ice slicken an already-flooded segment, never re-grip it', () => {
@@ -61,12 +61,12 @@ describe('resolveSegmentFriction', () => {
       segmentState: 'Flooded',
       slipperiness: 0.8,
     });
-    expect(floodedIce).toBeLessThan(FORECAST_FRICTION.Flooded);
+    expect(floodedIce).toBeLessThan(FORECAST_FRICTION['Flooded']);
   });
 
   it('does not let a grippy biome undo a flood state', () => {
     const flooded = resolveSegmentFriction({ baseFriction: 2, segmentState: 'Flooded' });
-    expect(flooded).toBe(FORECAST_FRICTION.Flooded);
+    expect(flooded).toBe(FORECAST_FRICTION['Flooded']);
   });
 
   it('clamps out-of-range and non-finite inputs', () => {

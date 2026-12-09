@@ -19,79 +19,24 @@
 import * as THREE from 'three';
 import { GENERATION } from '../../constants/game';
 import type { BiomeId } from '../../configs/biomes';
-import {
-  type MapManager,
-  ChunkPool,
-  ensureTangentContinuity,
-  resolveGameplayProfile,
-} from './MapSystem';
+import { type MapManager, ChunkPool } from './MapSystem';
 import { gameplayProfileForBiome, gameplayProfilesEqual, type GameplayProfile } from '../gameplay/gameplayProfile';
 import type { NormalizedSegment } from '../reach/ReachNormalizer';
-import {
-  applyForecastToSegmentParams,
-  resolveForecastState,
-  type ForecastSegmentParams,
-} from './flowForecast';
-import { FLOW_FORECAST_STATES } from '../../constants/game';
-import {
-  type SegmentData,
-  applyLiveForecast,
-  createSegmentData,
-} from './chunkForecastApply';
-
-import { indexOfSpanAtZ, spanContainsZ, type ZSpan } from './segmentFrames';
+import { resolveForecastState } from './flowForecast';
+import { type SegmentData, applyLiveForecast } from './chunkForecastApply';
+import { adaptReachSegment, buildSegment, type ChunkConfigSource } from './chunkConfig';
+import { segmentAtZ, zSpanOf } from './chunkSpans';
+import type {
+  ChunkManagerCallbacks,
+  ChunkManagerOptions,
+  ChunkManagerStats,
+  RenderedSlot,
+} from './chunkTypes';
+import { spanContainsZ, type ZSpan } from './segmentFrames';
 import { gameEvents } from '../events/GameEvents';
 import { defineRunState } from '../../sim/core/runScope';
 
 export type { SegmentData } from './chunkForecastApply';
-
-// =============================================================================
-// TYPES
-// =============================================================================
-
-export interface RenderedSlot {
-  slotIndex: number;
-  active: boolean;
-  segment: SegmentData | null;
-}
-
-export interface ChunkManagerCallbacks {
-  onPoolChange?: () => void;
-  onBiomeChange?: (biome: BiomeId, segmentIndex: number) => void;
-  /**
-   * The player (camera) has reached this segment — fired once per index, in
-   * order, when the camera's z crosses into the segment's span.
-   */
-  onSegmentEnter?: (segmentIndex: number) => void;
-  /**
-   * A segment was appended to the treadmill, ~GENERATION_THRESHOLD ahead of
-   * the camera. Only for work that must happen before the player arrives
-   * (seamless map handoff); gameplay reacts to `onSegmentEnter`.
-   */
-  onSegmentGenerated?: (segmentIndex: number) => void;
-}
-
-export interface ChunkManagerOptions {
-  mapManager: MapManager;
-  reachSegments?: NormalizedSegment[] | null;
-  forecastByIndex?: Map<number, string>;
-  callbacks?: ChunkManagerCallbacks;
-  /**
-   * Segment index to begin pool initialisation from.
-   * Defaults to 0 (summer meander start). Set to GLACIER_START_INDEX (-5)
-   * to chain the glacier prelude before the meander.
-   */
-  startIndex?: number;
-  /** Base procedural seed (`?seed=` override or default map seed). */
-  proceduralBaseSeed?: number;
-}
-
-export interface ChunkManagerStats {
-  active: number;
-  total: number;
-  nextId: number;
-  spawnPointsTracked: number;
-}
 
 // =============================================================================
 // CONSTANTS
@@ -107,26 +52,6 @@ const GENERATION_THRESHOLD = GENERATION.THRESHOLD;
  * same frame on every run of a script or replay.
  */
 export const BIOME_DEBOUNCE_SEC = 0.4;
-
-/**
- * Centreline z span per segment curve. A segment's curve is built once and
- * never mutated (a reused pool slot gets a new curve), so the span is computed
- * on first lookup and the per-frame queries evaluate no curve at all.
- */
-// run-state: cache — keyed by the path object; a pure function of it
-const zSpans = new WeakMap<THREE.Curve<THREE.Vector3>, ZSpan>();
-// run-state: scratch — written before every read, inside one call
-const _spanPoint = new THREE.Vector3();
-
-function zSpanOf(segment: SegmentData): ZSpan {
-  let span = zSpans.get(segment.segmentPath);
-  if (!span) {
-    const zStart = segment.segmentPath.getPoint(0, _spanPoint).z;
-    span = { zStart, zEnd: segment.segmentPath.getPoint(1, _spanPoint).z };
-    zSpans.set(segment.segmentPath, span);
-  }
-  return span;
-}
 
 // =============================================================================
 // THE LIVE MANAGER (read by the SimCore chunk-biome system)
@@ -218,8 +143,8 @@ export class ChunkManager {
       const forecastState = resolveForecastState(this.forecastByIndex, index);
       const segment: SegmentData =
         segments && index >= 0 && segments[reachIdx]
-          ? this.adaptReachSegment(segments[reachIdx], previousSegment, forecastState)
-          : this.buildSegment(index, previousSegment);
+          ? adaptReachSegment(segments[reachIdx], previousSegment, forecastState)
+          : buildSegment(this.configSource(), index, previousSegment);
 
       pool[i] = { slotIndex: i, active: true, segment };
       activeOrder.push(i);
@@ -332,7 +257,7 @@ export class ChunkManager {
     }
 
     const nextIndex = this.nextSegmentId;
-    const nextSegment = this.buildSegment(nextIndex, previousSegment, true);
+    const nextSegment = buildSegment(this.configSource(), nextIndex, previousSegment, true);
     nextSegment.buildAhead = true;
 
     // Atomic pool swap
@@ -436,7 +361,7 @@ export class ChunkManager {
     const activeSegments = this.collectActive(this.queryScratch);
     if (activeSegments.length === 0) return undefined;
 
-    const closestSegment = this.segmentAtZ(activeSegments, cameraZ);
+    const closestSegment = segmentAtZ(this.spanScratch, activeSegments, cameraZ);
 
     if (
       closestSegment &&
@@ -477,22 +402,13 @@ export class ChunkManager {
 
   /** Active segment whose centreline z span contains `z` (downstream is −z). */
   findSegmentAtZ(z: number): SegmentData | null {
-    const segment = this.segmentAtZ(this.collectActive(this.queryScratch), z);
+    const segment = segmentAtZ(this.spanScratch, this.collectActive(this.queryScratch), z);
     return segment && spanContainsZ(zSpanOf(segment), z) ? segment : null;
   }
 
   /** Id of the active segment at `z` — containing it, else nearest by z; -1 with none active. */
   segmentIndexAtZ(z: number): number {
-    return this.segmentAtZ(this.collectActive(this.queryScratch), z)?.id ?? -1;
-  }
-
-  /** `indexOfSpanAtZ` over `segments`' cached spans; no curve evaluation, no allocation. */
-  private segmentAtZ(segments: readonly SegmentData[], z: number): SegmentData | null {
-    const spans = this.spanScratch;
-    spans.length = segments.length;
-    for (let i = 0; i < segments.length; i += 1) spans[i] = zSpanOf(segments[i]);
-    const index = indexOfSpanAtZ(spans, z);
-    return index < 0 ? null : segments[index];
+    return segmentAtZ(this.spanScratch, this.collectActive(this.queryScratch), z)?.id ?? -1;
   }
 
   /** The active segments, oldest first, into `out` (cleared first). */
@@ -551,78 +467,13 @@ export class ChunkManager {
   // Internal helpers
   // ---------------------------------------------------------------------------
 
-  private buildSegment(
-    index: number,
-    previousSegment: SegmentData | null,
-    ensureContinuity = false
-  ): SegmentData {
-    const segments = this.reachSegments;
-    const forecastState = resolveForecastState(this.forecastByIndex, index);
-
-    if (segments && segments[index]) {
-      return this.adaptReachSegment(segments[index], previousSegment, forecastState);
-    }
-
-    return createSegmentData(
-      index,
-      previousSegment,
-      forecastState,
-      this.mapManager,
-      ensureContinuity,
-      this.proceduralBaseSeed,
-    );
-  }
-
-  private adaptReachSegment(
-    seg: NormalizedSegment,
-    previousSegment: SegmentData | null,
-    forecastState: string = FLOW_FORECAST_STATES.NORMAL,
-  ): SegmentData {
-    const forecastBase: ForecastSegmentParams = seg._forecastBase ?? {
-      type: seg.type === 'pond' ? 'normal' : seg.type,
-      width: seg.width,
-      waterWidth: seg.waterWidth,
-      flowSpeed: seg.flowSpeed,
-      particleCount: seg.particleCount,
-      rockDensity: seg.rockDensity,
-      cameraShake: seg.cameraShake,
-      hasBridge: Boolean(seg.config?.hasBridge),
-      washedOutGap: Boolean(seg.config?.washedOutGap),
-    };
-
-    const points =
-      previousSegment?.points
-        ? ensureTangentContinuity(
-            previousSegment.points,
-            seg.points.map((p) => p.clone()),
-          )
-        : seg.points.map((p) => p.clone());
-
-    const applied = applyForecastToSegmentParams(forecastBase, forecastState);
-    const tension = applied.type === 'pond' ? 0.1 : 0.5;
-    const segmentPath = new THREE.CatmullRomCurve3(points, false, 'catmullrom', tension);
-
+  /** What config resolution reads (see chunkConfig.ts). */
+  private configSource(): ChunkConfigSource {
     return {
-      ...seg,
-      points,
-      segmentPath,
-      gameplay: resolveGameplayProfile(seg),
-      type: applied.type,
-      width: applied.width,
-      waterWidth: applied.waterWidth,
-      flowSpeed: applied.flowSpeed,
-      particleCount: applied.particleCount,
-      rockDensity: applied.rockDensity,
-      cameraShake: applied.cameraShake ?? 0,
-      segmentState: applied.segmentState,
-      washedOutGap: applied.washedOutGap,
-      slipperinessAdd: applied.slipperinessAdd,
-      surviveBonus: applied.surviveBonus,
-      _forecastBase: forecastBase,
-      config: {
-        ...seg.config,
-        washedOutGap: applied.washedOutGap,
-      },
+      reachSegments: this.reachSegments,
+      forecastByIndex: this.forecastByIndex,
+      mapManager: this.mapManager,
+      proceduralBaseSeed: this.proceduralBaseSeed,
     };
   }
 

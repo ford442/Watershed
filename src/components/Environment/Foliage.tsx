@@ -4,7 +4,8 @@ import type { RootState } from '@react-three/fiber';
 import type { BiomeDecorationTransform, FoliageProps } from './types';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
 
 type PaletteSeason = 'summer' | 'autumn';
@@ -60,7 +61,7 @@ function buildBushGeometry(): THREE.BufferGeometry {
 /** Grass blade: a plane tapered to be wider at the bottom, pivot at its base (y 0–1). */
 function buildGrassGeometry(): THREE.BufferGeometry {
   const geo = new THREE.PlaneGeometry(1, 1, 1, 3);
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   for (let i = 0; i < positions.count; i++) {
     const y = positions.getY(i);
     const x = positions.getX(i);

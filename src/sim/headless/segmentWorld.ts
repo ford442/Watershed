@@ -25,12 +25,8 @@ import { buildChannelProfile } from '../../components/TrackSegment/channelProfil
 import { resolveTubeProfile } from '../../components/TrackSegment/hooks/geometryBuilders';
 import { isGlacialBiome, getTrackBiomeProfile } from '../../configs/TrackBiomes';
 import { normalizeBiomeId } from '../../configs/biomes';
-import {
-  buildSegmentMeshBuffers,
-  CANYON_VISUAL_SEGMENTS_X,
-  type GeometryBuildContext,
-  type SegmentMeshBuffers,
-} from '../../terrain/segmentMeshBuild';
+import { CANYON_VISUAL_SEGMENTS_X, type GeometryBuildContext, type SegmentMeshBuffers } from '../../terrain/segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../../terrain/segmentMeshAssemble';
 import { erodeSegmentMeshes } from '../../terrain/erosion';
 import type { SegmentData } from '../../systems/map/ChunkManager';
 import {
@@ -189,7 +185,7 @@ export class SegmentWorld {
       const index = collision.index;
       if (index) {
         const desc = rapier.ColliderDesc.trimesh(
-          collision.attributes.position.array,
+          collision.attributes['position'].array,
           index instanceof Uint32Array ? index : Uint32Array.from(index),
         );
         const collider = world.createCollider(desc, body);
@@ -201,7 +197,7 @@ export class SegmentWorld {
 
     // The pool / splash safety box (absolute y = -8), as TrackSegmentCollisionMeshes mounts it.
     if (segment.type === 'splash' || segment.type === 'pond') {
-      const canyon = meshes.canyon?.attributes.position.array;
+      const canyon = meshes.canyon?.attributes['position'].array;
       if (canyon) {
         const center = boundsCenter(canyon);
         const { rapier, world } = this;

@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-expect-error — a plain .mjs build script, no declarations.
 import { junkReason, staleNativeBuilds } from './check-tracked-junk.mjs';
+// @ts-expect-error — a plain .mjs build script, no declarations.
+import { FORBIDDEN_FLAGS, REQUIRED_FLAGS, clangdFragment, compdbProblems } from './native-compdb.mjs';
 
 const repo = resolve(import.meta.dirname, '..');
 let checkout: string;
@@ -60,13 +62,17 @@ describe('native build hygiene', () => {
 
   it('configures only pinned shipping Release flags and links the WASM database', () => {
     copyFileSync(resolve(repo, 'emscripten/build.sh'), resolve(checkout, 'emscripten/build.sh'));
+    mkdirSync(resolve(checkout, 'scripts'));
+    copyFileSync(resolve(repo, 'scripts/native-compdb.mjs'), resolve(checkout, 'scripts/native-compdb.mjs'));
     put('emscripten/EMCC_VERSION', '4.0.23\n');
     mkdirSync(resolve(checkout, 'bin'));
+    mkdirSync(resolve(checkout, 'sdk/upstream/emscripten/cache/sysroot/include'), { recursive: true });
     put('bin/emcc', '#!/bin/sh\necho "emcc 4.0.23"\n');
-    put('bin/emcmake', '#!/bin/sh\nprintf "%s\\n" "$@" > configure.args\nprintf "[]" > compile_commands.json\n');
+    const db = '[{"file":"swe.cpp","command":"em++ -std=gnu++20 -O3 -ffp-contract=off -msimd128 -fno-exceptions -fno-rtti -c swe.cpp"}]';
+    put('bin/emcmake', `#!/bin/sh\nprintf "%s\\n" "$@" > configure.args\nprintf '%s' '${db}' > compile_commands.json\n`);
     put('bin/cmake', '#!/bin/sh\nexit 99\n');
     execFileSync('chmod', ['+x', ...['emcc', 'emcmake', 'cmake'].map((name) => resolve(checkout, `bin/${name}`))]);
-    const env = { ...process.env, PATH: `${resolve(checkout, 'bin')}:${process.env.PATH}` };
+    const env = { ...process.env, EMSDK: resolve(checkout, 'sdk'), PATH: `${resolve(checkout, 'bin')}:${process.env.PATH}` };
     const result = spawnSync('bash', ['emscripten/build.sh', '--compdb'], { cwd: checkout, env, encoding: 'utf8' });
     expect(result.status, result.stderr).toBe(0);
     expect(readFileSync(resolve(checkout, 'emscripten/build/configure.args'), 'utf8')).toBe(
@@ -76,8 +82,12 @@ describe('native build hygiene', () => {
     const clangd = readFileSync(resolve(repo, '.clangd'), 'utf8');
     expect(clangd).toContain('CompilationDatabase: emscripten/build\n');
     expect(clangd).toContain('CompilationDatabase: emscripten/build-host\n');
-    expect(clangd).toContain('--target=wasm32-unknown-emscripten');
-    expect(clangd).toContain('--sysroot=../../emsdk/upstream/emscripten/cache/sysroot');
+    // target + sysroot are generated from the configuring emsdk, not a relative path in the committed file
+    expect(clangd).not.toMatch(/^\s*- --(sysroot|target)/m);
+    const fragment = readFileSync(resolve(checkout, 'emscripten/.clangd'), 'utf8');
+    expect(fragment).toContain('--target=wasm32-unknown-emscripten');
+    expect(fragment).toContain(`--sysroot=${checkout}/sdk/upstream/emscripten/cache/sysroot`);
+    expect(readFileSync(resolve(checkout, 'emscripten/build/.emcc-version'), 'utf8').trim()).toBe('4.0.23');
     expect(clangd).not.toContain('    - -msimd128');
     expect(existsSync(resolve(checkout, 'public/watershed_native.js'))).toBe(false);
     expect(spawnSync('bash', ['emscripten/build.sh', '--compdb', '--debug'], { cwd: checkout, env }).status).toBe(2);
@@ -108,5 +118,63 @@ describe('native build hygiene', () => {
     sync();
     expect(readlinkSync(destination)).toBe(wasm);
     expect(readFileSync(wasm, 'utf8')).toBe('wasm');
+  });
+  describe('shipping compile database (#592)', () => {
+    const good = (file: string) => ({
+      file,
+      command: `/emsdk/upstream/emscripten/em++ -std=gnu++20 -O3 -ffp-contract=off -fno-math-errno -flto -msimd128 -mbulk-memory -fno-exceptions -fno-rtti -c ${file}`,
+    });
+    const stale = (file: string) => ({
+      file,
+      command: `/emsdk/upstream/emscripten/em++ -std=gnu++17 -O3 -ffast-math -msimd128 -c ${file}`,
+    });
+
+    it('accepts the flags CMakeLists.txt asks for, at the pinned compiler', () => {
+      expect(compdbProblems([good('swe.cpp'), good('forces.cpp')], '4.0.23', '4.0.23')).toEqual([]);
+    });
+
+    it('names every way a 3.1.56-era tree differs: std, fp-contract, fast-math, compiler stamp', () => {
+      const problems: string[] = compdbProblems([stale('swe.cpp')], '4.0.23', '3.1.56');
+      const text = problems.join('\n');
+      expect(text).toContain('configured with emcc 3.1.56, pin is 4.0.23');
+      expect(text).toContain('-std=gnu++17');
+      expect(text).toContain('missing -ffp-contract=off');
+      expect(text).toContain('has -ffast-math');
+      expect(compdbProblems([good('swe.cpp')], '4.0.23', null).join()).toContain('no .emcc-version stamp');
+      expect(compdbProblems([], '4.0.23', '4.0.23')).toEqual(['the database is empty']);
+    });
+
+    it('is pinned to CMakeLists.txt: the standard and every required flag sit in its Release branch, none of the forbidden ones', () => {
+      const cmake = readFileSync(resolve(repo, 'emscripten/CMakeLists.txt'), 'utf8');
+      const code = cmake.split('\n').filter((line) => !line.trim().startsWith('#')).join('\n');
+      expect(code).toContain('set(CMAKE_CXX_STANDARD 20)');
+      for (const flag of REQUIRED_FLAGS as string[]) expect(code, flag).toContain(flag);
+      for (const flag of FORBIDDEN_FLAGS as string[]) expect(code, flag).not.toContain(flag);
+    });
+
+    it('writes the editor fragment with the resolved sysroot and no relative path', () => {
+      const fragment: string = clangdFragment('/opt/emsdk/upstream/emscripten/cache/sysroot');
+      expect(fragment).toContain('--sysroot=/opt/emsdk/upstream/emscripten/cache/sysroot');
+      expect(fragment).toContain('--target=wasm32-unknown-emscripten');
+      expect(readFileSync(resolve(repo, '.clangd'), 'utf8')).not.toMatch(/^\s*- --sysroot/m);
+    });
+
+    it('typecheck:native fails, with a fix hint, on a build tree older than the pin; the default run only warns', () => {
+      git('init', '-q');
+      put('emscripten/EMCC_VERSION', '4.0.23\n');
+      mkdirSync(resolve(checkout, 'scripts'));
+      copyFileSync(resolve(repo, 'scripts/check-tracked-junk.mjs'), resolve(checkout, 'scripts/check-tracked-junk.mjs'));
+      git('add', '.');
+      execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Pin emcc'], {
+        cwd: checkout, env: { ...process.env, GIT_AUTHOR_DATE: '2025-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2025-01-01T00:00:00Z' },
+      });
+      mkdirSync(resolve(checkout, 'emscripten/build'));
+      utimesSync(resolve(checkout, 'emscripten/build'), new Date('2024-01-01'), new Date('2024-01-01'));
+      const strict = spawnSync('node', ['scripts/check-tracked-junk.mjs', '--native'], { cwd: checkout, encoding: 'utf8' });
+      expect(strict.status).toBe(1);
+      expect(strict.stderr).toContain('emscripten/build/ predates');
+      expect(strict.stderr).toContain('Fix: rm -rf emscripten/build* && bash scripts/emsdk-pinned.sh && pnpm native:compdb');
+      expect(spawnSync('node', ['scripts/check-tracked-junk.mjs'], { cwd: checkout }).status).toBe(0);
+    });
   });
 });

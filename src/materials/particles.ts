@@ -39,7 +39,7 @@ export function createParticleGeometry(
   backend: MaterialBackend,
   attributes: Record<string, THREE.BufferAttribute>,
 ): THREE.BufferGeometry {
-  const centers = attributes.position;
+  const centers = attributes['position'];
   if (!centers || centers.itemSize !== 3) {
     throw new Error('[particles] a particle layer needs a `position` attribute with itemSize 3');
   }

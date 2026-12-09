@@ -4,85 +4,36 @@ import { PLAYER_SPAWN } from '../../constants/game';
 import { useBiomeSetters } from '../../systems/biome/BiomeSystem';
 import { normalizeBiomeId } from '../../configs/biomes';
 import { commitJourneyScore, resetScoreSystemState } from '../../systems/score/ScoreSystem';
-import { commitTimedFinish } from '../../systems/ghost/runFinish';
 import { isScriptedInputMode } from '../../input/scriptedRun';
 import { flushErosion, setErosionStore } from '../../systems/water/erosionField';
 import { useGameStore } from '../../systems/GameState';
+import { performSeamlessMapHandoff } from './seamlessMapHandoff';
+import { buildDefaultForecastSamples, authoredBiomeTransitionSeconds, forecastSamplesEqual, resolveInitialMapId } from './experienceWorldHelpers';
 import { resetRunSession } from '../../utils/resetRunSession';
 import type { TrackManagerRef } from '../../components/TrackManager';
 import type { MapRegistryId } from '../../maps/registry';
-import {
-  getJourneyCompletionDecision,
-  parseUrlMapId,
-  resolveMapId,
-  syncMapUrl,
-} from '../../maps/campaign';
+import { getJourneyCompletionDecision, syncMapUrl } from '../../maps/campaign';
 import type { DebugStageController } from '../../debug/debugStages';
-import { DEFAULT_FORECAST_INPUTS, DEFAULT_MAPS } from '../constants';
+import { DEFAULT_MAPS } from '../constants';
 import type { VehicleRigidBodyRef } from '../types';
 import {
   getGhostBestScoreForMap,
-  getLastMapId,
   markMapCompleted,
   setLastMapId,
 } from '../../systems/persistence/PersistenceSystem';
 import { hydrateStoreForRun } from '../../systems/persistence/persistenceBootstrap';
 import { getActiveRunKey } from '../../utils/runContext';
-import { ACTIVE_MAP_ID } from '../../maps/registry';
-import { buildForecastSamples } from '../../systems/map/flowForecast';
-import type { LevelData } from '../../systems/map/MapSystem';
 import {
   initRunSession,
   getActiveLaunchHour,
-  getActiveConditions,
   getRunMap,
   getRunSession,
   isJourneyMode,
-  advanceRunSessionMap,
-  saveJourneyCheckpoint,
 } from '../../systems/journey/runSession';
 import { getLaunchHour, loadErosionPlane, saveErosionPlane } from '../../systems/persistence/PersistenceSystem';
-import { kickoffMapHandoff } from '../../systems/journey/journeyHandoff';
 import { getActiveUserRiver, subscribeUserRiver, userRiverMapDefinition } from '../../systems/map/userRiverSession';
-import { planMapHandoff } from '../../systems/journey/journeyContinuity';
 import { queryParams } from '../../config/queryFlags';
 import { useScreenshotApi } from '../../harness/useScreenshotApi';
-
-/** The run's 24 h forecast: the day's melt inputs (the run's conditions) from the launch hour. */
-function buildDefaultForecastSamples(launchHour: number): FlowForecastSample[] {
-  const { temperature, snowpackIndex } = getActiveConditions();
-  return buildForecastSamples({
-    ...DEFAULT_FORECAST_INPUTS,
-    temperature,
-    snowpackIndex,
-    horizonHours: 24,
-    startHour: launchHour,
-  });
-}
-
-/**
- * The biome cross-fade a segment authors (`effects.transitionDuration`, ms) in
- * seconds, or undefined for the palette's own duration.
- */
-function authoredBiomeTransitionSeconds(levelData: LevelData, segmentIndex: number | undefined): number | undefined {
-  if (segmentIndex === undefined) return undefined;
-  const ms = levelData.segments.find((seg) => seg.index === segmentIndex)?.effects?.transitionDuration;
-  return typeof ms === 'number' && ms >= 0 ? ms / 1000 : undefined;
-}
-
-function forecastSamplesEqual(
-  a: ReadonlyArray<FlowForecastSample>,
-  b: ReadonlyArray<FlowForecastSample>,
-): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i].hour !== b[i].hour || a[i].flowRate !== b[i].flowRate || a[i].state !== b[i].state) {
-      return false;
-    }
-  }
-  return true;
-}
 
 interface UseExperienceWorldOptions {
   debug: DebugStageController;
@@ -94,15 +45,6 @@ interface UseExperienceWorldOptions {
   onMapChange?: (mapId: MapRegistryId) => void;
   onReturnToMenu?: () => void;
   launchHour?: number;
-}
-
-function resolveInitialMapId(controlled?: MapRegistryId): MapRegistryId {
-  return resolveMapId({
-    selection: controlled ?? null,
-    urlMap: parseUrlMapId(),
-    lastPlayed: getLastMapId() ?? null,
-    fallback: ACTIVE_MAP_ID,
-  });
 }
 
 export function useExperienceWorld({
@@ -451,86 +393,21 @@ export function useExperienceWorld({
    * Seamless campaign handoff: no TrackManager remount, preserve vehicle
    * velocity + survival wetness/exposure, cross-fade biome, emit boundary events.
    */
-  const performSeamlessMapHandoff = useCallback(
-    (fromMapId: MapRegistryId, segmentIndex: number) => {
-      const decision = getJourneyCompletionDecision(fromMapId);
-      if (decision.kind !== 'continue') {
-        // Final map — fall through to classic journey-complete overlay.
-        if (!useGameStore.getState().isJourneyComplete) {
-          // Commit the timed PB synchronously, before the Zustand flip below —
-          // any component reading isJourneyComplete=true must see the final
-          // getRunBest() already, not a stale pre-commit value.
-          commitTimedFinish(getActiveRunKey(fromMapId));
-          useGameStore.getState().setJourneyComplete();
-        }
-        return false;
-      }
-
-      const nextMapId = decision.nextMapId;
-      const plan =
-        planMapHandoff({
-          fromMapId,
-          toMapId: nextMapId,
-          lastSegmentIndex: segmentIndex,
-        }) ?? null;
-
-      if (!plan) return false;
-
-      const kickoff = kickoffMapHandoff({
+  const performSeamlessMapHandoffCb = useCallback(
+    (fromMapId: MapRegistryId, segmentIndex: number) =>
+      performSeamlessMapHandoff(
+        { trackManagerRef, seamlessHandoffRef, resetDefaultMapRun, setBiomeContext, setActiveDefaultMapId, onMapChange },
         fromMapId,
-        toMapId: nextMapId,
         segmentIndex,
-      });
-      if (!kickoff) return false;
-
-      const attached = trackManagerRef.current?.handoffToMap?.({
-        nextMapId,
-        plan: kickoff.plan,
-      });
-      if (!attached) {
-        console.warn(
-          `[useExperienceWorld] Seamless handoff attach failed for ${fromMapId} → ${nextMapId}; falling back to remount`,
-        );
-        resetDefaultMapRun(nextMapId);
-        return false;
-      }
-
-      seamlessHandoffRef.current = true;
-
-      const score = useGameStore.getState().score;
-      advanceRunSessionMap(nextMapId, { score, segmentIndex: plan.nextMapStartIndex });
-      saveJourneyCheckpoint({
-        mapId: nextMapId,
-        segmentIndex: plan.nextMapStartIndex,
-        score,
-      });
-
-      // Cross-fade biome (no snap); keep Canvas + vehicle motion.
-      setBiomeContext(kickoff.biomeKickoff.biomeId, kickoff.biomeKickoff.durationSeconds);
-      useGameStore.getState().clearJourneyComplete();
-      useGameStore.setState({
-        currentBiome: kickoff.biomeKickoff.biomeId,
-        isPaused: false,
-      });
-
-      setActiveDefaultMapId(nextMapId);
-      syncMapUrl(nextMapId);
-      onMapChange?.(nextMapId);
-
-      // Do NOT teleport, reset score, or remount TrackManager.
-      console.log(
-        `[useExperienceWorld] Seamless map handoff ${fromMapId} → ${nextMapId} (segment ${segmentIndex})`,
-      );
-      return true;
-    },
+      ),
     [onMapChange, resetDefaultMapRun, setBiomeContext, trackManagerRef],
   );
 
   const handleSeamlessHandoffFromTrack = useCallback(
     (info: { segmentIndex: number; fromMapId: MapRegistryId }) => {
-      performSeamlessMapHandoff(info.fromMapId, info.segmentIndex);
+      performSeamlessMapHandoffCb(info.fromMapId, info.segmentIndex);
     },
-    [performSeamlessMapHandoff],
+    [performSeamlessMapHandoffCb],
   );
 
   const handleLoopCurrentMap = useCallback(() => {
@@ -546,11 +423,11 @@ export function useExperienceWorld({
       useGameStore.getState().currentSegmentIndex ??
       DEFAULT_MAPS[activeDefaultMapId]?.startIndex ??
       0;
-    const ok = performSeamlessMapHandoff(activeDefaultMapId, segmentIndex);
+    const ok = performSeamlessMapHandoffCb(activeDefaultMapId, segmentIndex);
     if (!ok) {
       resetDefaultMapRun(decision.nextMapId);
     }
-  }, [activeDefaultMapId, performSeamlessMapHandoff, resetDefaultMapRun]);
+  }, [activeDefaultMapId, performSeamlessMapHandoffCb, resetDefaultMapRun]);
 
   const handleDefaultJourneyAction = useCallback(() => {
     const decision = getJourneyCompletionDecision(activeDefaultMapId);

@@ -11,6 +11,9 @@
  * already committed, and `git add -f` or a stale index defeats it; this makes it a
  * red check. Remedy: `git rm -r --cached <path>` (keeps the files on disk).
  *
+ * `--native` (pnpm typecheck:native) also fails on a local emscripten/build* tree that
+ * predates the last change to emscripten/EMCC_VERSION, which is otherwise a warning.
+ *
  * Outside a git checkout (a source tarball) there is no index to check: the guard
  * says so and passes.
  */
@@ -84,8 +87,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(0);
   }
   const stale = staleNativeBuilds(root, files);
+  // `pnpm typecheck:native` (--native) turns the advisory into a failure: a build tree
+  // from before the pin moved carries the old compiler's flags into clangd (#592).
+  const strictNative = process.argv.includes('--native');
   for (const path of stale) {
-    console.warn(`[tracked-junk] warning: ${path}/ predates the git change to emscripten/EMCC_VERSION; remove/reconfigure this local build tree with the pinned toolchain.`);
+    if (strictNative) {
+      console.error(`[tracked-junk] ${path}/ predates the git change to emscripten/EMCC_VERSION.`);
+    } else {
+      console.warn(`[tracked-junk] warning: ${path}/ predates the git change to emscripten/EMCC_VERSION; remove/reconfigure this local build tree with the pinned toolchain.`);
+    }
+  }
+  if (strictNative && stale.length) {
+    console.error('  Fix: rm -rf emscripten/build* && bash scripts/emsdk-pinned.sh && pnpm native:compdb');
+    process.exit(1);
   }
   const bad = files.map((file) => [file, junkReason(file)]).filter(([, why]) => why);
   if (bad.length) {

@@ -23,7 +23,8 @@ import { getTrackBiomeProfile } from '../../configs/TrackBiomes';
 import { BED_DATUM, BATHYMETRY_DRY_BED, createSegmentBathymetrySource } from '../../systems/water/bathymetrySampler';
 import { SWE_MEAN_DEPTH } from '../../systems/water/SWEHeightField';
 import { ICE_TUBE_PROFILE } from '../../components/TrackSegment/hooks/geometryBuilders';
-import { buildSegmentMeshBuffers, type GeometryBuildContext, type GeometryBuffers } from '../segmentMeshBuild';
+import { type GeometryBuildContext, type GeometryBuffers } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../segmentMeshAssemble';
 import { TERRAIN_SLOT_FLOOR_LIFT } from '../terrainTile';
 
 function rng(seed: number): () => number {
@@ -96,7 +97,7 @@ interface Tri {
 
 /** Triangles of `mesh` whose vertices all sit at their unfolded grid x (tube walls fold inward). */
 function unfoldedTriangles(mesh: GeometryBuffers, rows: THREE.Vector3[], cols: number, width: number): Tri[] {
-  const pos = mesh.attributes.position.array;
+  const pos = mesh.attributes['position'].array;
   const index = mesh.index!;
   const unfolded = (v: number) => {
     const ix = v % cols;
@@ -121,7 +122,7 @@ function meshFloorAt(
   x: number,
   z: number,
 ): { y: number; pathY: number; pathX: number } | null {
-  const pos = mesh.attributes.position.array;
+  const pos = mesh.attributes['position'].array;
   for (const { v } of tris) {
     const [a, b, c] = v;
     const ax = pos[a * 3], az = pos[a * 3 + 2];
@@ -169,7 +170,7 @@ describe('one canyon: trimesh, SWE bed and visual floor agree (#487 C)', () => {
     const corridor = ctx.channelProfile[0].corridorHalfWidth;
     const hullCell = ctx.canyonWidth / bed.segmentsX;
     const r = rng(ctx.segmentId * 977);
-    const pos = meshes.collision!.attributes.position.array;
+    const pos = meshes.collision!.attributes['position'].array;
     let bedChecks = 0;
     let visualChecks = 0;
     let worstBed = 0;

@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { BiomeId } from '../../configs/biomes';
 import type { FallingLeavesProps } from './types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
@@ -20,8 +21,8 @@ const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 /** Leaf colours for a biome — shared with WindLeaves. */
 export function resolveLeafPalette(biome: BiomeId | string | undefined): string[] {
   if (biome && LEAF_PALETTES[biome]) return LEAF_PALETTES[biome];
-  if (biome && String(biome).includes('autumn')) return LEAF_PALETTES.autumn;
-  return LEAF_PALETTES.summer;
+  if (biome && String(biome).includes('autumn')) return LEAF_PALETTES['autumn'];
+  return LEAF_PALETTES['summer'];
 }
 
 function buildLeafGeometry(): THREE.BufferGeometry {

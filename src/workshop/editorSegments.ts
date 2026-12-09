@@ -121,7 +121,7 @@ function buildRow(
     meanderAmount: seg.meanderStrength ?? 1.0,
     verticalBias: seg.verticalBias ?? -0.5,
     forwardMomentum: seg.forwardMomentum ?? 1.0,
-    rockDensity: typeof decorations.rocks === 'number' ? decorations.rocks : 0,
+    rockDensity: typeof decorations['rocks'] === 'number' ? decorations['rocks'] : 0,
     decorations,
     difficulty: seg.difficulty ?? 0.3,
     length,
@@ -242,7 +242,7 @@ export function applySegmentEdit(
 
   if (has('decorations') || has('rockDensity')) {
     const counts = { ...(updates.decorations ?? decorationCounts(seg.decorations)) };
-    if (has('rockDensity') && updates.rockDensity !== undefined) counts.rocks = updates.rockDensity;
+    if (has('rockDensity') && updates.rockDensity !== undefined) counts['rocks'] = updates.rockDensity;
     const before = seg.decorations ?? {};
     const next: Record<string, unknown> = { ...before };
     for (const [key, count] of Object.entries(counts)) {

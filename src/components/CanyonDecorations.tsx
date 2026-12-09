@@ -2,7 +2,8 @@ import React, { useEffect, useId, useMemo } from 'react';
 import * as THREE from 'three';
 import { RigidBody } from '@react-three/rapier';
 import type { BiomeDecorationTransform, CanyonDecorationsProps } from './Environment/types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../rendering/instancing/InstancePools';
+import { PooledInstances } from '../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../rendering/instancing/instancePoolTypes';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../materials/foliage/createFoliageSurfaceMaterial';
 import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { registerWorkerCollider, unregisterWorkerCollider } from '../physics/workerColliderRegistry';
@@ -76,7 +77,7 @@ const HANGING_GROWTH_LENGTH = 1.8;
  */
 function buildHangingGrowthGeometry(): THREE.BufferGeometry {
     const geo = new THREE.PlaneGeometry(1, HANGING_GROWTH_LENGTH, 1, 4);
-    const positions = geo.attributes.position;
+    const positions = geo.attributes['position'];
     const vertex = new THREE.Vector3();
     for (let i = 0; i < positions.count; i++) {
         vertex.fromBufferAttribute(positions, i);

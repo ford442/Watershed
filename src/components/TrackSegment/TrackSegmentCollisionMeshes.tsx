@@ -40,7 +40,7 @@ export function TrackSegmentCollisionMeshes({
     const index = collisionGeometry.index;
     const triangleCount = index
       ? index.count / 3
-      : collisionGeometry.attributes.position.count / 3;
+      : collisionGeometry.attributes['position'].count / 3;
     registerCollisionTriangles(segmentId, triangleCount);
     return () => unregisterCollisionTriangles(segmentId);
   }, [segmentId, openFloor, collisionGeometry]);

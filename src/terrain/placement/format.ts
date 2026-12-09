@@ -16,7 +16,7 @@
  * the band, the anchor kind and per-category flags (`PlacementAux`).
  */
 
-import type { TerrainBandId } from '../terrainTile';
+import type { TerrainBandId } from '../terrainTileSample';
 
 // ---------------------------------------------------------------------------
 // Categories and the wire layout

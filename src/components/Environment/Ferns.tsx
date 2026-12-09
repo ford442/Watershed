@@ -5,7 +5,8 @@ import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { isAutumnLike } from '../../configs/biomes';
 import type { BiomeScopedDecorationProps } from './types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
@@ -53,7 +54,7 @@ function buildFernGeometry(): THREE.BufferGeometry {
         geo.translate(0, 0.6, 0);
 
         // Manipulation to taper and bend
-        const positions = geo.attributes.position;
+        const positions = geo.attributes['position'];
         const vertex = new THREE.Vector3();
 
         for (let k = 0; k < positions.count; k++) {
@@ -91,7 +92,7 @@ function buildFernGeometry(): THREE.BufferGeometry {
     const merged = mergeCompatibleGeometries(frondGeos);
 
     // Validate positions before computing normals
-    const pos = merged.attributes.position;
+    const pos = merged.attributes['position'];
     if (pos) {
         for (let i = 0; i < pos.count; i++) {
             if (!isFinite(pos.getX(i)) || !isFinite(pos.getY(i)) || !isFinite(pos.getZ(i))) {

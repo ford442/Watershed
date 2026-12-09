@@ -8,7 +8,7 @@
  */
 
 import type * as THREE from 'three';
-import type { ReachManifest } from './ReachStreamer';
+import type { ReachManifest } from './reachTypes';
 
 export interface FlowMapData {
   data: Float32Array;

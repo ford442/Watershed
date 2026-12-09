@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps, PlacementTransform } from './types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { sinHash } from '../../math/hash';
 
 const hash = (n: number): number => sinHash(n * 9.173);
@@ -16,7 +17,7 @@ function buildCanyonGrass(): THREE.BufferGeometry {
   geo.translate(0, 0.32, 0);
 
   // Vertex color gradient: dusty base, sun-bleached tip
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   const colors = new Float32Array(positions.count * 3);
   const base = new THREE.Color('#a8845a');
   const tip = new THREE.Color('#e0c98a');

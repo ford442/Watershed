@@ -4,7 +4,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeScopedDecorationProps } from './types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { sinHash } from '../../math/hash';
 
 const BASE_COLORS = {
@@ -29,7 +30,7 @@ const buildBlade = (
   const geo = new THREE.PlaneGeometry(width, height, 1, 4);
   geo.translate(0, height / 2, 0);
 
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   const colors = new Float32Array(positions.count * 3);
   const c = new THREE.Color();
 

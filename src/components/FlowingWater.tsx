@@ -157,7 +157,7 @@ export default function FlowingWater({
       publishWaterMaterialBackend(activeBackend, fallbackReason);
 
       // Expose flow field sampler
-      mat.userData.waterFlowField = {
+      mat.userData['waterFlowField'] = {
         waterLevel: WATER_LEVEL,
         flowSpeed: effectiveFlowSpeed,
         sampleAt: (position: THREE.Vector3, time: number) => {

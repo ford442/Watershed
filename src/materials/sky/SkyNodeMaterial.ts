@@ -67,7 +67,7 @@ export function createCloudNodeMaterial(init: CloudUniformInit): MeshBasicNodeMa
     fog: false,
   });
   material.colorNode = colorNode;
-  material.userData.uniforms = {
+  material.userData['uniforms'] = {
     time,
     opacity,
     sunsetBlend,
@@ -76,7 +76,7 @@ export function createCloudNodeMaterial(init: CloudUniformInit): MeshBasicNodeMa
     cloudColorB,
     sunDir2D,
   };
-  material.userData.materialBackend = 'tsl';
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -108,8 +108,8 @@ export function createStarNodeMaterial(init: { uTime?: number; uOpacity: number 
     Discard(core.lessThanEqual(0.001));
     return vec4(vertexColor, core.mul(twinkle).mul(uOpacity));
   })();
-  material.userData.uniforms = { uTime, uOpacity };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { uTime, uOpacity };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -129,8 +129,8 @@ export function createMoonNodeMaterial(phase: number): MeshStandardNodeMaterial 
     return smoothstep(float(-0.15), float(0.15), n.x.sub(uPhase.sub(0.5).mul(2.0)));
   })();
   material.colorNode = vec3(0.81, 0.84, 0.89).mul(mix(float(0.18), float(1.0), terminator));
-  material.userData.uniforms = { uPhase };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { uPhase };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -156,7 +156,7 @@ export function createSkyDomeNodeMaterial(init: SkyDomeInit): MeshBasicNodeMater
     const sun = pow(clamp(dot(dir, normalize(sunDir)), 0, 1), 32);
     return col.add(sunColor.mul(sun).mul(0.65));
   })();
-  material.userData.uniforms = { zenithColor, horizonColor, sunColor, sunDir };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { zenithColor, horizonColor, sunColor, sunDir };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }

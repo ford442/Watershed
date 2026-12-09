@@ -4,7 +4,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps } from './types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
@@ -25,7 +26,7 @@ const paintGradient = (
   minY: number,
   maxY: number,
 ): THREE.BufferGeometry => {
-    const positions = geo.attributes.position;
+    const positions = geo.attributes['position'];
     const colors = new Float32Array(positions.count * 3);
     const span = Math.max(0.0001, maxY - minY);
     const c = new THREE.Color();

@@ -40,6 +40,11 @@ jobs:
       - name: Typecheck (typed surface)
         run: pnpm typecheck
 
+      # A native build tree older than the emcc pin, or a compile database whose flags
+      # differ from emscripten/CMakeLists.txt, fails here (#592); a clean checkout has neither.
+      - name: Typecheck native (build tree + compile database)
+        run: pnpm typecheck:native
+
       # Vitest only strips types, so a test's mocks and fixtures were never
       # checked (#518 E: 47 errors, some of them wrong mock types).
       - name: Typecheck tests

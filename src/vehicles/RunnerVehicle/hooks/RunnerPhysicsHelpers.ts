@@ -389,7 +389,7 @@ function startDodge(args: DodgeAndCollisionArgs, ds: DodgeData): void {
   // Rapier has no simple collision-group toggle on a RigidBody ref, so
   // other systems read this flag. Set in place: the object also holds
   // the physics step's boot latches.
-  bodyUserData(body).isDodging = true;
+  bodyUserData(body)['isDodging'] = true;
 
   gameEvents.emit('vehicle-dodge', undefined);
   gameEvents.emit('vehicle-shake', { vehicle: 'runner', intensity: 0.3, duration: 0.15 });
@@ -431,7 +431,7 @@ function tickDodging(args: DodgeAndCollisionArgs, ds: DodgeData): void {
   if (ds.timer <= 0) {
     ds.state = 'cooldown';
     ds.timer = MOVEMENT.DODGE_COOLDOWN;
-    bodyUserData(body).isDodging = false;
+    bodyUserData(body)['isDodging'] = false;
     args.game.setIsDodging(false);
   }
 }

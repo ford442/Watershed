@@ -23,7 +23,7 @@ describe('sanitizeBed', () => {
   });
 });
 
-const runNative = process.env.WATERSHED_WASM_INTEGRATION === '1' && nativePairOnDisk();
+const runNative = process.env['WATERSHED_WASM_INTEGRATION'] === '1' && nativePairOnDisk();
 
 (runNative ? describe : describe.skip)('commitBed on the native stepper', () => {
   it('a NaN bed cell committed through commitBed never reaches η', async () => {

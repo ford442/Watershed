@@ -98,11 +98,11 @@ export default function PondFog({ segmentCenter, waterLevel = WATER_LEVEL }: Pon
       groundMistRef.current.position.set(segmentCenter.x, waterLevel + 0.08, segmentCenter.z);
       const targetOpacity = isActiveRef.current ? 0.35 + stormBlend * 0.25 : 0;
       const u = materialUniformBag(groundMistMaterial);
-      if (u?.opacity) {
-        u.opacity.value = THREE.MathUtils.lerp(u.opacity.value as number, targetOpacity, 0.04);
+      if (u?.['opacity']) {
+        u['opacity'].value = THREE.MathUtils.lerp(u['opacity'].value as number, targetOpacity, 0.04);
       }
-      if (u?.time) u.time.value = state.clock.elapsedTime;
-      if (u?.tintColor?.value instanceof THREE.Color) u.tintColor.value.copy(baseFogColor);
+      if (u?.['time']) u['time'].value = state.clock.elapsedTime;
+      if (u?.['tintColor']?.value instanceof THREE.Color) u['tintColor'].value.copy(baseFogColor);
     }
   });
 

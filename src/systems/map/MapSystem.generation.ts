@@ -147,12 +147,12 @@ export function calculateSegmentSpawns(
   // Resolve counts. JSON-authored maps use integer decoration counts;
   // procedural fallback uses treeDensity / rockDensity normalized to counts.
   const treeCount =
-    typeof decorations.trees === 'number'
-      ? decorations.trees
+    typeof decorations['trees'] === 'number'
+      ? decorations['trees']
       : Math.round((progression.treeDensity ?? DEFAULT_SEGMENT_PROGRESSION.treeDensity) * 8);
   const rockCount =
-    typeof decorations.rocks === 'number'
-      ? decorations.rocks
+    typeof decorations['rocks'] === 'number'
+      ? decorations['rocks']
       : progression.rockDensity === 'high'
       ? 12
       : progression.rockDensity === 'medium'

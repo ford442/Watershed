@@ -27,10 +27,10 @@ export default function Rainbow({
     const mat = meshRef.current?.material;
     const u = materialUniformBag(mat);
     if (!u) return;
-    if (u.time) u.time.value = state.clock.elapsedTime;
-    if (u.opacity) u.opacity.value = opacity;
-    if (u.sunDirection?.value && typeof (u.sunDirection.value as THREE.Vector3).copy === 'function') {
-      (u.sunDirection.value as THREE.Vector3).copy(sunDirection).normalize();
+    if (u['time']) u['time'].value = state.clock.elapsedTime;
+    if (u['opacity']) u['opacity'].value = opacity;
+    if (u['sunDirection']?.value && typeof (u['sunDirection'].value as THREE.Vector3).copy === 'function') {
+      (u['sunDirection'].value as THREE.Vector3).copy(sunDirection).normalize();
     }
   });
 

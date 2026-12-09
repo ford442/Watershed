@@ -150,9 +150,9 @@ describe('applyRendererQualityUpdate — live quality without a Canvas remount',
     const renderer = fakeRenderer() as FakeRenderer & Record<string, unknown>;
     applyRendererQualityUpdate(renderer, deriveRendererContextOptions('high'));
 
-    expect(renderer.antialias).toBeUndefined();
-    expect(renderer.alpha).toBeUndefined();
-    expect(renderer.failIfMajorPerformanceCaveat).toBeUndefined();
+    expect(renderer['antialias']).toBeUndefined();
+    expect(renderer['alpha']).toBeUndefined();
+    expect(renderer['failIfMajorPerformanceCaveat']).toBeUndefined();
   });
 
   it('tolerates a scene with array materials and material-less objects', () => {

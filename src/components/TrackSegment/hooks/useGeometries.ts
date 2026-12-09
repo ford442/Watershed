@@ -17,7 +17,8 @@ import {
 import { isGlacialBiome } from '../../../configs/TrackBiomes';
 import { peekSimWorkerProxy } from '../../../sim/createSimWorkerProxy';
 import type { SimTileResult } from '../../../sim/simWorkerProtocol';
-import { buildSegmentMeshBuffers, CANYON_VISUAL_SEGMENTS_X, segmentMeshSpec } from '../../../terrain/segmentMeshBuild';
+import { CANYON_VISUAL_SEGMENTS_X, segmentMeshSpec } from '../../../terrain/segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../../../terrain/segmentMeshAssemble';
 import { erodeSegmentMeshes } from '../../../terrain/erosion';
 import { buildSegmentPlacements } from '../../../terrain/placement';
 import {

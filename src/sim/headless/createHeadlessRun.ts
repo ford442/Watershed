@@ -34,8 +34,8 @@ import {
   getActiveConditions,
   getActiveLaunchHour,
   initRunSession,
-  type RunConditions,
 } from '../../systems/journey/runSession';
+import type { RunConditions } from '../../systems/journey/runSessionTypes';
 import { DEFAULT_FORECAST_INPUTS } from '../../constants/forecast';
 import { buildForecastSamples, samplesToForecastByIndex } from '../../systems/map/flowForecast';
 import { resetScoreSystemState } from '../../systems/score/ScoreSystem';

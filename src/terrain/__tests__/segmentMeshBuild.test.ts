@@ -11,15 +11,8 @@ import {
 } from '../../components/TrackSegment/hooks/geometryBuilders';
 import type { ChannelProfileSample } from '../types';
 import { getTrackBiomeProfile } from '../../configs/TrackBiomes';
-import {
-  buildSegmentMeshBuffers,
-  contextFromSpec,
-  curveFromSpec,
-  segmentMeshSpec,
-  segmentMeshTransferables,
-  segmentPathSpec,
-  type GeometryBuffers,
-} from '../segmentMeshBuild';
+import { contextFromSpec, curveFromSpec, segmentMeshSpec, segmentPathSpec, type GeometryBuffers } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers, segmentMeshTransferables } from '../segmentMeshAssemble';
 
 function channel(waterWidth: number, samples = 13): ChannelProfileSample[] {
   return Array.from({ length: samples }, (_, i) => {
@@ -114,7 +107,7 @@ describe('segmentMeshBuild', () => {
     expect(transfer).toContain(canyon.index!.buffer);
 
     const geometry = geometryFromBuffers(canyon)!;
-    expect(geometry.attributes.position.array).toBe(canyon.attributes.position.array);
+    expect(geometry.attributes['position'].array).toBe(canyon.attributes['position'].array);
     expect(geometry.index!.array).toBe(canyon.index);
     expect(geometryFromBuffers(null)).toBeNull();
   });

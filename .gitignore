@@ -8,6 +8,7 @@ package-lock.json
 build/
 build-sourcemaps/
 emscripten/build*/
+emscripten/.clangd
 emscripten/compile_commands.json
 
 # Ephemeral screenshot / diagnostic outputs (repo root)

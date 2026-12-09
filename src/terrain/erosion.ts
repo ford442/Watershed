@@ -175,7 +175,7 @@ export function erosionPlaneIsZero(plane: Float32Array): boolean {
 
 /** A built mesh's position attribute: every builder writes one. */
 function positionsOf(buffers: GeometryBuffers): Float32Array {
-  const position = buffers.attributes.position;
+  const position = buffers.attributes['position'];
   if (!position) throw new Error('erosion: no position');
   return position.array;
 }
@@ -189,11 +189,11 @@ function offsetY(buffers: GeometryBuffers, offsetOf: (vertex: number) => number)
     ...buffers.attributes,
     position: { array: positions, itemSize: 3 },
   };
-  const normal = buffers.attributes.normal;
+  const normal = buffers.attributes['normal'];
   if (normal && buffers.index) {
     const normals = new Float32Array(normal.array.length);
     computeVertexNormals(positions, buffers.index, normals);
-    attributes.normal = { array: normals, itemSize: 3 };
+    attributes['normal'] = { array: normals, itemSize: 3 };
   }
   return { attributes, index: buffers.index };
 }

@@ -65,7 +65,7 @@ export function buildPineconeGeometry(): THREE.BufferGeometry {
     const coneGeo = new THREE.ConeGeometry(0.3, 0.8, 8, 4);
 
     // Modify vertices to create scale-like bumps
-    const positions = coneGeo.attributes.position as THREE.BufferAttribute;
+    const positions = coneGeo.attributes['position'] as THREE.BufferAttribute;
     const vertex = new THREE.Vector3();
 
     for (let i = 0; i < positions.count; i++) {

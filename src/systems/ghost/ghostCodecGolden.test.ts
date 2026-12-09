@@ -76,14 +76,14 @@ function computeGoldens(): Record<string, Digest> {
 
 describe('ghostCodec goldens — meander_run.wsghost', () => {
   const actual = computeGoldens();
-  if (process.env.GOLDENS_PRINT === '1') console.log(JSON.stringify(actual, null, 2));
+  if (process.env['GOLDENS_PRINT'] === '1') console.log(JSON.stringify(actual, null, 2));
 
   it('covers every golden', () => {
     expect(Object.keys(actual).sort()).toEqual(Object.keys(GOLDENS).sort());
   });
 
   it('re-encoding the recorded run gives back its payload', () => {
-    expect(actual.base64).toEqual(actual.payload);
+    expect(actual['base64']).toEqual(actual['payload']);
   });
 
   it.each(Object.keys(GOLDENS))('%s', (key) => {

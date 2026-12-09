@@ -51,11 +51,18 @@
  * renderer registered (`getSessionGpuDevice()`), so there is exactly one
  * GPUDevice per session.
  */
-import sweWgslSource from './swe.wgsl?raw';
 import type { SweEventCall, SweSim, SweStepInput } from './sweSim';
 import { SWE_REST_INFLOW, scrollField, scrollTexels, type SweInflow } from './sweScroll';
 import { SWE_FLOW_CHANNELS } from './sweSurfaceField';
 import { sanitizeBed } from './sweBedGuard';
+import {
+  CLOCK_BYTES,
+  CLOCK_OWED_BYTE,
+  CLOCK_OWED_FLOAT,
+  MAP_MODE_READ,
+  USAGE,
+  createSwePipelines,
+} from './wgslSwePipelines';
 
 const WORKGROUP = 64;
 /** Matches MAX_EVENTS / EventBlock in swe.wgsl. */
@@ -64,42 +71,6 @@ export const WGSL_SWE_MAX_EVENTS_PER_DISPATCH = 32;
 export const WGSL_SWE_MAX_SUBSTEPS = 4;
 const EVENT_STRIDE_FLOATS = 8;
 const PARAMS_BYTES = 80;
-/** `Clock` in swe.wgsl: maxSpeedBits u32 @0, remaining f32 @4, owed f32 @8, pad @12. */
-const CLOCK_BYTES = 16;
-const CLOCK_OWED_BYTE = 8;
-const CLOCK_OWED_FLOAT = CLOCK_OWED_BYTE / 4;
-
-type EntryPoint =
-  | 'add_surface'
-  | 'lift'
-  | 'update'
-  | 'advance_clock'
-  | 'settle_clock'
-  | 'apply_events'
-  | 'pack_surface'
-  | 'scroll';
-const ENTRY_POINTS: readonly EntryPoint[] = [
-  'add_surface',
-  'lift',
-  'update',
-  'advance_clock',
-  'settle_clock',
-  'apply_events',
-  'pack_surface',
-  'scroll',
-];
-
-// WebGPU usage flags as literals: the GPUBufferUsage globals are absent under
-// jsdom / Node, and these values are fixed by the spec.
-const USAGE = {
-  MAP_READ: 0x0001,
-  COPY_SRC: 0x0004,
-  COPY_DST: 0x0008,
-  UNIFORM: 0x0040,
-  STORAGE: 0x0080,
-} as const;
-const SHADER_STAGE_COMPUTE = 0x4;
-const MAP_MODE_READ = 0x0001;
 
 export interface WgslSweSim extends SweSim {
   readonly backend: 'wgsl';
@@ -127,31 +98,7 @@ export async function createWgslSweSim(
   }
   const count = width * height;
 
-  device.pushErrorScope('validation');
-  const module = device.createShaderModule({ label: 'swe.wgsl', code: sweWgslSource });
-  const bindGroupLayout = device.createBindGroupLayout({
-    label: 'swe',
-    entries: [
-      { binding: 0, visibility: SHADER_STAGE_COMPUTE, buffer: { type: 'uniform' } },
-      { binding: 1, visibility: SHADER_STAGE_COMPUTE, buffer: { type: 'storage' } },
-      { binding: 2, visibility: SHADER_STAGE_COMPUTE, buffer: { type: 'storage' } },
-      { binding: 3, visibility: SHADER_STAGE_COMPUTE, buffer: { type: 'storage' } },
-      { binding: 4, visibility: SHADER_STAGE_COMPUTE, buffer: { type: 'uniform' } },
-    ],
-  });
-  const layout = device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] });
-  const pipelines = {} as Record<EntryPoint, GPUComputePipeline>;
-  for (const entryPoint of ENTRY_POINTS) {
-    pipelines[entryPoint] = device.createComputePipeline({
-      label: `swe:${entryPoint}`,
-      layout,
-      compute: { module, entryPoint },
-    });
-  }
-  const validation = await device.popErrorScope();
-  if (validation) {
-    throw new Error(`WgslSweSim: swe.wgsl rejected by the device: ${validation.message}`);
-  }
+  const { bindGroupLayout, pipelines } = await createSwePipelines(device);
 
   const fieldBytes = 4 * count * 4;
   const field = device.createBuffer({

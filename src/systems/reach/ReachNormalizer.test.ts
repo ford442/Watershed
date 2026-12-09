@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { normalizeReachManifest } from './ReachNormalizer';
-import type { ReachManifest, ReachSegment } from './ReachStreamer';
+import type { ReachManifest, ReachSegment } from './reachTypes';
 import { validateReach } from '../../utils/reachValidator';
 import { applyForecastToSegmentParams, FLOW_FORECAST_STATES } from '../map/flowForecast';
 import { getTrackBiomeProfile } from '../../configs/TrackBiomes';

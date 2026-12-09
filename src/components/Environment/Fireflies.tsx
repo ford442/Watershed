@@ -5,7 +5,8 @@ import type { BiomeDecorationProps } from './types';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createFireflyMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/dual/materialUniformBag';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { usePooledPointLights } from '../../rendering/sceneLightPool';
 import { sinHash } from '../../math/hash';
 
@@ -31,7 +32,7 @@ const FIREFLY_POOL: PoolSpec = {
   renderOrder: 1,
   frame: (material, state) => {
     const u = materialUniformBag(material);
-    if (u?.time) u.time.value = state.clock.elapsedTime;
+    if (u?.['time']) u['time'].value = state.clock.elapsedTime;
   },
 };
 
