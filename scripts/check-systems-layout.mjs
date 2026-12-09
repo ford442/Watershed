@@ -15,10 +15,10 @@
  * names from 12 modules for six importers, so every one of them pulled the whole
  * renderer surface into its module graph; importers name the module instead.
  *
- * Module-size ceiling (#559 C): every `src/**\/*.{ts,tsx}` module is counted in
- * lines. Above MODULE_WARN_LINES it prints a warning and passes; above
- * MODULE_FAIL_LINES it fails unless MODULE_SIZE_ALLOWLIST names it with a
- * reason. Tests are not counted — `*.test.*` / `*.spec.*`, `__tests__/`,
+ * Module-size ceiling (#559 C, tightened to one 550-line cap in #608): every
+ * `src/**\/*.{ts,tsx}` module is counted in lines. Above MODULE_FAIL_LINES it
+ * fails unless MODULE_SIZE_ALLOWLIST names it with a reason. Tests are not
+ * counted — `*.test.*` / `*.spec.*`, `__tests__/`,
  * `__mocks__/` — nor are `*.d.ts`: a test file's length is its cases, not a
  * module boundary (createRenderer.test.ts is ~1,000 lines of cases). The
  * allowlist is for output that is not a hand-written module (generated
@@ -67,8 +67,9 @@ if (rootTsx.length > 0) {
 // Module-size ceiling (#559 C)
 // ---------------------------------------------------------------------------
 
-const MODULE_WARN_LINES = 600;
-const MODULE_FAIL_LINES = 900;
+// One hard cap (#608): 900 let nine modules drift to 600-850 lines while the 600-line warning
+// scrolled by in CI output. A module over MODULE_FAIL_LINES fails; there is no warn band.
+const MODULE_FAIL_LINES = 550;
 
 /** Repo-relative path → why it may exceed MODULE_FAIL_LINES. */
 const MODULE_SIZE_ALLOWLIST = new Map([
@@ -129,15 +130,7 @@ if (oversize.length > 0) {
   process.exit(1);
 }
 
-const large = sized.filter(
-  ({ rel, lines }) => lines > MODULE_WARN_LINES && lines <= MODULE_FAIL_LINES && !MODULE_SIZE_ALLOWLIST.has(rel),
-);
-if (large.length > 0) {
-  console.warn(`[systems-layout] warning: modules over ${MODULE_WARN_LINES} lines (fail above ${MODULE_FAIL_LINES}):`);
-  for (const { rel, lines } of large) console.warn(`    - ${rel} (${lines} lines)`);
-}
-
 console.log(
   `[systems-layout] ok — root ts: ${rootTs.join(', ') || '(none)'}; root tsx: (none); no rendering barrel; ` +
-    `modules: ${sized.length} counted, ${large.length} over ${MODULE_WARN_LINES}, none over ${MODULE_FAIL_LINES} outside the allowlist`,
+    `modules: ${sized.length} counted, none over ${MODULE_FAIL_LINES} outside the allowlist`,
 );
