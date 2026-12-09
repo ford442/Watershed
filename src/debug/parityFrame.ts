@@ -6,13 +6,16 @@
  *   - GLSL: `THREE.WebGLRenderer` over three's HalfFloat output buffer, so every
  *     material draws linear HDR and three applies the grade once at the end;
  *   - TSL:  `WebGPURenderer({ forceWebGL: true })` (WebGL2 on the wire), which
- *     applies the same grade at its output.
+ *     applies the same grade at its output, and binds every InstancedMesh's
+ *     matrices as instanced attributes (`shareInstancePrograms`), as a run does —
+ *     the path the pre-instance hooks (materials/tsl/stageHooks.ts) mirror.
  * Frames are read back in the same task as the render, so neither canvas needs a
  * preserved drawing buffer for the read to see the frame.
  */
 import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { DEFAULT_TONE_MAPPING_EXPOSURE } from '../rendering/deriveRendererContextOptions';
+import { shareInstancePrograms } from '../rendering/sharedInstancePrograms';
 
 export const PARITY_WIDTH = 320;
 export const PARITY_HEIGHT = 180;
@@ -56,6 +59,7 @@ export function createGlslParityRenderer(width = PARITY_WIDTH, height = PARITY_H
 export async function createNodeParityRenderer(width = PARITY_WIDTH, height = PARITY_HEIGHT): Promise<WebGPURenderer> {
   const renderer = new WebGPURenderer({ canvas: makeCanvas(width, height), antialias: false, forceWebGL: true });
   await renderer.init();
+  shareInstancePrograms(renderer);
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   applyGrade(renderer);

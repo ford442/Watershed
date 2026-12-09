@@ -2,8 +2,8 @@
  * particleComputeGate.ts — does this session run particles as GPU compute? (#595 A.1)
  *
  * Yes when all of these hold:
- * - the scene builds node materials (`?material=tsl` today; the default once
- *   #594 C lands) — compute needs three's node renderer;
+ * - the scene builds node materials (the default since #609; not the
+ *   `?material=glsl` escape hatch) — compute needs three's node renderer;
  * - that renderer has `compute` (WebGPU, or the WebGL2 node backend's
  *   transform-feedback path) — never `THREE.WebGLRenderer`;
  * - the lazy compute modules are loaded (they ride the node-material chunk,

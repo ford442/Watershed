@@ -10,7 +10,7 @@ Watershed is **Tier B** of the cross-app rollout. Chromashift [#132](https://git
 | Layer | What it is | Device |
 |-------|------------|--------|
 | **Domain hydrology** | WASM SWE (`WaterForceSystem` → `DataTexture`) | CPU WASM. The only live heightfield stepper. |
-| **TSL path** | NodeMaterial shading via `?material=tsl` | Three `WebGPURenderer` with WebGL2 on the wire, or real WebGPU if `?renderer=webgpu` too. **Shading, not a sim.** |
+| **TSL path** | NodeMaterial shading — the default since #609 | Three `WebGPURenderer`: real WebGPU on `?renderer=auto` with a hardware adapter (or `?renderer=webgpu`), WebGL2 on the wire otherwise. **Shading, not a sim.** |
 | **Chores** | `grid-reduce`, `luma-histogram`, `downsample-2d`, `separable-blur` | Adopt the renderer session device when it is native WebGPU; else WASM → JS. |
 
 One sim backend per heightfield. Do not port SWE into chores.

@@ -19,6 +19,7 @@ import { isSoftwareRendererAllowed, parseRendererPreference } from '../rendering
 import { negotiateBootGraphics, type GraphicsCapability } from '../rendering/probeGraphicsCapability';
 import type { RendererPreference } from '../rendering/types';
 import { requestedMaterialBackend, type MaterialBackend } from '../rendering/materialBackend';
+import { pinSessionRendererApiToWebGl2 } from '../rendering/rendererApi';
 import { attachGpuLossHandlers, isGpuLossDebugEnabled, simulateGpuLoss } from '../rendering/gpuLossRecovery';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
 import { useGameStore, useQualityPreset } from '../systems/GameState';
@@ -181,6 +182,10 @@ export function useRendererBoot(graphicsBoot?: GraphicsBoot): RendererBootState 
         // If the tab is reloaded before the GPU comes back, the next boot
         // should know this was a GPU loss, not a slow start.
         recordBootFailure(kind);
+        // The remount after a lost WebGPU device comes up on WebGL2 (`auto`
+        // only): walking straight back into the device that died is how a
+        // driver reset turns into a reload loop.
+        if (kind === 'device-lost') pinSessionRendererApiToWebGl2();
         console.warn(
           kind === 'device-lost'
             ? `[App] WebGPU device lost${detail ? ` (${detail})` : ''} — remounting Canvas`

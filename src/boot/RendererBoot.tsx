@@ -46,6 +46,8 @@ export function RendererBoot({ boot, onCreated, idle = false, children }: Render
               powerPreference: contextOptions.powerPreference,
               contextOptions,
               materialBackend,
+              previousBootFailure: boot.previousFailure?.reason ?? null,
+              captureMode: isVisualCaptureMode(),
             }
           );
         } catch (error) {

@@ -4,21 +4,33 @@
  * Reached through the material hosts (src/materials/{river,canyon}/…), which are
  * what the scene calls; nothing constructs this directly. The default `glsl`
  * backend never loads this module. See docs/reference/RENDERER_CONTRACT.md.
+ *
+ * The node twin of `extendRiverMaterial` (utils/RiverShader.ts), term for term
+ * and stage for stage (#555 A.2): the `map_fragment` replacement is the
+ * `colorNode` (colour × parallax / triplanar texel), the `color_fragment`
+ * additions run on the resolved diffuse colour (`setDiffuseColorPost`, so the
+ * vertex and instance colour sit under them as in GLSL), and the varyings are
+ * RiverShader's own (raw attributes through `modelMatrix`).
  */
 
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
+import type { Node } from 'three/webgpu';
 import {
   float,
   vec2,
   vec3,
+  vec4,
   uniform,
   attribute,
   texture,
   uv,
-  positionWorld,
-  normalWorld,
+  positionGeometry,
+  normalGeometry,
+  modelWorldMatrix,
   cameraPosition,
+  diffuseColor,
+  reference,
   smoothstep,
   mix,
   dot,
@@ -29,13 +41,16 @@ import {
   pow,
   abs,
   step,
-  materialColor,
+  select,
   materialRoughness,
+  varying,
 } from 'three/tsl';
 import { WALL_WATERLINE_Y, SHADERS, ROCK_SHADER } from '../constants/game';
 import { MOSS_HEIGHT_FADE, MOSS_NORMAL_MASK } from './tsl/riverConstants';
 import { fbm2, riverNoise, hash2 } from './tsl/noise';
-import type { FloatNode, FloatUniform } from './tsl/nodeTypes';
+import { copyStandard } from './tsl/copyMaterial';
+import { setDiffuseColorPost } from './tsl/stageHooks';
+import type { FloatNode, FloatUniform, Vec2Node, Vec3Node, Vec4Node } from './tsl/nodeTypes';
 
 const WHITE_TEXTURE = (() => {
   const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
@@ -58,14 +73,81 @@ export interface RiverUniformRefs {
   uWeatherWetness: FloatUniform;
 }
 
-function buildRiverColorNode(
+/**
+ * RiverShader's vertex varyings, as it computes them: from the raw `position` /
+ * `normal` attributes through `modelMatrix` only — no instance matrix, no
+ * displacement (an instanced debris pool shades every instance at its mesh-space
+ * position, as the GLSL does) — and the view direction normalised per vertex.
+ */
+function riverVaryings() {
+  const vertexWorldPos = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
+  const worldPos = varying(vertexWorldPos, 'vRiverWorldPos') as unknown as Vec3Node;
+  const worldNormal = varying(
+    normalize(modelWorldMatrix.mul(vec4(normalGeometry, 0)).xyz),
+    'vRiverWorldNormal',
+  ) as unknown as Vec3Node;
+  const viewDir = varying(normalize(cameraPosition.sub(vertexWorldPos)), 'vRiverViewDir') as unknown as Vec3Node;
+  return { worldPos, worldNormal, viewDir };
+}
+
+/** `map.matrix` (GLSL `mapTransform`), refreshed per object as WebGLMaterials refreshes it. */
+function textureTransform(map: THREE.Texture) {
+  return uniform(map.matrix).onObjectUpdate(() => {
+    if (map.matrixAutoUpdate) map.updateMatrix();
+    return map.matrix;
+  });
+}
+
+/**
+ * The `map_fragment` replacement: the albedo sampled with a cheap parallax
+ * offset off the displacement map, blended toward a raw-`uv2` projection on
+ * high and steep faces. Only with a map (USE_MAP); the triplanar half only
+ * without a light / AO map (they claim `uv2` in GLSL). Returns colour × texel
+ * — what `diffuseColor` holds after `map_fragment` — and the parallax offset,
+ * which the crack noise reads (zero without a map).
+ */
+function buildRiverAlbedo(
+  material: MeshStandardNodeMaterial,
+  enableTriplanar: boolean,
+  heightAboveWater: FloatNode,
+  worldNormal: Vec3Node,
+  viewDir: Vec3Node,
+) {
+  const map = material.map;
+  // Bound to this material, not to whichever one draws: the shadow pass derives
+  // its own NodeMaterial (no `.color`) and runs this graph against it.
+  const color = reference('color', 'color', material) as unknown as Vec3Node;
+  if (!map) {
+    return { albedo: vec4(color, 1) as unknown as Vec4Node, parallaxOffset: vec2(0, 0) as unknown as Vec2Node };
+  }
+
+  const uDisplacementScale = uniform(ROCK_SHADER.DISPLACEMENT_SCALE);
+  const mapUv = varying(textureTransform(map).mul(vec3(uv(map.channel), 1)).xy, 'vRiverMapUv') as unknown as Vec2Node;
+  const dispHeight = texture(material.displacementMap ?? WHITE_TEXTURE, mapUv).r;
+  const parallaxOffset = viewDir.xy.mul(dispHeight).mul(uDisplacementScale) as unknown as Vec2Node;
+  let texel = texture(map, mapUv.add(parallaxOffset)) as unknown as Vec4Node;
+
+  if (enableTriplanar && !material.lightMap && !material.aoMap) {
+    const triplanarSample = texture(map, attribute<'vec2'>('uv2', 'vec2').add(parallaxOffset));
+    const triplanarBlend = smoothstep(float(3), float(12), heightAboveWater);
+    const cliffBlend = pow(float(1).sub(abs(dot(normalize(worldNormal), vec3(0, 1, 0)))), float(1.35));
+    const projectionBlend = clamp(max(triplanarBlend, cliffBlend.mul(0.85)), float(0), float(1));
+    texel = mix(texel, triplanarSample, projectionBlend.mul(0.85)) as unknown as Vec4Node;
+  }
+  return { albedo: vec4(color.mul(texel.rgb), texel.a) as unknown as Vec4Node, parallaxOffset };
+}
+
+/** The `color_fragment` additions, on the resolved diffuse colour (vertex / instance colour included). */
+function buildRiverColorTerms(
   options: Required<RiverMaterialOptions>,
   uniforms: RiverUniformRefs,
-  colorMap: THREE.Texture,
-  displacementTex: THREE.Texture
+  worldPos: Vec3Node,
+  worldNormal: Vec3Node,
+  heightAboveWater: FloatNode,
+  parallaxOffset: Vec2Node,
 ) {
-  const { enableWetness, enableMoss, enableTriplanar } = options;
-  const { uTime, uWaterLevel, uWetnessRange, uWeatherWetness } = uniforms;
+  const { enableWetness, enableMoss } = options;
+  const { uTime, uWetnessRange, uWeatherWetness } = uniforms;
 
   const uMossColor = uniform(new THREE.Color(SHADERS.MOSS_COLOR));
   const uLichenColor = uniform(new THREE.Color(SHADERS.LICHEN_COLOR));
@@ -77,31 +159,8 @@ function buildRiverColorNode(
   const uWarmColor = uniform(new THREE.Color(ROCK_SHADER.WARM_COLOR));
   const uCoolColor = uniform(new THREE.Color(ROCK_SHADER.COOL_COLOR));
   const uColorVariationStrength = uniform(ROCK_SHADER.COLOR_VARIATION_STRENGTH);
-  const uDisplacementScale = uniform(ROCK_SHADER.DISPLACEMENT_SCALE);
-  const uColorMap = texture(colorMap);
-  const dispTex = texture(displacementTex);
 
-  const worldPos = positionWorld;
-  const worldNormal = normalize(normalWorld);
-  const viewDir = normalize(cameraPosition.sub(worldPos));
-  const heightAboveWater = worldPos.y.sub(uWaterLevel);
-
-  const dispHeight = dispTex.sample(uv()).r;
-  const parallaxOffset = viewDir.xy.mul(dispHeight).mul(uDisplacementScale);
-
-  let diffuse = materialColor.rgb;
-
-  if (enableTriplanar) {
-    const uv2Attr = attribute<'vec2'>('uv2', 'vec2');
-    const triplanarSample = uColorMap.sample(uv2Attr.add(parallaxOffset));
-    const triplanarBlend = smoothstep(float(3), float(12), heightAboveWater);
-    const cliffBlend = pow(
-      float(1).sub(abs(dot(worldNormal, vec3(0, 1, 0)))),
-      float(1.35)
-    );
-    const projectionBlend = clamp(max(triplanarBlend, cliffBlend.mul(0.85)), float(0), float(1));
-    diffuse = mix(diffuse, triplanarSample.rgb, projectionBlend.mul(0.85));
-  }
+  let diffuse = diffuseColor.rgb as unknown as Vec3Node;
 
   const macroNoise = fbm2(worldPos.xz.mul(0.01).add(vec2(91, 47)));
   const macroWarm = vec3(1.05, 0.97, 0.9);
@@ -116,10 +175,9 @@ function buildRiverColorNode(
   diffuse = diffuse.mul(float(1).sub(shadowPocket.mul(0.55)));
 
   const veinNoise = fbm2(worldPos.xz.mul(0.5).add(vec2(worldPos.y.mul(0.3).add(33), float(-19))));
-  const vein = float(1)
-    .sub(abs(veinNoise.mul(2).sub(1)))
-    .mul(smoothstep(float(0.96), float(0.99), veinNoise))
-    .mul(smoothstep(float(0.3), float(0.55), macroNoise));
+  const vein = smoothstep(float(0.96), float(0.99), float(1).sub(abs(veinNoise.mul(2).sub(1)))).mul(
+    smoothstep(float(0.3), float(0.55), macroNoise),
+  );
   const veinColor = mix(vec3(0.92, 0.8, 0.5), vec3(0.85, 0.92, 0.95), step(float(0.5), macroNoise));
   diffuse = mix(diffuse, veinColor, vein.mul(0.85));
 
@@ -157,11 +215,11 @@ function buildRiverColorNode(
     const normalFactor = smoothstep(
       float(MOSS_NORMAL_MASK.low),
       float(MOSS_NORMAL_MASK.high),
-      dot(worldNormal, vec3(0, 1, 0))
+      dot(normalize(worldNormal), vec3(0, 1, 0))
     );
     const mossIntensity = intensity.mul(mossHeightFade).mul(normalFactor);
-    const mossActive = step(float(0.08), maskMax);
-    diffuse = mix(diffuse, growthColor, mossIntensity.mul(mossActive));
+    // GLSL: `if (max(vMossMask, vHighWaterMask) > 0.08)`.
+    diffuse = select(maskMax.greaterThan(0.08), mix(diffuse, growthColor, mossIntensity), diffuse);
   }
 
   if (enableWetness) {
@@ -172,7 +230,8 @@ function buildRiverColorNode(
       float(1).sub(smoothstep(float(0), wetRange.mul(1.5), heightAboveWater))
     );
     const combinedWetness = clamp(baseWetness.add(weatherWetnessFactor), float(0), float(1));
-    const wetDarken = float(1).sub(combinedWetness.mul(1 - ROCK_SHADER.WETNESS_DARKEN));
+    // RiverShader bakes `(1 - WETNESS_DARKEN).toFixed(2)` into its source.
+    const wetDarken = float(1).sub(combinedWetness.mul(Number((1 - ROCK_SHADER.WETNESS_DARKEN).toFixed(2))));
     diffuse = diffuse.mul(wetDarken);
   }
 
@@ -197,17 +256,11 @@ function buildRiverColorNode(
     diffuse = diffuse.mul(float(1).sub(clamp(highWaterMaskAttr, float(0), float(1)).mul(0.08)));
   }
 
-  return { color: diffuse, heightAboveWater, uWetnessRange, uWeatherWetness };
+  return diffuse;
 }
 
-function buildRiverRoughnessNode(
-  heightAboveWater: FloatNode,
-  uWetnessRange: FloatUniform,
-  uWeatherWetness: FloatUniform,
-  enableWetness: boolean
-) {
-  if (!enableWetness) return undefined;
-
+/** The `roughnessmap_fragment` addition — injected whatever `enableWetness` says, as in GLSL. */
+function buildRiverRoughnessNode(heightAboveWater: FloatNode, uWetnessRange: FloatUniform, uWeatherWetness: FloatUniform) {
   const baseWetnessR = float(1).sub(smoothstep(float(0), uWetnessRange, heightAboveWater));
   const weatherWetnessR = uWeatherWetness.mul(
     float(1).sub(smoothstep(float(0), uWetnessRange.mul(1.5), heightAboveWater))
@@ -216,10 +269,8 @@ function buildRiverRoughnessNode(
   return materialRoughness.mul(float(1).sub(combinedWetnessR.mul(0.35)));
 }
 
-export function createRiverNodeMaterial(
-  parameters: THREE.MeshStandardMaterialParameters = {},
-  options: RiverMaterialOptions = {}
-): MeshStandardNodeMaterial {
+/** Give a standard node material RiverShader's graph (`extendRiverMaterial`, term for term). */
+function applyRiverGraph(material: MeshStandardNodeMaterial, options: RiverMaterialOptions): MeshStandardNodeMaterial {
   const {
     enableWetness = true,
     enableMoss = true,
@@ -228,79 +279,48 @@ export function createRiverNodeMaterial(
     wetnessRange = 4.0,
   } = options;
 
-  const colorMap = parameters.map || WHITE_TEXTURE;
-  const displacementTex = parameters.displacementMap || WHITE_TEXTURE;
-
   const uTime = uniform(0);
   const uWaterLevel = uniform(waterLevel);
   const uWetnessRange = uniform(wetnessRange);
   const uWeatherWetness = uniform(0);
-
   const uniforms: RiverUniformRefs = { uTime, uWaterLevel, uWetnessRange, uWeatherWetness };
 
-  const { color, heightAboveWater } = buildRiverColorNode(
-    { enableWetness, enableMoss, enableTriplanar, waterLevel, wetnessRange },
-    uniforms,
-    colorMap,
-    displacementTex
+  const { worldPos, worldNormal, viewDir } = riverVaryings();
+  const heightAboveWater = worldPos.y.sub(uWaterLevel);
+
+  const { albedo, parallaxOffset } = buildRiverAlbedo(material, enableTriplanar, heightAboveWater, worldNormal, viewDir);
+  material.colorNode = albedo;
+  setDiffuseColorPost(
+    material,
+    buildRiverColorTerms(
+      { enableWetness, enableMoss, enableTriplanar, waterLevel, wetnessRange },
+      uniforms,
+      worldPos,
+      worldNormal,
+      heightAboveWater,
+      parallaxOffset,
+    ) as unknown as Node,
   );
-
-  const textureProps: Partial<THREE.MeshStandardMaterialParameters> = {};
-  if (parameters.map) textureProps.map = parameters.map;
-  if (parameters.normalMap) textureProps.normalMap = parameters.normalMap;
-  if (parameters.roughnessMap) textureProps.roughnessMap = parameters.roughnessMap;
-  if (parameters.aoMap) textureProps.aoMap = parameters.aoMap;
-  if (parameters.displacementMap) textureProps.displacementMap = parameters.displacementMap;
-
-  const material = new MeshStandardNodeMaterial({
-    roughness: parameters.roughness ?? 0.9,
-    metalness: parameters.metalness ?? 0.1,
-    color: parameters.color,
-    vertexColors: parameters.vertexColors,
-    side: parameters.side,
-    transparent: parameters.transparent,
-    opacity: parameters.opacity,
-    ...textureProps,
-  });
-
-  material.colorNode = color;
-  const roughnessNode = buildRiverRoughnessNode(
-    heightAboveWater,
-    uWetnessRange,
-    uWeatherWetness,
-    enableWetness
-  );
-  if (roughnessNode) {
-    material.roughnessNode = roughnessNode;
-  }
+  material.roughnessNode = buildRiverRoughnessNode(heightAboveWater, uWetnessRange, uWeatherWetness);
 
   material.userData['riverUniforms'] = uniforms;
   material.userData['riverShader'] = { waterLevel, wetnessRange, time: 0 };
-
   return material;
 }
 
+export function createRiverNodeMaterial(
+  parameters: THREE.MeshStandardMaterialParameters = {},
+  options: RiverMaterialOptions = {}
+): MeshStandardNodeMaterial {
+  return applyRiverGraph(new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.1, ...parameters }), options);
+}
+
+/** The node twin of `extendRiverMaterial(source)`: every property of the source, plus the graph. */
 export function copyStandardPropsToRiverMaterial(
   source: THREE.MeshStandardMaterial,
   options: RiverMaterialOptions = {}
 ): MeshStandardNodeMaterial {
-  return createRiverNodeMaterial(
-    {
-      map: source.map ?? undefined,
-      normalMap: source.normalMap ?? undefined,
-      roughnessMap: source.roughnessMap ?? undefined,
-      aoMap: source.aoMap ?? undefined,
-      displacementMap: source.displacementMap ?? undefined,
-      color: source.color?.clone(),
-      roughness: source.roughness,
-      metalness: source.metalness,
-      vertexColors: source.vertexColors,
-      side: source.side,
-      transparent: source.transparent,
-      opacity: source.opacity,
-    },
-    options
-  );
+  return applyRiverGraph(copyStandard(source), options);
 }
 
 export function updateRiverNodeMaterial(

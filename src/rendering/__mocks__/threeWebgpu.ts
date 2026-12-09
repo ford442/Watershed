@@ -180,8 +180,15 @@ function createNode(label = 'node', seed?: unknown): any {
 }
 
 // TSL-like node factory exports used by RiverNodeMaterial.ts and its helpers.
+/** What a no-input `Fn` is handed in place of r185's NodeBuilder: a geometry with every attribute. */
+const STUB_NODE_BUILDER = { geometry: { hasAttribute: () => true }, object: {} };
+
 export function Fn(builder: any) {
-  return (...args: any[]) => (typeof builder === 'function' ? builder(args) : builder);
+  return (...args: any[]) => {
+    if (typeof builder !== 'function') return builder;
+    // r185 calls a no-input Fn with the NodeBuilder (`Fn((builder) => …)()`), others with their inputs.
+    return args.length === 0 && builder.length === 1 ? builder(STUB_NODE_BUILDER) : builder(args);
+  };
 }
 export const float = createNode('float');
 export const vec2 = createNode('vec2');
@@ -231,6 +238,37 @@ export const modelViewMatrix = createNode('modelViewMatrix');
 export const modelWorldMatrixInverse = createNode('modelWorldMatrixInverse');
 export const select = createNode('select');
 export const distance = createNode('distance');
+// #555 A.2 parity residue: the foliage / critter twins' stage hooks (materials/tsl/stageHooks.ts).
+export const atan = createNode('atan');
+export const buffer = createNode('buffer');
+export const diffuseColor = createNode('diffuseColor');
+export const instanceIndex = createNode('instanceIndex');
+export const instancedBufferAttribute = createNode('instancedBufferAttribute');
+export const instancedDynamicBufferAttribute = createNode('instancedDynamicBufferAttribute');
+export const mat4 = createNode('mat4');
+export const materialEmissive = createNode('materialEmissive');
+export const materialOpacity = createNode('materialOpacity');
+export const normalLocal = createNode('normalLocal');
+export const normalViewGeometry = createNode('normalViewGeometry');
+export const normalWorldGeometry = createNode('normalWorldGeometry');
+export const positionPrevious = createNode('positionPrevious');
+export const positionView = createNode('positionView');
+export const property = createNode('property');
+export const storage = createNode('storage');
+export const subBuild = createNode('subBuild');
+export const transformNormal = createNode('transformNormal');
+// …and the river / canyon twins' GLSL-faithful varyings.
+export const reference = createNode('reference');
+export const normalGeometry = createNode('normalGeometry');
+// …and the moon twin's terminator on the final fragment.
+export const output = createNode('output');
+export const transformNormalToView = createNode('transformNormalToView');
+/** The `TSL` namespace `three/webgpu` exports, for the members `three/tsl` does not re-export. */
+export const TSL = {
+  instanceColor: createNode('instanceColor'),
+  OnFrameUpdate: createNode('OnFrameUpdate'),
+  OnObjectUpdate: createNode('OnObjectUpdate'),
+};
 
 /**
  * Light node classes. Real `three/webgpu` exports these; the node light bridge

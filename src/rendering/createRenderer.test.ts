@@ -27,6 +27,25 @@ import { createCanyonMaterial } from '../materials/CanyonMaterial';
 import { createRiverNodeMaterial } from '../materials/RiverNodeMaterial';
 import { createWaterMaterial } from '../materials/water/createWaterMaterial';
 import { getRendererDiagnostics } from './rendererState';
+import { resetSessionRendererApi } from './rendererApi';
+import { readGlslEscapeHatch, resetGlslEscapeHatchSession } from './glslEscapeHatch';
+import { resetStoreForTests } from '../systems/persistence/store';
+
+/**
+ * jsdom has no `navigator.gpu`. Native WebGPU tests install one whose adapter
+ * is hardware (or whatever the test asks for); the test double's
+ * WebGPURenderer then reports a WebGPU backend for `forceWebGL: false`.
+ */
+function installNavigatorGpu(adapter: unknown = { info: { isFallbackAdapter: false } }) {
+  Object.defineProperty(navigator, 'gpu', {
+    configurable: true,
+    value: { requestAdapter: () => Promise.resolve(adapter) },
+  });
+}
+
+function removeNavigatorGpu() {
+  Reflect.deleteProperty(navigator, 'gpu');
+}
 
 vi.mock('./rendererConfig', () => ({
   persistRendererPreference: vi.fn(),
@@ -35,6 +54,9 @@ vi.mock('./rendererConfig', () => ({
 // A fallback pins the session to glsl; one test's fallback must not leak.
 afterEach(() => {
   resetSessionMaterialBackend();
+  resetSessionRendererApi();
+  resetGlslEscapeHatchSession();
+  removeNavigatorGpu();
 });
 
 // ---------------------------------------------------------------------------
@@ -326,7 +348,7 @@ describe('createGameRenderer', () => {
   const canvasProps = { canvas: document.createElement('canvas') };
 
   it('builds the GLSL renderer with three\'s HDR output, which the post chain\'s setEffects needs (#534 E)', async () => {
-    const renderer = await createGameRenderer(canvasProps, { preference: 'webgl' });
+    const renderer = await createGameRenderer(canvasProps, { preference: 'webgl', materialBackend: 'glsl' });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     // r185 logs "setEffects() requires outputBufferType set to HalfFloatType" otherwise.
     renderer.setEffects([]);
@@ -335,20 +357,21 @@ describe('createGameRenderer', () => {
     renderer.dispose();
   });
 
-  it('returns WebGLRenderer when preference is webgl', async () => {
-    const renderer = await createGameRenderer(canvasProps, { preference: 'webgl' });
+  it('returns WebGLRenderer on the GLSL escape hatch', async () => {
+    const renderer = await createGameRenderer(canvasProps, { preference: 'webgl', materialBackend: 'glsl' });
     expect(brandOf(renderer).isWebGLRenderer).toBe(true);
     expect(brandOf(renderer).isWebGPURenderer).toBeFalsy();
     renderer.dispose();
   });
 
-  it('falls back to WebGLRenderer when preference is webgpu (legacy materials)', async () => {
+  it('ignores ?renderer=webgpu on GLSL, without persisting webgl over it (#609)', async () => {
+    const { persistRendererPreference } = await import('./rendererConfig');
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const renderer = await createGameRenderer(canvasProps, { preference: 'webgpu' });
+    installNavigatorGpu();
+    const renderer = await createGameRenderer(canvasProps, { preference: 'webgpu', materialBackend: 'glsl' });
     expect(brandOf(renderer).isWebGLRenderer).toBe(true);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Legacy GLSL materials are incompatible with WebGPURenderer')
-    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('ignored on the GLSL material backend'));
+    expect(persistRendererPreference).not.toHaveBeenCalled();
     warnSpy.mockRestore();
     renderer.dispose();
   });
@@ -522,13 +545,13 @@ describe('createGameRenderer legacy material pipeline guard', () => {
    * setupLightsNode, "Cannot read properties of undefined (reading 'replace')"
    * during shader compile).
    *
-   * This test locks the current contract: on the DEFAULT material backend,
-   * createGameRenderer MUST return a THREE.WebGLRenderer for both 'webgl' and
-   * 'webgpu' preferences, and the production materials MUST be preparable against
+   * This test locks the escape-hatch contract (#609): on the GLSL material
+   * backend, createGameRenderer MUST return a THREE.WebGLRenderer for every
+   * renderer preference, and the legacy materials MUST be preparable against
    * that renderer without throwing a NodeMaterial-incompatibility error.
    *
-   * `materialBackend: 'tsl'` (#256 path A) is the one sanctioned exception and is
-   * covered by its own block below — legacy GLSL materials never travel that path.
+   * The default (`tsl`) is covered by its own block below — legacy GLSL
+   * materials never travel that path.
    */
 
   function createSceneWithMaterials(materials: THREE.Material[]) {
@@ -564,11 +587,11 @@ describe('createGameRenderer legacy material pipeline guard', () => {
     return { riverMaterial, canyonMaterial, riverNodeMaterial };
   }
 
-  describe.each(['webgl', 'webgpu'] as const)('preference: %s', (preference) => {
+  describe.each(['auto', 'webgl', 'webgpu'] as const)('preference: %s', (preference) => {
     it('returns a THREE.WebGLRenderer (not WebGPURenderer)', async () => {
       const renderer = await createGameRenderer(
         { canvas: document.createElement('canvas') },
-        { preference }
+        { preference, materialBackend: 'glsl' }
       );
 
       expect(brandOf(renderer).isWebGLRenderer).toBe(true);
@@ -580,7 +603,7 @@ describe('createGameRenderer legacy material pipeline guard', () => {
     it('compiles legacy GLSL materials without NodeMaterial-incompatibility error', async () => {
       const renderer = await createGameRenderer(
         { canvas: document.createElement('canvas') },
-        { preference }
+        { preference, materialBackend: 'glsl' }
       );
 
       const materials = buildProductionMaterials();
@@ -602,24 +625,139 @@ describe('createGameRenderer legacy material pipeline guard', () => {
 
 describe('createGameRenderer material backend routing (#256 path A)', () => {
   /**
-   * Path A contract. Two rules, both of which the migration depends on:
+   * #609 contract:
    *
-   *   1. Omitting `materialBackend` (production) is byte-identical to today —
-   *      a classic WebGLRenderer, no node pipeline anywhere near it.
-   *   2. `materialBackend: 'tsl'` opts into the node renderer, with a WebGL2
-   *      backend unless `?renderer=webgpu` also asks for native WebGPU — which
-   *      is allowed only while `canEnableNativeWebgpu()` holds (epic #434).
+   *   1. Omitting `materialBackend` builds the node renderer (WebGPURenderer).
+   *   2. Its graphics API comes from `decideRendererApi`: native WebGPU for
+   *      `auto` on a hardware adapter or for `?renderer=webgpu`, WebGL2 for
+   *      `?renderer=webgl` — and native only while `canEnableNativeWebgpu()`.
+   *   3. `materialBackend: 'glsl'` is the escape hatch: classic WebGLRenderer,
+   *      counted unless the surface is a tool.
    */
 
-  it('defaults to the classic WebGLRenderer when no backend is given', async () => {
+  beforeEach(() => {
+    resetStoreForTests();
+    localStorage.clear();
+  });
+
+  it('defaults to the node renderer when no backend is given (#609)', async () => {
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
       { preference: 'webgl' }
     );
 
-    expect(brandOf(renderer).isWebGLRenderer).toBe(true);
-    expect(brandOf(renderer).isWebGPURenderer).toBeFalsy();
+    expect(brandOf(renderer).isWebGPURenderer).toBe(true);
+    expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(false);
     renderer.dispose();
+  });
+
+  it('picks native WebGPU on auto when the adapter probe passes', async () => {
+    installNavigatorGpu();
+    const renderer = await createGameRenderer({ canvas: document.createElement('canvas') }, { preference: 'auto' });
+
+    expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(true);
+    expect(getRendererDiagnostics().rendererApiReason).toBe('auto-webgpu');
+    renderer.dispose();
+  });
+
+  it.each([
+    ['no navigator.gpu', () => removeNavigatorGpu(), {}, 'auto-no-gpu'],
+    ['a software adapter', () => installNavigatorGpu({ info: { isFallbackAdapter: true } }), {}, 'auto-fallback-adapter'],
+    ['no adapter', () => installNavigatorGpu(null), {}, 'auto-no-adapter'],
+    ['a previous context loss', () => installNavigatorGpu(), { previousBootFailure: 'context-lost' as const }, 'auto-previous-failure'],
+    ['a capture run', () => installNavigatorGpu(), { captureMode: true }, 'auto-capture'],
+  ])('keeps auto on WebGL2 with %s', async (_label, arrange, extra, reason) => {
+    arrange();
+    const renderer = await createGameRenderer(
+      { canvas: document.createElement('canvas') },
+      { preference: 'auto', ...extra }
+    );
+
+    expect(brandOf(renderer).isWebGPURenderer).toBe(true);
+    expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(false);
+    expect(getRendererDiagnostics().rendererApiReason).toBe(reason);
+    renderer.dispose();
+  });
+
+  it('counts a game GLSL boot once per session, and never a tool Canvas', async () => {
+    const tool = await createGameRenderer(
+      { canvas: document.createElement('canvas') },
+      { preference: 'webgl', materialBackend: 'glsl', surface: 'tool' }
+    );
+    expect(readGlslEscapeHatch().total).toBe(0);
+    tool.dispose();
+
+    for (let i = 0; i < 2; i++) {
+      const game = await createGameRenderer(
+        { canvas: document.createElement('canvas') },
+        { preference: 'webgl', materialBackend: 'glsl' }
+      );
+      game.dispose();
+    }
+    const tally = readGlslEscapeHatch();
+    expect(tally.total).toBe(1);
+    // jsdom has no WebGL2RenderingContext: the requested decision is `unsupported`.
+    expect(tally.lastReason).toBe('unsupported');
+  });
+
+  it('counts a GLSL backend handed in under ?material=tsl as the stored choice', async () => {
+    // The debug panel's GLSL pick, with the URL still asking for TSL, on a
+    // browser that could run the node renderer (jsdom has no WebGL2 class).
+    window.history.replaceState(null, '', '/?material=tsl');
+    vi.stubGlobal('WebGL2RenderingContext', class {});
+    try {
+      const renderer = await createGameRenderer(
+        { canvas: document.createElement('canvas') },
+        { preference: 'webgl', materialBackend: 'glsl' }
+      );
+      renderer.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, '', '/');
+    }
+    expect(readGlslEscapeHatch().lastReason).toBe('stored-glsl');
+  });
+
+  it('leaves the game diagnostics alone when a tool Canvas builds GLSL', async () => {
+    const game = await createGameRenderer({ canvas: document.createElement('canvas') }, { preference: 'webgl' });
+    expect(getRendererDiagnostics().materialBackend).toBe('tsl');
+    const reason = getRendererDiagnostics().rendererApiReason;
+
+    const tool = await createGameRenderer(
+      { canvas: document.createElement('canvas') },
+      { preference: 'webgl', materialBackend: 'glsl', surface: 'tool' }
+    );
+    expect(getRendererDiagnostics().materialBackend).toBe('tsl');
+    expect(getRendererDiagnostics().rendererApiReason).toBe(reason);
+    tool.dispose();
+    game.dispose();
+  });
+
+  it("turns reversed-Z back off when three's own WebGL2 fallback takes the native rung", async () => {
+    installNavigatorGpu();
+    const setReversedDepth = vi.fn();
+    const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
+      WebGPURenderer: { prototype: { init(): Promise<void> } };
+    };
+    // What r185 does when WebGPU fails inside init(): a WebGLBackend built from
+    // the same parameters, which applies reversedDepthBuffer via EXT_clip_control.
+    const initSpy = vi.spyOn(WebGPURenderer.prototype, 'init').mockImplementationOnce(async function (this: object) {
+      Object.assign(this, {
+        reversedDepthBuffer: true,
+        backend: { isWebGPUBackend: false, isWebGLBackend: true, state: { setReversedDepth } },
+      });
+    });
+    try {
+      const renderer = await createGameRenderer(
+        { canvas: document.createElement('canvas') },
+        { preference: 'webgpu', materialBackend: 'tsl' }
+      );
+      expect((renderer as GameRenderer & { reversedDepthBuffer?: boolean }).reversedDepthBuffer).toBe(false);
+      expect(setReversedDepth).toHaveBeenCalledWith(false);
+      renderer.dispose();
+    } finally {
+      initSpy.mockRestore();
+    }
   });
 
   it('keeps the classic renderer for an explicit glsl backend', async () => {
@@ -656,6 +794,7 @@ describe('createGameRenderer material backend routing (#256 path A)', () => {
   });
 
   it('negotiates native WebGPU for tsl + webgpu once the gate is open (epic #434 C)', async () => {
+    installNavigatorGpu();
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
       { preference: 'webgpu', materialBackend: 'tsl' }
@@ -668,8 +807,9 @@ describe('createGameRenderer material backend routing (#256 path A)', () => {
   });
 
   it('keeps a WebGL2 backend for tsl + webgpu if the native gate closes again', async () => {
+    installNavigatorGpu();
     const gate = await import('./nativeWebgpuGate');
-    const spy = vi.spyOn(gate, 'mustForceWebGLForNodeRenderer').mockReturnValue(true);
+    const spy = vi.spyOn(gate, 'canEnableNativeWebgpu').mockReturnValue(false);
     try {
       const renderer = await createGameRenderer(
         { canvas: document.createElement('canvas') },
@@ -958,7 +1098,8 @@ describe('node renderer honors the boot graphics contract', () => {
     warnSpy.mockRestore();
   });
 
-  it('configures native WebGPU explicitly: premultiplied alpha, adapter power preference', async () => {
+  it('configures native WebGPU explicitly: premultiplied alpha, adapter power preference, reversed-Z', async () => {
+    installNavigatorGpu();
     const canvas = document.createElement('canvas');
     const renderer = await createGameRenderer({ canvas }, {
       preference: 'webgpu',
@@ -975,6 +1116,7 @@ describe('node renderer honors the boot graphics contract', () => {
       powerPreference: 'high-performance',
       forceWebGL: false,
       trackTimestamp: true,
+      reversedDepthBuffer: true,
     });
     // Premultiplied canvas, opaque clear — what WebGLBackground does on WebGL.
     expect(renderer.getClearAlpha()).toBe(1);

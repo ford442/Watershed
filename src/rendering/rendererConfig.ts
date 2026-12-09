@@ -3,22 +3,27 @@ import { currentSearch, editQuery } from '../config/queryFlags';
 import { STORE_KEYS, storeGet, storeSet } from '../systems/persistence/store';
 
 const STORAGE_KEY = STORE_KEYS.rendererPreference;
-// NOTE: 'webgpu' is accepted as a preference but currently results in a WebGL2
-// fallback. The live renderer is WebGL-only; see docs/reference/RENDERER_CONTRACT.md.
+export function isRendererPreference(value: unknown): value is RendererPreference {
+  return value === 'auto' || value === 'webgl' || value === 'webgpu';
+}
 
+/**
+ * `?renderer=` → the debug panel's stored choice → `auto`.
+ *
+ * `auto` lets `rendererApi.ts` pick native WebGPU or WebGL2 per machine;
+ * `webgl` forces the WebGL2 backend, `webgpu` asks for native WebGPU even past
+ * the auto heuristics (three still falls back to WebGL2 with no adapter).
+ */
 export function parseRendererPreference(search = currentSearch()): RendererPreference {
   const raw = new URLSearchParams(search).get('renderer');
-  if (raw === 'webgl' || raw === 'webgpu') return raw;
+  if (isRendererPreference(raw)) return raw;
 
   if (typeof window !== 'undefined') {
     const stored = storeGet(STORAGE_KEY);
-    if (stored === 'webgl' || stored === 'webgpu') return stored;
+    if (isRendererPreference(stored)) return stored;
   }
 
-  // Default: WebGL2 — the only live renderer. The 'webgpu' preference is a no-op
-  // fallback to WebGL2 today; it exists only for the future #256 path A migration.
-  // See docs/reference/RENDERER_CONTRACT.md.
-  return 'webgl';
+  return 'auto';
 }
 
 export function syncRendererPreferenceToUrl(preference: RendererPreference): void {

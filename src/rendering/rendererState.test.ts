@@ -25,7 +25,7 @@ describe('rendererState', () => {
 
   it('formats renderer display names', () => {
     expect(getRendererDisplayName('webgpu', 'webgpu')).toBe('WebGPURenderer');
-    expect(getRendererDisplayName('webgpu', 'webgl2-fallback')).toBe('WebGPURenderer (WebGL2 fallback)');
+    expect(getRendererDisplayName('webgpu', 'webgl2-fallback')).toBe('WebGPURenderer (WebGL2 backend)');
     expect(getRendererDisplayName('webgl', 'webgl')).toBe('WebGLRenderer');
   });
 });

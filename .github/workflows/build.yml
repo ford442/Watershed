@@ -193,14 +193,15 @@ jobs:
       - name: Perf budgets
         run: pnpm test:perf
 
-  # Headless WebGL visual smoke (SwiftShader), GLSL backend. Required: a
+  # Headless WebGL visual smoke (SwiftShader), default boot: node materials
+  # (TSL) on WebGPURenderer's WebGL2 backend (#609). Required: a
   # best-effort shot's pixel diff is informational (SwiftShader in-run frames
   # vary), but the harness fails on the required start-menu shot, a missing
   # baseline, a native module fetched twice, or hard page errors (#518 C).
   # The TSL pass, a11y and the parity / warm-up reports used to run after it
   # in this job (~24 min); each is its own job now, on the same artifact.
   visual-smoke:
-    name: Visual smoke (WebGL)
+    name: Visual smoke (TSL default)
     needs: build-without-emscripten
     runs-on: ubuntu-latest
     env:
@@ -228,11 +229,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # #555 A.1: the node material path, gated like the default one. Same shots
-  # against the `__material-tsl` baselines committed beside the GLSL ones
-  # (verification/baselines/visual-smoke/README.md).
-  visual-smoke-tsl:
-    name: Visual smoke (?material=tsl)
+  # #609: the one-release GLSL escape hatch, gated like the default until it
+  # is deleted. Same shots against the `__material-glsl` baselines committed
+  # beside the default ones (verification/baselines/visual-smoke/README.md).
+  visual-smoke-glsl:
+    name: Visual smoke (?material=glsl escape hatch)
     needs: build-without-emscripten
     runs-on: ubuntu-latest
     env:
@@ -245,17 +246,17 @@ jobs:
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
-      - name: Run visual smoke harness (?material=tsl)
+      - name: Run visual smoke harness (?material=glsl)
         env:
           VISUAL_BOOT_RETRIES: "2"
-        run: pnpm test:visual-smoke:tsl
+        run: pnpm test:visual-smoke:glsl
         timeout-minutes: 25
 
       - name: Upload visual-smoke artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: visual-smoke-tsl-output
+          name: visual-smoke-glsl-output
           path: verification/output/visual-smoke/
           if-no-files-found: warn
           retention-days: 14

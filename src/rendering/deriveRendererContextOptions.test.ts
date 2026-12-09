@@ -5,7 +5,6 @@ import {
   DESYNCHRONIZED_ENABLED,
   EDITOR_ENVELOPE,
   EDITOR_QUALITY_PRESET,
-  LOGARITHMIC_DEPTH_BUFFER_ENABLED,
   ULTRA_DPR_CEILING,
   canvasDprRange,
   deriveEditorContextOptions,
@@ -104,9 +103,6 @@ describe('deriveRendererContextOptions', () => {
     expect(deriveRendererContextOptions('ultra', { devicePixelRatio: 3 }).shadowMapSize).toBe(4096);
   });
 
-  it('keeps logarithmic depth disabled (evaluated, deferred)', () => {
-    expect(LOGARITHMIC_DEPTH_BUFFER_ENABLED).toBe(false);
-  });
 });
 
 describe('the boot-negotiated envelope owns every creation attribute', () => {
@@ -234,7 +230,6 @@ describe('pinned context attributes', () => {
       stencil: false,
       failIfMajorPerformanceCaveat: true,
       powerPreference: 'high-performance',
-      logarithmicDepthBuffer: false,
     });
   });
 

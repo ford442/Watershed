@@ -1,60 +1,61 @@
 # Watershed Renderer ↔ Material Contract
 
-## Current Invariant
+## Current Invariant (#609)
 
-**On the default material backend, `createGameRenderer()` always returns `THREE.WebGLRenderer`.**
+**On the default material backend (`tsl`), `createGameRenderer()` returns three's `WebGPURenderer`.** One creation path: native WebGPU where `decideRendererApi` (`src/rendering/rendererApi.ts`) picks it, its WebGL2 backend (`forceWebGL: true`, with the context the boot probe proved) otherwise.
 
-The `webgpu` renderer preference remains a *deliberate no-op fallback* to `WebGLRenderer` on the default (`glsl`) material backend. Residual GLSL construction sites are listed in `scripts/glsl-hosts-allowlist.json`.
+| `?renderer=` | Graphics API |
+|---|---|
+| `auto` (default) | Native WebGPU when the previous boot of the tab did not fail (`bootCrashGuard`), no device was lost earlier in the session, this is not a capture run, and `navigator.gpu.requestAdapter()` answers within 1.5 s with a hardware adapter (`isFallbackAdapter` false). WebGL2 otherwise. |
+| `webgpu` | Native WebGPU whenever `navigator.gpu` exists (three still falls back to WebGL2 with no adapter). |
+| `webgl` | WebGL2 backend. |
 
-Live GLSL-only leftovers: **none** (`maxResidual: 0` since epic #434 B2).
+The fallback ladder runs one rung at a time, each only when the one above cannot start: **native WebGPU → `WebGPURenderer` on WebGL2 → `THREE.WebGLRenderer` + GLSL.** The last rung pins the session to `glsl` (`renderer-fallback`) before any material host resolves, and remounts if a host already built TSL (`MaterialBackendFallbackError`).
 
-Post-processing (`PostProcessingPipeline.tsx`) picks one stack per renderer: three's own HDR output (`renderer.setEffects` with JSM passes, #534 E) on `WebGLRenderer`, three's node `RenderPipeline` on `WebGPURenderer` (`src/components/postProcessing/nodePostPipeline.ts`). Not `@react-three/postprocessing` (R3F v9 incompatibility). Water / river / canyon / sky / weather / VFX / foliage / critters go through dual-path hosts. GLSL `onBeforeCompile` still exists behind those hosts for the WebGLRenderer product path.
+Native WebGPU renders with **reversed-Z** (`reversedDepthBuffer: true`, `reversedDepthFor('webgpu')`). The WebGL2 backend does not: three's `getViewPosition` (GTAO, denoise) still unprojects WebGL depth as `depth * 2 - 1`, which is wrong under `EXT_clip_control`'s `ZERO_TO_ONE`.
 
-These materials are incompatible with `WebGPURenderer`/`NodeMaterial`/`TSL`. Routing them through a WebGPU backend produces crashes such as:
+Gameplay does not read the graphics API: the SWE solver is the WASM worker on every renderer (#594 D.2b), so the choice cannot move a split or a replay checksum.
+
+### The escape hatch: `?material=glsl` (one release)
+
+`?material=glsl` or the debug panel's GLSL button (stored) return `THREE.WebGLRenderer` with the legacy GLSL hosts and the `setEffects` post chain, whatever `?renderer=` says (`webgpu` is ignored there and no longer persisted as `webgl`). Every game boot that lands on GLSL — by query, stored choice, an unsupported browser or the renderer fallback — is counted once per session in `glslEscapeHatch.ts` (debug panel: *GLSL boots (device)*; `window.__watershed.glslEscapeHatch()`). The Workshop Canvas asks for GLSL on purpose (`surface: 'tool'`: drei's `<Grid>` is a `ShaderMaterial`) and is not counted.
+
+GLSL materials still must never meet `WebGPURenderer`. Routing them through it produces crashes such as:
 
 - `"c is not a constructor"` inside `setupLightsNode`.
 - `"Cannot read properties of undefined (reading 'replace')"` during shader compile.
 
-This fallback was established by emergency hot-fixes **PR #252** and **PR #253**.
+That is what emergency hot-fixes **PR #252** and **PR #253** fixed, and it is why the material backend decides the renderer class, never the other way round.
 
-### The one sanctioned exception: `?material=tsl` (#256 path A)
-
-A node-capable renderer is created **only** when the material backend is `tsl`, i.e. when no legacy GLSL material will be built for the migrated surfaces. Two properties keep this from re-running the #252/#253 failure:
-
-1. **Materials decide the renderer, not the other way round.** `materialBackend: 'tsl'` is what selects `WebGPURenderer`; there is no path where a legacy material meets a node renderer by default.
-2. **`forceWebGL: false` only behind `canEnableNativeWebgpu()`.** Native WebGPU is open only while no residual GLSL host remains and post has a node path (`POST_STACK_PORTED`) — both true since epic #434 B2. `?material=tsl` alone stays on WebGL2; `?material=tsl&renderer=webgpu` negotiates native WebGPU.
-
-The leftover-GLSL allowlist (`scripts/check-glsl-hosts.mjs`) is the tracking metric: **`residual` only shrinks** (new construction sites fail CI unless listed). **`dual`** GLSL branches remain for the default WebGL path. Every live host is now `dual` or `dormant`; a new `residual` entry closes the native WebGPU gate again.
+The leftover-GLSL allowlist (`scripts/check-glsl-hosts.mjs`) still tracks the 11 dual hosts until the escape hatch is deleted; a new `residual` entry closes the native WebGPU gate (`nativeWebgpuGate.ts`) and pins the node renderer to WebGL2 (`gate-closed`).
 
 ## Material ↔ Renderer Compatibility Matrix
 
 | Material | Production renderer | Works with `WebGLRenderer` | Works with `WebGPURenderer` | Notes |
 |---|---|---|---|---|
-| GLSL river/canyon/water factories | Yes (`glsl`) | **Yes** | **No** | Selected only when `materialBackend` is `glsl`. |
-| Post-processing JSM composer | Yes (`glsl`) | **Yes** | **No** | Driver for `WebGLRenderer` only. |
-| Post-processing node `RenderPipeline` | Opt-in TSL | **No** | **Yes** | Same pass set, same per-frame params (`postFrameParams.ts`). |
-| `WaterNodeMaterial` / `RiverNodeMaterial` / `CanyonNodeMaterial` | Opt-in TSL | **No** | **Yes** (WebGL2, or native WebGPU with `?renderer=webgpu`) | Path A hosts. |
-| Sky / weather / VFX / foliage / critter NodeMaterials | Opt-in TSL | **No** | **Yes** (WebGL2, or native WebGPU with `?renderer=webgpu`) | Dual-path hosts; GLSL twins remain. |
+| GLSL river/canyon/water factories | Escape hatch (`?material=glsl`) | **Yes** | **No** | Selected only when `materialBackend` is `glsl`. |
+| Post-processing `setEffects` chain (JSM passes) | Escape hatch | **Yes** | **No** | Driver for `WebGLRenderer` only. |
+| Post-processing node `RenderPipeline` | **Default** | **No** | **Yes** | Same pass set, same per-frame params (`postFrameParams.ts`). |
+| `WaterNodeMaterial` / `RiverNodeMaterial` / `CanyonNodeMaterial` | **Default** | **No** | **Yes** (native WebGPU on `auto`, or WebGL2) | Path A hosts. |
+| Sky / weather / VFX / foliage / critter NodeMaterials | **Default** | **No** | **Yes** (native WebGPU on `auto`, or WebGL2) | Dual-path hosts; GLSL twins remain one release. |
 
-## Single Rule for the Future WebGPU Migration (#256)
-
-When issue **#256** migrates the pipeline to `WebGPURenderer` / `NodeMaterial` / `TSL`:
+## Single Rule (#256, still in force until GLSL is deleted)
 
 > **Do not route legacy GLSL materials through `WebGPURenderer`.**
 >
-> Either replace every legacy material with its `NodeMaterial`/`TSL` equivalent first, or keep `createGameRenderer()` returning `WebGLRenderer` until the replacement is complete.
+> A host returns a material valid for the backend it was given; the backend decides the renderer class.
 
 The material-host pattern is how that rule is enforced in code rather than by convention: each host (`materials/water/createWaterMaterial.ts`, `materials/river/createRiverSurfaceMaterial.ts`, `materials/canyon/createCanyonSurfaceMaterial.ts`) takes the backend as an argument and can only ever return a material valid for it. Adding a new material to the scene means adding a host, not a branch at the call site.
 
-A partial migration that instantiates native `WebGPURenderer` while residual GLSL hosts or JSM post-processing are still live will reintroduce the crashes that PRs #252 and #253 fixed.
+A change that lets a GLSL host or the `setEffects` chain run under `WebGPURenderer` will reintroduce the crashes that PRs #252 and #253 fixed.
 
 > **Note on gpu-chores (#369) device sharing:** Chores **adopt** the renderer-owned session `GPUDevice` when Three's backend is native WebGPU. They never call `requestAdapter`/`requestDevice`. A WebGL2 session registers no compute device, so a GL context and a WebGPU device cannot both be live for HUD analysis. See [`GPU_CHORES.md`](./GPU_CHORES.md). gpu-chores are **not** part of the renderer backend and do not change the GLSL vs TSL contract above.
 
 ## Context attributes and live quality
 
-`createGameRenderer()` no longer takes only `antialias` + `powerPreference`: when a caller passes `contextOptions`, `toContextAttributes()` supplies the full creation-time attribute set (`antialias`, `alpha`, `premultipliedAlpha`, `depth`, `stencil`, `failIfMajorPerformanceCaveat`, `powerPreference`, `logarithmicDepthBuffer`). Those attributes are spread **after** `canvasProps`, so the contract wins over R3F defaults while the caller's `preserveDrawingBuffer` (capture mode) survives.
+`createGameRenderer()` no longer takes only `antialias` + `powerPreference`: when a caller passes `contextOptions`, `toContextAttributes()` supplies the full creation-time attribute set (`antialias`, `alpha`, `premultipliedAlpha`, `depth`, `stencil`, `failIfMajorPerformanceCaveat`, `powerPreference`). There is no logarithmic depth; reversed-Z is a renderer parameter decided with the graphics API (`reversedDepthFor`), not a context attribute. Those attributes are spread **after** `canvasProps`, so the contract wins over R3F defaults while the caller's `preserveDrawingBuffer` (capture mode) survives.
 
-On the node renderer the same attributes are honored, not merely spread: with `forceWebGL` the WebGL2 context is created by `createGameRenderer` from `webGLContextAttributesFor()` (identical to the `THREE.WebGLRenderer` request and the boot probe) and passed as `context`; native WebGPU takes `nativeWebGPURendererParameters()` (premultiplied `alpha: true`, adapter `powerPreference`, no stencil, no caveat flag). See RENDERER.md, *Boot-time graphics negotiation*.
+On the node renderer the same attributes are honored, not merely spread: with `forceWebGL` the WebGL2 context is created by `createGameRenderer` from `webGLContextAttributesFor()` (identical to the `THREE.WebGLRenderer` request and the boot probe) and passed as `context`; native WebGPU takes `nativeWebGPURendererParameters()` (premultiplied `alpha: true`, adapter `powerPreference`, no stencil, no caveat flag, `reversedDepthBuffer: true`). See RENDERER.md, *Boot-time graphics negotiation*.
 
 Two rules follow, and both are locked by tests:
 
@@ -69,12 +70,10 @@ Every Canvas consumes this contract, including the Level Editor (`deriveEditorCo
 
 The regression guard in `src/rendering/createRenderer.test.ts` locks this contract:
 
-- Asserts `createGameRenderer({ preference: 'webgl' })` returns a `WebGLRenderer`.
-- Asserts `createGameRenderer({ preference: 'webgpu' })` returns a `WebGLRenderer`.
-- Asserts that omitting `materialBackend` — what production does — is identical to `'glsl'`.
-- Constructs `RiverShader`, `CanyonMaterial`, and `RiverNodeMaterial`.
-- Verifies the legacy materials can be prepared against the returned renderer without throwing a NodeMaterial-incompatibility error.
-- If `createGameRenderer` is reverted to return a `WebGPURenderer` on the default path, the guard fails loudly.
+- Asserts that omitting `materialBackend` builds `WebGPURenderer`, that `auto` goes native on a hardware adapter, and that it stays on WebGL2 with no `navigator.gpu`, a fallback adapter, no adapter, a failed previous boot, or a capture run (each with its reason).
+- Asserts `materialBackend: 'glsl'` returns a `WebGLRenderer` for `auto`, `webgl` and `webgpu`, that `webgpu` is not persisted as `webgl`, and that a game GLSL boot is counted once per session while a `tool` Canvas is not.
+- Constructs `RiverShader`, `CanyonMaterial`, and `RiverNodeMaterial`, and verifies the legacy materials can be prepared against the escape-hatch renderer without a NodeMaterial-incompatibility error.
+- `rendererApi.test.ts` covers the adapter probe (hardware / fallback / none / timeout), every preference, the device-lost session pin and `reversedDepthFor`.
 
 A third block locks the context-attribute and live-quality contract:
 
@@ -84,19 +83,21 @@ A third block locks the context-attribute and live-quality contract:
 - `deriveRendererContextOptions.test.ts` asserts the pinned attributes per preset, that `toContextAttributes()` contains no live-applicable property, that the creation attributes are identical for all four presets given an envelope, and that `buildCanvasIdentityKey()` is identical across every preset but differs for a renderer/material change and for the epoch.
 - `applyRendererContextOptions.test.ts` asserts materials are invalidated on a shadow-configuration change and left alone when only DPR moves.
 
-A second block locks the path A contract: `materialBackend: 'tsl'` yields a `WebGPURenderer` with `backend.isWebGPUBackend === false` even when `preference: 'webgpu'`, until `canEnableNativeWebgpu()` is true. `createGameRenderer({ preference: 'webgpu', materialBackend: 'glsl' })` still returns `WebGLRenderer`.
+A second block locks the gate: with `canEnableNativeWebgpu()` false, `preference: 'webgpu'` yields a `WebGPURenderer` with `backend.isWebGPUBackend === false`.
 
 Host-level guards live in `src/materials/water/createWaterMaterial.test.ts` and `src/materials/materialHosts.test.ts`: identical uniform key sets across backends, `.value`-writability of every uniform, and GLSL fallback when the node module is missing or throws.
 
 ## References
 
-- `src/rendering/createRenderer.ts` — implementation of the fallback.
+- `src/rendering/createRenderer.ts` — the factory and its fallback ladder.
+- `src/rendering/rendererApi.ts` — native WebGPU vs WebGL2 (`auto`), reversed-Z.
+- `src/rendering/glslEscapeHatch.ts` — the GLSL boot counter.
 - `src/rendering/nativeWebgpuGate.ts` — native WebGPU gate: open while no residual GLSL host remains and post is ported.
 - `scripts/check-glsl-hosts.mjs` — residual GLSL construction budget.
-- Issue **#256** / **#355** — TSL material path A (shipped). Out of scope for the GLSL default contract.
+- Issue **#256** / **#355** — TSL material path A (shipped); **#609** — TSL default, WebGPU auto, reversed-Z.
 - Issue **#369** — gpu-chores (HUD helpers). Independent of this renderer contract.
 - `src/rendering/deriveRendererContextOptions.ts` — context attributes, creation key, Canvas identity key.
 - `src/rendering/RendererQualitySync.tsx` — live quality apply inside the Canvas.
 - `docs/reference/RENDERER.md` — the quality matrix and the live-vs-remount table.
 
-Unchanged by this work: `logarithmicDepthBuffer` stays `false`, and there is still **no WebGPU-required boot** — `?renderer=webgpu` remains the documented no-op fallback on the default material backend ([#370](https://github.com/ford442/Watershed/issues/370) is a separate research probe). The WebGL rescue path is intact.
+There is still **no WebGPU-required boot**: every machine without a usable adapter gets WebGPURenderer's WebGL2 backend, and the GLSL `WebGLRenderer` remains the last rescue rung until the escape hatch is deleted.

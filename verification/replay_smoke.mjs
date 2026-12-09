@@ -53,7 +53,9 @@ const QUALITY = process.env.REPLAY_SMOKE_QUALITY ?? 'medium';
 const FRAMES_PER_SECOND = 60;
 /** Where the page fetches the recorded ghost; served from OUT_DIR by interception. */
 const GHOST_URL_PATH = '/__replay_smoke__/recorded.wsghost';
-const COMMON = `cleanTest=1&renderer=webgl&screenshot=1&quality=${QUALITY}`;
+/** Extra query on every page, e.g. `material=glsl` to run the escape hatch (#609). */
+const EXTRA_QUERY = (process.env.REPLAY_SMOKE_EXTRA_QUERY ?? '').replace(/^[?&]/, '');
+const COMMON = `cleanTest=1&renderer=webgl&screenshot=1&quality=${QUALITY}${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}`;
 
 const CHROME_ARGS = [
   '--no-sandbox',

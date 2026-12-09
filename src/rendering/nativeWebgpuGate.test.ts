@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canEnableNativeWebgpu, mustForceWebGLForNodeRenderer, POST_STACK_PORTED, residualGlslHostCount } from './nativeWebgpuGate';
+import { canEnableNativeWebgpu, POST_STACK_PORTED, residualGlslHostCount } from './nativeWebgpuGate';
 
 const allowlist = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../scripts/glsl-hosts-allowlist.json'), 'utf8'),
@@ -15,6 +15,5 @@ describe('native WebGPU gate', () => {
     expect(allowlist.maxResidual).toBe(0);
     expect(POST_STACK_PORTED).toBe(true);
     expect(canEnableNativeWebgpu()).toBe(true);
-    expect(mustForceWebGLForNodeRenderer()).toBe(false);
   });
 });

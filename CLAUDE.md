@@ -25,8 +25,9 @@ pnpm build:icons   # assets/icons/icon.svg → public/icons/*.png (the install i
 pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src/ builds to
 ```
 
-> Requires WebGL 2.0. The build targets `es2022` (`build.target` in `vite.config.ts`; syntax floor Chrome 94). The production renderer is WebGL2 + GLSL. `?material=tsl` opts into the
-> NodeMaterial/TSL backend (WebGL2 on the wire; add `&renderer=webgpu` for native WebGPU) — see [`docs/reference/RENDERER.md`](./docs/reference/RENDERER.md).
+> Requires WebGL 2.0. The build targets `es2022` (`build.target` in `vite.config.ts`; syntax floor Chrome 94). The production renderer is three's `WebGPURenderer` with NodeMaterial/TSL
+> materials (#609): native WebGPU where a hardware adapter passes the probe (`?renderer=auto`), its WebGL2 backend otherwise (`?renderer=webgl` forces it). `?material=glsl` is the
+> one-release escape hatch onto the legacy GLSL `WebGLRenderer` path (counted) — see [`docs/reference/RENDERER.md`](./docs/reference/RENDERER.md).
 
 ---
 
@@ -38,7 +39,7 @@ pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src
 | 3D rendering | Three.js 0.185 + React Three Fiber 9.8 |
 | Physics | Rapier 0.19 (WASM) via @react-three/rapier |
 | Build | Vite 7 |
-| Shaders | GLSL (injected via `onBeforeCompile`) by default; opt-in NodeMaterial/TSL backend via `?material=tsl` (#256 path A) |
+| Shaders | NodeMaterial/TSL by default (#609); legacy GLSL (`onBeforeCompile` / `ShaderMaterial`) only behind the one-release `?material=glsl` escape hatch |
 | Package manager | pnpm only (`packageManager`, `preinstall` guard) |
 | Saved data / offline | IndexedDB via idb-keyval (`systems/persistence/store.ts`); vite-plugin-pwa `injectManifest` + Workbox service worker (`platform/`) — [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md) |
 
@@ -278,8 +279,8 @@ The water shader is solid. Two tweaks to match the concept:
 - Add a very slight camera-height turbulence (wave amplitude scales with camera proximity to water surface)
 
 ### Step 4 — Post-processing / atmosphere ✅ (mostly)
-Shipped in `PostProcessingPipeline.tsx`, but **not** via `@react-three/postprocessing`: on the GLSL path
-the stack is three's own HDR output (`renderer.setEffects` over a HalfFloat output buffer, JSM passes; #534 E); on `?material=tsl` it is three's node `RenderPipeline`
+Shipped in `PostProcessingPipeline.tsx`, but **not** via `@react-three/postprocessing`: on
+the `?material=glsl` escape hatch the stack is three's own HDR output (`renderer.setEffects` over a HalfFloat output buffer, JSM passes; #534 E); on the default node renderer it is three's node `RenderPipeline`
 (`src/components/postProcessing/nodePostPipeline.ts`, same passes, same per-frame params). Neither `@react-three/postprocessing` nor the standalone
 `postprocessing` package is a dependency — both were dead weight (zero imports) and have been removed,
 along with the `vendor-post` `manualChunks` bucket in `vite.config.ts`.
@@ -327,7 +328,7 @@ pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) scri
 pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice: identical splits + SWE checksums (needs `pnpm preview`)
 pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless Chromium WebGPU)
 pnpm test:particle-compute        # GPU particle kernel on WebGPU + the WebGL2 node backend vs its CPU reference, every particle material drawn (headless Chromium)
-pnpm test:visual-smoke:tsl        # the same gate on the `?material=tsl` backend (needs `pnpm preview`)
+pnpm test:visual-smoke:glsl       # the same gate on the `?material=glsl` escape hatch (needs `pnpm preview`)
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
 pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/ (needs `pnpm preview`)
@@ -382,11 +383,13 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/components/TrackSegment/` | Canyon geometry, decoration placement |
 | `src/components/FlowingWater.tsx` | Water shader uniforms and GLSL |
 | `src/materials/water/createWaterMaterial.ts` | Water material host — picks GLSL vs TSL backend |
-| `src/rendering/materialBackend.ts` | `?material=glsl\|tsl` resolution (#256 path A) |
+| `src/rendering/materialBackend.ts` | `?material=tsl\|glsl` resolution: TSL default, GLSL escape hatch (#609) |
+| `src/rendering/rendererApi.ts` | WebGPU auto: adapter probe (timeout, fallback-adapter reject), crash-guard / capture rules, reversed-Z on native WebGPU (#609) |
+| `src/rendering/glslEscapeHatch.ts` | Device counter of GLSL boots, by reason — the evidence for deleting the escape hatch |
 | `src/rendering/deriveRendererContextOptions.ts` | Quality → DPR/shadows (live half); Canvas remount key |
 | `src/rendering/renderScale.ts` | Adaptive render-scale valve (0.5–1.0 × `dprMax`), frame-time driven |
 | `src/rendering/probeGraphicsCapability.ts` | Boot graphics negotiation — tier + frozen context envelope |
-| `src/rendering/bootCrashGuard.ts` | Record of how the previous boot failed (`no-frame` / `context-lost` / `renderer-throw`) |
+| `src/rendering/bootCrashGuard.ts` | Record of how the previous boot failed (`no-frame` / `context-lost` / `device-lost` / `renderer-throw`); any record keeps `auto` on WebGL2 |
 | `src/rendering/RendererQualitySync.tsx` | Live quality apply (no Canvas remount) |
 | `src/rendering/gpuChores/` | HUD hist/reduce/downsample (#369); SWE stays domain |
 | `emscripten/routing.cpp` / `src/systems/water/riverRouter.ts` | Channel routing (C++) and its runtime clock; routed stage drives the SWE window's upstream edge (ABI 10); weather over a reach joins it as lateral inflow (ABI 14) |

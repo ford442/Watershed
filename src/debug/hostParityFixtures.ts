@@ -1,49 +1,24 @@
 /**
- * hostParityFixtures — the shared pieces of the per-host parity harness
- * (#555 Phase A.2): the scene / result types and the deterministic geometry,
- * textures and uniform helpers the scenes build from. Split out of
- * hostParity.ts as a pure move.
+ * hostParityFixtures — the fixed sets `hostParity.ts` draws through both
+ * backends (#555 Phase A.2): geometry carrying every attribute the hosts read,
+ * deterministic textures, and EnhancedSky's layers at one time of day.
  */
 import * as THREE from 'three';
 import type { MaterialBackend } from '../rendering/materialBackend';
 import { materialUniformBag } from '../materials/dual/materialUniformBag';
+import {
+  createCloudMaterial,
+  createMoonMaterial,
+  createSkyDomeMaterial,
+  createStarMaterial,
+} from '../materials/sky/createSkyMaterials';
 import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import { createRng } from '../math/random';
-
-/** Sim time every scene is drawn at: far enough in that animated terms move. */
-export const PARITY_TIME = 2.0;
 
 export interface BuiltHostScene {
   objects: THREE.Object3D[];
   /** Drive time-dependent uniforms through the hosts' own update calls. */
   update?(time: number): void;
-}
-
-export interface HostParityScene {
-  name: string;
-  /** Allowlist paths this scene exercises (scripts/glsl-hosts-allowlist.json). */
-  hosts: readonly string[];
-  /** Largest pixelmatch-flagged share of the frame (threshold 0.15) that passes. */
-  maxMismatch: number;
-  camera: { position: [number, number, number]; target: [number, number, number]; fov?: number };
-  background?: THREE.ColorRepresentation;
-  build(backend: MaterialBackend): BuiltHostScene;
-}
-
-export interface HostParityResult {
-  scene: string;
-  hosts: readonly string[];
-  maxMismatch: number;
-  /**
-   * Materials the TSL draw built that are GLSL underneath (a ShaderMaterial, or an
-   * `onBeforeCompile` hook the node renderer ignores): a twin that failed to build
-   * and fell back. Any entry fails the scene — its frame says nothing about the twin.
-   */
-  tslFallbacks: string[];
-  glslLuma: number;
-  nodeLuma: number;
-  glslPng: string;
-  nodePng: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -195,4 +170,102 @@ export function bed(color: THREE.ColorRepresentation = 0x4f5a44): THREE.Mesh {
 export function setUniform(material: THREE.Material, name: string, value: number): void {
   const slot = materialUniformBag(material)?.[name];
   if (slot) slot.value = value;
+}
+
+interface SkyState {
+  zenith: string;
+  horizon: string;
+  sun: string;
+  sunDir: [number, number, number];
+  /** EnhancedSky: cloud opacity is `aboveHorizon * (1 - night) * …`, sunsetBlend is `golden`. */
+  cloudOpacity: number;
+  sunsetBlend: number;
+  /** EnhancedSky: `starAlpha = night`; the milky layer is `night * 0.35`. */
+  night: number;
+  /** EnhancedSky lerps the moon's opacity toward `night`. */
+  moonOpacity: number;
+}
+
+function starField(count: number, seedScale: number, size: [number, number]): THREE.BufferGeometry {
+  const geometry = points(
+      count,
+      (_, rng) => {
+        const a = rng() * Math.PI * 2;
+        const e = 0.15 + rng() * 1.2;
+        return [Math.cos(a) * Math.cos(e) * seedScale, Math.sin(e) * seedScale, Math.sin(a) * Math.cos(e) * seedScale];
+      },
+      { aSize: (_, rng) => size[0] + rng() * size[1], aPhase: (_, rng) => rng() * 6.28, aSpeed: (_, rng) => 0.5 + rng() },
+  );
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(1), 3));
+  return geometry;
+}
+
+/** EnhancedSky's layers (dome, clouds, stars, milky way, moon) at one time of day. */
+export function skyScene(backend: MaterialBackend, state: SkyState): BuiltHostScene {
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(80, 32, 16),
+    createSkyDomeMaterial(backend, {
+      zenithColor: new THREE.Color(state.zenith),
+      horizonColor: new THREE.Color(state.horizon),
+      sunColor: new THREE.Color(state.sun),
+      sunDir: new THREE.Vector3(...state.sunDir).normalize(),
+    }),
+  );
+  const cloudMaterial = createCloudMaterial(backend, {
+    opacity: state.cloudOpacity,
+    sunsetBlend: state.sunsetBlend,
+    overcastBlend: 0.1,
+    cloudColorA: new THREE.Color('#fff2e2'),
+    cloudColorB: new THREE.Color('#ffcc88'),
+    sunDir2D: new THREE.Vector3(0.3, 0, 0.3),
+  });
+  const clouds = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), cloudMaterial);
+  clouds.rotation.x = Math.PI / 2;
+  clouds.position.y = 30;
+  const starMaterial = createStarMaterial(backend, { uOpacity: state.night });
+  const stars = particleLayer(backend, starField(600, 70, [1, 2.5]), starMaterial);
+  const milkyMaterial = createStarMaterial(backend, { uOpacity: state.night * 0.35 });
+  const milky = particleLayer(backend, starField(1500, 72, [0.6, 1.2]), milkyMaterial);
+  const moonMaterial = createMoonMaterial(backend, 0.35);
+  moonMaterial.opacity = state.moonOpacity;
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 16), moonMaterial);
+  moon.position.set(14, 16, -40);
+  return {
+    objects: [dome, clouds, milky, stars, moon],
+    update: (t) => {
+      setUniform(cloudMaterial, 'time', t);
+      setUniform(starMaterial, 'uTime', t);
+      setUniform(milkyMaterial, 'uTime', t);
+    },
+  };
+}
+
+/** Sim time every scene is drawn at: far enough in that animated terms move. */
+export const PARITY_TIME = 2.0;
+
+export interface HostParityScene {
+  name: string;
+  /** Allowlist paths this scene exercises (scripts/glsl-hosts-allowlist.json). */
+  hosts: readonly string[];
+  /** Largest pixelmatch-flagged share of the frame (threshold 0.15) that passes. */
+  maxMismatch: number;
+  camera: { position: [number, number, number]; target: [number, number, number]; fov?: number };
+  background?: THREE.ColorRepresentation;
+  build(backend: MaterialBackend): BuiltHostScene;
+}
+
+export interface HostParityResult {
+  scene: string;
+  hosts: readonly string[];
+  maxMismatch: number;
+  /**
+   * Materials the TSL draw built that are GLSL underneath (a ShaderMaterial, or an
+   * `onBeforeCompile` hook the node renderer ignores): a twin that failed to build
+   * and fell back. Any entry fails the scene — its frame says nothing about the twin.
+   */
+  tslFallbacks: string[];
+  glslLuma: number;
+  nodeLuma: number;
+  glslPng: string;
+  nodePng: string;
 }
