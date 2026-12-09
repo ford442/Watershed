@@ -700,6 +700,66 @@ describe('createGameRenderer material backend routing (#256 path A)', () => {
     expect(tally.lastReason).toBe('unsupported');
   });
 
+  it('counts a GLSL backend handed in under ?material=tsl as the stored choice', async () => {
+    // The debug panel's GLSL pick, with the URL still asking for TSL, on a
+    // browser that could run the node renderer (jsdom has no WebGL2 class).
+    window.history.replaceState(null, '', '/?material=tsl');
+    vi.stubGlobal('WebGL2RenderingContext', class {});
+    try {
+      const renderer = await createGameRenderer(
+        { canvas: document.createElement('canvas') },
+        { preference: 'webgl', materialBackend: 'glsl' }
+      );
+      renderer.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, '', '/');
+    }
+    expect(readGlslEscapeHatch().lastReason).toBe('stored-glsl');
+  });
+
+  it('leaves the game diagnostics alone when a tool Canvas builds GLSL', async () => {
+    const game = await createGameRenderer({ canvas: document.createElement('canvas') }, { preference: 'webgl' });
+    expect(getRendererDiagnostics().materialBackend).toBe('tsl');
+    const reason = getRendererDiagnostics().rendererApiReason;
+
+    const tool = await createGameRenderer(
+      { canvas: document.createElement('canvas') },
+      { preference: 'webgl', materialBackend: 'glsl', surface: 'tool' }
+    );
+    expect(getRendererDiagnostics().materialBackend).toBe('tsl');
+    expect(getRendererDiagnostics().rendererApiReason).toBe(reason);
+    tool.dispose();
+    game.dispose();
+  });
+
+  it("turns reversed-Z back off when three's own WebGL2 fallback takes the native rung", async () => {
+    installNavigatorGpu();
+    const setReversedDepth = vi.fn();
+    const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
+      WebGPURenderer: { prototype: { init(): Promise<void> } };
+    };
+    // What r185 does when WebGPU fails inside init(): a WebGLBackend built from
+    // the same parameters, which applies reversedDepthBuffer via EXT_clip_control.
+    const initSpy = vi.spyOn(WebGPURenderer.prototype, 'init').mockImplementationOnce(async function (this: object) {
+      Object.assign(this, {
+        reversedDepthBuffer: true,
+        backend: { isWebGPUBackend: false, isWebGLBackend: true, state: { setReversedDepth } },
+      });
+    });
+    try {
+      const renderer = await createGameRenderer(
+        { canvas: document.createElement('canvas') },
+        { preference: 'webgpu', materialBackend: 'tsl' }
+      );
+      expect((renderer as GameRenderer & { reversedDepthBuffer?: boolean }).reversedDepthBuffer).toBe(false);
+      expect(setReversedDepth).toHaveBeenCalledWith(false);
+      renderer.dispose();
+    } finally {
+      initSpy.mockRestore();
+    }
+  });
+
   it('keeps the classic renderer for an explicit glsl backend', async () => {
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },

@@ -141,7 +141,9 @@ export async function createGameRenderer(
       applyRendererContextOptions(renderer, contextOptions);
     }
     registerSessionGpuDevice(null);
-    updateRendererDiagnostics({ materialBackend: 'glsl', rendererApiReason: null });
+    // The Workshop's tool Canvas mounts over a running game: leave the game's
+    // diagnostics (backend, API reason) as they are.
+    if (surface === 'game') updateRendererDiagnostics({ materialBackend: 'glsl', rendererApiReason: null });
     return renderer;
   };
 
@@ -177,7 +179,7 @@ export async function createGameRenderer(
         contextOptions,
         clearOpaque: true,
       });
-      if (nativeRenderer) return nativeRenderer;
+      if (nativeRenderer) return forwardZOnWebGlFallback(nativeRenderer);
       // Nothing usable came back (three's own WebGL2 fallback failed too).
       // The WebGL2 rung below asks this canvas for a context; if WebGPU
       // already configured it, that returns null and the GLSL rung takes over.
@@ -215,7 +217,10 @@ export async function createGameRenderer(
   }
 
   // The GLSL escape hatch (or an authoring Canvas): classic WebGLRenderer.
-  countGlslBoot(getSessionMaterialBackend()?.reason ?? requestedMaterialBackend().reason);
+  // Count the choice handed in, not a fresh read of the URL: the debug panel's
+  // GLSL pick under `?material=tsl` still resolves `query-tsl` from the URL.
+  const requested = getSessionMaterialBackend() ?? requestedMaterialBackend();
+  countGlslBoot(requested.backend === 'glsl' ? requested.reason : 'stored-glsl');
   if (preference === 'webgpu') {
     // GLSL materials crash inside WebGPURenderer's node pipeline (PRs #252,
     // #253): `webgpu` means nothing here. Not persisted — the preference still
@@ -226,6 +231,26 @@ export async function createGameRenderer(
     );
   }
   return createWebGLRenderer();
+}
+
+interface BackendDepthState {
+  isWebGLBackend?: boolean;
+  state?: { setReversedDepth?(reversed: boolean): void };
+}
+
+/**
+ * The native rung asks for reversed-Z. When WebGPU fails inside `init()`,
+ * three builds its own WebGL2 backend from the same parameters, and that
+ * backend honours `reversedDepthBuffer` through `EXT_clip_control`. The WebGL2
+ * backend stays forward-Z (see `reversedDepthFor`), so turn it back off before
+ * anything is drawn.
+ */
+function forwardZOnWebGlFallback(renderer: GameRenderer): GameRenderer {
+  const node = renderer as GameRenderer & { reversedDepthBuffer?: boolean; backend?: BackendDepthState };
+  if (!node.backend?.isWebGLBackend || node.reversedDepthBuffer !== true) return renderer;
+  node.reversedDepthBuffer = false;
+  node.backend.state?.setReversedDepth?.(false);
+  return renderer;
 }
 
 /** Constructor surface of `three/webgpu`'s WebGPURenderer that we depend on. */
