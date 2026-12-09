@@ -144,8 +144,9 @@ describe('no per-cell JS loop uploads the SWE textures (#533 grep gate)', () => 
     expect(read('sweSurfaceField.ts')).not.toMatch(/\bfor\s*\(|\bwhile\s*\(|\.forEach\(/);
   });
 
-  it('sweHost.ts walks no grid row / column and copies no plane into a texture', () => {
-    const src = read('sweHost.ts');
+  it('the SWE host walks no grid row / column and copies no plane into a texture', () => {
+    // sweHost.ts and its split halves: the field upload lives in sweHostField.ts.
+    const src = ['sweHost.ts', 'sweHostField.ts', 'sweHostRouting.ts'].map(read).join('\n');
     // A loop bounded by the grid's extent, or a texture backing array .set().
     expect(src).not.toMatch(/for\s*\([^)]*<\s*(?:grid|budget)\.(?:width|height)/);
     expect(src).not.toMatch(/\bfor\s*\(\s*let\s+g[xz]\b/);
