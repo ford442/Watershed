@@ -53,6 +53,7 @@
     "build:wasm": "cd emscripten && bash build.sh",
     "build:wasm:debug": "cd emscripten && bash build.sh --debug",
     "native:compdb": "cd emscripten && bash build.sh --compdb",
+    "typecheck:native": "node scripts/check-tracked-junk.mjs --native && node scripts/native-compdb.mjs --verify --if-present",
     "test:wasm:parity": "WATERSHED_WASM_INTEGRATION=1 vitest run src/physics/__tests__/waterForceParity.test.ts",
     "test:wgsl": "node verification/swe_wgsl_parity.mjs",
     "test:particle-compute": "node verification/particle_compute_parity.mjs",

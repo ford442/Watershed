@@ -11,11 +11,11 @@ CompileFlags:
 # Shipping TUs use the actual pinned Release WASM database. Generate it with
 # `pnpm native:compdb`. em++ injects target/sysroot implicitly; clangd needs
 # those explicitly, but warnings, SIMD and optimisation come from the database.
+# --target and --sysroot are NOT here: `pnpm native:compdb` writes them into the
+# git-ignored emscripten/.clangd from the emsdk that configured the database
+# (EMSDK / scripts/emsdk-pinned.sh), so no path is guessed relative to the repo.
 If:
   PathMatch: emscripten/.*\.(c|cpp|h|hpp)
   PathExclude: emscripten/(host_smoke\.cpp|.*_fuzz\.cpp|fuzz_input\.h|native_digest\.h|.*_goldens\.h)
 CompileFlags:
   CompilationDatabase: emscripten/build
-  Add:
-    - --target=wasm32-unknown-emscripten
-    - --sysroot=../../emsdk/upstream/emscripten/cache/sysroot

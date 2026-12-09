@@ -142,7 +142,19 @@ pushd "$BUILD_DIR" >/dev/null
 emcmake cmake .. \
   -DCMAKE_BUILD_TYPE="$CMAKE_BUILD_TYPE" \
   -DWATERSHED_OUTPUT_DIR="$OUTPUT_DIR"
+# Which compiler configured this tree: scripts/native-compdb.mjs --verify (pnpm
+# typecheck:native) compares it with the pin, so a tree left over from another emcc fails.
+printf '%s\n' "$EMCC_VER" > "$BUILD_DIR/.emcc-version"
 if [ "$COMPDB_ONLY" -eq 1 ]; then
+    # The editor sysroot comes from the emsdk that just configured the database
+    # ($EMSDK after emsdk_env.sh, else the emcc's own cache), never a relative guess.
+    if [ -n "${EMSDK:-}" ] && [ -d "$EMSDK/upstream/emscripten/cache/sysroot" ]; then
+        SYSROOT="$EMSDK/upstream/emscripten/cache/sysroot"
+    else
+        SYSROOT="$(em-config CACHE)/sysroot"
+    fi
+    node "$REPO_ROOT/scripts/native-compdb.mjs" --clangd "$SYSROOT"
+    node "$REPO_ROOT/scripts/native-compdb.mjs" --verify
     ln -sfn build/compile_commands.json "$SCRIPT_DIR/compile_commands.json"
     popd >/dev/null
     echo "[native:compdb] emscripten/compile_commands.json → build/compile_commands.json (Release, emcc $EMCC_VER)."
