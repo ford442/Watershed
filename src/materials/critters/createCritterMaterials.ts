@@ -108,7 +108,7 @@ export function createDragonflyWingMaterial(
   const nodes = getLoadedNodeMaterials();
   if (backend === 'tsl' && nodes?.critters && source instanceof THREE.MeshStandardMaterial) {
     try {
-      return nodes.critters.createDragonflyBodyNodeMaterial(source);
+      return nodes.critters.createDragonflyWingNodeMaterial(source);
     } catch (error) {
       if (!warned.current) {
         warned.current = true;

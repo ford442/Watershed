@@ -21,6 +21,7 @@
  * the allowlist is not named in some scene's `hosts`.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MaterialBackend } from '../rendering/materialBackend';
 import { loadNodeMaterials } from '../materials/nodeMaterials';
 import { materialUniformBag } from '../materials/dual/materialUniformBag';
@@ -50,6 +51,7 @@ import {
 } from '../materials/vfx/createVfxMaterials';
 import {
   createDragonflyBodyMaterial,
+  createDragonflyWingMaterial,
   createFishBodyMaterial,
   createFishRingMaterial,
   updateCritterMaterialTime,
@@ -297,9 +299,10 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
     name: 'rocks',
     hosts: ['src/utils/RockShader.ts'],
     // SwiftShader at landing: 13.79% (the TSL rock twin dropped the albedo map); 1.66% since #580
-    // (its colorNode builds on `materialColor`, i.e. colour × map). What is left: the GLSL-only
-    // wetness / streak / dust / rim terms.
-    maxMismatch: 0.025,
+    // (its colorNode builds on `materialColor`, i.e. colour × map); 0.00% since the twin ports the
+    // moss mask / streak / band / dust / wetness terms on the resolved diffuse colour, the rim and
+    // the wet roughness (#555 A.2 residue).
+    maxMismatch: 0.005,
     camera: { position: [0, 2.6, 6], target: [0, 0.6, 0] },
     build(backend) {
       const material = createRockSurfaceMaterial(
@@ -318,8 +321,9 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'trees',
     hosts: ['src/utils/TreeShader.ts'],
-    // SwiftShader at landing: 0.51%.
-    maxMismatch: 0.01,
+    // SwiftShader at landing: 0.51%; 0.00% since the wind runs before instancing off the instance
+    // origin with the windFactor weight, rustle and flutter, plus the SSS rim and wet sheen (#555 A.2 residue).
+    maxMismatch: 0.005,
     camera: { position: [0, 3, 8], target: [0, 2, 0] },
     build(backend) {
       const material = createTreeSurfaceMaterial(
@@ -338,8 +342,9 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'vegetation',
     hosts: ['src/utils/VegetationShader.ts'],
-    // SwiftShader at landing: 2.11%.
-    maxMismatch: 0.03,
+    // SwiftShader at landing: 2.11%; 0.00% since the sway runs before instancing, phased off the
+    // instance origin with the second harmonic (#555 A.2 residue).
+    maxMismatch: 0.005,
     camera: { position: [0, 1.4, 3.2], target: [0, 0.3, 0] },
     build(backend) {
       const material = createVegetationSurfaceMaterial(
@@ -504,8 +509,10 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'critters',
     hosts: ['src/materials/critters/createCritterMaterials.ts'],
-    // SwiftShader at landing: 0.24%.
-    maxMismatch: 0.01,
+    // SwiftShader at landing: 0.24% — the TSL flap was built and never applied, the swim keyed off
+    // the instanced z, and the wings drew opaque on the body twin. 0.00% since both run before
+    // instancing and the wing keeps its transparent iridescent physical source (#555 A.2 residue).
+    maxMismatch: 0.005,
     camera: { position: [0, 2.2, 3.5], target: [0, 0.6, 0] },
     build(backend) {
       const body = new THREE.BoxGeometry(0.9, 0.06, 0.12, 8, 1, 1);
@@ -525,6 +532,49 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
         { position: [0.9, 1.5, -0.4], rotationY: -0.6 },
       ]);
       instanceAttribute(dragonflies, 'instancePhase', [0.2, 0.7]);
+
+      // Dragonflies.tsx's wings: a front pair (aFlap +1) and a back pair (aFlap −1, half a
+      // beat behind), hinged at the body; transparent iridescent physical, drawn after the body.
+      const wingParts = [
+        { z: 0.05, flap: 1 },
+        { z: -0.07, flap: -1 },
+      ].map(({ z, flap: phase }) => {
+        const part = new THREE.BoxGeometry(1.1, 0.01, 0.1, 10, 1, 1);
+        part.translate(0, 0.035, z);
+        const partPos = part.attributes.position as THREE.BufferAttribute;
+        const partHinge = new Float32Array(partPos.count * 3);
+        for (let i = 0; i < partPos.count; i += 1) {
+          partHinge[i * 3] = Math.sign(partPos.getX(i)) * 0.05;
+          partHinge[i * 3 + 1] = 0.035;
+          partHinge[i * 3 + 2] = z;
+        }
+        part.setAttribute('aHinge', new THREE.BufferAttribute(partHinge, 3));
+        part.setAttribute('aFlap', new THREE.BufferAttribute(new Float32Array(partPos.count).fill(phase), 1));
+        return part;
+      });
+      const wingGeometry = mergeGeometries(wingParts);
+      for (const part of wingParts) part.dispose();
+      const wingMaterial = createDragonflyWingMaterial(
+        backend,
+        new THREE.MeshPhysicalMaterial({
+          color: '#cdeeff',
+          transparent: true,
+          opacity: 0.32,
+          roughness: 0.15,
+          metalness: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          iridescence: 1.0,
+          iridescenceIOR: 1.3,
+          iridescenceThicknessRange: [100, 420],
+        }),
+      );
+      const wings = instancedGrid(wingGeometry, wingMaterial, [
+        { position: [-1.1, 1.3, 0], rotationY: 0.4 },
+        { position: [0.9, 1.5, -0.4], rotationY: -0.6 },
+      ]);
+      instanceAttribute(wings, 'instancePhase', [0.2, 0.7]);
+      wings.renderOrder = 1;
 
       const fishGeometry = new THREE.ConeGeometry(0.12, 0.7, 10, 6);
       fishGeometry.rotateX(Math.PI / 2);
@@ -551,9 +601,10 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
       instanceAttribute(rings, 'ringAlpha', [0.9, 0.5]);
 
       return {
-        objects: [bed(0x2b4a52), dragonflies, fish, rings],
+        objects: [bed(0x2b4a52), dragonflies, wings, fish, rings],
         update: (t) => {
           updateCritterMaterialTime(dragonflyMaterial, t);
+          updateCritterMaterialTime(wingMaterial, t);
           updateCritterMaterialTime(fishMaterial, t);
         },
       };
