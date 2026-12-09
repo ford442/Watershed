@@ -4,7 +4,7 @@
  * roost. Categories: fireflies, birds, bats, fish, dragonflies.
  */
 
-import { sampleTile } from '../terrainTile';
+import { sampleTile } from '../terrainTileSample';
 import { PlacementAnchor } from './format';
 import {
   L,

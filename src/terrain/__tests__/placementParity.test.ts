@@ -20,13 +20,8 @@ import { getMapDefinition, mapRegistryIds } from '../../maps/registry';
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
 import type { SimWorkerResponse } from '../../sim/simWorkerProtocol';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
-import {
-  buildCanyonTile,
-  buildSegmentMeshBuffers,
-  contextFromSpec,
-  segmentMeshSpec,
-  type GeometryBuildContext,
-} from '../segmentMeshBuild';
+import { buildCanyonTile, contextFromSpec, segmentMeshSpec, type GeometryBuildContext } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../segmentMeshAssemble';
 import { buildSegmentPlacements } from '../placement';
 import {
   auxAnchor,
@@ -39,7 +34,7 @@ import {
   readPlacements,
   type PlacementCategory,
 } from '../placement/format';
-import { createTileSample, sampleTile, TerrainBand, TileBranch } from '../terrainTile';
+import { createTileSample, sampleTile, TerrainBand, TileBranch } from '../terrainTileSample';
 import { LATE_INDEX, walkMap } from './segmentWalk';
 
 const MAPS = mapRegistryIds();

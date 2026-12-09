@@ -5,7 +5,7 @@
  * pebbles, sandBars, driftwood.
  */
 
-import { bandBit, TerrainBand } from '../terrainTile';
+import { bandBit, TerrainBand } from '../terrainTileSample';
 import { PlacementAnchor, PlacementAux } from './format';
 import {
   input,

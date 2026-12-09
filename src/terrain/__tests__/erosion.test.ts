@@ -24,13 +24,8 @@ import {
   type ErosionFieldView,
 } from '../erosion';
 import { decodeErosionPlane, encodeErosionPlane } from '../erosionCodec';
-import {
-  buildSegmentMeshBuffers,
-  CANYON_VISUAL_SEGMENTS_X,
-  type GeometryBuffers,
-  type GeometryBuildContext,
-  type SegmentMeshBuffers,
-} from '../segmentMeshBuild';
+import { CANYON_VISUAL_SEGMENTS_X, type GeometryBuffers, type GeometryBuildContext, type SegmentMeshBuffers } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../segmentMeshAssemble';
 
 /** A straight 100.68 m path: 100 visual rows and 25 hull rows, so every 4th visual row is a hull row. */
 function straightSegment(): GeometryBuildContext {

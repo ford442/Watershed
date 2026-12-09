@@ -25,12 +25,8 @@ import { buildChannelProfile } from '../../components/TrackSegment/channelProfil
 import { resolveTubeProfile } from '../../components/TrackSegment/hooks/geometryBuilders';
 import { isGlacialBiome, getTrackBiomeProfile } from '../../configs/TrackBiomes';
 import { normalizeBiomeId } from '../../configs/biomes';
-import {
-  buildSegmentMeshBuffers,
-  CANYON_VISUAL_SEGMENTS_X,
-  type GeometryBuildContext,
-  type SegmentMeshBuffers,
-} from '../../terrain/segmentMeshBuild';
+import { CANYON_VISUAL_SEGMENTS_X, type GeometryBuildContext, type SegmentMeshBuffers } from '../../terrain/segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../../terrain/segmentMeshAssemble';
 import { erodeSegmentMeshes } from '../../terrain/erosion';
 import type { SegmentData } from '../../systems/map/ChunkManager';
 import {

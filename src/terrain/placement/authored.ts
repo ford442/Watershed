@@ -6,7 +6,7 @@
 
 import { clamp01 } from '../../math/scalar';
 import type { Rng } from '../../math/random';
-import { sampleTile } from '../terrainTile';
+import { sampleTile } from '../terrainTileSample';
 import type { GeometryBuildContext } from '../segmentMeshBuild';
 import { PlacementAnchor, PlacementAux, ROCK_TYPE_CODES } from './format';
 import type { PlacementOverride } from './inputs';

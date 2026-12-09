@@ -39,11 +39,8 @@ import {
 } from './simWorkerProtocol';
 import { createNativeChoreHost } from '../rendering/gpuChores/watershedHost';
 import { summarizeHeightfield } from '../rendering/gpuChores/heightfieldSummary';
-import {
-  buildSegmentMeshBuffers,
-  contextFromSpec,
-  segmentMeshTransferables,
-} from '../terrain/segmentMeshBuild';
+import { contextFromSpec } from '../terrain/segmentMeshBuild';
+import { buildSegmentMeshBuffers, segmentMeshTransferables } from '../terrain/segmentMeshAssemble';
 import { buildSegmentPlacements } from '../terrain/placement';
 import { placementTransferables } from '../terrain/placement/format';
 

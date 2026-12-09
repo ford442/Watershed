@@ -30,7 +30,8 @@ import { createWasmSweSim } from '../../systems/water/sweSim';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
 import { loadNativeFromDisk } from '../../testing/nativeFromDisk';
 import { accumulateErosion, erosionPlaneSize } from '../erosion';
-import { buildSegmentMeshBuffers, type SegmentBedGrid, type SegmentPath } from '../segmentMeshBuild';
+import { type SegmentBedGrid, type SegmentPath } from '../segmentMeshBuild';
+import { buildSegmentMeshBuffers } from '../segmentMeshAssemble';
 
 const HOUR = 14;
 const CELL = 0.5;
