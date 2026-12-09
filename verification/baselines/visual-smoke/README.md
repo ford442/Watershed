@@ -22,7 +22,10 @@ are the same code path (`?material=tsl` then, the default now).
 
 **`__material-glsl` twins** (#609): every row above also has a `<label>__material-glsl.png`, the former
 unsuffixed GLSL set, captured with `?material=glsl` (`pnpm test:visual-smoke:glsl`, the `visual-smoke-glsl`
-CI job) for as long as the one-release escape hatch exists. Delete them with it.
+CI job) for as long as the one-release escape hatch exists. Delete them with it. The ones over threshold
+(01–05, 10 and its ui200 twin, 11, 14) were re-captured on #609's branch. They dated from #530, and a
+build of main drew the same frames, so they were stale there too (`01_spawn_topdown`: main's own output
+and this branch's `?material=glsl` output differ on 0.00 % of pixels).
 
 History of the node set (#555 A.1): the node boot is slower on SwiftShader, so its top-down teleports
 soft-skip more often than the GLSL ones; each baseline was captured from a run where the teleport landed
