@@ -264,7 +264,8 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'canyon wall',
     hosts: ['src/materials/CanyonMaterial.ts'],
-    // SwiftShader at landing: 0.00%.
+    // SwiftShader at landing: 0.00% (mean |Δ| 5.21 / max 26, under the gate); max |Δ| 1 since the
+    // canyon twin's port (#555 A.2 residue).
     maxMismatch: 0.005,
     camera: { position: [0, 3.2, 6], target: [0, 2.2, -10] },
     build(backend) {
@@ -278,7 +279,8 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'river bank',
     hosts: ['src/utils/RiverShader.ts'],
-    // SwiftShader at landing: 0.00%.
+    // SwiftShader at landing: 0.00% (mean |Δ| 1.63 / max 14, under the gate); max |Δ| 1 since the
+    // river twin's port (#555 A.2 residue).
     maxMismatch: 0.005,
     camera: { position: [0, 3.2, 6], target: [0, 1.6, -10] },
     build(backend) {
@@ -292,6 +294,89 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
       return {
         objects: [new THREE.Mesh(channelGeometry(), material)],
         update: (t) => updateRiverSurfaceMaterial(material, t, { waterLevel: WALL_WATERLINE_Y, weatherWetness: 0.3 }),
+      };
+    },
+  },
+  {
+    // The canyon wall's lower third (h = (y + 5) / wallHeight ≲ 0.6): the caustic band (h < 0.18),
+    // the moss "explosion", the high-water streak band and the seeps, none of which reach the
+    // 'canyon wall' frame (h ≳ 0.4 there).
+    name: 'canyon wall low',
+    hosts: ['src/materials/CanyonMaterial.ts'],
+    // SwiftShader at landing: 0.00% at the 0.15 gate, mean |Δ| 6.18 / max 32 (fbm4 for the vertex
+    // simplex height noise and the single-octave streak / seep noise, world for view-space normal).
+    // Max |Δ| 1 since the port (#555 A.2 residue).
+    maxMismatch: 0.005,
+    camera: { position: [0, -1.8, 6], target: [0, -2.8, -10] },
+    build(backend) {
+      const material = createCanyonSurfaceMaterial(backend, { biome: 'canyonSummer', wallHeight: 12, highWaterMark: 0.3 });
+      const geometry = channelGeometry();
+      geometry.translate(0, -5, 0);
+      return {
+        objects: [new THREE.Mesh(geometry, material)],
+        update: (t) => updateCanyonSurfaceMaterial(material, { flowSpeed: 1.2 }, t),
+      };
+    },
+  },
+  {
+    // A wall whose water line is in frame (WALL_WATERLINE_Y = 13 puts all of 'river bank' under
+    // water): the wet/dry contour, the caustic shimmer around the line, the moss explosion and
+    // height fade above it, the triplanar height blend.
+    name: 'river waterline',
+    hosts: ['src/utils/RiverShader.ts'],
+    // SwiftShader at landing: 0.00% at the 0.15 gate, mean |Δ| 1.86 / max 15 (vertex colour after
+    // the terms, no parallax on the albedo, map-transformed uv2, the vein smoothstep on the wrong
+    // term). Max |Δ| 1 since the port (#555 A.2 residue).
+    maxMismatch: 0.005,
+    camera: { position: [0, 3.2, 6], target: [0, 1.6, -10] },
+    build(backend) {
+      const map = rockAlbedo();
+      map.repeat.set(4, 8);
+      const waterLevel = 1.0;
+      const material = createRiverSurfaceMaterial(
+        backend,
+        new THREE.MeshStandardMaterial({ map, roughness: 0.85, metalness: 0.05, vertexColors: true, side: THREE.DoubleSide }),
+        { enableWetness: true, enableMoss: true, enableTriplanar: true, waterLevel, wetnessRange: 4.0 },
+      );
+      return {
+        objects: [new THREE.Mesh(channelGeometry(), material)],
+        update: (t) => updateRiverSurfaceMaterial(material, t, { waterLevel, weatherWetness: 0.3 }),
+      };
+    },
+  },
+  {
+    // Driftwood / pinecones / the floor: no albedo map, no moss, instanced, with an instance
+    // colour (the pools carry one), around the water line.
+    name: 'river debris',
+    hosts: ['src/utils/RiverShader.ts'],
+    // SwiftShader at landing: 0.00% at the 0.15 gate, but mean |Δ| 1.41 / max 40 of 255: the no-map
+    // twin mixed a white triplanar texel and offset the cracks by a phantom parallax; shaded at the
+    // instanced rather than the raw position; tinted the terms by the instance colour after them.
+    // Max |Δ| 1 since the twin ports the GLSL stage for stage (#555 A.2 residue).
+    maxMismatch: 0.005,
+    camera: { position: [0, 2.6, 6], target: [0, 0.6, 0] },
+    build(backend) {
+      const material = createRiverSurfaceMaterial(
+        backend,
+        new THREE.MeshStandardMaterial({ color: '#8c8c7a', roughness: 0.92, metalness: 0 }),
+        { enableMoss: false, waterLevel: WATER_LEVEL },
+      );
+      const logs = instancedGrid(new THREE.CylinderGeometry(0.35, 0.4, 3.2, 16, 4), material, [
+        { position: [-2.2, 0.45, 0.2], rotationY: 0.4 },
+        { position: [0.3, 0.9, -1.2], rotationY: 1.3, scale: 1.2 },
+        { position: [2.4, 0.3, 0.6], rotationY: 2.2, scale: 0.9 },
+      ]);
+      for (let i = 0; i < 3; i += 1) logs.setColorAt(i, new THREE.Color().setHSL(0.08 + i * 0.05, 0.3, 0.55 + i * 0.1));
+      // Lay the logs down (a rotation the instance matrices carry, as the pools' do).
+      const matrix = new THREE.Matrix4();
+      const tilt = new THREE.Matrix4().makeRotationZ(Math.PI / 2 - 0.25);
+      for (let i = 0; i < 3; i += 1) {
+        logs.getMatrixAt(i, matrix);
+        logs.setMatrixAt(i, matrix.multiply(tilt));
+      }
+      return {
+        objects: [bed(0x3a3428), logs],
+        update: (t) => updateRiverSurfaceMaterial(material, t, { waterLevel: WATER_LEVEL, weatherWetness: 0.2 }),
       };
     },
   },

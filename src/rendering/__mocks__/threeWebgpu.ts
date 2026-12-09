@@ -257,6 +257,10 @@ export const property = createNode('property');
 export const storage = createNode('storage');
 export const subBuild = createNode('subBuild');
 export const transformNormal = createNode('transformNormal');
+// …and the river / canyon twins' GLSL-faithful varyings.
+export const materialReference = createNode('materialReference');
+export const normalGeometry = createNode('normalGeometry');
+export const transformNormalToView = createNode('transformNormalToView');
 /** The `TSL` namespace `three/webgpu` exports, for the members `three/tsl` does not re-export. */
 export const TSL = {
   instanceColor: createNode('instanceColor'),

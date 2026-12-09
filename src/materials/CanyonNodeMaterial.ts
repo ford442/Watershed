@@ -10,14 +10,16 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { UniformNode } from 'three/webgpu';
 import {
+  Fn,
   float,
   vec2,
   vec3,
+  vec4,
   uniform,
   attribute,
   uv,
   positionWorld,
-  normalWorld,
+  normalGeometry,
   cameraPosition,
   smoothstep,
   mix,
@@ -29,9 +31,14 @@ import {
   min,
   abs,
   step,
+  floor,
+  fract,
+  select,
+  transformNormalToView,
+  varying,
 } from 'three/tsl';
-import { fbm4 } from './tsl/noise';
-import type { FloatUniform, Vec3Node } from './tsl/nodeTypes';
+import { fbm4, valueNoise } from './tsl/noise';
+import type { FloatNode, FloatUniform, Vec2Node, Vec3Node } from './tsl/nodeTypes';
 
 const GEOLOGICAL_LAYERS = {
   bedrock: '#3d3530',
@@ -96,6 +103,35 @@ export interface CanyonUniformRefs {
   soilColor: ColorUniform;
 }
 
+const mod289v2 = (x: Vec2Node) => x.sub(floor(x.mul(1 / 289)).mul(289));
+const mod289v3 = (x: Vec3Node) => x.sub(floor(x.mul(1 / 289)).mul(289));
+const permute = (x: Vec3Node) => mod289v3(x.mul(34).add(1).mul(x));
+
+/** CanyonMaterial's vertex `snoise`: 2D simplex noise (Ashima / McEwan), line for line. */
+const snoise = Fn(([v]: [Vec2Node]) => {
+  const C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+  const i0 = floor(v.add(dot(v, C.yy)));
+  const x0 = v.sub(i0).add(dot(i0, C.xx));
+  const i1 = select(x0.x.greaterThan(x0.y), vec2(1, 0), vec2(0, 1));
+  const x12 = x0.xyxy.add(C.xxzz).sub(vec4(i1, 0, 0));
+  const i = mod289v2(i0);
+  const p = permute(permute(vec3(0, i1.y, 1).add(i.y)).add(i.x).add(vec3(0, i1.x, 1)));
+  const m0 = max(vec3(0.5).sub(vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw))), 0);
+  const m2 = m0.mul(m0);
+  const m4 = m2.mul(m2);
+  const x = fract(p.mul(C.www)).mul(2).sub(1);
+  const h = abs(x).sub(0.5);
+  const ox = floor(x.add(0.5));
+  const a0 = x.sub(ox);
+  const m = m4.mul(float(1.79284291400159).sub(a0.mul(a0).add(h.mul(h)).mul(0.85373472095314)));
+  const g = vec3(
+    a0.x.mul(x0.x).add(h.x.mul(x0.y)),
+    a0.y.mul(x12.x).add(h.y.mul(x12.y)),
+    a0.z.mul(x12.z).add(h.z.mul(x12.w)),
+  );
+  return dot(m, g).mul(130);
+});
+
 function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
   const {
     time,
@@ -113,21 +149,24 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
     soilColor,
   } = uniforms;
 
+  // The GLSL vertex stage, varying for varying: world position, the VIEW-space
+  // normal (normalMatrix * normal, normalised per vertex, not per fragment), the
+  // view direction normalised per vertex, and the wall height with its simplex
+  // surface noise.
   const worldPos = positionWorld;
-  const worldNormal = normalize(normalWorld);
-  const viewDir = normalize(cameraPosition.sub(worldPos));
+  const vNormal = varying(normalize(transformNormalToView(normalGeometry)), 'vCanyonNormal') as Vec3Node;
+  const vViewDir = varying(normalize(cameraPosition.sub(worldPos)), 'vCanyonViewDir') as Vec3Node;
   const vertexColor = attribute<'vec3'>('color', 'vec3');
   const mossMaskAttr = attribute<'float'>('mossMask', 'float');
   const highWaterMaskAttr = attribute<'float'>('highWaterMask', 'float');
 
-  const surfaceNoise = fbm4(worldPos.xz.mul(0.15)).mul(0.3).add(fbm4(worldPos.xz.mul(0.5)).mul(0.1));
-  const h = clamp(
-    worldPos.y.add(5).div(wallHeight).add(surfaceNoise.mul(0.05)),
-    float(0),
-    float(1)
-  );
+  const surfaceNoise = snoise(worldPos.xz.mul(0.15)).mul(0.3).add(snoise(worldPos.xz.mul(0.5)).mul(0.1));
+  const h = varying(
+    clamp(worldPos.y.add(5).div(wallHeight).add(surfaceNoise.mul(0.05)), float(0), float(1)),
+    'vCanyonHeight',
+  ) as FloatNode;
 
-  const parallaxOffset = viewDir.xy.mul(parallaxScale).mul(float(1).sub(dot(worldNormal, vec3(0, 1, 0))));
+  const parallaxOffset = vViewDir.xy.mul(parallaxScale).mul(float(1).sub(dot(vNormal, vec3(0, 1, 0))));
   const sampleUv = uv().add(parallaxOffset);
 
   let color: ColorUniform | Vec3Node = bedrockColor;
@@ -161,10 +200,9 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
   color = color.mul(float(1).sub(shadowPocket.mul(0.6)));
 
   const veinNoise = fbm4(worldPos.xz.mul(0.55).add(vec2(worldPos.y.mul(0.35).add(31), float(-17))));
-  const vein = float(1)
-    .sub(abs(veinNoise.mul(2).sub(1)))
-    .mul(smoothstep(float(0.965), float(0.99), veinNoise))
-    .mul(smoothstep(float(0.3), float(0.55), macroNoise));
+  const vein = smoothstep(float(0.965), float(0.99), float(1).sub(abs(veinNoise.mul(2).sub(1)))).mul(
+    smoothstep(float(0.3), float(0.55), macroNoise),
+  );
   const veinColor = mix(vec3(0.92, 0.8, 0.5), vec3(0.85, 0.92, 0.95), step(float(0.5), macroNoise));
   color = mix(color, veinColor, vein.mul(0.85));
 
@@ -183,21 +221,21 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
   color = color.add(causticPattern.mul(causticBand).mul(0.05).mul(weatheringIntensity));
 
   const flowAnim = time.mul(float(0.03).add(flowSpeed.mul(0.02)));
-  const streak0 = smoothstep(
-    float(0.6),
-    float(0.9),
-    fbm4(vec2(sampleUv.x.mul(0.3).add(sin(sampleUv.y.mul(0.5).add(flowAnim)).mul(0.3)).mul(3), sampleUv.y.mul(0.2).sub(flowAnim)))
-  );
-  const streak1 = smoothstep(
-    float(0.6),
-    float(0.9),
-    fbm4(vec2(sampleUv.x.mul(0.3).add(sin(sampleUv.y.mul(0.5).add(10).add(flowAnim)).mul(0.3)).mul(3), sampleUv.y.mul(0.2).sub(flowAnim)))
-  );
-  const streak2 = smoothstep(
-    float(0.6),
-    float(0.9),
-    fbm4(vec2(sampleUv.x.mul(0.3).add(sin(sampleUv.y.mul(0.5).add(20).add(flowAnim)).mul(0.3)).mul(3), sampleUv.y.mul(0.2).sub(flowAnim)))
-  );
+  // weatheringStreaks: three vertical channels of single-octave value noise.
+  const streak = (offset: number) =>
+    smoothstep(
+      float(0.6),
+      float(0.9),
+      valueNoise(
+        vec2(
+          sampleUv.x.mul(0.3).add(sin(sampleUv.y.mul(0.5).add(offset).add(flowAnim)).mul(0.3)).mul(3),
+          sampleUv.y.mul(0.2).sub(flowAnim),
+        ),
+      ),
+    );
+  const streak0 = streak(0);
+  const streak1 = streak(10);
+  const streak2 = streak(20);
   const streaks = streak0.add(streak1).add(streak2).mul(0.3);
   const lowerBand = max(float(0), highWaterMark.sub(0.14));
   const upperBand = min(float(1), highWaterMark.add(0.26));
@@ -205,10 +243,11 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
   const weatheringStreaks = streaks.mul(streakBand).mul(weatheringIntensity);
   color = mix(color, color.mul(0.7), weatheringStreaks);
 
-  const crackSeed = fbm4(vec2(worldPos.x.mul(0.08).add(worldPos.z.mul(0.04)), worldPos.z.mul(0.09)));
+  // seepStreaks: single-octave value noise, as the GLSL `noise`.
+  const crackSeed = valueNoise(vec2(worldPos.x.mul(0.08).add(worldPos.z.mul(0.04)), worldPos.z.mul(0.09)));
   const anchor = smoothstep(float(0.62), float(0.92), crackSeed);
   const verticalRun = smoothstep(float(0.2), float(0.95), float(1).sub(h));
-  const waviness = fbm4(vec2(worldPos.x.mul(0.12), worldPos.y.mul(0.08).sub(time.mul(0.04))));
+  const waviness = valueNoise(vec2(worldPos.x.mul(0.12), worldPos.y.mul(0.08).sub(time.mul(0.04))));
   const stripe = smoothstep(float(0.58), float(0.86), waviness);
   const seeps = anchor.mul(verticalRun).mul(stripe).mul(weatheringIntensity);
   const mineralTint = mix(vec3(0.28, 0.22, 0.16), vec3(0.48, 0.34, 0.22), smoothstep(float(0.1), float(0.75), h));
@@ -227,7 +266,8 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
   const detailNoise = fbm4(sampleUv.mul(8)).mul(0.1).sub(0.05);
   color = color.add(detailNoise);
 
-  const rim = float(1).sub(dot(worldNormal, viewDir));
+  // GLSL: the view-space vNormal against the world-space view direction, as written.
+  const rim = float(1).sub(dot(vNormal, normalize(vViewDir)));
   const rimFactor = smoothstep(float(0.4), float(0.8), rim);
   const rimColor = vec3(0.3, 0.25, 0.2).mul(rimFactor).mul(0.3);
   color = color.add(rimColor);
