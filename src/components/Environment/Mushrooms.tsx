@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { BiomeScopedDecorationProps } from './types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { sinHash } from '../../math/hash';
 
 const PALETTES: Record<string, string[]> = {

@@ -10,7 +10,8 @@ import type { MaterialBackend } from '../../rendering/materialBackend';
 import { createParticleGeometry, createParticleObject } from '../../materials/particles';
 import { createSunShaftMaterial, createSunShaftMoteMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/dual/materialUniformBag';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
 import { useGameStore } from '../../systems/GameState';
 

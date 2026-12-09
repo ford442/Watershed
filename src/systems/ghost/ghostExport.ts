@@ -11,8 +11,8 @@ import { wallClockEpochMs } from '../../utils/wallClock';
 import { GHOST_CODEC_VERSION, type RunSplitEntry } from './ghostCodec';
 import { fairnessFromGhostFile, judgeGhostFairness, type GhostHydroFairness } from './hydroFairness';
 import type { QualityPreset } from '../GameState';
-import type { RunConditions } from '../journey/runSession';
-import { isHazardLogShape, isRunConditionsShape } from '../persistence/PersistenceSystem';
+import type { RunConditions } from '../journey/runSessionTypes';
+import { isHazardLogShape, isRunConditionsShape } from '../persistence/persistenceShape';
 import type { HazardLogEntry } from '../hazards/hazardTypes';
 
 export const WSGHOST_MIME = 'application/json';

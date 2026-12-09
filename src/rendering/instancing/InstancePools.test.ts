@@ -1,13 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { RootState } from '@react-three/fiber';
-import {
-  EMPTY_POOL_GRACE_FRAMES,
-  InstancePoolRegistry,
-  fogFarDistance,
-  packPooledItems,
-  type PoolSpec,
-} from './InstancePools';
+import { packPooledItems, type PoolSpec } from './instancePoolTypes';
+import { EMPTY_POOL_GRACE_FRAMES, InstancePoolRegistry, fogFarDistance } from './InstancePoolRegistry';
 
 const STATE = { camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene() } as unknown as RootState;
 

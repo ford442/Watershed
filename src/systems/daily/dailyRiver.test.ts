@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getMapDefinition } from '../../maps/registry';
 import { listMapsForMenu } from '../../maps/campaign';
-import { runConditionsFairnessKey } from '../journey/runSession';
+import { runConditionsFairnessKey } from '../journey/runSessionTypes';
 import { DAILY_LAUNCH_HOURS, dailyDateKey, dailyRiverFor, dailySeed } from './dailyRiver';
 
 describe('dailyDateKey', () => {

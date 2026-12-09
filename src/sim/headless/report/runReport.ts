@@ -21,7 +21,7 @@
  */
 import type { MapRegistryId } from '../../../maps/registry';
 import { runGameStore, type QualityPreset } from '../../../systems/GameState';
-import type { RunConditions } from '../../../systems/journey/runSession';
+import type { RunConditions } from '../../../systems/journey/runSessionTypes';
 import { telemetryNowMs } from '../../../utils/wallClock';
 import { createHeadlessRun, type HeadlessRun } from '../createHeadlessRun';
 import { defaultHeadlessVehicle, type HeadlessVehicle } from '../vehicle';

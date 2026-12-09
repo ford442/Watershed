@@ -7,7 +7,7 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import persistenceSchema from '../../formats/persistence.schema.json';
-import { isPersistencePayload } from './PersistenceSystem';
+import { isPersistencePayload } from './persistenceShape';
 
 const ajv = new Ajv({ allErrors: true, strict: false });
 const schemaValidate = ajv.compile(persistenceSchema);

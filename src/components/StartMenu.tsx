@@ -32,7 +32,7 @@ import CachePlacementPanel from './CachePlacementPanel';
 import LoadoutPicker from './LoadoutPicker';
 import { DEFAULT_MAX_CACHE_PLACEMENTS } from '../systems/survival/portageCache';
 import { DEFAULT_LOADOUT_ID, type LoadoutId } from '../systems/survival';
-import type { JourneyMode, RunConditions } from '../systems/journey/runSession';
+import type { JourneyMode, RunConditions } from '../systems/journey/runSessionTypes';
 import { lazyComponent } from '../utils/lazyComponent';
 import type { UserRiver } from '../systems/map/userRiverSession';
 import type { LevelData } from '../systems/map/MapSystem.types';
