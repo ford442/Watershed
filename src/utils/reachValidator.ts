@@ -13,7 +13,7 @@ import validateSchema, { type SchemaValidationError } from '../formats/reach.val
 import { valueAtPointer } from '../formats/valueAtPointer';
 
 import type { LevelSegment } from '../systems/map/MapSystem.types';
-import type { AssetRef, ReachManifest, ReachRequiredAssets } from '../systems/reach/ReachStreamer';
+import type { AssetRef, ReachManifest, ReachRequiredAssets } from '../systems/reach/reachTypes';
 import type { ValidationError, ValidationResult } from './validationReport';
 
 export type { ValidationError, ValidationResult } from './validationReport';

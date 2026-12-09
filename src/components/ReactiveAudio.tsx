@@ -25,7 +25,7 @@ import { useLOD } from '../systems/lod/LODManager';
 import { gameEvents } from '../systems/events/GameEvents';
 import { isGlacialBiome } from '../configs/TrackBiomes';
 import SpeedWindAudio from './SpeedWindAudio';
-import type { ReachManifest } from '../systems/reach/ReachStreamer';
+import type { ReachManifest } from '../systems/reach/reachTypes';
 import type { NormalizedSegment } from '../systems/reach/ReachNormalizer';
 import type { VehicleRigidBodyRef } from '../experience/types';
 
