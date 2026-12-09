@@ -25,6 +25,7 @@
  *   PUPPETEER_EXECUTABLE_PATH  Chrome/Chromium binary override
  *   POST_PARITY_EPSILON        relative mean-luma tolerance for post (default 0.02)
  *   POST_PARITY_ONLY           `post` or `hosts` to run one half
+ *   POST_PARITY_SCENES         comma-separated host scene names to run (default: every scene)
  *   POST_PARITY_SHOTS          directory to write every glsl/node frame (and host diffs) as PNG
  *   HOST_PIXEL_THRESHOLD       pixelmatch per-pixel colour threshold (default 0.15)
  */
@@ -40,6 +41,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const EPSILON = Number(process.env.POST_PARITY_EPSILON ?? 0.02);
 const SHOTS_DIR = process.env.POST_PARITY_SHOTS;
 const ONLY = process.env.POST_PARITY_ONLY ?? '';
+const SCENES = process.env.POST_PARITY_SCENES ?? '';
 const HOST_PIXEL_THRESHOLD = Number(process.env.HOST_PIXEL_THRESHOLD ?? 0.15);
 
 const decodePng = (dataUrl) => PNG.sync.read(Buffer.from(dataUrl.split(',')[1], 'base64'));
@@ -88,7 +90,10 @@ const server = await createServer({
 });
 await server.listen();
 const address = server.httpServer.address();
-const url = `http://127.0.0.1:${address.port}/verification/post_parity.html${ONLY ? `?only=${ONLY}` : ''}`;
+const query = new URLSearchParams();
+if (ONLY) query.set('only', ONLY);
+if (SCENES) query.set('scenes', SCENES);
+const url = `http://127.0.0.1:${address.port}/verification/post_parity.html${query.size > 0 ? `?${query}` : ''}`;
 
 let exitCode = 1;
 const browser = await puppeteer.launch({
