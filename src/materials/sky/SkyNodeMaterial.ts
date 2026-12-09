@@ -4,13 +4,14 @@ import {
   Discard,
   Fn,
   attribute,
-  cameraPosition,
   clamp,
   dot,
   float,
   length,
   mix,
   normalize,
+  normalViewGeometry,
+  output,
   positionWorld,
   pow,
   sin,
@@ -21,7 +22,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { fbm2 } from '../tsl/noise';
+import { fbm5 } from '../tsl/noise';
 import { particleCenter, placePointSprite, viewDepth } from '../tsl/pointSprites';
 
 export interface CloudUniformInit {
@@ -45,9 +46,9 @@ export function createCloudNodeMaterial(init: CloudUniformInit): MeshBasicNodeMa
 
   const colorNode = Fn(() => {
     const scrolled = uv().mul(2.8).add(vec2(time.mul(0.003), time.mul(0.0018)));
-    const n = fbm2(scrolled);
+    const n = fbm5(scrolled);
     const cloud = smoothstep(float(0.52), float(0.8), n);
-    const nSun = fbm2(scrolled.add(vec2(sunDir2D.x, sunDir2D.z).mul(0.18)));
+    const nSun = fbm5(scrolled.add(vec2(sunDir2D.x, sunDir2D.z).mul(0.18)));
     const cloudSun = smoothstep(float(0.52), float(0.8), nSun);
     const litFactor = clamp(float(0.5).add(cloud.sub(cloudSun).mul(1.6)), 0, 1);
     const cloudColor = mix(cloudColorA, cloudColorB, sunsetBlend);
@@ -124,11 +125,11 @@ export function createMoonNodeMaterial(phase: number): MeshStandardNodeMaterial 
     transparent: true,
     opacity: 0,
   });
-  const terminator = Fn(() => {
-    const n = normalize(positionWorld.sub(cameraPosition).mul(-1));
-    return smoothstep(float(-0.15), float(0.15), n.x.sub(uPhase.sub(0.5).mul(2.0)));
-  })();
-  material.colorNode = vec3(0.81, 0.84, 0.89).mul(mix(float(0.18), float(1.0), terminator));
+  // The GLSL host scales the final fragment (lit, fogged; linear on the HDR
+  // output buffer) by a terminator on the view-space normal's x, just before
+  // dithering — so the twin scales `output`, not the albedo.
+  const terminator = smoothstep(float(-0.15), float(0.15), normalViewGeometry.x.sub(uPhase.sub(0.5).mul(2.0)));
+  material.outputNode = vec4(output.rgb.mul(mix(float(0.18), float(1.0), terminator)), output.a);
   material.userData.uniforms = { uPhase };
   material.userData.materialBackend = 'tsl';
   return material;

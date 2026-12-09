@@ -260,6 +260,8 @@ export const transformNormal = createNode('transformNormal');
 // …and the river / canyon twins' GLSL-faithful varyings.
 export const materialReference = createNode('materialReference');
 export const normalGeometry = createNode('normalGeometry');
+// …and the moon twin's terminator on the final fragment.
+export const output = createNode('output');
 export const transformNormalToView = createNode('transformNormalToView');
 /** The `TSL` namespace `three/webgpu` exports, for the members `three/tsl` does not re-export. */
 export const TSL = {

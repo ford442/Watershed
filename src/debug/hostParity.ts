@@ -24,7 +24,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MaterialBackend } from '../rendering/materialBackend';
 import { loadNodeMaterials } from '../materials/nodeMaterials';
-import { materialUniformBag } from '../materials/dual/materialUniformBag';
 import { createCanyonSurfaceMaterial, updateCanyonSurfaceMaterial } from '../materials/canyon/createCanyonSurfaceMaterial';
 import { createRiverSurfaceMaterial, updateRiverSurfaceMaterial } from '../materials/river/createRiverSurfaceMaterial';
 import {
@@ -35,14 +34,7 @@ import {
   updateVegetationSurfaceMaterial,
 } from '../materials/foliage/createFoliageSurfaceMaterial';
 import { createWaterMaterial } from '../materials/water/createWaterMaterial';
-import {
-  createCloudMaterial,
-  createMoonMaterial,
-  createSkyDomeMaterial,
-  createStarMaterial,
-} from '../materials/sky/createSkyMaterials';
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
-import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import {
   createMistMaterial,
   createRainbowMaterial,
@@ -68,15 +60,22 @@ import {
   createNodeParityRenderer,
   settle,
 } from './parityFrame';
+import {
+  type BuiltHostScene,
+  bed,
+  channelGeometry,
+  instanceAttribute,
+  instancedGrid,
+  particleLayer,
+  points,
+  rockAlbedo,
+  setUniform,
+  skyScene,
+  treeGeometry,
+} from './hostParityFixtures';
 
 /** Sim time every scene is drawn at: far enough in that animated terms move. */
 const PARITY_TIME = 2.0;
-
-interface BuiltHostScene {
-  objects: THREE.Object3D[];
-  /** Drive time-dependent uniforms through the hosts' own update calls. */
-  update?(time: number): void;
-}
 
 export interface HostParityScene {
   name: string;
@@ -103,157 +102,6 @@ export interface HostParityResult {
   nodeLuma: number;
   glslPng: string;
   nodePng: string;
-}
-
-// ---------------------------------------------------------------------------
-// Fixtures: geometry with every attribute the hosts read, deterministic textures
-// ---------------------------------------------------------------------------
-
-/** 64×64 mottled rock albedo from the project PRNG — a stand-in for Rock031. */
-function rockAlbedo(): THREE.DataTexture {
-  const size = 64;
-  const rng = createRng(0x5eed);
-  const data = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i += 1) {
-    const x = i % size;
-    const y = Math.floor(i / size);
-    const v = 0.55 + 0.25 * Math.sin(x * 0.4) * Math.cos(y * 0.3) + 0.2 * rng();
-    data[i * 4] = Math.min(255, 150 * v);
-    data[i * 4 + 1] = Math.min(255, 128 * v);
-    data[i * 4 + 2] = Math.min(255, 104 * v);
-    data[i * 4 + 3] = 255;
-  }
-  const texture = new THREE.DataTexture(data, size, size);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-/**
- * A half-pipe channel along −Z (the canyon floor rising into both walls), with
- * the attributes `segmentMeshBuild.ts` gives canyon meshes: uv, uv2, colour
- * bands (dark waterline, tan rim), mossMask at the waterline, highWaterMask
- * just above it.
- */
-function channelGeometry(radius = 7, length = 30): THREE.BufferGeometry {
-  const geometry = new THREE.PlaneGeometry(1, 1, 64, 48);
-  const pos = geometry.attributes.position as THREE.BufferAttribute;
-  const uv = geometry.attributes.uv as THREE.BufferAttribute;
-  const n = pos.count;
-  const color = new Float32Array(n * 3);
-  const mossMask = new Float32Array(n);
-  const highWaterMask = new Float32Array(n);
-  for (let i = 0; i < n; i += 1) {
-    const u = uv.getX(i);
-    const v = uv.getY(i);
-    const theta = (u - 0.5) * 2.4;
-    const bump = 0.25 * Math.sin(u * 37) * Math.cos(v * 23);
-    const r = radius + bump;
-    const x = Math.sin(theta) * r;
-    const y = (1 - Math.cos(theta)) * r - 0.2;
-    pos.setXYZ(i, x, y, -v * length + 4);
-    const h = THREE.MathUtils.clamp(y / (radius * 0.9), 0, 1);
-    color[i * 3] = 0.7 + 0.3 * h;
-    color[i * 3 + 1] = 0.66 + 0.28 * h;
-    color[i * 3 + 2] = 0.6 + 0.22 * h;
-    mossMask[i] = Math.max(0, 1 - Math.abs(y - 1.2) / 1.2);
-    highWaterMask[i] = Math.max(0, 1 - Math.abs(y - 2.4) / 0.8);
-  }
-  geometry.setAttribute('uv2', uv.clone());
-  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  geometry.setAttribute('mossMask', new THREE.BufferAttribute(mossMask, 1));
-  geometry.setAttribute('highWaterMask', new THREE.BufferAttribute(highWaterMask, 1));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-/** A conifer cone with TreeShader's attributes (wind weight up the trunk, foliage flags). */
-function treeGeometry(): THREE.BufferGeometry {
-  const geometry = new THREE.ConeGeometry(1.1, 3.2, 14, 8);
-  geometry.translate(0, 2.1, 0);
-  const pos = geometry.attributes.position as THREE.BufferAttribute;
-  const n = pos.count;
-  const windFactor = new Float32Array(n);
-  const isFoliage = new Float32Array(n).fill(1);
-  const isFoliageCard = new Float32Array(n);
-  const leafSeed = new Float32Array(n);
-  const color = new Float32Array(n * 3);
-  for (let i = 0; i < n; i += 1) {
-    const y = pos.getY(i);
-    windFactor[i] = THREE.MathUtils.clamp((y - 0.5) / 3.2, 0, 1);
-    leafSeed[i] = (i * 0.618) % 1;
-    color[i * 3] = 0.22;
-    color[i * 3 + 1] = 0.42 + 0.1 * windFactor[i];
-    color[i * 3 + 2] = 0.2;
-  }
-  geometry.setAttribute('windFactor', new THREE.BufferAttribute(windFactor, 1));
-  geometry.setAttribute('isFoliage', new THREE.BufferAttribute(isFoliage, 1));
-  geometry.setAttribute('isFoliageCard', new THREE.BufferAttribute(isFoliageCard, 1));
-  geometry.setAttribute('leafSeed', new THREE.BufferAttribute(leafSeed, 1));
-  geometry.setAttribute('cardUv', (geometry.attributes.uv as THREE.BufferAttribute).clone());
-  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  return geometry;
-}
-
-function points(count: number, place: (i: number, rng: () => number) => [number, number, number], attrs: Record<string, (i: number, rng: () => number) => number>): THREE.BufferGeometry {
-  const rng = createRng(count * 7919);
-  const geometry = new THREE.BufferGeometry();
-  const position = new Float32Array(count * 3);
-  for (let i = 0; i < count; i += 1) position.set(place(i, rng), i * 3);
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  for (const [name, fn] of Object.entries(attrs)) {
-    const values = new Float32Array(count);
-    for (let i = 0; i < count; i += 1) values[i] = fn(i, rng);
-    geometry.setAttribute(name, new THREE.BufferAttribute(values, 1));
-  }
-  return geometry;
-}
-
-/** A `points()` layer drawn the way its host draws it on `backend` (materials/particles.ts). */
-function particleLayer(backend: MaterialBackend, geometry: THREE.BufferGeometry, material: THREE.Material) {
-  return createParticleObject(
-    createParticleGeometry(backend, geometry.attributes as Record<string, THREE.BufferAttribute>),
-    material,
-  );
-}
-
-function instancedGrid(
-  geometry: THREE.BufferGeometry,
-  material: THREE.Material,
-  cells: Array<{ position: [number, number, number]; rotationY?: number; scale?: number }>,
-): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(geometry, material, cells.length);
-  const matrix = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  cells.forEach((cell, i) => {
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), cell.rotationY ?? 0);
-    const s = cell.scale ?? 1;
-    matrix.compose(new THREE.Vector3(...cell.position), q, new THREE.Vector3(s, s, s));
-    mesh.setMatrixAt(i, matrix);
-  });
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
-function instanceAttribute(mesh: THREE.InstancedMesh, name: string, values: number[]): void {
-  mesh.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(values), 1));
-}
-
-/** Ground for the subjects to sit on: a plain standard material, which both renderers draw alike. */
-function bed(color: THREE.ColorRepresentation = 0x4f5a44): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
-  mesh.rotation.x = -Math.PI / 2;
-  return mesh;
-}
-
-function setUniform(material: THREE.Material, name: string, value: number): void {
-  const slot = materialUniformBag(material)?.[name];
-  if (slot) slot.value = value;
 }
 
 // ---------------------------------------------------------------------------
@@ -486,53 +334,44 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
     name: 'sky',
     hosts: ['src/materials/sky/createSkyMaterials.ts'],
     // SwiftShader at landing: 1.55% — TSL stars drew no points; 0.04% since #594 B.2
-    // (stars as point sprites on the instanced quad, materials/particles.ts).
+    // (stars as point sprites on the instanced quad, materials/particles.ts); 0.00%
+    // (max |Δ| 8/255, star sprite edges) since the clouds' 5-octave fbm and the moon's
+    // terminator on the final fragment (view-space normal) were ported.
     maxMismatch: 0.005,
     camera: { position: [0, 1, 0], target: [0.6, 1.25, -1], fov: 70 },
     build(backend) {
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(80, 32, 16),
-        createSkyDomeMaterial(backend, {
-          zenithColor: new THREE.Color('#4a7ab5'),
-          horizonColor: new THREE.Color('#c8d8e8'),
-          sunColor: new THREE.Color('#fff4d2'),
-          sunDir: new THREE.Vector3(0.6, 0.35, -1).normalize(),
-        }),
-      );
-      const cloudMaterial = createCloudMaterial(backend, {
-        opacity: 0.6,
+      return skyScene(backend, {
+        zenith: '#4a7ab5',
+        horizon: '#c8d8e8',
+        sun: '#fff4d2',
+        sunDir: [0.6, 0.35, -1],
+        cloudOpacity: 0.6,
         sunsetBlend: 0.2,
-        overcastBlend: 0.1,
-        cloudColorA: new THREE.Color('#fff2e2'),
-        cloudColorB: new THREE.Color('#ffcc88'),
-        sunDir2D: new THREE.Vector3(0.3, 0, 0.3),
+        night: 0.8,
+        moonOpacity: 1,
       });
-      const clouds = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), cloudMaterial);
-      clouds.rotation.x = Math.PI / 2;
-      clouds.position.y = 30;
-      const starMaterial = createStarMaterial(backend, { uOpacity: 0.8 });
-      const starGeometry = points(
-          600,
-          (_, rng) => {
-            const a = rng() * Math.PI * 2;
-            const e = 0.15 + rng() * 1.2;
-            return [Math.cos(a) * Math.cos(e) * 70, Math.sin(e) * 70, Math.sin(a) * Math.cos(e) * 70];
-          },
-          { aSize: (_, rng) => 1 + rng() * 2.5, aPhase: (_, rng) => rng() * 6.28, aSpeed: (_, rng) => 0.5 + rng() },
-      );
-      starGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 3).fill(1), 3));
-      const stars = particleLayer(backend, starGeometry, starMaterial);
-      const moonMaterial = createMoonMaterial(backend, 0.35);
-      moonMaterial.opacity = 1;
-      const moon = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 16), moonMaterial);
-      moon.position.set(14, 16, -40);
-      return {
-        objects: [dome, clouds, stars, moon],
-        update: (t) => {
-          setUniform(cloudMaterial, 'time', t);
-          setUniform(starMaterial, 'uTime', t);
-        },
-      };
+    },
+  },
+  {
+    // Dusk: the sun on the horizon, golden clouds, and the GLSL path already
+    // drawing stars, the milky layer and the moon at a partial `night`. SwiftShader at
+    // landing: 1.46% (golden clouds on a 2-octave fbm, the moon lit from the camera);
+    // 0.00%, max |Δ| 10/255 after the port.
+    name: 'sky dusk',
+    hosts: ['src/materials/sky/createSkyMaterials.ts'],
+    maxMismatch: 0.005,
+    camera: { position: [0, 1, 0], target: [0.6, 1.25, -1], fov: 70 },
+    build(backend) {
+      return skyScene(backend, {
+        zenith: '#2c3a66',
+        horizon: '#e89a62',
+        sun: '#ffb070',
+        sunDir: [0.7, 0.04, -1],
+        cloudOpacity: 0.55,
+        sunsetBlend: 0.85,
+        night: 0.3,
+        moonOpacity: 0.3,
+      });
     },
   },
   {
@@ -699,8 +538,8 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
     name: 'vfx',
     hosts: ['src/materials/vfx/vfxDualFactory.ts'],
     // SwiftShader at landing: 7.91% — TSL mist drew nothing; the TSL rainbow had no fresnel falloff.
-    // 0.32% since #594 B.2 (the GLSL mist billboard and the rainbow's world normal + HSL ported).
-    maxMismatch: 0.01,
+    // 0.32% since #594 B.2 (the GLSL mist billboard and the rainbow's world normal + HSL ported); budget ratcheted 1% → 0.5% in #555 A.2.
+    maxMismatch: 0.005,
     camera: { position: [0, 3, 9], target: [0, 3, 0] },
     background: 0x33424c,
     build(backend) {

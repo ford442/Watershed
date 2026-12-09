@@ -49,6 +49,16 @@ export const fbm4 = Fn(([p]: [Vec2Node]) => {
   return n0.mul(0.5).add(n1.mul(0.25)).add(n2.mul(0.125)).add(n3.mul(0.0625));
 });
 
+/** 5-octave FBM (CLOUD_FRAGMENT fbm: p *= 2, a *= 0.5). */
+export const fbm5 = Fn(([p]: [Vec2Node]) => {
+  return valueNoise(p)
+      .mul(0.5)
+      .add(valueNoise(p.mul(2)).mul(0.25))
+      .add(valueNoise(p.mul(4)).mul(0.125))
+      .add(valueNoise(p.mul(8)).mul(0.0625))
+      .add(valueNoise(p.mul(16)).mul(0.03125));
+});
+
 /** Organic moss variation (RiverShader riverNoise). */
 export const riverNoise = Fn(([p]: [Vec2Node]) => {
   return sin(p.x.mul(3)).mul(sin(p.y.mul(3))).mul(0.5).add(0.5);
