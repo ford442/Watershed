@@ -78,20 +78,20 @@ export function createComposerDriver(
 
   // Hue / Saturation (speed-based desaturation)
   const hueSatPass = new ShaderPass(HueSaturationShader);
-  hueSatPass.uniforms.hue.value = 0;
-  hueSatPass.uniforms.saturation.value = 0;
+  hueSatPass.uniforms['hue'].value = 0;
+  hueSatPass.uniforms['saturation'].value = 0;
 
   const chromaticPass = new ShaderPass(CHROMATIC_ABERRATION_SHADER);
-  chromaticPass.uniforms.amount.value = tuning.chromaticBaseOffset;
+  chromaticPass.uniforms['amount'].value = tuning.chromaticBaseOffset;
 
   const vignettePass = new ShaderPass(VignetteShader);
-  vignettePass.uniforms.offset.value = tuning.vignetteOffset;
-  vignettePass.uniforms.darkness.value = tuning.vignetteDarkness;
+  vignettePass.uniforms['offset'].value = tuning.vignetteOffset;
+  vignettePass.uniforms['darkness'].value = tuning.vignetteDarkness;
 
   // Rainbow god-ray overlay (waterfall mist prismatic arc)
   const rainbowPass = new ShaderPass(RAINBOW_SHADER);
-  rainbowPass.uniforms.intensity.value = 0;
-  rainbowPass.uniforms.aspectRatio.value = width / Math.max(1, height);
+  rainbowPass.uniforms['intensity'].value = 0;
+  rainbowPass.uniforms['aspectRatio'].value = width / Math.max(1, height);
 
   const displayPass = new DisplayTransformPass();
   displayPass.enabled = false;
@@ -171,34 +171,34 @@ export function createComposerDriver(
       bloomPass.threshold = p.bloom.threshold;
       bloomPass.radius = p.bloom.radius;
       vignettePass.enabled = p.vignette.enabled;
-      vignettePass.uniforms.offset.value = p.vignette.offset;
-      vignettePass.uniforms.darkness.value = p.vignette.darkness;
+      vignettePass.uniforms['offset'].value = p.vignette.offset;
+      vignettePass.uniforms['darkness'].value = p.vignette.darkness;
       chromaticPass.enabled = p.chromatic.enabled;
-      chromaticPass.uniforms.amount.value = p.chromatic.amount;
+      chromaticPass.uniforms['amount'].value = p.chromatic.amount;
       if (p.ssao.enabled) ensureSsaoPass();
       if (ssaoPass) ssaoPass.enabled = p.ssao.enabled;
-      hueSatPass.uniforms.saturation.value = p.hueSaturation.saturation;
+      hueSatPass.uniforms['saturation'].value = p.hueSaturation.saturation;
 
       godRaysPass.enabled = p.godRays.enabled;
       if (godRaysPass.enabled) {
         const uniforms = godRaysPass.material.uniforms;
         // Params are in screen space with a top-left origin (the node path's
         // screenUV); the fullscreen quad's vUv is bottom-left, so flip y.
-        uniforms.sunScreenPosition.value.set(p.godRays.sunScreenPosition.x, 1 - p.godRays.sunScreenPosition.y);
-        uniforms.sunColor.value.copy(p.godRays.sunColor);
-        uniforms.intensity.value = p.godRays.intensity;
-        uniforms.samples.value = p.godRays.samples;
-        uniforms.decay.value = p.godRays.decay;
-        uniforms.exposure.value = p.godRays.exposure;
-        uniforms.rayLength.value = p.godRays.rayLength;
-        uniforms.density.value = p.godRays.density;
-        uniforms.wallOcclusion.value = p.godRays.wallOcclusion;
-        uniforms.time.value = p.godRays.time;
+        uniforms['sunScreenPosition'].value.set(p.godRays.sunScreenPosition.x, 1 - p.godRays.sunScreenPosition.y);
+        uniforms['sunColor'].value.copy(p.godRays.sunColor);
+        uniforms['intensity'].value = p.godRays.intensity;
+        uniforms['samples'].value = p.godRays.samples;
+        uniforms['decay'].value = p.godRays.decay;
+        uniforms['exposure'].value = p.godRays.exposure;
+        uniforms['rayLength'].value = p.godRays.rayLength;
+        uniforms['density'].value = p.godRays.density;
+        uniforms['wallOcclusion'].value = p.godRays.wallOcclusion;
+        uniforms['time'].value = p.godRays.time;
       }
 
-      rainbowPass.uniforms.intensity.value = p.rainbow.intensity;
-      rainbowPass.uniforms.time.value = p.rainbow.time;
-      rainbowPass.uniforms.aspectRatio.value = p.rainbow.aspectRatio;
+      rainbowPass.uniforms['intensity'].value = p.rainbow.intensity;
+      rainbowPass.uniforms['time'].value = p.rainbow.time;
+      rainbowPass.uniforms['aspectRatio'].value = p.rainbow.aspectRatio;
 
       const aa = aaLatch.update(p.aa);
       if (aa === 'smaa') ensureSmaaPass();

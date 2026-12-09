@@ -139,17 +139,17 @@ export class GodRaysPass extends Pass {
     this.fsQuad = new FullScreenQuad(this.material);
   }
 
-  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
-    this.material.uniforms.tDiffuse.value = readBuffer.texture;
-    this.material.uniforms.tDepth.value = this.sceneDepth() ?? readBuffer.depthTexture ?? readBuffer.texture;
-    const depthTexel = this.material.uniforms.depthTexel.value as THREE.Vector2;
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
+    this.material.uniforms['tDiffuse'].value = readBuffer.texture;
+    this.material.uniforms['tDepth'].value = this.sceneDepth() ?? readBuffer.depthTexture ?? readBuffer.texture;
+    const depthTexel = this.material.uniforms['depthTexel'].value as THREE.Vector2;
     depthTexel.set(1 / readBuffer.width, 1 / readBuffer.height);
-    const depthUvMax = this.material.uniforms.depthUvMax.value as THREE.Vector2;
+    const depthUvMax = this.material.uniforms['depthUvMax'].value as THREE.Vector2;
     depthUvMax.set(
       Math.max(0.5, Math.floor(readBuffer.width * this.renderScale) - 0.5) / readBuffer.width,
       Math.max(0.5, Math.floor(readBuffer.height * this.renderScale) - 0.5) / readBuffer.height,
     );
-    this.material.uniforms.renderScale.value = this.renderScale;
+    this.material.uniforms['renderScale'].value = this.renderScale;
 
     if (this.renderToScreen) {
       renderer.setRenderTarget(null);
@@ -162,7 +162,7 @@ export class GodRaysPass extends Pass {
     this.fsQuad.render(renderer);
   }
 
-  dispose() {
+  override dispose() {
     this.material.dispose();
     this.fsQuad.dispose();
   }
@@ -204,21 +204,21 @@ export class RenderScaleUpscalePass extends Pass {
   renderScale = 1;
   activeUvMax = new THREE.Vector2(1, 1);
 
-  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
-    this.material.uniforms.tDiffuse.value = readBuffer.texture;
-    this.material.uniforms.renderScale.value = this.renderScale;
-    this.material.uniforms.texelSize.value.set(1 / readBuffer.width, 1 / readBuffer.height);
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
+    this.material.uniforms['tDiffuse'].value = readBuffer.texture;
+    this.material.uniforms['renderScale'].value = this.renderScale;
+    this.material.uniforms['texelSize'].value.set(1 / readBuffer.width, 1 / readBuffer.height);
     this.activeUvMax.set(
       Math.max(0.5, Math.floor(readBuffer.width * this.renderScale) - 0.5) / readBuffer.width,
       Math.max(0.5, Math.floor(readBuffer.height * this.renderScale) - 0.5) / readBuffer.height,
     );
-    this.material.uniforms.activeUvMax.value.copy(this.activeUvMax);
+    this.material.uniforms['activeUvMax'].value.copy(this.activeUvMax);
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     if (this.clear) renderer.clear();
     this.fsQuad.render(renderer);
   }
 
-  dispose() {
+  override dispose() {
     this.material.dispose();
     this.fsQuad.dispose();
   }
@@ -249,7 +249,7 @@ export class SceneRenderPass extends RenderPass {
   depthTexture: THREE.DepthTexture | null = null;
   renderScale = 1;
 
-  render(
+  override render(
     renderer: THREE.WebGLRenderer,
     writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget,
@@ -302,7 +302,7 @@ export class DisplayTransformPass extends Pass {
     outputColorSpace: THREE.LinearSRGBColorSpace,
   };
 
-  render(
+  override render(
     renderer: THREE.WebGLRenderer,
     writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget,
@@ -321,7 +321,7 @@ export class DisplayTransformPass extends Pass {
     }
   }
 
-  dispose() {
+  override dispose() {
     this.output.dispose();
   }
 }
