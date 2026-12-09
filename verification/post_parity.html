@@ -2,7 +2,8 @@
 <!--
   GLSL vs TSL parity harness: the post chain (#466 Phase A) and one scene per
   dual material host (#555 Phase A). Driven by verification/post_parity.mjs;
-  served by a Vite dev server. `?only=post` / `?only=hosts` runs one half.
+  served by a Vite dev server. `?only=post` / `?only=hosts` runs one half;
+  `?scenes=rocks,trees` runs only those host scenes.
 -->
 <html>
   <head><meta charset="utf-8" /><title>Post parity</title></head>
@@ -13,10 +14,12 @@
       import { runHostParity } from '/src/debug/hostParity.ts';
 
       const out = document.getElementById('out');
-      const only = new URLSearchParams(location.search).get('only');
+      const params = new URLSearchParams(location.search);
+      const only = params.get('only');
+      const scenes = params.get('scenes')?.split(',').map((name) => name.trim()).filter(Boolean);
       try {
         const results = only === 'hosts' ? [] : await runPostParity();
-        const hosts = only === 'post' ? [] : await runHostParity();
+        const hosts = only === 'post' ? [] : await runHostParity(scenes?.length ? scenes : undefined);
         window.__postParity = { results, hosts };
         out.textContent = JSON.stringify(
           { results: results.map((r) => r.scenario), hosts: hosts.map((h) => h.scene) },

@@ -5,10 +5,8 @@
  * entries, so every dual host in the allowlist must still be named here.
  */
 import * as THREE from 'three';
-import {
-  createCanyonSurfaceMaterial,
-  updateCanyonSurfaceMaterial,
-} from '../materials/canyon/createCanyonSurfaceMaterial';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createCanyonSurfaceMaterial, updateCanyonSurfaceMaterial } from '../materials/canyon/createCanyonSurfaceMaterial';
 import { createRiverSurfaceMaterial, updateRiverSurfaceMaterial } from '../materials/river/createRiverSurfaceMaterial';
 import {
   createRockSurfaceMaterial,
@@ -18,12 +16,6 @@ import {
   updateVegetationSurfaceMaterial,
 } from '../materials/foliage/createFoliageSurfaceMaterial';
 import { createWaterMaterial } from '../materials/water/createWaterMaterial';
-import {
-  createCloudMaterial,
-  createMoonMaterial,
-  createSkyDomeMaterial,
-  createStarMaterial,
-} from '../materials/sky/createSkyMaterials';
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
 import {
   createMistMaterial,
@@ -33,6 +25,7 @@ import {
 } from '../materials/vfx/createVfxMaterials';
 import {
   createDragonflyBodyMaterial,
+  createDragonflyWingMaterial,
   createFishBodyMaterial,
   createFishRingMaterial,
   updateCritterMaterialTime,
@@ -44,15 +37,16 @@ import { createRng } from '../math/random';
 import {
   PARITY_TIME,
   type HostParityScene,
-  rockAlbedo,
-  channelGeometry,
-  treeGeometry,
-  points,
-  particleLayer,
-  instancedGrid,
-  instanceAttribute,
   bed,
+  channelGeometry,
+  instanceAttribute,
+  instancedGrid,
+  particleLayer,
+  points,
+  rockAlbedo,
   setUniform,
+  skyScene,
+  treeGeometry,
 } from './hostParityFixtures';
 
 // ---------------------------------------------------------------------------
@@ -63,7 +57,8 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'canyon wall',
     hosts: ['src/materials/CanyonMaterial.ts'],
-    // SwiftShader at landing: 0.00%.
+    // SwiftShader at landing: 0.00% (mean |Δ| 5.21 / max 26, under the gate); max |Δ| 1 since the
+    // canyon twin's port (#555 A.2 residue).
     maxMismatch: 0.005,
     camera: { position: [0, 3.2, 6], target: [0, 2.2, -10] },
     build(backend) {
@@ -77,7 +72,8 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'river bank',
     hosts: ['src/utils/RiverShader.ts'],
-    // SwiftShader at landing: 0.00%.
+    // SwiftShader at landing: 0.00% (mean |Δ| 1.63 / max 14, under the gate); max |Δ| 1 since the
+    // river twin's port (#555 A.2 residue).
     maxMismatch: 0.005,
     camera: { position: [0, 3.2, 6], target: [0, 1.6, -10] },
     build(backend) {
@@ -95,12 +91,96 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
     },
   },
   {
+    // The canyon wall's lower third (h = (y + 5) / wallHeight ≲ 0.6): the caustic band (h < 0.18),
+    // the moss "explosion", the high-water streak band and the seeps, none of which reach the
+    // 'canyon wall' frame (h ≳ 0.4 there).
+    name: 'canyon wall low',
+    hosts: ['src/materials/CanyonMaterial.ts'],
+    // SwiftShader at landing: 0.00% at the 0.15 gate, mean |Δ| 6.18 / max 32 (fbm4 for the vertex
+    // simplex height noise and the single-octave streak / seep noise, world for view-space normal).
+    // Max |Δ| 1 since the port (#555 A.2 residue).
+    maxMismatch: 0.005,
+    camera: { position: [0, -1.8, 6], target: [0, -2.8, -10] },
+    build(backend) {
+      const material = createCanyonSurfaceMaterial(backend, { biome: 'canyonSummer', wallHeight: 12, highWaterMark: 0.3 });
+      const geometry = channelGeometry();
+      geometry.translate(0, -5, 0);
+      return {
+        objects: [new THREE.Mesh(geometry, material)],
+        update: (t) => updateCanyonSurfaceMaterial(material, { flowSpeed: 1.2 }, t),
+      };
+    },
+  },
+  {
+    // A wall whose water line is in frame (WALL_WATERLINE_Y = 13 puts all of 'river bank' under
+    // water): the wet/dry contour, the caustic shimmer around the line, the moss explosion and
+    // height fade above it, the triplanar height blend.
+    name: 'river waterline',
+    hosts: ['src/utils/RiverShader.ts'],
+    // SwiftShader at landing: 0.00% at the 0.15 gate, mean |Δ| 1.86 / max 15 (vertex colour after
+    // the terms, no parallax on the albedo, map-transformed uv2, the vein smoothstep on the wrong
+    // term). Max |Δ| 1 since the port (#555 A.2 residue).
+    maxMismatch: 0.005,
+    camera: { position: [0, 3.2, 6], target: [0, 1.6, -10] },
+    build(backend) {
+      const map = rockAlbedo();
+      map.repeat.set(4, 8);
+      const waterLevel = 1.0;
+      const material = createRiverSurfaceMaterial(
+        backend,
+        new THREE.MeshStandardMaterial({ map, roughness: 0.85, metalness: 0.05, vertexColors: true, side: THREE.DoubleSide }),
+        { enableWetness: true, enableMoss: true, enableTriplanar: true, waterLevel, wetnessRange: 4.0 },
+      );
+      return {
+        objects: [new THREE.Mesh(channelGeometry(), material)],
+        update: (t) => updateRiverSurfaceMaterial(material, t, { waterLevel, weatherWetness: 0.3 }),
+      };
+    },
+  },
+  {
+    // Driftwood / pinecones / the floor: no albedo map, no moss, instanced, with an instance
+    // colour (the pools carry one), around the water line.
+    name: 'river debris',
+    hosts: ['src/utils/RiverShader.ts'],
+    // SwiftShader at landing: 0.00% at the 0.15 gate, but mean |Δ| 1.41 / max 40 of 255: the no-map
+    // twin mixed a white triplanar texel and offset the cracks by a phantom parallax; shaded at the
+    // instanced rather than the raw position; tinted the terms by the instance colour after them.
+    // Max |Δ| 1 since the twin ports the GLSL stage for stage (#555 A.2 residue).
+    maxMismatch: 0.005,
+    camera: { position: [0, 2.6, 6], target: [0, 0.6, 0] },
+    build(backend) {
+      const material = createRiverSurfaceMaterial(
+        backend,
+        new THREE.MeshStandardMaterial({ color: '#8c8c7a', roughness: 0.92, metalness: 0 }),
+        { enableMoss: false, waterLevel: WATER_LEVEL },
+      );
+      const logs = instancedGrid(new THREE.CylinderGeometry(0.35, 0.4, 3.2, 16, 4), material, [
+        { position: [-2.2, 0.45, 0.2], rotationY: 0.4 },
+        { position: [0.3, 0.9, -1.2], rotationY: 1.3, scale: 1.2 },
+        { position: [2.4, 0.3, 0.6], rotationY: 2.2, scale: 0.9 },
+      ]);
+      for (let i = 0; i < 3; i += 1) logs.setColorAt(i, new THREE.Color().setHSL(0.08 + i * 0.05, 0.3, 0.55 + i * 0.1));
+      // Lay the logs down (a rotation the instance matrices carry, as the pools' do).
+      const matrix = new THREE.Matrix4();
+      const tilt = new THREE.Matrix4().makeRotationZ(Math.PI / 2 - 0.25);
+      for (let i = 0; i < 3; i += 1) {
+        logs.getMatrixAt(i, matrix);
+        logs.setMatrixAt(i, matrix.multiply(tilt));
+      }
+      return {
+        objects: [bed(0x3a3428), logs],
+        update: (t) => updateRiverSurfaceMaterial(material, t, { waterLevel: WATER_LEVEL, weatherWetness: 0.2 }),
+      };
+    },
+  },
+  {
     name: 'rocks',
     hosts: ['src/utils/RockShader.ts'],
     // SwiftShader at landing: 13.79% (the TSL rock twin dropped the albedo map); 1.66% since #580
-    // (its colorNode builds on `materialColor`, i.e. colour × map). What is left: the GLSL-only
-    // wetness / streak / dust / rim terms.
-    maxMismatch: 0.025,
+    // (its colorNode builds on `materialColor`, i.e. colour × map); 0.00% since the twin ports the
+    // moss mask / streak / band / dust / wetness terms on the resolved diffuse colour, the rim and
+    // the wet roughness (#555 A.2 residue).
+    maxMismatch: 0.005,
     camera: { position: [0, 2.6, 6], target: [0, 0.6, 0] },
     build(backend) {
       const material = createRockSurfaceMaterial(
@@ -119,8 +199,9 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'trees',
     hosts: ['src/utils/TreeShader.ts'],
-    // SwiftShader at landing: 0.51%.
-    maxMismatch: 0.01,
+    // SwiftShader at landing: 0.51%; 0.00% since the wind runs before instancing off the instance
+    // origin with the windFactor weight, rustle and flutter, plus the SSS rim and wet sheen (#555 A.2 residue).
+    maxMismatch: 0.005,
     camera: { position: [0, 3, 8], target: [0, 2, 0] },
     build(backend) {
       const material = createTreeSurfaceMaterial(
@@ -139,8 +220,9 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'vegetation',
     hosts: ['src/utils/VegetationShader.ts'],
-    // SwiftShader at landing: 2.11%.
-    maxMismatch: 0.03,
+    // SwiftShader at landing: 2.11%; 0.00% since the sway runs before instancing, phased off the
+    // instance origin with the second harmonic (#555 A.2 residue).
+    maxMismatch: 0.005,
     camera: { position: [0, 1.4, 3.2], target: [0, 0.3, 0] },
     build(backend) {
       const material = createVegetationSurfaceMaterial(
@@ -197,53 +279,44 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
     name: 'sky',
     hosts: ['src/materials/sky/createSkyMaterials.ts'],
     // SwiftShader at landing: 1.55% — TSL stars drew no points; 0.04% since #594 B.2
-    // (stars as point sprites on the instanced quad, materials/particles.ts).
+    // (stars as point sprites on the instanced quad, materials/particles.ts); 0.00%
+    // (max |Δ| 8/255, star sprite edges) since the clouds' 5-octave fbm and the moon's
+    // terminator on the final fragment (view-space normal) were ported.
     maxMismatch: 0.005,
     camera: { position: [0, 1, 0], target: [0.6, 1.25, -1], fov: 70 },
     build(backend) {
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(80, 32, 16),
-        createSkyDomeMaterial(backend, {
-          zenithColor: new THREE.Color('#4a7ab5'),
-          horizonColor: new THREE.Color('#c8d8e8'),
-          sunColor: new THREE.Color('#fff4d2'),
-          sunDir: new THREE.Vector3(0.6, 0.35, -1).normalize(),
-        }),
-      );
-      const cloudMaterial = createCloudMaterial(backend, {
-        opacity: 0.6,
+      return skyScene(backend, {
+        zenith: '#4a7ab5',
+        horizon: '#c8d8e8',
+        sun: '#fff4d2',
+        sunDir: [0.6, 0.35, -1],
+        cloudOpacity: 0.6,
         sunsetBlend: 0.2,
-        overcastBlend: 0.1,
-        cloudColorA: new THREE.Color('#fff2e2'),
-        cloudColorB: new THREE.Color('#ffcc88'),
-        sunDir2D: new THREE.Vector3(0.3, 0, 0.3),
+        night: 0.8,
+        moonOpacity: 1,
       });
-      const clouds = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), cloudMaterial);
-      clouds.rotation.x = Math.PI / 2;
-      clouds.position.y = 30;
-      const starMaterial = createStarMaterial(backend, { uOpacity: 0.8 });
-      const starGeometry = points(
-          600,
-          (_, rng) => {
-            const a = rng() * Math.PI * 2;
-            const e = 0.15 + rng() * 1.2;
-            return [Math.cos(a) * Math.cos(e) * 70, Math.sin(e) * 70, Math.sin(a) * Math.cos(e) * 70];
-          },
-          { aSize: (_, rng) => 1 + rng() * 2.5, aPhase: (_, rng) => rng() * 6.28, aSpeed: (_, rng) => 0.5 + rng() },
-      );
-      starGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 3).fill(1), 3));
-      const stars = particleLayer(backend, starGeometry, starMaterial);
-      const moonMaterial = createMoonMaterial(backend, 0.35);
-      moonMaterial.opacity = 1;
-      const moon = new THREE.Mesh(new THREE.SphereGeometry(2.4, 24, 16), moonMaterial);
-      moon.position.set(14, 16, -40);
-      return {
-        objects: [dome, clouds, stars, moon],
-        update: (t) => {
-          setUniform(cloudMaterial, 'time', t);
-          setUniform(starMaterial, 'uTime', t);
-        },
-      };
+    },
+  },
+  {
+    // Dusk: the sun on the horizon, golden clouds, and the GLSL path already
+    // drawing stars, the milky layer and the moon at a partial `night`. SwiftShader at
+    // landing: 1.46% (golden clouds on a 2-octave fbm, the moon lit from the camera);
+    // 0.00%, max |Δ| 10/255 after the port.
+    name: 'sky dusk',
+    hosts: ['src/materials/sky/createSkyMaterials.ts'],
+    maxMismatch: 0.005,
+    camera: { position: [0, 1, 0], target: [0.6, 1.25, -1], fov: 70 },
+    build(backend) {
+      return skyScene(backend, {
+        zenith: '#2c3a66',
+        horizon: '#e89a62',
+        sun: '#ffb070',
+        sunDir: [0.7, 0.04, -1],
+        cloudOpacity: 0.55,
+        sunsetBlend: 0.85,
+        night: 0.3,
+        moonOpacity: 0.3,
+      });
     },
   },
   {
@@ -305,8 +378,10 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
   {
     name: 'critters',
     hosts: ['src/materials/critters/createCritterMaterials.ts'],
-    // SwiftShader at landing: 0.24%.
-    maxMismatch: 0.01,
+    // SwiftShader at landing: 0.24% — the TSL flap was built and never applied, the swim keyed off
+    // the instanced z, and the wings drew opaque on the body twin. 0.00% since both run before
+    // instancing and the wing keeps its transparent iridescent physical source (#555 A.2 residue).
+    maxMismatch: 0.005,
     camera: { position: [0, 2.2, 3.5], target: [0, 0.6, 0] },
     build(backend) {
       const body = new THREE.BoxGeometry(0.9, 0.06, 0.12, 8, 1, 1);
@@ -326,6 +401,49 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
         { position: [0.9, 1.5, -0.4], rotationY: -0.6 },
       ]);
       instanceAttribute(dragonflies, 'instancePhase', [0.2, 0.7]);
+
+      // Dragonflies.tsx's wings: a front pair (aFlap +1) and a back pair (aFlap −1, half a
+      // beat behind), hinged at the body; transparent iridescent physical, drawn after the body.
+      const wingParts = [
+        { z: 0.05, flap: 1 },
+        { z: -0.07, flap: -1 },
+      ].map(({ z, flap: phase }) => {
+        const part = new THREE.BoxGeometry(1.1, 0.01, 0.1, 10, 1, 1);
+        part.translate(0, 0.035, z);
+        const partPos = part.attributes['position'] as THREE.BufferAttribute;
+        const partHinge = new Float32Array(partPos.count * 3);
+        for (let i = 0; i < partPos.count; i += 1) {
+          partHinge[i * 3] = Math.sign(partPos.getX(i)) * 0.05;
+          partHinge[i * 3 + 1] = 0.035;
+          partHinge[i * 3 + 2] = z;
+        }
+        part.setAttribute('aHinge', new THREE.BufferAttribute(partHinge, 3));
+        part.setAttribute('aFlap', new THREE.BufferAttribute(new Float32Array(partPos.count).fill(phase), 1));
+        return part;
+      });
+      const wingGeometry = mergeGeometries(wingParts);
+      for (const part of wingParts) part.dispose();
+      const wingMaterial = createDragonflyWingMaterial(
+        backend,
+        new THREE.MeshPhysicalMaterial({
+          color: '#cdeeff',
+          transparent: true,
+          opacity: 0.32,
+          roughness: 0.15,
+          metalness: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          iridescence: 1.0,
+          iridescenceIOR: 1.3,
+          iridescenceThicknessRange: [100, 420],
+        }),
+      );
+      const wings = instancedGrid(wingGeometry, wingMaterial, [
+        { position: [-1.1, 1.3, 0], rotationY: 0.4 },
+        { position: [0.9, 1.5, -0.4], rotationY: -0.6 },
+      ]);
+      instanceAttribute(wings, 'instancePhase', [0.2, 0.7]);
+      wings.renderOrder = 1;
 
       const fishGeometry = new THREE.ConeGeometry(0.12, 0.7, 10, 6);
       fishGeometry.rotateX(Math.PI / 2);
@@ -352,9 +470,10 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
       instanceAttribute(rings, 'ringAlpha', [0.9, 0.5]);
 
       return {
-        objects: [bed(0x2b4a52), dragonflies, fish, rings],
+        objects: [bed(0x2b4a52), dragonflies, wings, fish, rings],
         update: (t) => {
           updateCritterMaterialTime(dragonflyMaterial, t);
+          updateCritterMaterialTime(wingMaterial, t);
           updateCritterMaterialTime(fishMaterial, t);
         },
       };
@@ -364,8 +483,8 @@ export const HOST_PARITY_SCENES: HostParityScene[] = [
     name: 'vfx',
     hosts: ['src/materials/vfx/vfxDualFactory.ts'],
     // SwiftShader at landing: 7.91% — TSL mist drew nothing; the TSL rainbow had no fresnel falloff.
-    // 0.32% since #594 B.2 (the GLSL mist billboard and the rainbow's world normal + HSL ported).
-    maxMismatch: 0.01,
+    // 0.32% since #594 B.2 (the GLSL mist billboard and the rainbow's world normal + HSL ported); budget ratcheted 1% → 0.5% in #555 A.2.
+    maxMismatch: 0.005,
     camera: { position: [0, 3, 9], target: [0, 3, 0] },
     background: 0x33424c,
     build(backend) {

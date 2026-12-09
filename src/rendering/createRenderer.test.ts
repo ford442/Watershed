@@ -44,7 +44,7 @@ function installNavigatorGpu(adapter: unknown = { info: { isFallbackAdapter: fal
 }
 
 function removeNavigatorGpu() {
-  delete (navigator as Navigator & { gpu?: unknown }).gpu;
+  Reflect.deleteProperty(navigator, 'gpu');
 }
 
 vi.mock('./rendererConfig', () => ({

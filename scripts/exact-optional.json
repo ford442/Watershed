@@ -27,7 +27,6 @@
   "src/harness/autostartRun.ts",
   "src/hooks/useLevel.ts",
   "src/maps/campaign.ts",
-  "src/materials/RiverNodeMaterial.ts",
   "src/physics/RapierWorkerProxy.ts",
   "src/physics/colliderSpecsFromThree.ts",
   "src/physics/rapier.worker.ts",
