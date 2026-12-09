@@ -65,7 +65,7 @@ export function writeTelemetry(f: StepFrame): void {
   snapshot.recentImpulses = debug.recentImpulses;
   snapshot.recentContacts = debug.recentContacts;
 
-  f.userData.physicsDebug = snapshot;
+  f.userData['physicsDebug'] = snapshot;
   f.args.debug.physicsDebug(snapshot);
 }
 

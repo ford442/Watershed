@@ -25,7 +25,7 @@ import {
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
 import type { SimWorkerResponse } from '../../sim/simWorkerProtocol';
 
-const runNative = process.env.WATERSHED_WASM_INTEGRATION === '1' && nativePairOnDisk();
+const runNative = process.env['WATERSHED_WASM_INTEGRATION'] === '1' && nativePairOnDisk();
 const describeNative = runNative ? describe : describe.skip;
 
 describeNative('worker-built segment meshes vs main thread', () => {

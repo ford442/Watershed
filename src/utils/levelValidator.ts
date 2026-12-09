@@ -543,7 +543,7 @@ function getErrorField(error: SchemaValidationError): string {
     : '';
 
   if (error.keyword === 'required') {
-    const missingProp = error.params?.missingProperty;
+    const missingProp = error.params?.['missingProperty'];
     if (typeof missingProp === 'string' && missingProp) {
       return path ? `${path}.${missingProp}` : missingProp;
     }

@@ -46,7 +46,7 @@ describe('HazardBanner (#578 A)', () => {
     publishLiveHazards([dam]);
     render(<HazardBanner />);
     const banner = screen.getByTestId('hazard-banner');
-    expect(banner.dataset.phase).toBe('telegraph');
+    expect(banner.dataset['phase']).toBe('telegraph');
     expect(banner.textContent).toContain(TELEGRAPH_GLYPH.telegraph);
     expect(banner.textContent).toContain('Dam release in 6 s');
 
@@ -61,7 +61,7 @@ describe('HazardBanner (#578 A)', () => {
     act(() => {
       vi.advanceTimersByTime(300);
     });
-    expect(screen.getByTestId('hazard-banner').dataset.phase).toBe('active');
+    expect(screen.getByTestId('hazard-banner').dataset['phase']).toBe('active');
     expect(screen.getByTestId('hazard-banner').textContent).toContain(TELEGRAPH_GLYPH.active);
     expect(screen.getByTestId('hazard-banner').textContent).toContain('Dam release — surge');
   });

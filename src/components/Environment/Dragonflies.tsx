@@ -47,7 +47,7 @@ const mergeCompatibleGeometries = (geometries: THREE.BufferGeometry[], useGroups
 // Tag every vertex of a geometry with a flat "wing flap" attribute set:
 // aHinge = pivot point the wing rotates around, aFlap = 0 (no flap, body/head) or +/-1 (front/back wing phase)
 const paintFlap = (geo: THREE.BufferGeometry, hinge: THREE.Vector3, flap: number): THREE.BufferGeometry => {
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   const hinges = new Float32Array(positions.count * 3);
   const flaps = new Float32Array(positions.count);
   for (let i = 0; i < positions.count; i++) {

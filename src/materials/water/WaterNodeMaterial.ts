@@ -665,8 +665,8 @@ export function createWaterNodeMaterial(init: WaterUniformInit): WaterNodeMateri
 
   material.colorNode = buildColorNode(uniforms, surface, flowBias) as never;
   material.uniforms = uniforms;
-  material.userData.materialBackend = 'tsl';
-  material.userData.waterFlowMapVariant = init.flowMap != null;
+  material.userData['materialBackend'] = 'tsl';
+  material.userData['waterFlowMapVariant'] = init.flowMap != null;
 
   return material;
 }

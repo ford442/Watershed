@@ -113,7 +113,7 @@ export function withTrapFunction(error: unknown, symbols?: WasmSymbolMap | null)
  * hook; the flag is then ignored with a warning.
  */
 export async function runWasmTrapTest(raw: RawWatershedModule, wasmUrl: string): Promise<void> {
-  const trapTest = raw._ws_trapTest;
+  const trapTest = raw['_ws_trapTest'];
   if (typeof trapTest !== 'function') {
     console.warn('[Watershed WASM] ?wasmTrapTest=1 needs a Debug build (pnpm build:wasm:debug); ignored');
     return;

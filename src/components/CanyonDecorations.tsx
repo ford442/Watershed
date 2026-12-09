@@ -76,7 +76,7 @@ const HANGING_GROWTH_LENGTH = 1.8;
  */
 function buildHangingGrowthGeometry(): THREE.BufferGeometry {
     const geo = new THREE.PlaneGeometry(1, HANGING_GROWTH_LENGTH, 1, 4);
-    const positions = geo.attributes.position;
+    const positions = geo.attributes['position'];
     const vertex = new THREE.Vector3();
     for (let i = 0; i < positions.count; i++) {
         vertex.fromBufferAttribute(positions, i);

@@ -42,7 +42,7 @@ export function updateTreeSurfaceMaterial(
 ): void {
   if (!material) return;
   const nodes = getLoadedNodeMaterials();
-  if (material.userData.materialBackend === 'tsl' && nodes?.foliage) {
+  if (material.userData['materialBackend'] === 'tsl' && nodes?.foliage) {
     nodes.foliage.updateTreeNodeMaterial(material, time, playerPos);
     return;
   }
@@ -76,7 +76,7 @@ export function updateVegetationSurfaceMaterial(
 ): void {
   if (!material) return;
   const nodes = getLoadedNodeMaterials();
-  if (material.userData.materialBackend === 'tsl' && nodes?.foliage) {
+  if (material.userData['materialBackend'] === 'tsl' && nodes?.foliage) {
     nodes.foliage.updateVegetationNodeMaterial(material, time, intensity);
     return;
   }

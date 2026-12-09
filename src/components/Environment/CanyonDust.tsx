@@ -57,12 +57,12 @@ export default function CanyonDust({
 
     const u = materialUniformBag(material);
     if (u) {
-      u.time.value = state.clock.elapsedTime;
-      u.flowSpeed.value = flowSpeed;
-      u.playerVelocity.value = playerVelocityRef?.current ?? 0;
-      u.densityMul.value = densityMul;
-      if (u.colorBase?.value instanceof THREE.Color) {
-        u.colorBase.value.set(biomeId === 'canyonAutumn' ? '#e8c79a' : '#f7e9cf');
+      u['time'].value = state.clock.elapsedTime;
+      u['flowSpeed'].value = flowSpeed;
+      u['playerVelocity'].value = playerVelocityRef?.current ?? 0;
+      u['densityMul'].value = densityMul;
+      if (u['colorBase']?.value instanceof THREE.Color) {
+        u['colorBase'].value.set(biomeId === 'canyonAutumn' ? '#e8c79a' : '#f7e9cf');
       }
     }
   });

@@ -310,7 +310,7 @@ export async function loadWatershedNative(
           locateFile: (path: string) => new URL(path, urls.wasm).href,
         });
 
-        const getVersion = raw._ws_getVersion;
+        const getVersion = raw['_ws_getVersion'];
         const version = typeof getVersion === 'function' ? getVersion() : -1;
         // Equality, not a floor (#533): breaking bumps (15, 16, 17) mean a
         // newer binary is no more bindable than an older one.

@@ -114,7 +114,7 @@ describe('segmentMeshBuild', () => {
     expect(transfer).toContain(canyon.index!.buffer);
 
     const geometry = geometryFromBuffers(canyon)!;
-    expect(geometry.attributes.position.array).toBe(canyon.attributes.position.array);
+    expect(geometry.attributes['position'].array).toBe(canyon.attributes['position'].array);
     expect(geometry.index!.array).toBe(canyon.index);
     expect(geometryFromBuffers(null)).toBeNull();
   });

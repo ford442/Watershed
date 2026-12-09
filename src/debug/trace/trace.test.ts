@@ -90,7 +90,7 @@ describe('exportPerfetto', () => {
     expect(frame).toMatchObject({ ts: 100_000, dur: 1000, tid: 1 });
     expect(step).toMatchObject({ ts: 100_000, dur: 2000, tid: 2 });
     expect(mount.tid).not.toBe(frame.tid);
-    const threadNames = trace.traceEvents.filter((e) => e.name === 'thread_name').map((e) => e.args?.name);
+    const threadNames = trace.traceEvents.filter((e) => e.name === 'thread_name').map((e) => e.args?.['name']);
     expect(threadNames).toEqual(expect.arrayContaining(['main', 'main: segments', 'sim worker']));
     expect(trace.metadata.threads[1]).toMatchObject({ thread: 'sim worker', offsetMs: 1000, events: 1 });
   });

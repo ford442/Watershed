@@ -274,8 +274,8 @@ export function createRiverNodeMaterial(
     material.roughnessNode = roughnessNode;
   }
 
-  material.userData.riverUniforms = uniforms;
-  material.userData.riverShader = { waterLevel, wetnessRange, time: 0 };
+  material.userData['riverUniforms'] = uniforms;
+  material.userData['riverShader'] = { waterLevel, wetnessRange, time: 0 };
 
   return material;
 }
@@ -308,7 +308,7 @@ export function updateRiverNodeMaterial(
   time: number,
   options: { waterLevel?: number; weatherWetness?: number } | number = {}
 ) {
-  const refs = material.userData.riverUniforms as RiverUniformRefs | undefined;
+  const refs = material.userData['riverUniforms'] as RiverUniformRefs | undefined;
   if (!refs) return;
 
   refs.uTime.value = time;

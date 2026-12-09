@@ -167,7 +167,7 @@ export const t: TFunction = (key, ...args) => {
   if (typeof message === 'string') {
     text = message;
   } else {
-    const picked = pluralForm(message, Number(params?.count ?? 0));
+    const picked = pluralForm(message, Number(params?.['count'] ?? 0));
     form = picked;
     text = message[picked] ?? message.other;
   }

@@ -375,7 +375,7 @@ export class JSONMapManager implements MapManager {
     // Derive rockDensity from decoration counts: >= 15 rocks → 'high'
     let rockDensity: SegmentProgressionConfig['rockDensity'] =
       seg.rockDensity ?? base.rockDensity;
-    const rockDecorations = seg.decorations?.rocks;
+    const rockDecorations = seg.decorations?.['rocks'];
     if (!seg.rockDensity && typeof rockDecorations === 'number') {
       rockDensity = rockDecorations >= 15 ? 'high' : 'low';
     }
@@ -391,8 +391,8 @@ export class JSONMapManager implements MapManager {
       flowSpeed: seg.physics?.waterFlowIntensity ?? base.flowSpeed,
       treeDensity:
         seg.treeDensity ??
-        (typeof seg.decorations?.trees === 'number'
-          ? seg.decorations.trees
+        (typeof seg.decorations?.['trees'] === 'number'
+          ? seg.decorations['trees']
           : base.treeDensity),
       rockDensity,
       forwardMomentum: seg.forwardMomentum,

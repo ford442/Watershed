@@ -6,7 +6,7 @@ const warned = { current: false };
 
 function attachGlslFlap(mat: THREE.Material): THREE.Material {
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = { value: 0 };
+    shader.uniforms['uTime'] = { value: 0 };
     shader.vertexShader =
       `
 uniform float uTime;
@@ -30,7 +30,7 @@ if (aFlap != 0.0) {
 }
 `,
     );
-    mat.userData.shader = shader;
+    mat.userData['shader'] = shader;
   };
   mat.needsUpdate = true;
   return mat;
@@ -38,7 +38,7 @@ if (aFlap != 0.0) {
 
 function attachGlslSwim(mat: THREE.Material): THREE.Material {
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = { value: 0 };
+    shader.uniforms['uTime'] = { value: 0 };
     shader.vertexShader =
       `
 uniform float uTime;
@@ -54,7 +54,7 @@ float swimWave = sin(uTime * instanceFreq + instancePhase * 6.2831 + transformed
 transformed.x += swimWave * 0.16 * aTailWeight;
 `,
     );
-    mat.userData.shader = shader;
+    mat.userData['shader'] = shader;
   };
   mat.needsUpdate = true;
   return mat;
@@ -77,7 +77,7 @@ varying float vRingAlpha;
         '#include <dithering_fragment>',
         `#include <dithering_fragment>\ngl_FragColor.a *= vRingAlpha;`,
       );
-    mat.userData.shader = shader;
+    mat.userData['shader'] = shader;
   };
   mat.needsUpdate = true;
   return mat;
@@ -162,10 +162,10 @@ export function resetCritterMaterialWarnings(): void {
 /** Drive swim / flap time on both GLSL shader hooks and TSL uniform bags. */
 export function updateCritterMaterialTime(material: THREE.Material | null | undefined, time: number): void {
   if (!material) return;
-  const shader = material.userData.shader as { uniforms?: { uTime?: { value: number } } } | undefined;
+  const shader = material.userData['shader'] as { uniforms?: { uTime?: { value: number } } } | undefined;
   if (shader?.uniforms?.uTime) shader.uniforms.uTime.value = time;
-  const bag = material.userData.uniforms as Record<string, { value: unknown }> | undefined;
-  if (bag?.uTime && typeof bag.uTime === 'object' && 'value' in bag.uTime) {
-    (bag.uTime as { value: number }).value = time;
+  const bag = material.userData['uniforms'] as Record<string, { value: unknown }> | undefined;
+  if (bag?.['uTime'] && typeof bag['uTime'] === 'object' && 'value' in bag['uTime']) {
+    (bag['uTime'] as { value: number }).value = time;
   }
 }

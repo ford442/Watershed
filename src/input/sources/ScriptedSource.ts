@@ -45,13 +45,13 @@ const clampAxis = (v: number, lo: number) => Math.max(lo, Math.min(1, v));
 export function parseInputScript(raw: unknown): InputScript {
   if (!raw || typeof raw !== 'object') throw new Error('[ScriptedSource] script is not an object');
   const obj = raw as Record<string, unknown>;
-  if (obj.version !== 1) throw new Error(`[ScriptedSource] unsupported script version ${String(obj.version)}`);
-  const dtMs = obj.dtMs === undefined ? INPUT_FIXED_DT_MS : Number(obj.dtMs);
+  if (obj['version'] !== 1) throw new Error(`[ScriptedSource] unsupported script version ${String(obj['version'])}`);
+  const dtMs = obj['dtMs'] === undefined ? INPUT_FIXED_DT_MS : Number(obj['dtMs']);
   if (!Number.isFinite(dtMs) || dtMs <= 0) throw new Error('[ScriptedSource] dtMs must be a positive number');
-  if (!Array.isArray(obj.frames) || obj.frames.length === 0) {
+  if (!Array.isArray(obj['frames']) || obj['frames'].length === 0) {
     throw new Error('[ScriptedSource] frames must be a non-empty array');
   }
-  const frames: InputScriptRow[] = obj.frames.map((row, i) => {
+  const frames: InputScriptRow[] = obj['frames'].map((row, i) => {
     if (
       !Array.isArray(row) ||
       (row.length !== 6 && row.length !== 8) ||
@@ -75,8 +75,8 @@ export function parseInputScript(raw: unknown): InputScript {
   });
   frames.sort((a, b) => a[0] - b[0]);
   let headingYaw: number | undefined;
-  if (obj.headingYaw !== undefined) {
-    headingYaw = Number(obj.headingYaw);
+  if (obj['headingYaw'] !== undefined) {
+    headingYaw = Number(obj['headingYaw']);
     if (!Number.isFinite(headingYaw)) throw new Error('[ScriptedSource] headingYaw must be a finite number');
   }
   return headingYaw === undefined ? { version: 1, dtMs, frames } : { version: 1, dtMs, headingYaw, frames };

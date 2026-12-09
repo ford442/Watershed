@@ -252,7 +252,7 @@ export function createCanyonNodeMaterial(options: CanyonMaterialOptions = {}): M
     highWaterIntensity = 0.35,
   } = options;
 
-  const biomeAdapt = BIOME_ADAPTATIONS[biome] || BIOME_ADAPTATIONS.summer;
+  const biomeAdapt = BIOME_ADAPTATIONS[biome] || BIOME_ADAPTATIONS['summer'];
   const defaultParallaxScale = biome === 'slotCanyon' ? 0.025 : 0.012;
 
   const uniforms: CanyonUniformRefs = {
@@ -276,7 +276,7 @@ export function createCanyonNodeMaterial(options: CanyonMaterialOptions = {}): M
   const material = new MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
   material.lights = false;
   material.colorNode = buildCanyonColorNode(uniforms);
-  material.userData.canyonUniforms = uniforms;
+  material.userData['canyonUniforms'] = uniforms;
 
   return material;
 }
@@ -286,7 +286,7 @@ export function updateCanyonNodeMaterial(
   deltaTime: { flowSpeed?: number; mossCoverage?: number; highWaterMark?: number; highWaterIntensity?: number } | number,
   elapsedTime: number
 ) {
-  const refs = material.userData.canyonUniforms as CanyonUniformRefs | undefined;
+  const refs = material.userData['canyonUniforms'] as CanyonUniformRefs | undefined;
   if (!refs) return;
 
   refs.time.value = elapsedTime;

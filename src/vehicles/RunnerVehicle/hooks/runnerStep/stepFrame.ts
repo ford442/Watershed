@@ -63,7 +63,7 @@ export function holdAtSpawn(f: StepFrame, envelope: RunnerStepScratch['envelope'
   // After an OOB the body is parked on its checkpoint until the terrain ray
   // lands again; without the latch the terrain-warm hold would yank it to the
   // world-origin spawn in the meantime.
-  const latched = f.userData.__holdTarget as Vec3 | undefined;
+  const latched = f.userData['__holdTarget'] as Vec3 | undefined;
   const respawnPoint =
     latched ??
     (envelope?.respawnAt !== undefined ? f.args.game.state().spawnPoints[envelope.respawnAt] : undefined);

@@ -67,19 +67,19 @@ export function normalizeWeatherScript(raw: unknown): WeatherScript {
   for (const entry of raw) {
     if (!entry || typeof entry !== 'object') continue;
     const e = entry as Record<string, unknown>;
-    if (!isWeatherType(e.weather)) continue;
-    const at = Number(e.atReachFraction ?? 0);
-    const intensity = e.intensity === undefined ? DEFAULT_WEATHER_INTENSITY[e.weather] : Number(e.intensity);
-    const ramp = Number(e.rampSeconds ?? 0);
+    if (!isWeatherType(e['weather'])) continue;
+    const at = Number(e['atReachFraction'] ?? 0);
+    const intensity = e['intensity'] === undefined ? DEFAULT_WEATHER_INTENSITY[e['weather']] : Number(e['intensity']);
+    const ramp = Number(e['rampSeconds'] ?? 0);
     if (!Number.isFinite(at) || !Number.isFinite(intensity) || !Number.isFinite(ramp)) continue;
     const step: WeatherScriptStep = {
       atReachFraction: clamp01(at),
-      weather: e.weather,
-      intensity: e.weather === 'clear' ? 0 : clamp01(intensity),
+      weather: e['weather'],
+      intensity: e['weather'] === 'clear' ? 0 : clamp01(intensity),
       rampSeconds: Math.max(0, ramp),
     };
-    const over = Number(e.overSegment);
-    if (e.overSegment !== undefined && Number.isInteger(over)) step.overSegment = over;
+    const over = Number(e['overSegment']);
+    if (e['overSegment'] !== undefined && Number.isInteger(over)) step.overSegment = over;
     steps.push(step);
   }
   if (steps.length === 0) return constantWeatherScript();

@@ -185,20 +185,20 @@ describe('KeyboardMouseSource', () => {
     source.attach(window);
     hub.registerSource(source);
 
-    keys.forward = true;
-    keys.leftward = true;
-    keys.jump = true;
+    keys['forward'] = true;
+    keys['leftward'] = true;
+    keys['jump'] = true;
     hub.tick(DT, 1);
     const f = hub.readFrame();
     expect(f.moveY).toBe(1);
     expect(f.moveX).toBe(-1);
     expect(hasButton(f, InputButton.JUMP)).toBe(true);
 
-    keys.forward = false;
-    keys.backward = true;
-    keys.leftward = false;
-    keys.rightward = true;
-    keys.jump = false;
+    keys['forward'] = false;
+    keys['backward'] = true;
+    keys['leftward'] = false;
+    keys['rightward'] = true;
+    keys['jump'] = false;
     hub.tick(DT, 2);
     expect(f.moveY).toBe(-1);
     expect(f.moveX).toBe(1);

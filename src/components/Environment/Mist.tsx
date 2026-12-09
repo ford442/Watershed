@@ -41,27 +41,27 @@ const MIST_POOL: PoolSpec = {
     const sources = mistSources.get(material);
     const u = materialUniformBag(material);
     if (!sources || !u) return;
-    u.time.value = state.clock.elapsedTime;
-    u.flowSpeed.value = sources.flowSpeed;
-    u.isSlotCanyon.value = sources.isSlotCanyon ? 1.0 : 0.0;
-    u.playerVelocity.value = sources.playerVelocityRef?.current ?? 0;
-    if (u.playerPos?.value instanceof THREE.Vector3) {
-      u.playerPos.value.copy(state.camera.position);
+    u['time'].value = state.clock.elapsedTime;
+    u['flowSpeed'].value = sources.flowSpeed;
+    u['isSlotCanyon'].value = sources.isSlotCanyon ? 1.0 : 0.0;
+    u['playerVelocity'].value = sources.playerVelocityRef?.current ?? 0;
+    if (u['playerPos']?.value instanceof THREE.Vector3) {
+      u['playerPos'].value.copy(state.camera.position);
     }
 
     const { night: nightFactor, golden: sunsetBlend } = getSkyClock().factors;
-    if (u.tintColor?.value instanceof THREE.Color) {
+    if (u['tintColor']?.value instanceof THREE.Color) {
       if (nightFactor > sunsetBlend) {
-        u.tintColor.value.set('#9fb6e8');
-        u.tintStrength.value = nightFactor * 0.45;
+        u['tintColor'].value.set('#9fb6e8');
+        u['tintStrength'].value = nightFactor * 0.45;
       } else {
-        u.tintColor.value.set('#ffcf9e');
-        u.tintStrength.value = sunsetBlend * 0.5;
+        u['tintColor'].value.set('#ffcf9e');
+        u['tintStrength'].value = sunsetBlend * 0.5;
       }
     }
 
     const weatherType = useGameStore.getState().weather.type;
-    u.stormBlend.value = weatherType === 'storm' ? 1 : weatherType === 'overcast' ? 0.4 : 0;
+    u['stormBlend'].value = weatherType === 'storm' ? 1 : weatherType === 'overcast' ? 0.4 : 0;
   },
 };
 

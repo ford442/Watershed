@@ -64,14 +64,14 @@ function parseLods(value: unknown, where: string): PackLod[] {
   if (!Array.isArray(value) || value.length === 0) throw new Error(`${where}: lods must be a non-empty array`);
   let previous = -1;
   return value.map((raw: unknown, i) => {
-    if (!isObject(raw) || !isFiniteNumber(raw.distance) || !isFiniteNumber(raw.triangles)) {
+    if (!isObject(raw) || !isFiniteNumber(raw['distance']) || !isFiniteNumber(raw['triangles'])) {
       throw new Error(`${where}.lods[${i}]: expected { distance, triangles }`);
     }
-    if (i === 0 ? raw.distance !== 0 : raw.distance <= previous) {
+    if (i === 0 ? raw['distance'] !== 0 : raw['distance'] <= previous) {
       throw new Error(`${where}.lods[${i}]: distances start at 0 and increase`);
     }
-    previous = raw.distance;
-    return { distance: raw.distance, triangles: raw.triangles };
+    previous = raw['distance'];
+    return { distance: raw['distance'], triangles: raw['triangles'] };
   });
 }
 
@@ -86,7 +86,7 @@ function parseAsset(name: string, raw: unknown): PackAssetEntry {
   if (typeof sourceSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sourceSha256)) {
     throw new Error(`${where}.sourceSha256: expected 64 hex`);
   }
-  if (!isObject(bounds) || !isFiniteNumber(bounds.radius)) throw new Error(`${where}.bounds: expected min/max/center/radius`);
+  if (!isObject(bounds) || !isFiniteNumber(bounds['radius'])) throw new Error(`${where}.bounds: expected min/max/center/radius`);
   if (typeof textures !== 'boolean') throw new Error(`${where}.textures: expected a boolean`);
   return {
     file,
@@ -94,10 +94,10 @@ function parseAsset(name: string, raw: unknown): PackAssetEntry {
     sha256,
     sourceSha256,
     bounds: {
-      min: vec3(bounds.min, `${where}.bounds.min`),
-      max: vec3(bounds.max, `${where}.bounds.max`),
-      center: vec3(bounds.center, `${where}.bounds.center`),
-      radius: bounds.radius,
+      min: vec3(bounds['min'], `${where}.bounds.min`),
+      max: vec3(bounds['max'], `${where}.bounds.max`),
+      center: vec3(bounds['center'], `${where}.bounds.center`),
+      radius: bounds['radius'],
     },
     lods: parseLods(lods, where),
     textures,
@@ -107,19 +107,19 @@ function parseAsset(name: string, raw: unknown): PackAssetEntry {
 /** Validate a fetched manifest against the pack it was requested for. Throws on mismatch. */
 export function parsePackManifest(json: unknown, expected: PackId): PackManifest {
   if (!isObject(json)) throw new Error('pack manifest: expected an object');
-  if (json.schema !== PACK_MANIFEST_SCHEMA) {
-    throw new Error(`pack manifest: schema ${String(json.schema)}, this build reads ${PACK_MANIFEST_SCHEMA}`);
+  if (json['schema'] !== PACK_MANIFEST_SCHEMA) {
+    throw new Error(`pack manifest: schema ${String(json['schema'])}, this build reads ${PACK_MANIFEST_SCHEMA}`);
   }
-  if (typeof json.pack !== 'string' || !PACK_IDS.includes(json.pack as PackId) || json.pack !== expected) {
-    throw new Error(`pack manifest: pack '${String(json.pack)}', expected '${expected}'`);
+  if (typeof json['pack'] !== 'string' || !PACK_IDS.includes(json['pack'] as PackId) || json['pack'] !== expected) {
+    throw new Error(`pack manifest: pack '${String(json['pack'])}', expected '${expected}'`);
   }
-  if (typeof json.stamp !== 'string' || !/^[0-9a-f]{16}$/.test(json.stamp)) {
+  if (typeof json['stamp'] !== 'string' || !/^[0-9a-f]{16}$/.test(json['stamp'])) {
     throw new Error('pack manifest: stamp must be 16 hex');
   }
-  if (!isObject(json.assets)) throw new Error('pack manifest: assets must be an object');
+  if (!isObject(json['assets'])) throw new Error('pack manifest: assets must be an object');
   const assets: Record<string, PackAssetEntry> = {};
-  for (const [name, raw] of Object.entries(json.assets)) assets[name] = parseAsset(name, raw);
-  return { schema: PACK_MANIFEST_SCHEMA, pack: expected, stamp: json.stamp, assets };
+  for (const [name, raw] of Object.entries(json['assets'])) assets[name] = parseAsset(name, raw);
+  return { schema: PACK_MANIFEST_SCHEMA, pack: expected, stamp: json['stamp'], assets };
 }
 
 /** `packs/<pack>/` under the deploy base (`./` in a build, `/` under the dev server). */

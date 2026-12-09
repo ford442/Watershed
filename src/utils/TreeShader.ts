@@ -49,15 +49,15 @@ export function extendTreeMaterial(material: TreeMaterial | null | undefined, op
 
         material.onBeforeCompile = (shader) => {
             try {
-                shader.uniforms.uTime = { value: 0 };
-                shader.uniforms.uWindStrength = { value: windStrength };
-                shader.uniforms.uWindSpeed = { value: windSpeed };
-                shader.uniforms.uSSSColor = { value: new THREE.Color(sssColor) };
-                shader.uniforms.uSSSStrength = { value: sssStrength };
-                shader.uniforms.uWaterLevel = { value: waterLevel };
-                shader.uniforms.uRustleRadius = { value: rustleRadius };
-                shader.uniforms.uRustleStrength = { value: rustleStrength };
-                shader.uniforms.uPlayerPos = material.userData.treeUniforms!.uPlayerPos;
+                shader.uniforms['uTime'] = { value: 0 };
+                shader.uniforms['uWindStrength'] = { value: windStrength };
+                shader.uniforms['uWindSpeed'] = { value: windSpeed };
+                shader.uniforms['uSSSColor'] = { value: new THREE.Color(sssColor) };
+                shader.uniforms['uSSSStrength'] = { value: sssStrength };
+                shader.uniforms['uWaterLevel'] = { value: waterLevel };
+                shader.uniforms['uRustleRadius'] = { value: rustleRadius };
+                shader.uniforms['uRustleStrength'] = { value: rustleStrength };
+                shader.uniforms['uPlayerPos'] = material.userData.treeUniforms!.uPlayerPos;
 
                 const vertexPreamble = [
                     'attribute float windFactor;',
@@ -209,5 +209,5 @@ export function updateTreeMaterial(
         material.userData.treeUniforms.uPlayerPos.value.copy(playerPos);
     }
     if (!material.userData.treeShader) return;
-    material.userData.treeShader.uniforms.uTime.value = time;
+    material.userData.treeShader.uniforms['uTime'].value = time;
 }

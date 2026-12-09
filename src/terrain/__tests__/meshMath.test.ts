@@ -87,13 +87,13 @@ describe('meshMath vs three', () => {
     const geo = new THREE.PlaneGeometry(w, h, sx, sz);
     geo.rotateX(-Math.PI / 2);
     const grid = planeGrid(w, h, sx, sz);
-    expect(grid.count).toBe(geo.attributes.position.count);
-    expect(firstDifference(grid.positions, geo.attributes.position.array)).toBe(-1);
-    expect(firstDifference(grid.uvs, geo.attributes.uv.array)).toBe(-1);
+    expect(grid.count).toBe(geo.attributes['position'].count);
+    expect(firstDifference(grid.positions, geo.attributes['position'].array)).toBe(-1);
+    expect(firstDifference(grid.uvs, geo.attributes['uv'].array)).toBe(-1);
     expect(grid.index.constructor).toBe(geo.index!.array.constructor);
     expect(firstDifference(grid.index, geo.index!.array)).toBe(-1);
     // Normals only survive a NaN path (every finite build recomputes them): close is enough.
-    const normals = geo.attributes.normal.array as Float32Array;
+    const normals = geo.attributes['normal'].array as Float32Array;
     for (let i = 0; i < normals.length; i += 1) expect(Math.abs(grid.normals[i] - normals[i])).toBeLessThan(1e-6);
   });
 
@@ -101,12 +101,12 @@ describe('meshMath vs three', () => {
     const r = rng(9);
     const geo = new THREE.PlaneGeometry(30, 80, 12, 40);
     geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
+    const pos = geo.attributes['position'];
     for (let i = 0; i < pos.count; i += 1) pos.setY(i, Math.sin(pos.getX(i) * 0.3) * 4 + r() * 2);
     const positions = (pos.array as Float32Array).slice();
     geo.computeVertexNormals();
     const normals = new Float32Array(positions.length).fill(7);
     computeVertexNormals(positions, geo.index!.array as Uint16Array, normals);
-    expect(normals).toEqual(geo.attributes.normal.array);
+    expect(normals).toEqual(geo.attributes['normal'].array);
   });
 });

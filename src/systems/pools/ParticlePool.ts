@@ -219,12 +219,12 @@ export class VFXParticle implements PoolableParticle {
 export class FoamParticle extends VFXParticle {
   driftSpeed = 1.0;
   
-  reset(): void {
+  override reset(): void {
     super.reset();
     this.driftSpeed = 1.0;
   }
 
-  update(delta: number, gravityOrFlow: number | THREE.Vector3 = -9.8, flowSpeed = 0): boolean {
+  override update(delta: number, gravityOrFlow: number | THREE.Vector3 = -9.8, flowSpeed = 0): boolean {
     if (gravityOrFlow instanceof THREE.Vector3) {
       if (!this.active) return false;
 
@@ -250,7 +250,7 @@ export class FoamParticle extends VFXParticle {
  * Mist crown particle for raft spray — gentle upward drift, scale-fade via life ratio.
  */
 export class MistParticle extends VFXParticle {
-  update(delta: number, _gravity = 0): boolean {
+  override update(delta: number, _gravity = 0): boolean {
     if (!this.active) return false;
 
     this.position.x += this.velocity.x * delta;

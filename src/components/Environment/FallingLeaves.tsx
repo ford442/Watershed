@@ -20,8 +20,8 @@ const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 /** Leaf colours for a biome — shared with WindLeaves. */
 export function resolveLeafPalette(biome: BiomeId | string | undefined): string[] {
   if (biome && LEAF_PALETTES[biome]) return LEAF_PALETTES[biome];
-  if (biome && String(biome).includes('autumn')) return LEAF_PALETTES.autumn;
-  return LEAF_PALETTES.summer;
+  if (biome && String(biome).includes('autumn')) return LEAF_PALETTES['autumn'];
+  return LEAF_PALETTES['summer'];
 }
 
 function buildLeafGeometry(): THREE.BufferGeometry {

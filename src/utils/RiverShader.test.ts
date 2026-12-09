@@ -45,7 +45,7 @@ describe('extendRiverMaterial', () => {
 
     expect(material).toBe(base);
     expect(typeof material.onBeforeCompile).toBe('function');
-    expect(material.userData.riverShader).toBeDefined();
+    expect(material.userData['riverShader']).toBeDefined();
   });
 
   test('preserves moss mask thresholds via shared constants', () => {
@@ -71,7 +71,7 @@ describe('extendRiverMaterial', () => {
     // WebGLProgramParametersWithUniforms + WebGLRenderer signature).
     const onBeforeCompile = material.onBeforeCompile as (shader: Pick<RiverShaderProgram, 'uniforms'>) => void;
     onBeforeCompile(shader);
-    material.userData.shader = shader;
+    material.userData['shader'] = shader;
 
     updateRiverMaterial(material, 1.5, { waterLevel: 12, weatherWetness: 0.4 });
 

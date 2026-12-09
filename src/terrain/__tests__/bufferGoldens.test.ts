@@ -85,7 +85,7 @@ function computeGoldens(): Record<string, BufferDigest> {
 
 describe('segment buffer goldens', () => {
   const actual = computeGoldens();
-  if (process.env.GOLDENS_PRINT === '1') console.log(JSON.stringify(actual, null, 2));
+  if (process.env['GOLDENS_PRINT'] === '1') console.log(JSON.stringify(actual, null, 2));
 
   it('covers every map', () => {
     expect(Object.keys(actual).sort()).toEqual(Object.keys(BUFFER_GOLDENS).sort());

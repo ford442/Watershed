@@ -9,5 +9,5 @@ export function materialUniformBag(
   if (!first) return undefined;
   const shader = first as THREE.ShaderMaterial;
   if (shader.uniforms && typeof shader.uniforms === 'object') return shader.uniforms;
-  return first.userData.uniforms as Record<string, { value: unknown }> | undefined;
+  return first.userData['uniforms'] as Record<string, { value: unknown }> | undefined;
 }

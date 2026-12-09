@@ -51,10 +51,10 @@ class SpeedWindProcessor extends AudioWorkletProcessor {
   ): boolean {
     const out = outputs[0];
     if (out && out[0]) {
-      this.frame.speed = parameters.speed?.[0] ?? 0;
-      this.frame.wetness = parameters.wetness?.[0] ?? 1;
-      this.frame.wallTightness = parameters.wallTightness?.[0] ?? 0;
-      this.frame.gurgle = parameters.gurgle?.[0] ?? 0;
+      this.frame.speed = parameters['speed']?.[0] ?? 0;
+      this.frame.wetness = parameters['wetness']?.[0] ?? 1;
+      this.frame.wallTightness = parameters['wallTightness']?.[0] ?? 0;
+      this.frame.gurgle = parameters['gurgle']?.[0] ?? 0;
       this.synth.process(out[0], out[1], this.frame);
     }
     // Returning false lets the node be collected once the main thread drops it.

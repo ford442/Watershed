@@ -24,7 +24,7 @@ vi.mock('../../systems/water/wasmLoader', async (importOriginal) => ({
 }));
 
 const wasmPath = NATIVE_WASM_PATH;
-const runIntegration = process.env.WATERSHED_WASM_INTEGRATION === '1' && existsSync(wasmPath);
+const runIntegration = process.env['WATERSHED_WASM_INTEGRATION'] === '1' && existsSync(wasmPath);
 const describeIntegration = runIntegration ? describe : describe.skip;
 
 const loadModule = loadNativeFromDisk;

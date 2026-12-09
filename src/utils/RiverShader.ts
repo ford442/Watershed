@@ -151,7 +151,7 @@ export function extendRiverMaterial<T extends THREE.Material>(
             wetnessRange,
             time: 0
         };
-        material.userData.riverShader = riverShaderUserData;
+        material.userData['riverShader'] = riverShaderUserData;
 
         material.onBeforeCompile = (shader: RiverShaderProgram) => {
             try {
@@ -437,11 +437,11 @@ export function extendRiverMaterial<T extends THREE.Material>(
 
                 shader.vertexShader = nextVertexShader;
                 shader.fragmentShader = nextFragmentShader;
-                material.userData.shader = shader;
-                material.userData.shaderFailed = false;
+                material.userData['shader'] = shader;
+                material.userData['shaderFailed'] = false;
             } catch (error) {
-                material.userData.shader = null;
-                material.userData.shaderFailed = true;
+                material.userData['shader'] = null;
+                material.userData['shaderFailed'] = true;
                 // Tests and defensive call sites may pass a partial program, so the
                 // diagnostic reads through an optional view rather than the strict one.
                 const partial = shader as Partial<RiverShaderProgram> | undefined;
@@ -502,9 +502,9 @@ export function updateRiverMaterial(
     time: number,
     options: RiverMaterialUpdate | number = {},
 ): void {
-    if (!material || !material.userData.shader) return;
+    if (!material || !material.userData['shader']) return;
 
-    const shader = material.userData.shader as RiverShaderProgram;
+    const shader = material.userData['shader'] as RiverShaderProgram;
     if (shader.uniforms) {
         // Read through the declared bag so uniform names stay checked here too.
         // Partial<> because a material may have been compiled before this

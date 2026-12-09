@@ -34,20 +34,20 @@ export function sampleGround(f: StepFrame): void {
   // (large) step dropped the body before the hold began, and a fixed-dt
   // scripted boot held it in mid-air forever.
   const ud = f.userData;
-  if (isTerrainGroundHit(ground.toi) || (!ud.__terrainReady && hasTerrainBelow(world, rapier, body, pos))) {
-    ud.__terrainReady = true;
-    ud.__holdTarget = undefined;
+  if (isTerrainGroundHit(ground.toi) || (!ud['__terrainReady'] && hasTerrainBelow(world, rapier, body, pos))) {
+    ud['__terrainReady'] = true;
+    ud['__holdTarget'] = undefined;
   }
-  const terrainWarm = !!ud.__terrainReady;
+  const terrainWarm = !!ud['__terrainReady'];
   if (!terrainWarm) {
     holdAtSpawn(f, s.envelope);
-    if (ud.__bootBodyType !== 'kinematic') {
+    if (ud['__bootBodyType'] !== 'kinematic') {
       body.setBodyType(rapier.RigidBodyType.KinematicPositionBased, true);
-      ud.__bootBodyType = 'kinematic';
+      ud['__bootBodyType'] = 'kinematic';
     }
-  } else if (ud.__bootBodyType === 'kinematic') {
+  } else if (ud['__bootBodyType'] === 'kinematic') {
     body.setBodyType(rapier.RigidBodyType.Dynamic, true);
-    ud.__bootBodyType = 'dynamic';
+    ud['__bootBodyType'] = 'dynamic';
   }
   s.physicsWarm = f.sane && terrainWarm;
 

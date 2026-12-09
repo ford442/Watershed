@@ -82,7 +82,7 @@ describe('useGeometries worker build (#487 B)', () => {
     const meshes = buildSegmentMeshBuffers(contextFromSpec(proxy.requestTile.mock.calls[0][0]));
     await act(async () => answer({ seq: 1, meshes, placements: null, buildMicros: 1 }));
     expect(result.current.source).toBe('worker');
-    expect(result.current.canyonGeometry!.attributes.position.array).toBe(meshes.canyon!.attributes.position.array);
+    expect(result.current.canyonGeometry!.attributes['position'].array).toBe(meshes.canyon!.attributes['position'].array);
     expect(result.current.waterGeometry).not.toBeNull();
   });
 

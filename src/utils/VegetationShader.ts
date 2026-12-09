@@ -48,10 +48,10 @@ export function extendVegetationMaterial(
     material.userData.vegetationShader = { plantHeight, windStrength, windSpeed, mode };
 
     material.onBeforeCompile = (shader) => {
-        shader.uniforms.uTime = { value: 0 };
-        shader.uniforms.uWindStrength = { value: windStrength };
-        shader.uniforms.uWindSpeed = { value: windSpeed };
-        shader.uniforms.uPlantHeight = { value: plantHeight };
+        shader.uniforms['uTime'] = { value: 0 };
+        shader.uniforms['uWindStrength'] = { value: windStrength };
+        shader.uniforms['uWindSpeed'] = { value: windSpeed };
+        shader.uniforms['uPlantHeight'] = { value: plantHeight };
 
         const defines = mode === 'bob' ? '#define VEG_BOB\n' : '';
 
@@ -111,8 +111,8 @@ export function updateVegetationMaterial(
     if (!material?.userData?.shader) return;
     const shader = material.userData.shader;
     const base = material.userData.vegetationShader || {};
-    if (shader.uniforms.uTime) shader.uniforms.uTime.value = time;
-    if (shader.uniforms.uWindStrength) {
-        shader.uniforms.uWindStrength.value = (base.windStrength ?? 0.06) * intensity;
+    if (shader.uniforms['uTime']) shader.uniforms['uTime'].value = time;
+    if (shader.uniforms['uWindStrength']) {
+        shader.uniforms['uWindStrength'].value = (base.windStrength ?? 0.06) * intensity;
     }
 }

@@ -478,7 +478,7 @@ export function createCanyonMaterial(
     highWaterIntensity = 0.35,
   } = options;
 
-  const biomeAdapt = BIOME_ADAPTATIONS[biome] || BIOME_ADAPTATIONS.summer;
+  const biomeAdapt = BIOME_ADAPTATIONS[biome] || BIOME_ADAPTATIONS['summer'];
   const defaultParallaxScale = biome === 'slotCanyon' ? 0.025 : 0.012;
   const clampedHighWaterMark = Math.min(0.4, Math.max(0.0, highWaterMark));
   const clampedMossCoverage = Math.max(0.0, mossCoverage);
@@ -486,9 +486,9 @@ export function createCanyonMaterial(
   const uniforms: CanyonMaterialUniforms = {
     time: { value: time },
     wallHeight: { value: wallHeight },
-    bedrockColor: { value: biomeAdapt.bedrockColor || GEOLOGICAL_LAYERS.bedrock.color },
-    sedimentaryColor: { value: biomeAdapt.sedimentaryColor || GEOLOGICAL_LAYERS.sedimentary.color },
-    graniteColor: { value: biomeAdapt.graniteColor || GEOLOGICAL_LAYERS.granite.color },
+    bedrockColor: { value: biomeAdapt.bedrockColor || GEOLOGICAL_LAYERS['bedrock'].color },
+    sedimentaryColor: { value: biomeAdapt.sedimentaryColor || GEOLOGICAL_LAYERS['sedimentary'].color },
+    graniteColor: { value: biomeAdapt.graniteColor || GEOLOGICAL_LAYERS['granite'].color },
     mossColor: { value: biomeAdapt.mossColor },
     soilColor: { value: biomeAdapt.soilColor },
     roughness: { value: 0.75 },
@@ -545,22 +545,22 @@ export function updateCanyonMaterial(
 ): void {
   if (!material || !material.uniforms) return;
 
-  material.uniforms.time.value = elapsedTime;
+  material.uniforms['time'].value = elapsedTime;
 
   const options: CanyonMaterialUpdate = (typeof deltaTime === 'object' && deltaTime !== null)
     ? deltaTime
     : {};
 
-  if (options.flowSpeed !== undefined && material.uniforms.flowSpeed) {
-    material.uniforms.flowSpeed.value = options.flowSpeed;
+  if (options.flowSpeed !== undefined && material.uniforms['flowSpeed']) {
+    material.uniforms['flowSpeed'].value = options.flowSpeed;
   }
-  if (options.mossCoverage !== undefined && material.uniforms.mossCoverage) {
-    material.uniforms.mossCoverage.value = Math.max(0.0, options.mossCoverage);
+  if (options.mossCoverage !== undefined && material.uniforms['mossCoverage']) {
+    material.uniforms['mossCoverage'].value = Math.max(0.0, options.mossCoverage);
   }
-  if (options.highWaterMark !== undefined && material.uniforms.highWaterMark) {
-    material.uniforms.highWaterMark.value = Math.min(0.4, Math.max(0.0, options.highWaterMark));
+  if (options.highWaterMark !== undefined && material.uniforms['highWaterMark']) {
+    material.uniforms['highWaterMark'].value = Math.min(0.4, Math.max(0.0, options.highWaterMark));
   }
-  if (options.highWaterIntensity !== undefined && material.uniforms.highWaterIntensity) {
-    material.uniforms.highWaterIntensity.value = Math.max(0.0, options.highWaterIntensity);
+  if (options.highWaterIntensity !== undefined && material.uniforms['highWaterIntensity']) {
+    material.uniforms['highWaterIntensity'].value = Math.max(0.0, options.highWaterIntensity);
   }
 }

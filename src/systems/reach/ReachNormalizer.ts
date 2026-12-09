@@ -151,7 +151,7 @@ export function normalizeReachManifest(
       (segConfig.forwardMomentum !== undefined ? segConfig.forwardMomentum : 1);
     const particleCount = segConfig.effects?.particleCount || 0;
     const cameraShake = segConfig.effects?.cameraShake || 0;
-    const authoredTrees = segConfig.decorations?.trees;
+    const authoredTrees = segConfig.decorations?.['trees'];
     const treeDensity =
       typeof authoredTrees === 'number'
         ? authoredTrees / 50 // normalize to 0-1 range

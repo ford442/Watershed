@@ -39,8 +39,8 @@ import { useSettingsStore } from '../systems/settings/useSettingsStore';
  * Touches the DOM only when the state changes.
  */
 function writeBarState(bar: HTMLElement | null, label: HTMLElement | null, grade: string, text: string): void {
-  if (!bar || bar.dataset.grade === grade) return;
-  bar.dataset.grade = grade;
+  if (!bar || bar.dataset['grade'] === grade) return;
+  bar.dataset['grade'] = grade;
   if (label) label.textContent = text;
 }
 
@@ -178,7 +178,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     loadoutTextRef.current = { id: null, text: '' };
     // A language change rewrites every bar's word on its next tick.
     for (const bar of [staminaBarRef.current, wetnessBarRef.current, exposureBarRef.current]) {
-      if (bar) delete bar.dataset.grade;
+      if (bar) delete bar.dataset['grade'];
     }
     prevStaminaGradeRef.current = null;
   }, [t]);

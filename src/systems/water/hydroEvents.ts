@@ -202,23 +202,23 @@ export function parseHydroEvents(raw: unknown): HydroEvent[] {
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
-    if (typeof rec.id !== 'string' || rec.id.length === 0) continue;
-    if (!isHydroEventKind(rec.kind)) continue;
-    if (typeof rec.segmentIndex !== 'number' || rec.segmentIndex < 0) continue;
-    if (rec.radius !== undefined && (typeof rec.radius !== 'number' || !inRange(rec.radius, HYDRO_EVENT_RADIUS_RANGE))) continue;
-    if (rec.strength !== undefined && (typeof rec.strength !== 'number' || !inRange(rec.strength, HYDRO_EVENT_STRENGTH_RANGE))) continue;
-    const hours = Array.isArray(rec.hours)
-      ? rec.hours.filter((h): h is number => typeof h === 'number' && h >= 0 && h <= 23)
+    if (typeof rec['id'] !== 'string' || rec['id'].length === 0) continue;
+    if (!isHydroEventKind(rec['kind'])) continue;
+    if (typeof rec['segmentIndex'] !== 'number' || rec['segmentIndex'] < 0) continue;
+    if (rec['radius'] !== undefined && (typeof rec['radius'] !== 'number' || !inRange(rec['radius'], HYDRO_EVENT_RADIUS_RANGE))) continue;
+    if (rec['strength'] !== undefined && (typeof rec['strength'] !== 'number' || !inRange(rec['strength'], HYDRO_EVENT_STRENGTH_RANGE))) continue;
+    const hours = Array.isArray(rec['hours'])
+      ? rec['hours'].filter((h): h is number => typeof h === 'number' && h >= 0 && h <= 23)
       : undefined;
     out.push({
-      id: rec.id,
-      kind: rec.kind,
-      segmentIndex: rec.segmentIndex,
+      id: rec['id'],
+      kind: rec['kind'],
+      segmentIndex: rec['segmentIndex'],
       ...(hours && hours.length > 0 ? { hours } : {}),
-      ...(typeof rec.centerT === 'number' ? { centerT: rec.centerT } : {}),
-      ...(typeof rec.lateralOffset === 'number' ? { lateralOffset: rec.lateralOffset } : {}),
-      ...(typeof rec.radius === 'number' ? { radius: rec.radius } : {}),
-      ...(typeof rec.strength === 'number' ? { strength: rec.strength } : {}),
+      ...(typeof rec['centerT'] === 'number' ? { centerT: rec['centerT'] } : {}),
+      ...(typeof rec['lateralOffset'] === 'number' ? { lateralOffset: rec['lateralOffset'] } : {}),
+      ...(typeof rec['radius'] === 'number' ? { radius: rec['radius'] } : {}),
+      ...(typeof rec['strength'] === 'number' ? { strength: rec['strength'] } : {}),
     });
   }
   return out;

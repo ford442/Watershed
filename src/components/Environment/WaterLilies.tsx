@@ -15,7 +15,7 @@ function buildLilyPad(): THREE.BufferGeometry {
   const geo = new THREE.CylinderGeometry(0.4, 0.4, 0.02, segments);
   geo.translate(0, 0.01, 0);
 
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   const colors = new Float32Array(positions.count * 3);
   const c = new THREE.Color();
 

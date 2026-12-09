@@ -357,7 +357,7 @@ function collisionFromHull(ctx: GeometryBuildContext, hull: HullTile): GeometryB
   if (!sanitizePositions(positions)) {
     const normals = new Float32Array(count * 3);
     computeVertexNormals(positions, grid.index, normals);
-    attributes.normal = { array: normals, itemSize: 3 };
+    attributes['normal'] = { array: normals, itemSize: 3 };
   }
   return { attributes, index: grid.index };
 }

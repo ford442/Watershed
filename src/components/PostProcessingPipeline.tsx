@@ -174,17 +174,17 @@ class GodRaysPass extends Pass {
     this.fsQuad = new FullScreenQuad(this.material);
   }
 
-  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
-    this.material.uniforms.tDiffuse.value = readBuffer.texture;
-    this.material.uniforms.tDepth.value = this.sceneDepth() ?? readBuffer.depthTexture ?? readBuffer.texture;
-    const depthTexel = this.material.uniforms.depthTexel.value as THREE.Vector2;
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
+    this.material.uniforms['tDiffuse'].value = readBuffer.texture;
+    this.material.uniforms['tDepth'].value = this.sceneDepth() ?? readBuffer.depthTexture ?? readBuffer.texture;
+    const depthTexel = this.material.uniforms['depthTexel'].value as THREE.Vector2;
     depthTexel.set(1 / readBuffer.width, 1 / readBuffer.height);
-    const depthUvMax = this.material.uniforms.depthUvMax.value as THREE.Vector2;
+    const depthUvMax = this.material.uniforms['depthUvMax'].value as THREE.Vector2;
     depthUvMax.set(
       Math.max(0.5, Math.floor(readBuffer.width * this.renderScale) - 0.5) / readBuffer.width,
       Math.max(0.5, Math.floor(readBuffer.height * this.renderScale) - 0.5) / readBuffer.height,
     );
-    this.material.uniforms.renderScale.value = this.renderScale;
+    this.material.uniforms['renderScale'].value = this.renderScale;
 
     if (this.renderToScreen) {
       renderer.setRenderTarget(null);
@@ -197,7 +197,7 @@ class GodRaysPass extends Pass {
     this.fsQuad.render(renderer);
   }
 
-  dispose() {
+  override dispose() {
     this.material.dispose();
     this.fsQuad.dispose();
   }
@@ -239,21 +239,21 @@ class RenderScaleUpscalePass extends Pass {
   renderScale = 1;
   activeUvMax = new THREE.Vector2(1, 1);
 
-  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
-    this.material.uniforms.tDiffuse.value = readBuffer.texture;
-    this.material.uniforms.renderScale.value = this.renderScale;
-    this.material.uniforms.texelSize.value.set(1 / readBuffer.width, 1 / readBuffer.height);
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
+    this.material.uniforms['tDiffuse'].value = readBuffer.texture;
+    this.material.uniforms['renderScale'].value = this.renderScale;
+    this.material.uniforms['texelSize'].value.set(1 / readBuffer.width, 1 / readBuffer.height);
     this.activeUvMax.set(
       Math.max(0.5, Math.floor(readBuffer.width * this.renderScale) - 0.5) / readBuffer.width,
       Math.max(0.5, Math.floor(readBuffer.height * this.renderScale) - 0.5) / readBuffer.height,
     );
-    this.material.uniforms.activeUvMax.value.copy(this.activeUvMax);
+    this.material.uniforms['activeUvMax'].value.copy(this.activeUvMax);
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     if (this.clear) renderer.clear();
     this.fsQuad.render(renderer);
   }
 
-  dispose() {
+  override dispose() {
     this.material.dispose();
     this.fsQuad.dispose();
   }
@@ -284,7 +284,7 @@ class SceneRenderPass extends RenderPass {
   depthTexture: THREE.DepthTexture | null = null;
   renderScale = 1;
 
-  render(
+  override render(
     renderer: THREE.WebGLRenderer,
     writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget,
@@ -337,7 +337,7 @@ class DisplayTransformPass extends Pass {
     outputColorSpace: THREE.LinearSRGBColorSpace,
   };
 
-  render(
+  override render(
     renderer: THREE.WebGLRenderer,
     writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget,
@@ -356,7 +356,7 @@ class DisplayTransformPass extends Pass {
     }
   }
 
-  dispose() {
+  override dispose() {
     this.output.dispose();
   }
 }
@@ -440,20 +440,20 @@ export function createComposerDriver(
 
   // Hue / Saturation (speed-based desaturation)
   const hueSatPass = new ShaderPass(HueSaturationShader);
-  hueSatPass.uniforms.hue.value = 0;
-  hueSatPass.uniforms.saturation.value = 0;
+  hueSatPass.uniforms['hue'].value = 0;
+  hueSatPass.uniforms['saturation'].value = 0;
 
   const chromaticPass = new ShaderPass(CHROMATIC_ABERRATION_SHADER);
-  chromaticPass.uniforms.amount.value = tuning.chromaticBaseOffset;
+  chromaticPass.uniforms['amount'].value = tuning.chromaticBaseOffset;
 
   const vignettePass = new ShaderPass(VignetteShader);
-  vignettePass.uniforms.offset.value = tuning.vignetteOffset;
-  vignettePass.uniforms.darkness.value = tuning.vignetteDarkness;
+  vignettePass.uniforms['offset'].value = tuning.vignetteOffset;
+  vignettePass.uniforms['darkness'].value = tuning.vignetteDarkness;
 
   // Rainbow god-ray overlay (waterfall mist prismatic arc)
   const rainbowPass = new ShaderPass(RAINBOW_SHADER);
-  rainbowPass.uniforms.intensity.value = 0;
-  rainbowPass.uniforms.aspectRatio.value = width / Math.max(1, height);
+  rainbowPass.uniforms['intensity'].value = 0;
+  rainbowPass.uniforms['aspectRatio'].value = width / Math.max(1, height);
 
   const displayPass = new DisplayTransformPass();
   displayPass.enabled = false;
@@ -533,34 +533,34 @@ export function createComposerDriver(
       bloomPass.threshold = p.bloom.threshold;
       bloomPass.radius = p.bloom.radius;
       vignettePass.enabled = p.vignette.enabled;
-      vignettePass.uniforms.offset.value = p.vignette.offset;
-      vignettePass.uniforms.darkness.value = p.vignette.darkness;
+      vignettePass.uniforms['offset'].value = p.vignette.offset;
+      vignettePass.uniforms['darkness'].value = p.vignette.darkness;
       chromaticPass.enabled = p.chromatic.enabled;
-      chromaticPass.uniforms.amount.value = p.chromatic.amount;
+      chromaticPass.uniforms['amount'].value = p.chromatic.amount;
       if (p.ssao.enabled) ensureSsaoPass();
       if (ssaoPass) ssaoPass.enabled = p.ssao.enabled;
-      hueSatPass.uniforms.saturation.value = p.hueSaturation.saturation;
+      hueSatPass.uniforms['saturation'].value = p.hueSaturation.saturation;
 
       godRaysPass.enabled = p.godRays.enabled;
       if (godRaysPass.enabled) {
         const uniforms = godRaysPass.material.uniforms;
         // Params are in screen space with a top-left origin (the node path's
         // screenUV); the fullscreen quad's vUv is bottom-left, so flip y.
-        uniforms.sunScreenPosition.value.set(p.godRays.sunScreenPosition.x, 1 - p.godRays.sunScreenPosition.y);
-        uniforms.sunColor.value.copy(p.godRays.sunColor);
-        uniforms.intensity.value = p.godRays.intensity;
-        uniforms.samples.value = p.godRays.samples;
-        uniforms.decay.value = p.godRays.decay;
-        uniforms.exposure.value = p.godRays.exposure;
-        uniforms.rayLength.value = p.godRays.rayLength;
-        uniforms.density.value = p.godRays.density;
-        uniforms.wallOcclusion.value = p.godRays.wallOcclusion;
-        uniforms.time.value = p.godRays.time;
+        uniforms['sunScreenPosition'].value.set(p.godRays.sunScreenPosition.x, 1 - p.godRays.sunScreenPosition.y);
+        uniforms['sunColor'].value.copy(p.godRays.sunColor);
+        uniforms['intensity'].value = p.godRays.intensity;
+        uniforms['samples'].value = p.godRays.samples;
+        uniforms['decay'].value = p.godRays.decay;
+        uniforms['exposure'].value = p.godRays.exposure;
+        uniforms['rayLength'].value = p.godRays.rayLength;
+        uniforms['density'].value = p.godRays.density;
+        uniforms['wallOcclusion'].value = p.godRays.wallOcclusion;
+        uniforms['time'].value = p.godRays.time;
       }
 
-      rainbowPass.uniforms.intensity.value = p.rainbow.intensity;
-      rainbowPass.uniforms.time.value = p.rainbow.time;
-      rainbowPass.uniforms.aspectRatio.value = p.rainbow.aspectRatio;
+      rainbowPass.uniforms['intensity'].value = p.rainbow.intensity;
+      rainbowPass.uniforms['time'].value = p.rainbow.time;
+      rainbowPass.uniforms['aspectRatio'].value = p.rainbow.aspectRatio;
 
       const aa = aaLatch.update(p.aa);
       if (aa === 'smaa') ensureSmaaPass();

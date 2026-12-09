@@ -99,7 +99,7 @@ describe('run reports', () => {
     }
   });
 
-  it('applies a --set override to its run only, and a gameplay change reads as a diff against the baseline', async () => {
+  it('applies a --override set to its run only, and a gameplay change reads as a diff against the baseline', async () => {
     const gravity = PHYSICS.GRAVITY;
     const baseline = readBaseline({ map: 'hydro', pilot: 'cautious' });
     const heavier = await runReport({ ...baseline.spec, overrides: { 'PHYSICS.GRAVITY': gravity * 1.15 } });

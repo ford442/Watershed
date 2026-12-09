@@ -120,7 +120,7 @@ export function updateFlowingWaterUniforms(
   mat: WaterMaterial | THREE.MeshBasicMaterial | null,
   input: FlowingWaterUniformFrameInput,
 ): void {
-  if (!isWaterShaderMaterial(mat) || !mat.uniforms?.time) return;
+  if (!isWaterShaderMaterial(mat) || !mat.uniforms?.['time']) return;
 
   const {
     elapsedTime,
@@ -143,108 +143,108 @@ export function updateFlowingWaterUniforms(
     vortexIntensity,
   } = input;
 
-  mat.uniforms.time.value = elapsedTime;
+  mat.uniforms['time'].value = elapsedTime;
 
-  if (mat.uniforms.vehiclePos && vehiclePos) {
-    mat.uniforms.vehiclePos.value.copy(vehiclePos);
-  } else if (mat.uniforms.vehiclePos) {
-    mat.uniforms.vehiclePos.value.set(99999.0, 99999.0, 99999.0);
+  if (mat.uniforms['vehiclePos'] && vehiclePos) {
+    mat.uniforms['vehiclePos'].value.copy(vehiclePos);
+  } else if (mat.uniforms['vehiclePos']) {
+    mat.uniforms['vehiclePos'].value.set(99999.0, 99999.0, 99999.0);
   }
-  if (mat.uniforms.vehicleVelocity && vehicleVelocity) {
-    mat.uniforms.vehicleVelocity.value.copy(vehicleVelocity);
-  } else if (mat.uniforms.vehicleVelocity) {
-    mat.uniforms.vehicleVelocity.value.set(0.0, 0.0, 0.0);
+  if (mat.uniforms['vehicleVelocity'] && vehicleVelocity) {
+    mat.uniforms['vehicleVelocity'].value.copy(vehicleVelocity);
+  } else if (mat.uniforms['vehicleVelocity']) {
+    mat.uniforms['vehicleVelocity'].value.set(0.0, 0.0, 0.0);
   }
-  if (mat.uniforms.weatherRipple) {
-    mat.uniforms.weatherRipple.value = weatherRipple;
+  if (mat.uniforms['weatherRipple']) {
+    mat.uniforms['weatherRipple'].value = weatherRipple;
   }
-  if (mat.uniforms.wetness) {
-    mat.uniforms.wetness.value = wetness;
+  if (mat.uniforms['wetness']) {
+    mat.uniforms['wetness'].value = wetness;
   }
-  if (mat.uniforms.slushiness) {
-    mat.uniforms.slushiness.value = slushiness;
+  if (mat.uniforms['slushiness']) {
+    mat.uniforms['slushiness'].value = slushiness;
   }
   // Texture uniforms never go null: on `?material=tsl` they are TextureNodes,
   // which throw at compile without a texture (a GLSL sampler tolerated it).
   // Black is what an unbound GLSL sampler read anyway.
-  if (mat.uniforms.flowMap) {
-    mat.uniforms.flowMap.value = flowMap || getBlackReflectionFallback();
+  if (mat.uniforms['flowMap']) {
+    mat.uniforms['flowMap'].value = flowMap || getBlackReflectionFallback();
   }
 
-  if (mat.uniforms.bioLuminescence) {
+  if (mat.uniforms['bioLuminescence']) {
     const isGlacial = biome === 'glacial';
-    mat.uniforms.bioLuminescence.value = (isNight && isGlacial) ? 1.0 : 0.0;
+    mat.uniforms['bioLuminescence'].value = (isNight && isGlacial) ? 1.0 : 0.0;
   }
-  if (mat.uniforms.timeOfDay) {
-    mat.uniforms.timeOfDay.value = isNight ? 1.0 : nightFactor;
+  if (mat.uniforms['timeOfDay']) {
+    mat.uniforms['timeOfDay'].value = isNight ? 1.0 : nightFactor;
   }
-  if (mat.uniforms.cameraHeight) {
-    mat.uniforms.cameraHeight.value = cameraY;
+  if (mat.uniforms['cameraHeight']) {
+    mat.uniforms['cameraHeight'].value = cameraY;
   }
   // God rays: slot canyon biome gets shafts; other biomes fade out over ~1s
-  if (mat.uniforms.godRayStrength) {
+  if (mat.uniforms['godRayStrength']) {
     const targetGodRay = (biome === 'canyon') ? 0.18 : 0.0;
-    mat.uniforms.godRayStrength.value += (targetGodRay - mat.uniforms.godRayStrength.value) * Math.min(1, delta * 1.5);
+    mat.uniforms['godRayStrength'].value += (targetGodRay - mat.uniforms['godRayStrength'].value) * Math.min(1, delta * 1.5);
   }
   // The sky clock's sun (god-ray streaks run along its bearing); kept a hair
   // above the horizon so the streaks never invert at night.
-  if (mat.uniforms.sunDir && sunDirection) {
-    mat.uniforms.sunDir.value.set(sunDirection.x, Math.max(0.05, sunDirection.y), sunDirection.z).normalize();
+  if (mat.uniforms['sunDir'] && sunDirection) {
+    mat.uniforms['sunDir'].value.set(sunDirection.x, Math.max(0.05, sunDirection.y), sunDirection.z).normalize();
   }
-  if (mat.uniforms.sunWorldPos && sunWorldPosition) {
-    mat.uniforms.sunWorldPos.value.copy(sunWorldPosition);
+  if (mat.uniforms['sunWorldPos'] && sunWorldPosition) {
+    mat.uniforms['sunWorldPos'].value.copy(sunWorldPosition);
   }
-  if (mat.uniforms.isPond) {
-    mat.uniforms.isPond.value = isPond ? 1.0 : 0.0;
+  if (mat.uniforms['isPond']) {
+    mat.uniforms['isPond'].value = isPond ? 1.0 : 0.0;
   }
-  if (mat.uniforms.vortexCenter) {
+  if (mat.uniforms['vortexCenter']) {
     if (vortexCenter) {
-      mat.uniforms.vortexCenter.value.copy(vortexCenter);
+      mat.uniforms['vortexCenter'].value.copy(vortexCenter);
     } else {
-      mat.uniforms.vortexCenter.value.set(99999.0, 0.0, 99999.0);
+      mat.uniforms['vortexCenter'].value.set(99999.0, 0.0, 99999.0);
     }
   }
-  if (mat.uniforms.vortexRadius) {
-    mat.uniforms.vortexRadius.value = vortexRadius || 10;
+  if (mat.uniforms['vortexRadius']) {
+    mat.uniforms['vortexRadius'].value = vortexRadius || 10;
   }
-  if (mat.uniforms.vortexIntensity) {
-    mat.uniforms.vortexIntensity.value = vortexIntensity || 0;
+  if (mat.uniforms['vortexIntensity']) {
+    mat.uniforms['vortexIntensity'].value = vortexIntensity || 0;
   }
 
   const swe = getSWEHeightFieldSnapshot();
-  if (mat.uniforms.sweHeightMap) {
-    mat.uniforms.sweHeightMap.value = swe.texture ?? getBlackReflectionFallback();
+  if (mat.uniforms['sweHeightMap']) {
+    mat.uniforms['sweHeightMap'].value = swe.texture ?? getBlackReflectionFallback();
   }
-  if (mat.uniforms.sweFlowMap) {
+  if (mat.uniforms['sweFlowMap']) {
     // (u, w, depth, div) — same grid and fieldVersion as sweHeightMap (sweSurfaceField.ts).
-    mat.uniforms.sweFlowMap.value = swe.flowTexture ?? getBlackReflectionFallback();
+    mat.uniforms['sweFlowMap'].value = swe.flowTexture ?? getBlackReflectionFallback();
   }
-  if (mat.uniforms.sweOrigin) {
-    mat.uniforms.sweOrigin.value.set(swe.originX, swe.originZ);
+  if (mat.uniforms['sweOrigin']) {
+    mat.uniforms['sweOrigin'].value.set(swe.originX, swe.originZ);
   }
-  if (mat.uniforms.sweCellSize) {
-    mat.uniforms.sweCellSize.value = swe.cellSize;
+  if (mat.uniforms['sweCellSize']) {
+    mat.uniforms['sweCellSize'].value = swe.cellSize;
   }
-  if (mat.uniforms.sweGridSize) {
-    mat.uniforms.sweGridSize.value.set(swe.width, swe.height);
+  if (mat.uniforms['sweGridSize']) {
+    mat.uniforms['sweGridSize'].value.set(swe.width, swe.height);
   }
-  if (mat.uniforms.sweEnabled) {
-    mat.uniforms.sweEnabled.value = swe.enabled && swe.texture && swe.flowTexture ? 1.0 : 0.0;
+  if (mat.uniforms['sweEnabled']) {
+    mat.uniforms['sweEnabled'].value = swe.enabled && swe.texture && swe.flowTexture ? 1.0 : 0.0;
   }
-  if (mat.uniforms.sweDisplacementScale) {
+  if (mat.uniforms['sweDisplacementScale']) {
     // Quality-budgeted amplitude (sweQuality.ts) — 0 on the low preset.
-    mat.uniforms.sweDisplacementScale.value = swe.displacementScale;
+    mat.uniforms['sweDisplacementScale'].value = swe.displacementScale;
   }
 
   // Planar reflection texture published by WaterReflection (null when pass unmounted)
-  if (mat.uniforms.reflectionTexture) {
+  if (mat.uniforms['reflectionTexture']) {
     const { texture, strength } = useWaterReflectionStore.getState();
-    mat.uniforms.reflectionTexture.value = texture || getBlackReflectionFallback();
-    if (mat.uniforms.reflectionScale) {
-      mat.uniforms.reflectionScale.value = useGameStore.getState().renderScale;
+    mat.uniforms['reflectionTexture'].value = texture || getBlackReflectionFallback();
+    if (mat.uniforms['reflectionScale']) {
+      mat.uniforms['reflectionScale'].value = useGameStore.getState().renderScale;
     }
-    if (mat.uniforms.reflectionStrength) {
-      mat.uniforms.reflectionStrength.value = texture ? strength : 0.0;
+    if (mat.uniforms['reflectionStrength']) {
+      mat.uniforms['reflectionStrength'].value = texture ? strength : 0.0;
     }
   }
 }

@@ -65,8 +65,8 @@ function tintedRadialMaterial(
     const shimmer = sin(nd(time).add(uv().x.mul(8))).mul(0.08).add(0.92);
     return vec4(nd(tint), fade.mul(nd(alpha)).mul(shimmer));
   })();
-  material.userData.uniforms = { time, tint, colorBase: tint, opacity: alpha };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time, tint, colorBase: tint, opacity: alpha };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -106,8 +106,8 @@ export function createRainbowNodeMaterial(init: {
     Discard(alpha.lessThanEqual(0.001));
     return vec4(rainbow, alpha);
   })();
-  material.userData.uniforms = { time, opacity, sunDirection };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time, opacity, sunDirection };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -131,8 +131,8 @@ export function createPondFogNodeMaterial(init: {
     const edgeFade = smoothstep(float(0.5), float(0.05), length(uv().sub(0.5)));
     return vec4(nd(tintColor), bank.mul(edgeFade).mul(nd(opacity)));
   })();
-  material.userData.uniforms = { time, opacity, tintColor };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time, opacity, tintColor };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -151,8 +151,8 @@ export function createSplashBowWaveNodeMaterial(): MeshBasicNodeMaterial {
     const alpha = float(0.5).add(noise.mul(0.2)).mul(0.6);
     return vec4(vec3(0.667, 0.867, 1.0), alpha);
   })();
-  material.userData.uniforms = { time };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -195,7 +195,7 @@ export function createWaterfallSheetNodeMaterial(init: {
     const alpha = nd(baseOpacity).mul(edgeThin).mul(float(0.55).add(foam.mul(0.2).add(baseFoam.mul(0.35))));
     return vec4(lit, clamp(alpha, 0, 0.95));
   })();
-  material.userData.uniforms = {
+  material.userData['uniforms'] = {
     time,
     flowSpeed,
     baseOpacity,
@@ -204,7 +204,7 @@ export function createWaterfallSheetNodeMaterial(init: {
     deepColor,
     foamColor,
   };
-  material.userData.materialBackend = 'tsl';
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -226,8 +226,8 @@ export function createWaterfallPlumeNodeMaterial(init: {
     const alpha = radial.mul(smoothstep(float(0.2), float(0.85), wisps)).mul(nd(intensity).mul(0.35));
     return vec4(nd(colorBase), alpha);
   })();
-  material.userData.uniforms = { time, intensity, colorBase };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time, intensity, colorBase };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -259,8 +259,8 @@ export function createWaterfallFoamNodeMaterial(init: {
     const alpha = (ring.mul(0.45).add(core.mul(0.35))).mul(foam).mul(float(0.7).add(nd(churnBoost).mul(0.2)));
     return vec4(nd(colorBase), alpha);
   })();
-  material.userData.uniforms = { time, flowSpeed, churnBoost, colorBase };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time, flowSpeed, churnBoost, colorBase };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -298,7 +298,7 @@ export function createSunShaftNodeMaterial(init: {
     const streak = smoothstep(float(0.82), float(1.0), sin(uv().y.add(nd(time).mul(1.2)).mul(35)).mul(0.5).add(0.5)).mul(nd(speedStreak)).mul(0.12);
     return vec4(shaftColor, alpha.mul(float(1).sub(nd(overcastBlend).mul(0.4))).add(streak));
   })();
-  material.userData.uniforms = {
+  material.userData['uniforms'] = {
     time,
     flowSpeed,
     shaftOpacity,
@@ -309,7 +309,7 @@ export function createSunShaftNodeMaterial(init: {
     overcastBlend,
     sunDirection: uniform(new THREE.Vector3(0.1, 1, 0.05).normalize()),
   };
-  material.userData.materialBackend = 'tsl';
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -355,8 +355,8 @@ export function createSunShaftMoteNodeMaterial(init: {
     Discard(core.lessThanEqual(0.001));
     return vec4(nd(colorBase), core.mul(twinkle).mul(nd(opacity)));
   })();
-  material.userData.uniforms = { time, flowSpeed, colorBase, opacity, sunFacing };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time, flowSpeed, colorBase, opacity, sunFacing };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -446,7 +446,7 @@ export function createMistNodeMaterial(init: { colorBase: THREE.Color; flowSpeed
     return vec4(finalColor, alpha.mul(vertexAlpha).mul(columnBoost));
   })();
   // Mist.tsx pokes these by name every frame, whichever backend built the material.
-  material.userData.uniforms = {
+  material.userData['uniforms'] = {
     time,
     colorBase,
     flowSpeed,
@@ -457,13 +457,13 @@ export function createMistNodeMaterial(init: { colorBase: THREE.Color; flowSpeed
     tintStrength,
     stormBlend,
   };
-  material.userData.materialBackend = 'tsl';
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
 export function createFireflyNodeMaterial(init: { colorBase: THREE.Color }): MeshBasicNodeMaterial {
   const mat = tintedRadialMaterial(init.colorBase, 0.8, THREE.AdditiveBlending);
-  mat.userData.uniforms.colorBase = mat.userData.uniforms.tint;
+  mat.userData['uniforms'].colorBase = mat.userData['uniforms'].tint;
   return mat;
 }
 
@@ -492,7 +492,7 @@ export function createRockFoamNodeMaterial(init: {
     const foam = smoothstep(float(0.3), float(0.9), n1.mul(0.6).add(n2.mul(0.4)));
     return vec4(nd(colorBase), mask.mul(foam).mul(0.6));
   })();
-  material.userData.uniforms = { time, flowSpeed, colorBase };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { time, flowSpeed, colorBase };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }

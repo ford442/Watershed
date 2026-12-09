@@ -21,7 +21,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 /** The committed pair under public/, or a build under `WATERSHED_NATIVE_DIR` (the Debug-wasm job's). */
 export function nativeDir(): string {
-  return resolve(repoRoot, process.env.WATERSHED_NATIVE_DIR ?? 'public');
+  return resolve(repoRoot, process.env['WATERSHED_NATIVE_DIR'] ?? 'public');
 }
 
 // run-state: session — the shipped WASM, loaded once per process (each run makes its own grids)

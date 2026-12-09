@@ -21,7 +21,7 @@ const hash = (n: number): number => sinHash(n * 5.371);
 
 function resolvePalette(biome: string): string[] {
   if (PALETTES[biome]) return PALETTES[biome];
-  return biome.includes('autumn') ? PALETTES.autumn : PALETTES.summer;
+  return biome.includes('autumn') ? PALETTES['autumn'] : PALETTES['summer'];
 }
 
 /** Geometry per cap type, plus the gill disc every type shares. */

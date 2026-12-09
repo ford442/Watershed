@@ -164,10 +164,10 @@ describe('map registry contract — authored JSON shape drift (ajv)', () => {
     (label, levelData) => {
       const data = levelData as Record<string, any>;
 
-      expect(data.metadata?.name, `${label}.metadata.name`).toBeTruthy();
-      expect(typeof data.metadata?.version, `${label}.metadata.version`).toBe('string');
+      expect(data['metadata']?.name, `${label}.metadata.name`).toBeTruthy();
+      expect(typeof data['metadata']?.version, `${label}.metadata.version`).toBe('string');
 
-      const track = data.world?.track;
+      const track = data['world']?.track;
       expect(Array.isArray(track?.waypoints), `${label}.world.track.waypoints`).toBe(true);
       expect(track.waypoints.length, `${label} needs >= 4 waypoints`).toBeGreaterThanOrEqual(4);
       for (const point of track.waypoints) {
@@ -175,18 +175,18 @@ describe('map registry contract — authored JSON shape drift (ajv)', () => {
         for (const axis of point) expect(Number.isFinite(axis)).toBe(true);
       }
       expect(typeof track.segmentLength, `${label}.world.track.segmentLength`).toBe('number');
-      expect(typeof data.world?.biome?.baseType, `${label}.world.biome.baseType`).toBe('string');
+      expect(typeof data['world']?.biome?.baseType, `${label}.world.biome.baseType`).toBe('string');
 
-      expect(Array.isArray(data.segments), `${label}.segments`).toBe(true);
-      expect(data.segments.length, `${label}.segments`).toBeGreaterThan(0);
-      const indices = data.segments.map((seg: any) => seg.index);
+      expect(Array.isArray(data['segments']), `${label}.segments`).toBe(true);
+      expect(data['segments'].length, `${label}.segments`).toBeGreaterThan(0);
+      const indices = data['segments'].map((seg: any) => seg.index);
       expect(new Set(indices).size, `${label} has duplicate segment indices`).toBe(indices.length);
-      for (const seg of data.segments) {
+      for (const seg of data['segments']) {
         expect(Number.isInteger(seg.index), `${label} segment index must be an integer`).toBe(true);
         expect(typeof seg.difficulty, `${label} segment ${seg.index}.difficulty`).toBe('number');
       }
 
-      const start = data.spawns?.start?.position;
+      const start = data['spawns']?.start?.position;
       expect(Array.isArray(start), `${label}.spawns.start.position`).toBe(true);
       expect(start).toHaveLength(3);
       for (const axis of start) expect(Number.isFinite(axis)).toBe(true);
@@ -200,12 +200,12 @@ describe('map registry contract — authored JSON shape drift (ajv)', () => {
     '%s authors hazards the runtime can arm',
     (label, levelData) => {
       const data = levelData as Record<string, any>;
-      const hazards: any[] = data.hazards ?? [];
+      const hazards: any[] = data['hazards'] ?? [];
       const ids = hazards.map((h) => h.id);
       expect(new Set(ids).size, `${label} has duplicate hazard ids`).toBe(ids.length);
       expect(parseHazards(hazards).length, `${label} has a hazard the parser drops`).toBe(hazards.length);
-      const hydroIds = new Set((data.hydroEvents ?? []).map((e: any) => e.id));
-      const segments = new Set((data.segments ?? []).map((seg: any) => seg.index));
+      const hydroIds = new Set((data['hydroEvents'] ?? []).map((e: any) => e.id));
+      const segments = new Set((data['segments'] ?? []).map((seg: any) => seg.index));
       for (const hazard of hazards) {
         if (hazard.hydroEventId !== undefined) {
           expect(hydroIds.has(hazard.hydroEventId), `${label} hazard ${hazard.id} follows a missing hydroEvent`).toBe(true);
@@ -222,7 +222,7 @@ describe('map registry contract — authored JSON shape drift (ajv)', () => {
       // The router carries one release at a time (hazardRuntime publishes the
       // first active one): two releases live at the same hour would silently
       // drop the second's water while its telegraph still showed.
-      const events = parseHydroEvents(data.hydroEvents);
+      const events = parseHydroEvents(data['hydroEvents']);
       const releases = parseHazards(hazards).filter((h) => h.release);
       for (let hour = 0; hour < 24; hour += 1) {
         const live = releases.filter((h) => isHazardLiveAtHour(h, hour, events)).map((h) => h.id);

@@ -67,7 +67,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       const keyFlash = keyFlashRef.current;
       if (keyFlash !== 0) {
         scene.traverse((obj) => {
-          if (obj instanceof THREE.DirectionalLight && obj.userData.keyLight === true) obj.intensity -= keyFlash;
+          if (obj instanceof THREE.DirectionalLight && obj.userData['keyLight'] === true) obj.intensity -= keyFlash;
         });
       }
     },
@@ -317,8 +317,8 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
           (weatherType === 'storm' ? 18 : 8) * t * intensityRef.current
         );
         const data = splashDataRef.current;
-        const spawnTimesAttr = splashGeometry.attributes.spawnTime as THREE.BufferAttribute;
-        const originsAttr = splashGeometry.attributes.origin as THREE.BufferAttribute;
+        const spawnTimesAttr = splashGeometry.attributes['spawnTime'] as THREE.BufferAttribute;
+        const originsAttr = splashGeometry.attributes['origin'] as THREE.BufferAttribute;
         const positionsAttr = particleCenters(splashGeometry);
 
         for (let s = 0; s < spawnRate; s++) {
@@ -438,7 +438,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       } else if (obj instanceof THREE.HemisphereLight) {
         obj.intensity += (baseLightingRef.current.hemiIntensity * ambientMult - obj.intensity) * speed;
       } else if (obj instanceof THREE.DirectionalLight) {
-        const isKey = obj.userData.keyLight === true;
+        const isKey = obj.userData['keyLight'] === true;
         // Lerp the weather level without last frame's flash, then add this frame's.
         if (isKey) obj.intensity -= prevKeyFlash;
         obj.intensity += (baseLightingRef.current.dirIntensity * lightMult - obj.intensity) * speed;

@@ -119,9 +119,9 @@ export default function WaterfallImpactZone({
     const dropletMesh = dropletRef.current;
 
     const plumeU = materialUniformBag(plumeMesh?.material as THREE.Material | undefined);
-    if (plumeU?.time) plumeU.time.value = time;
+    if (plumeU?.['time']) plumeU['time'].value = time;
     const foamU = materialUniformBag(foamMesh?.material as THREE.Material | undefined);
-    if (foamU?.time) foamU.time.value = time;
+    if (foamU?.['time']) foamU['time'].value = time;
 
     if (!dropletMesh) return;
 

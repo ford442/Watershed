@@ -60,7 +60,7 @@ function buildBushGeometry(): THREE.BufferGeometry {
 /** Grass blade: a plane tapered to be wider at the bottom, pivot at its base (y 0–1). */
 function buildGrassGeometry(): THREE.BufferGeometry {
   const geo = new THREE.PlaneGeometry(1, 1, 1, 3);
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   for (let i = 0; i < positions.count; i++) {
     const y = positions.getY(i);
     const x = positions.getX(i);

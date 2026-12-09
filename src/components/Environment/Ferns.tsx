@@ -53,7 +53,7 @@ function buildFernGeometry(): THREE.BufferGeometry {
         geo.translate(0, 0.6, 0);
 
         // Manipulation to taper and bend
-        const positions = geo.attributes.position;
+        const positions = geo.attributes['position'];
         const vertex = new THREE.Vector3();
 
         for (let k = 0; k < positions.count; k++) {
@@ -91,7 +91,7 @@ function buildFernGeometry(): THREE.BufferGeometry {
     const merged = mergeCompatibleGeometries(frondGeos);
 
     // Validate positions before computing normals
-    const pos = merged.attributes.position;
+    const pos = merged.attributes['position'];
     if (pos) {
         for (let i = 0; i < pos.count; i++) {
             if (!isFinite(pos.getX(i)) || !isFinite(pos.getY(i)) || !isFinite(pos.getZ(i))) {

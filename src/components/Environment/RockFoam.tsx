@@ -29,7 +29,7 @@ const ROCK_FOAM_POOL: PoolSpec = {
   renderOrder: 0.5,
   frame: (material, state) => {
     const u = materialUniformBag(material);
-    if (u?.time) u.time.value = state.clock.elapsedTime;
+    if (u?.['time']) u['time'].value = state.clock.elapsedTime;
   },
 };
 

@@ -104,7 +104,7 @@ describeDebug('?wasmTrapTest=1 against the Debug build (pnpm build:wasm:debug)',
     const raw = (await glue.default({
       wasmBinary: new Uint8Array(readFileSync(resolve(debugDir, 'watershed_native.wasm'))),
     })) as RawWatershedModule;
-    expect(typeof raw._ws_trapTest).toBe('function');
+    expect(typeof raw['_ws_trapTest']).toBe('function');
 
     // The Debug pair is not the stamped one, so hand the loader the committed
     // bytes to verify and the Debug module to bind.

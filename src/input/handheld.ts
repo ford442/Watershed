@@ -52,7 +52,7 @@ export function applyHandheldEnvelope(root: HTMLElement = document.documentEleme
     root.style.setProperty('--vv-w', `${Math.round(width)}px`);
     root.style.setProperty('--vv-h', `${Math.round(height)}px`);
     root.style.setProperty('--hud-scale', handheldHudScale(width, height).toFixed(3));
-    root.dataset.orientation = isPortrait(width, height) ? 'portrait' : 'landscape';
+    root.dataset['orientation'] = isPortrait(width, height) ? 'portrait' : 'landscape';
   };
   root.classList.add('touch-input');
   apply();
@@ -68,7 +68,7 @@ export function applyHandheldEnvelope(root: HTMLElement = document.documentEleme
     root.style.removeProperty('--vv-w');
     root.style.removeProperty('--vv-h');
     root.style.removeProperty('--hud-scale');
-    delete root.dataset.orientation;
+    delete root.dataset['orientation'];
   };
 }
 

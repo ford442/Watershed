@@ -61,7 +61,7 @@ describe('createWaterMaterial', () => {
     const handle = createWaterMaterial({ backend: 'glsl', init: INIT, glsl: GLSL });
     expect(handle.backend).toBe('glsl');
     expect((handle.material as THREE.ShaderMaterial).isShaderMaterial).toBe(true);
-    expect(handle.material.userData.materialBackend).toBe('glsl');
+    expect(handle.material.userData['materialBackend']).toBe('glsl');
   });
 
   it('builds a TSL node material when asked', () => {
@@ -157,10 +157,10 @@ describe('createWaterNodeMaterial', () => {
 
   it('assigns both node graph slots', () => {
     const material = createWaterNodeMaterial(INIT);
-    const slots = material.userData.__nodeSlots as Record<string, unknown>;
-    expect(slots.positionNode).toBeDefined();
-    expect(slots.colorNode).toBeDefined();
-    expect(material.userData.materialBackend).toBe('tsl');
+    const slots = material.userData['__nodeSlots'] as Record<string, unknown>;
+    expect(slots['positionNode']).toBeDefined();
+    expect(slots['colorNode']).toBeDefined();
+    expect(material.userData['materialBackend']).toBe('tsl');
   });
 
   // The GLSL surface keys the flow-map branch off a `USE_FLOWMAP` define, which
@@ -169,12 +169,12 @@ describe('createWaterNodeMaterial', () => {
   // for a sampler it will never bind.
   it('bakes the flow-map branch as a build-time variant, like USE_FLOWMAP', () => {
     const withoutMap = createWaterNodeMaterial(INIT);
-    expect(withoutMap.userData.waterFlowMapVariant).toBe(false);
+    expect(withoutMap.userData['waterFlowMapVariant']).toBe(false);
 
     const flowMap = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     const withMap = createWaterNodeMaterial({ ...INIT, flowMap });
-    expect(withMap.userData.waterFlowMapVariant).toBe(true);
-    expect((withMap.userData.__nodeSlots as Record<string, unknown>).colorNode).toBeDefined();
+    expect(withMap.userData['waterFlowMapVariant']).toBe(true);
+    expect((withMap.userData['__nodeSlots'] as Record<string, unknown>)['colorNode']).toBeDefined();
   });
 
   it('keeps the reflection and god-ray uniforms writable now that both are wired', () => {

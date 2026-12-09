@@ -29,7 +29,7 @@ const buildBlade = (
   const geo = new THREE.PlaneGeometry(width, height, 1, 4);
   geo.translate(0, height / 2, 0);
 
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   const colors = new Float32Array(positions.count * 3);
   const c = new THREE.Color();
 

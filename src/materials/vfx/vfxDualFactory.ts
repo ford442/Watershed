@@ -27,7 +27,7 @@ export function createDualVfxMaterial(
     }
   }
   const material = new THREE.ShaderMaterial(glslParams);
-  material.userData.materialBackend = 'glsl';
+  material.userData['materialBackend'] = 'glsl';
   return material;
 }
 

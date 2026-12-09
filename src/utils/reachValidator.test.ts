@@ -45,7 +45,7 @@ const createValidReach = () => ({
 
 const withSafeZone = (safeZone: Record<string, number>, index = 2) => {
   const reach = createValidReach();
-  reach.segments = reach.segments.map((seg) => (seg.index === index ? { ...seg, safeZone } : seg));
+  reach.segments = reach.segments.map((seg) => (seg['index'] === index ? { ...seg, safeZone } : seg));
   return reach;
 };
 
@@ -86,7 +86,7 @@ describe('reachValidator — safeZone', () => {
 describe('reachValidator — washedOutGap', () => {
   const withGap = (washedOutGap: unknown) => {
     const reach = createValidReach();
-    reach.segments = reach.segments.map((seg) => (seg.index === 1 ? { ...seg, washedOutGap } : seg));
+    reach.segments = reach.segments.map((seg) => (seg['index'] === 1 ? { ...seg, washedOutGap } : seg));
     return reach;
   };
 

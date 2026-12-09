@@ -4,7 +4,7 @@ import { readCommittedManifest } from './packFixtures';
 
 const committed = () => structuredClone(readCommittedManifest('core')) as Record<string, unknown>;
 const hull = (m: Record<string, unknown>) =>
-  (m.assets as Record<string, Record<string, unknown>>)['raft.hull.default'] as Record<string, unknown>;
+  (m['assets'] as Record<string, Record<string, unknown>>)['raft.hull.default'] as Record<string, unknown>;
 
 describe('pack manifest', () => {
   it('reads the committed core manifest: the raft hull with its baked LOD ladder', () => {
@@ -41,20 +41,20 @@ describe('pack manifest', () => {
   it('rejects a file name that is not a bare .glb in the pack directory', () => {
     for (const file of ['../index.html', 'sub/dir.glb', 'raft.hull.default.gltf', '']) {
       const m = committed();
-      hull(m).file = file;
+      hull(m)['file'] = file;
       expect(() => parsePackManifest(m, 'core')).toThrow(/file/);
     }
   });
 
   it('rejects a LOD ladder that does not start at 0 or does not increase', () => {
     const m1 = committed();
-    hull(m1).lods = [{ distance: 5, triangles: 10 }];
+    hull(m1)['lods'] = [{ distance: 5, triangles: 10 }];
     expect(() => parsePackManifest(m1, 'core')).toThrow(/distances/);
     const m2 = committed();
-    hull(m2).lods = [{ distance: 0, triangles: 10 }, { distance: 0, triangles: 5 }];
+    hull(m2)['lods'] = [{ distance: 0, triangles: 10 }, { distance: 0, triangles: 5 }];
     expect(() => parsePackManifest(m2, 'core')).toThrow(/distances/);
     const m3 = committed();
-    hull(m3).lods = [];
+    hull(m3)['lods'] = [];
     expect(() => parsePackManifest(m3, 'core')).toThrow(/non-empty/);
   });
 

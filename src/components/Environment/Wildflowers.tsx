@@ -18,7 +18,7 @@ const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
 const paintFlat = (geo: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry => {
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   const colors = new Float32Array(positions.count * 3);
   for (let i = 0; i < positions.count; i++) {
     colors[i * 3] = color.r; colors[i * 3 + 1] = color.g; colors[i * 3 + 2] = color.b;

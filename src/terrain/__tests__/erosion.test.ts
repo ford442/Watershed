@@ -70,7 +70,7 @@ function rng(seed: number): () => number {
   };
 }
 
-const y = (buffers: GeometryBuffers, vertex: number) => buffers.attributes.position.array[vertex * 3 + 1];
+const y = (buffers: GeometryBuffers, vertex: number) => buffers.attributes['position'].array[vertex * 3 + 1];
 
 function built(): SegmentMeshBuffers {
   const meshes = buildSegmentMeshBuffers(straightSegment());

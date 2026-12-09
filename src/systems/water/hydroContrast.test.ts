@@ -233,7 +233,7 @@ describe('hydroContrast event appliers (#435)', () => {
 // -----------------------------------------------------------------------------
 const wasmPath = NATIVE_WASM_PATH;
 const describeNative =
-  process.env.WATERSHED_WASM_INTEGRATION === '1' && existsSync(wasmPath) ? describe : describe.skip;
+  process.env['WATERSHED_WASM_INTEGRATION'] === '1' && existsSync(wasmPath) ? describe : describe.skip;
 
 /** The hydro segment the #397 dam pulse is authored on — the stilling basin reach. */
 const HYDRO_BASIN_SEGMENT = 4;

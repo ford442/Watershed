@@ -53,7 +53,7 @@ const mergeCompatibleGeometries = (geometries: THREE.BufferGeometry[]): THREE.Bu
 // Tag each vertex with how strongly the swim-wiggle wave should affect it,
 // based on how far back (toward -Z, the tail) the vertex sits.
 const paintTailWeight = (geo: THREE.BufferGeometry): THREE.BufferGeometry => {
-  const positions = geo.attributes.position;
+  const positions = geo.attributes['position'];
   const weights = new Float32Array(positions.count);
   for (let i = 0; i < positions.count; i++) {
     const z = positions.getZ(i);

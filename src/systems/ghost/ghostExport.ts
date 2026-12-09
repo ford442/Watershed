@@ -153,10 +153,10 @@ function isRunSplitEntry(value: unknown): value is RunSplitEntry {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
-    typeof v.segmentIndex === 'number' &&
-    typeof v.tMs === 'number' &&
-    v.tMs >= 0 &&
-    typeof v.speed === 'number'
+    typeof v['segmentIndex'] === 'number' &&
+    typeof v['tMs'] === 'number' &&
+    v['tMs'] >= 0 &&
+    typeof v['speed'] === 'number'
   );
 }
 
@@ -165,40 +165,40 @@ function isWsGhostFile(value: unknown): value is WsGhostFile {
   const v = value as Record<string, unknown>;
   if (
     !(
-      typeof v.codecVersion === 'number' &&
-      typeof v.mapId === 'string' &&
-      v.mapId.length > 0 &&
-      typeof v.timeMs === 'number' &&
-      v.timeMs >= 0 &&
-      typeof v.ghostData === 'string' &&
-      v.ghostData.length > 0 &&
-      typeof v.exportedAt === 'number'
+      typeof v['codecVersion'] === 'number' &&
+      typeof v['mapId'] === 'string' &&
+      v['mapId'].length > 0 &&
+      typeof v['timeMs'] === 'number' &&
+      v['timeMs'] >= 0 &&
+      typeof v['ghostData'] === 'string' &&
+      v['ghostData'].length > 0 &&
+      typeof v['exportedAt'] === 'number'
     )
   ) {
     return false;
   }
-  if (v.splits !== undefined && (!Array.isArray(v.splits) || !v.splits.every(isRunSplitEntry))) {
+  if (v['splits'] !== undefined && (!Array.isArray(v['splits']) || !v['splits'].every(isRunSplitEntry))) {
     return false;
   }
-  if (v.launchHour !== undefined && (typeof v.launchHour !== 'number' || v.launchHour < 0 || v.launchHour > 23)) {
+  if (v['launchHour'] !== undefined && (typeof v['launchHour'] !== 'number' || v['launchHour'] < 0 || v['launchHour'] > 23)) {
     return false;
   }
-  if (v.hydroEventHash !== undefined && typeof v.hydroEventHash !== 'string') {
+  if (v['hydroEventHash'] !== undefined && typeof v['hydroEventHash'] !== 'string') {
     return false;
   }
   if (
-    v.qualityPreset !== undefined &&
-    (typeof v.qualityPreset !== 'string' ||
-      !['low', 'medium', 'high', 'ultra'].includes(v.qualityPreset))
+    v['qualityPreset'] !== undefined &&
+    (typeof v['qualityPreset'] !== 'string' ||
+      !['low', 'medium', 'high', 'ultra'].includes(v['qualityPreset']))
   ) {
     return false;
   }
-  if (v.seed !== undefined && !Number.isInteger(v.seed)) return false;
-  if (v.vehicle !== undefined && v.vehicle !== 'runner' && v.vehicle !== 'raft') return false;
+  if (v['seed'] !== undefined && !Number.isInteger(v['seed'])) return false;
+  if (v['vehicle'] !== undefined && v['vehicle'] !== 'runner' && v['vehicle'] !== 'raft') return false;
   // The same check the save applies: an imported rival is stored as it came.
-  if (v.conditions !== undefined && !isRunConditionsShape(v.conditions)) return false;
-  if (v.hazards !== undefined && !isHazardLogShape(v.hazards)) return false;
-  if (v.assists !== undefined && (!Number.isInteger(v.assists) || (v.assists as number) < 0)) return false;
+  if (v['conditions'] !== undefined && !isRunConditionsShape(v['conditions'])) return false;
+  if (v['hazards'] !== undefined && !isHazardLogShape(v['hazards'])) return false;
+  if (v['assists'] !== undefined && (!Number.isInteger(v['assists']) || (v['assists'] as number) < 0)) return false;
   return true;
 }
 

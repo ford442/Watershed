@@ -49,9 +49,9 @@ export function createTreeNodeMaterial(
     const sway = sin(nd(uTime).mul(nd(windSpeed)).add(positionWorld.x)).mul(nd(windStrength));
     return positionLocal.add(vec3(sway, 0, sway.mul(0.4)));
   })();
-  material.userData.treeUniforms = { uPlayerPos };
-  material.userData.uniforms = { uTime, uWindStrength: windStrength, uWindSpeed: windSpeed, uPlayerPos };
-  material.userData.materialBackend = 'tsl';
+  material.userData['treeUniforms'] = { uPlayerPos };
+  material.userData['uniforms'] = { uTime, uWindStrength: windStrength, uWindSpeed: windSpeed, uPlayerPos };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -60,13 +60,13 @@ export function updateTreeNodeMaterial(
   time: number,
   playerPos?: THREE.Vector3,
 ): void {
-  const u = material.userData.uniforms as Record<string, { value: unknown }> | undefined;
-  if (u?.uTime) u.uTime.value = time;
-  if (playerPos && material.userData.treeUniforms?.uPlayerPos?.value instanceof THREE.Vector3) {
-    material.userData.treeUniforms.uPlayerPos.value.copy(playerPos);
+  const u = material.userData['uniforms'] as Record<string, { value: unknown }> | undefined;
+  if (u?.['uTime']) u['uTime'].value = time;
+  if (playerPos && material.userData['treeUniforms']?.uPlayerPos?.value instanceof THREE.Vector3) {
+    material.userData['treeUniforms'].uPlayerPos.value.copy(playerPos);
   }
-  if (playerPos && u?.uPlayerPos?.value instanceof THREE.Vector3) {
-    u.uPlayerPos.value.copy(playerPos);
+  if (playerPos && u?.['uPlayerPos']?.value instanceof THREE.Vector3) {
+    u['uPlayerPos'].value.copy(playerPos);
   }
 }
 
@@ -103,9 +103,9 @@ export function createVegetationNodeMaterial(
       ),
     );
   })();
-  material.userData.vegetationShader = options;
-  material.userData.uniforms = { uTime, uWindStrength: windStrength, uWindSpeed: windSpeed, uPlantHeight: plantHeight };
-  material.userData.materialBackend = 'tsl';
+  material.userData['vegetationShader'] = options;
+  material.userData['uniforms'] = { uTime, uWindStrength: windStrength, uWindSpeed: windSpeed, uPlantHeight: plantHeight };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -114,10 +114,10 @@ export function updateVegetationNodeMaterial(
   time: number,
   intensity = 1,
 ): void {
-  const u = material.userData.uniforms as Record<string, { value: number }> | undefined;
-  const base = material.userData.vegetationShader as VegetationShaderOptions | undefined;
-  if (u?.uTime) u.uTime.value = time;
-  if (u?.uWindStrength) u.uWindStrength.value = (base?.windStrength ?? 0.06) * intensity;
+  const u = material.userData['uniforms'] as Record<string, { value: number }> | undefined;
+  const base = material.userData['vegetationShader'] as VegetationShaderOptions | undefined;
+  if (u?.['uTime']) u['uTime'].value = time;
+  if (u?.['uWindStrength']) u['uWindStrength'].value = (base?.windStrength ?? 0.06) * intensity;
 }
 
 export function createRockNodeMaterial(
@@ -130,7 +130,7 @@ export function createRockNodeMaterial(
   // `materialColor` is the source's `color × map` (MaterialNode COLOR scope). Assigning
   // `colorNode` replaces that whole term, so a bare colour uniform here dropped the albedo map.
   material.colorNode = mix(materialColor.rgb, mossColor, moss.mul(0.35));
-  material.userData.uniforms = { uMossStrength: moss };
-  material.userData.materialBackend = 'tsl';
+  material.userData['uniforms'] = { uMossStrength: moss };
+  material.userData['materialBackend'] = 'tsl';
   return material;
 }

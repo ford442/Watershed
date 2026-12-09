@@ -279,7 +279,7 @@ export const BiomeTransition: React.FC = () => {
       if (obj instanceof THREE.AmbientLight) lightsRef.current.ambient = obj;
       if (obj instanceof THREE.HemisphereLight) lightsRef.current.hemi = obj;
       if (obj instanceof THREE.DirectionalLight) {
-        if (obj.userData.keyLight === true) lightsRef.current.sun = obj;
+        if (obj.userData['keyLight'] === true) lightsRef.current.sun = obj;
         else if (!lightsRef.current.fill) lightsRef.current.fill = obj;
       }
     });
@@ -304,7 +304,7 @@ export const BiomeTransition: React.FC = () => {
     });
     
     // Update fog
-    if (scene.fog && !scene.userData.skyOwnsFog) {
+    if (scene.fog && !scene.userData['skyOwnsFog']) {
       scene.fog.color.set(currentBiome.fogColor);
       if (scene.fog instanceof THREE.Fog) {
         scene.fog.near = currentBiome.fogNear;

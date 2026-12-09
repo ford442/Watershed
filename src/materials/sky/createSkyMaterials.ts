@@ -16,7 +16,7 @@ export { CLOUD_FRAGMENT, CLOUD_VERTEX, STAR_FRAGMENT, STAR_VERTEX } from './skyS
 const warned = { current: false };
 
 function tag(material: THREE.Material, backend: MaterialBackend): THREE.Material {
-  material.userData.materialBackend = backend;
+  material.userData['materialBackend'] = backend;
   return material;
 }
 
@@ -108,7 +108,7 @@ export function createMoonMaterial(backend: MaterialBackend, phase: number): THR
     opacity: 0,
   });
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uPhase = { value: phase };
+    shader.uniforms['uPhase'] = { value: phase };
     shader.fragmentShader =
       `uniform float uPhase;\n` +
       shader.fragmentShader.replace(
@@ -119,8 +119,8 @@ gl_FragColor.rgb *= mix(0.18, 1.0, terminator);
 #include <dithering_fragment>
 `,
       );
-    mat.userData.shader = shader;
-    mat.userData.uniforms = shader.uniforms;
+    mat.userData['shader'] = shader;
+    mat.userData['uniforms'] = shader.uniforms;
   };
   mat.needsUpdate = true;
   return tag(mat, 'glsl');

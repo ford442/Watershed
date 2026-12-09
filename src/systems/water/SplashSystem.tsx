@@ -340,7 +340,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
       const mesh = bowWaveMeshRef.current;
       if (!mesh || !isRaft) return;
 
-      const positions = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      const positions = mesh.geometry.attributes['position'] as THREE.BufferAttribute;
       const waveHeight = 0.1 * (speed / maxVelocity) * (0.8 + flowSpeed * 0.4);
       const frequency = speed * 0.5;
       const time = timeRef.current * 2;
@@ -360,7 +360,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
 
       const mat = mesh.material as THREE.Material;
       const u = materialUniformBag(mat);
-      if (u?.time) u.time.value = timeRef.current;
+      if (u?.['time']) u['time'].value = timeRef.current;
     },
     [isRaft, maxVelocity, flowSpeed],
   );

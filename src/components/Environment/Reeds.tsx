@@ -25,7 +25,7 @@ const paintGradient = (
   minY: number,
   maxY: number,
 ): THREE.BufferGeometry => {
-    const positions = geo.attributes.position;
+    const positions = geo.attributes['position'];
     const colors = new Float32Array(positions.count * 3);
     const span = Math.max(0.0001, maxY - minY);
     const c = new THREE.Color();

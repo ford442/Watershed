@@ -82,17 +82,17 @@ describe('TrackSegment geometryBuilders', () => {
     expect(water).not.toBeNull();
 
     for (const geo of [canyon!, wall!, water!]) {
-      const positions = geo.attributes.position;
+      const positions = geo.attributes['position'];
       expect(positions).toBeDefined();
       expect(positions.count).toBeGreaterThan(0);
       expect(geometryHasFinitePositions(geo)).toBe(true);
     }
 
-    expect(canyon!.attributes.color).toBeDefined();
-    expect(canyon!.attributes.color.count).toBe(canyon!.attributes.position.count);
-    expect(wall!.attributes.mossMask).toBeDefined();
-    expect(wall!.attributes.highWaterMask).toBeDefined();
-    expect(wall!.attributes.uv2).toBeDefined();
+    expect(canyon!.attributes['color']).toBeDefined();
+    expect(canyon!.attributes['color'].count).toBe(canyon!.attributes['position'].count);
+    expect(wall!.attributes['mossMask']).toBeDefined();
+    expect(wall!.attributes['highWaterMask']).toBeDefined();
+    expect(wall!.attributes['uv2']).toBeDefined();
   });
 
   it('returns null for an invalid zero-length path', () => {
@@ -128,13 +128,13 @@ describe('TrackSegment geometryBuilders', () => {
     expect(collision).not.toBeNull();
     expect(geometryHasFinitePositions(collision!)).toBe(true);
 
-    const visualVerts = visual!.attributes.position.count;
-    const collisionVerts = collision!.attributes.position.count;
+    const visualVerts = visual!.attributes['position'].count;
+    const collisionVerts = collision!.attributes['position'].count;
     // ~1/4 XZ density ⇒ roughly ≤ 1/16 vertices; assert a generous ≪ bound.
     expect(collisionVerts).toBeLessThan(visualVerts / 4);
     expect(collisionVerts).toBeLessThan(visualVerts);
     // Collision mesh skips vertex colors (visual-only attribute).
-    expect(collision!.attributes.color).toBeUndefined();
+    expect(collision!.attributes['color']).toBeUndefined();
   });
 
   it('keeps collision ≪ visual vertex counts on slot-canyon and waterfall-length paths', () => {
@@ -168,8 +168,8 @@ describe('TrackSegment geometryBuilders', () => {
       const collision = buildCollisionGeometry(ctx);
       expect(visual, label).not.toBeNull();
       expect(collision, label).not.toBeNull();
-      const visualVerts = visual!.attributes.position.count;
-      const collisionVerts = collision!.attributes.position.count;
+      const visualVerts = visual!.attributes['position'].count;
+      const collisionVerts = collision!.attributes['position'].count;
       expect(collisionVerts, label).toBeLessThan(visualVerts / 4);
     }
   });
@@ -195,7 +195,7 @@ describe('ice-tube / overflow-pipe wall profile', () => {
   }
 
   function lateralExtent(geometry: THREE.BufferGeometry): number {
-    const pos = geometry.attributes.position;
+    const pos = geometry.attributes['position'];
     let max = 0;
     for (let i = 0; i < pos.count; i += 1) max = Math.max(max, Math.abs(pos.getX(i)));
     return max;
@@ -294,7 +294,7 @@ describe('ice-tube / overflow-pipe wall profile', () => {
 
     // Crown sits below the open-canyon rim: a tunnel, not a taller canyon.
     const peak = (geo: THREE.BufferGeometry) => {
-      const pos = geo.attributes.position;
+      const pos = geo.attributes['position'];
       let max = -Infinity;
       for (let i = 0; i < pos.count; i += 1) max = Math.max(max, pos.getY(i));
       return max;

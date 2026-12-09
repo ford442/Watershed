@@ -72,19 +72,19 @@ export function checkBodySanity(f: StepFrame): boolean {
     // wipe out and park on the checkpoint, not the world-origin spawn.
     const verticalOob =
       velSane &&
-      f.userData.__terrainReady === true &&
+      f.userData['__terrainReady'] === true &&
       isPositionSane(pos, { ...bounds, yMin: -Infinity, yMax: Infinity });
     if (verticalOob && envelope) {
       triggerOutOfBoundsWipeout(args.game.state(), envelope);
       const game = args.game.state();
       const target = game.spawnPoints[envelope.respawnAt ?? game.respawnSegmentIndex];
-      if (target) f.userData.__holdTarget = { x: target.x, y: target.y, z: target.z };
+      if (target) f.userData['__holdTarget'] = { x: target.x, y: target.y, z: target.z };
     }
     holdAtSpawn(f, envelope);
-    f.userData.__terrainReady = false;
+    f.userData['__terrainReady'] = false;
     try {
       body.setBodyType(rapier.RigidBodyType.KinematicPositionBased, true);
-      f.userData.__bootBodyType = 'kinematic';
+      f.userData['__bootBodyType'] = 'kinematic';
     } catch (_e) { /* body type unavailable */ }
     const [sx, sy, sz] = PLAYER_SPAWN.position;
     publishSnapshotPose(f, sx, sy, sz, 0, 0, 0);

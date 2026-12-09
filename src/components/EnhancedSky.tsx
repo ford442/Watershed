@@ -170,7 +170,7 @@ const MOON_PHASE = 0.32; // 0 = new, 0.5 = full, 1 = new again (waxing gibbous)
 
 const buildMoonGeometry = () => {
     const geo = new THREE.IcosahedronGeometry(1, 4);
-    const positions = geo.attributes.position;
+    const positions = geo.attributes['position'];
     const hash = (n: number) => sinHash(n * 91.7);
     for (let i = 0; i < positions.count; i++) {
         const x = positions.getX(i);
@@ -340,9 +340,9 @@ export default function EnhancedSky() {
 
 
     useEffect(() => {
-        scene.userData.skyOwnsFog = true;
+        scene.userData['skyOwnsFog'] = true;
         return () => {
-            scene.userData.skyOwnsFog = false;
+            scene.userData['skyOwnsFog'] = false;
         };
     }, [scene]);
 
@@ -386,14 +386,14 @@ export default function EnhancedSky() {
             state.scene.background.copy(fogStateRef.current.color);
         }
 
-        state.scene.userData.skyOwnsFog = true;
+        state.scene.userData['skyOwnsFog'] = true;
 
         // Scattering sky: the clock's sun, hazier toward the horizon.
         const skyUniforms = skyRef.current?.material.uniforms;
         if (skyUniforms) {
-            skyUniforms.sunPosition?.value.copy(sunDirection).multiplyScalar(SUN_DISTANCE);
-            if (skyUniforms.turbidity) skyUniforms.turbidity.value = skyProfile.turbidity * (1 + 0.35 * golden);
-            if (skyUniforms.rayleigh) skyUniforms.rayleigh.value = skyProfile.rayleigh * (1 + 0.4 * (1 - elevation01));
+            skyUniforms['sunPosition']?.value.copy(sunDirection).multiplyScalar(SUN_DISTANCE);
+            if (skyUniforms['turbidity']) skyUniforms['turbidity'].value = skyProfile.turbidity * (1 + 0.35 * golden);
+            if (skyUniforms['rayleigh']) skyUniforms['rayleigh'].value = skyProfile.rayleigh * (1 + 0.4 * (1 - elevation01));
         }
 
         // Sun glow, stars and the moon sit at infinity: they travel with the camera.
@@ -402,11 +402,11 @@ export default function EnhancedSky() {
         const writeCloud = (mat: THREE.Material | null, time: number, opacity: number) => {
             const u = materialUniformBag(mat);
             if (!u) return;
-            if (u.time) u.time.value = time;
-            if (u.opacity) u.opacity.value = opacity;
-            if (u.sunsetBlend) u.sunsetBlend.value = golden;
-            if (u.overcastBlend) u.overcastBlend.value = overcastBlend;
-            if (u.sunDir2D?.value instanceof THREE.Vector3) u.sunDir2D.value.copy(sunDirection);
+            if (u['time']) u['time'].value = time;
+            if (u['opacity']) u['opacity'].value = opacity;
+            if (u['sunsetBlend']) u['sunsetBlend'].value = golden;
+            if (u['overcastBlend']) u['overcastBlend'].value = overcastBlend;
+            if (u['sunDir2D']?.value instanceof THREE.Vector3) u['sunDir2D'].value.copy(sunDirection);
         };
         writeCloud(cloudMatNearRef.current, state.clock.elapsedTime, cloudOpacity);
         writeCloud(cloudMatFarRef.current, state.clock.elapsedTime + 23.0, cloudOpacity * 0.8);
@@ -415,15 +415,15 @@ export default function EnhancedSky() {
         const starAlpha = starsBlockedByWeather ? 0 : night;
 
         const starNear = materialUniformBag(starsMatRef.current);
-        if (starNear?.uTime) starNear.uTime.value = state.clock.elapsedTime;
-        if (starNear?.uOpacity) starNear.uOpacity.value = starAlpha;
+        if (starNear?.['uTime']) starNear['uTime'].value = state.clock.elapsedTime;
+        if (starNear?.['uOpacity']) starNear['uOpacity'].value = starAlpha;
         const starMilky = materialUniformBag(milkyMatRef.current);
-        if (starMilky?.uTime) starMilky.uTime.value = state.clock.elapsedTime;
+        if (starMilky?.['uTime']) starMilky['uTime'].value = state.clock.elapsedTime;
         const milkyBoost = currentBiome.id === 'midnightMist' ? 1.0 : 0.35;
-        if (starMilky?.uOpacity) starMilky.uOpacity.value = starAlpha * milkyBoost;
+        if (starMilky?.['uOpacity']) starMilky['uOpacity'].value = starAlpha * milkyBoost;
 
         const dome = materialUniformBag(skyDomeMatRef.current);
-        if (dome?.sunDir?.value instanceof THREE.Vector3) dome.sunDir.value.copy(sunDirection);
+        if (dome?.['sunDir']?.value instanceof THREE.Vector3) dome['sunDir'].value.copy(sunDirection);
 
         // Moon: opposite the sun's bearing, always above the horizon, fading in at night.
         _moonDir.set(-sun.x, Math.abs(sun.y) * 0.8 + 0.25, -sun.z).normalize();

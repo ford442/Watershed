@@ -154,7 +154,7 @@ export function computePlungeImpactPlacement(
 
 /** Assert buffer attribute values contain no NaN/Infinity. */
 export function geometryHasFinitePositions(geometry: THREE.BufferGeometry): boolean {
-  const positions = geometry.attributes.position;
+  const positions = geometry.attributes['position'];
   if (!positions || positions.count <= 0) return false;
   const arr = positions.array;
   for (let i = 0; i < arr.length; i++) {

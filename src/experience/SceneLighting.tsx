@@ -87,7 +87,7 @@ export default function SceneLighting({
     sun.shadow.needsUpdate = true;
   }, [shadowMapSize, castShadows]);
 
-  const L = BIOME_LIGHTING[biome] ?? BIOME_LIGHTING.canyonSummer;
+  const L = BIOME_LIGHTING[biome] ?? BIOME_LIGHTING['canyonSummer'];
   const isTightCanyon = currentSegmentIndex >= 20 && currentSegmentIndex <= 22;
   const isSlotCanyonLighting = biome === 'slotCanyon' || isTightCanyon;
   const ambientIntensity = isSlotCanyonLighting ? Math.min(L.ambientIntensity, 0.18) : L.ambientIntensity;

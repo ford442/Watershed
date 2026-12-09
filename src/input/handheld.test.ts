@@ -61,7 +61,7 @@ describe('applyHandheldEnvelope', () => {
     expect(root.classList.contains('touch-input')).toBe(true);
     expect(root.style.getPropertyValue('--hud-scale')).not.toBe('');
     expect(root.style.getPropertyValue('--vv-w')).toMatch(/px$/);
-    expect(['portrait', 'landscape']).toContain(root.dataset.orientation);
+    expect(['portrait', 'landscape']).toContain(root.dataset['orientation']);
     off();
     expect(root.classList.contains('touch-input')).toBe(false);
     expect(root.style.getPropertyValue('--hud-scale')).toBe('');

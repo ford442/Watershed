@@ -117,11 +117,11 @@ export const SettingsSync: React.FC = () => {
     if (!hasHydrated || typeof document === 'undefined') return undefined;
     const root = document.documentElement;
     // The high-contrast mode also turns on access.css's opaque panels.
-    if (colorVision === 'highContrast') root.dataset.contrast = 'more';
-    else delete root.dataset.contrast;
+    if (colorVision === 'highContrast') root.dataset['contrast'] = 'more';
+    else delete root.dataset['contrast'];
     if (colorVision === 'off') {
       for (const key of PALETTE_KEYS) root.style.removeProperty(paletteCssVar(key));
-      delete root.dataset.cvd;
+      delete root.dataset['cvd'];
       setColorVisionMode('off');
       return undefined;
     }
@@ -130,7 +130,7 @@ export const SettingsSync: React.FC = () => {
       if (cancelled) return;
       const palette = paletteFor(colorVision);
       for (const key of PALETTE_KEYS) root.style.setProperty(paletteCssVar(key), palette[key]);
-      root.dataset.cvd = colorVision;
+      root.dataset['cvd'] = colorVision;
       setColorVisionMode(colorVision, palette);
     });
     return () => {

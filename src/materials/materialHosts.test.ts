@@ -68,10 +68,10 @@ describe('createRiverSurfaceMaterial', () => {
     const material = createRiverSurfaceMaterial('tsl', standardSource());
     updateRiverSurfaceMaterial(material, 12.5, { waterLevel: 3, weatherWetness: 0.4 });
 
-    const uniforms = material.userData.riverUniforms as Record<string, { value: number }>;
-    expect(uniforms.uTime.value).toBe(12.5);
-    expect(uniforms.uWaterLevel.value).toBe(3);
-    expect(uniforms.uWeatherWetness.value).toBe(0.4);
+    const uniforms = material.userData['riverUniforms'] as Record<string, { value: number }>;
+    expect(uniforms['uTime'].value).toBe(12.5);
+    expect(uniforms['uWaterLevel'].value).toBe(3);
+    expect(uniforms['uWeatherWetness'].value).toBe(0.4);
   });
 
   it('tolerates a null material in the update path', () => {
@@ -98,18 +98,18 @@ describe('createCanyonSurfaceMaterial', () => {
     const material = createCanyonSurfaceMaterial('tsl', { biome: 'slotCanyon' });
     updateCanyonSurfaceMaterial(material, { flowSpeed: 3.5, highWaterMark: 0.3 }, 7.25);
 
-    const uniforms = material.userData.canyonUniforms as Record<string, { value: number }>;
-    expect(uniforms.time.value).toBe(7.25);
-    expect(uniforms.flowSpeed.value).toBe(3.5);
-    expect(uniforms.highWaterMark.value).toBeCloseTo(0.3, 5);
+    const uniforms = material.userData['canyonUniforms'] as Record<string, { value: number }>;
+    expect(uniforms['time'].value).toBe(7.25);
+    expect(uniforms['flowSpeed'].value).toBe(3.5);
+    expect(uniforms['highWaterMark'].value).toBeCloseTo(0.3, 5);
   });
 
   it('clamps the high-water mark the same way as the GLSL path', () => {
     const material = createCanyonSurfaceMaterial('tsl', { biome: 'slotCanyon' });
     updateCanyonSurfaceMaterial(material, { highWaterMark: 5 }, 0);
 
-    const uniforms = material.userData.canyonUniforms as Record<string, { value: number }>;
-    expect(uniforms.highWaterMark.value).toBe(0.4);
+    const uniforms = material.userData['canyonUniforms'] as Record<string, { value: number }>;
+    expect(uniforms['highWaterMark'].value).toBe(0.4);
   });
 
   it('still updates the GLSL material through the same call', () => {
@@ -117,7 +117,7 @@ describe('createCanyonSurfaceMaterial', () => {
     updateCanyonSurfaceMaterial(material, { flowSpeed: 2 }, 4);
 
     const uniforms = (material as THREE.ShaderMaterial).uniforms;
-    expect(uniforms.time.value).toBe(4);
-    expect(uniforms.flowSpeed.value).toBe(2);
+    expect(uniforms['time'].value).toBe(4);
+    expect(uniforms['flowSpeed'].value).toBe(2);
   });
 });
