@@ -17,13 +17,8 @@ import { createPlayerControls, fillPlayerControls, type PlayerControls } from '.
 import { createCollisionTracker, type CollisionTracker } from '../../systems/vehicle/VehicleSystem';
 import type { RapierBody } from '../../physics/rapierTypes';
 import type { ShelfTrigger } from '../utils/shelfLaunch';
-import {
-  createRaftPhysicsRuntime,
-  NO_RAFT_PARTICLES,
-  type RaftImpulse,
-  type RaftParticleSink,
-  type RaftPhysicsRuntime,
-} from './hooks/raftPhysicsRuntime';
+import { createRaftPhysicsRuntime, type RaftPhysicsRuntime } from './hooks/raftPhysicsRuntime';
+import { NO_RAFT_PARTICLES, type RaftImpulse, type RaftParticleSink } from './hooks/raftRuntimeCtx';
 import { stepRaft, type RaftStepArgs } from './hooks/RaftPhysicsStep';
 import { createRaftPhysicsState, resetRaftPhysicsState, type RaftPhysicsState } from './raftPhysicsState';
 

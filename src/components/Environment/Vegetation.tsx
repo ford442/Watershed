@@ -6,7 +6,8 @@ import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { WATER_LEVEL } from '../../constants/game';
 import { isAutumnLike } from '../../configs/biomes';
 import type { TreePlacement, VegetationProps } from './types';
-import { PooledInstances, type PooledItem, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { PooledInstances } from '../../rendering/instancing/InstancePools';
+import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 
 type PaletteSeason = 'summer' | 'autumn';
 

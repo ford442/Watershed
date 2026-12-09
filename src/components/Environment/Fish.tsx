@@ -6,7 +6,8 @@ import { WATER_LEVEL } from '../../constants/game';
 import type { BiomeDecorationProps } from './types';
 import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createFishBodyMaterial, createFishRingMaterial, updateCritterMaterialTime } from '../../materials/critters/createCritterMaterials';
-import { usePooledLayer, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { usePooledLayer } from '../../rendering/instancing/InstancePools';
+import { type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { sinHash } from '../../math/hash';
 
 const DUMMY_OBJ = new THREE.Object3D();

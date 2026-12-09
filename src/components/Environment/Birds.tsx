@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BirdsProps } from './types';
-import { usePooledLayer, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { usePooledLayer } from '../../rendering/instancing/InstancePools';
+import { type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { sinHash } from '../../math/hash';
 
 const DUMMY_OBJ = new THREE.Object3D();

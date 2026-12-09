@@ -12,7 +12,7 @@
  */
 import { gameEvents } from '../events/GameEvents';
 import { getGhostElapsedMs, isGhostRecording } from '../ghost/GhostRecorder';
-import { HAZARD_LOG_MAX_ENTRIES } from '../persistence/PersistenceSystem';
+import { HAZARD_LOG_MAX_ENTRIES } from '../persistence/persistenceShape';
 import type { HazardLogEntry } from './hazardTypes';
 import { defineRunState } from '../../sim/core/runScope';
 

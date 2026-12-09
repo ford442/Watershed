@@ -7,7 +7,8 @@
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createRaftPhysicsRuntime, type RaftPhysicsRuntimeDeps } from './raftPhysicsRuntime';
+import { createRaftPhysicsRuntime } from './raftPhysicsRuntime';
+import type { RaftPhysicsRuntimeDeps } from './raftRuntimeCtx';
 import { STAMINA, TIPPING, type TippingState } from '../constants';
 import { ParticlePool } from '../../../components/particlePool';
 import type { QuatLike, RapierBody, Vec3Like } from '../../../physics/rapierTypes';

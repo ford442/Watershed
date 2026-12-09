@@ -13,7 +13,8 @@ import {
 import { WATER_LEVEL } from '../../constants/game';
 import { FLOATING_OBJECT } from '../../constants/game';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
-import { usePooledLayer, type PoolSpec } from '../../rendering/instancing/InstancePools';
+import { usePooledLayer } from '../../rendering/instancing/InstancePools';
+import { type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
 import { pathLateral } from '../../utils/segmentSampler';
 

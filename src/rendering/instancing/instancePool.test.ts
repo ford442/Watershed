@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { CAPACITY_STEP, InstancePool, instancesBoundingSphere, roundCapacity } from './instancePool';
+import { InstancePool } from './instancePool';
+import { CAPACITY_STEP, instancesBoundingSphere, roundCapacity } from './instancePoolSupport';
 
 /** One instance per x, translated there, so a slot's x says whose it is. */
 function block(...xs: number[]): Float32Array {
