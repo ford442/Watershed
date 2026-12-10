@@ -258,6 +258,19 @@ export class SimWorkerProxy {
     this.post({ type: 'CONNECT_PHYSICS', port }, [port]);
   }
 
+  /**
+   * Hand the worker its end of the river voice's frame channel; the other end is
+   * the AudioWorklet's (riverVoiceWorklet.ts). VoiceFrames then go worker → audio
+   * thread with no stop on this one.
+   */
+  connectVoice(port: MessagePort): void {
+    this.post({ type: 'CONNECT_VOICE', port }, [port]);
+  }
+
+  disconnectVoice(): void {
+    this.post({ type: 'DISCONNECT_VOICE' });
+  }
+
   onFatal(listener: (error: string) => void): () => void {
     this.fatalListeners.add(listener);
     return () => {

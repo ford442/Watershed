@@ -1,33 +1,86 @@
 #!/usr/bin/env node
 /**
- * gen-abi — the watershed_native C ABI from its one declaration (#575).
+ * gen-abi — each wasm module's C ABI from its one declaration (#575).
  *
- * Reads emscripten/abi.def and writes:
- *   emscripten/abi_generated.h              constants, the extern "C" ws_* wrappers, struct layout asserts
- *   src/systems/water/wasmAbi.generated.ts  constants, the branded export interface, the WASM_ABI table
- *   WASM.md                                 the export table between the gen-abi markers
+ * Two modules, one generator (MODULES below):
  *
- *   node scripts/gen-abi.mjs          # (re)write the three files (pnpm gen:abi)
+ *   watershed_native (emscripten/abi.def) writes
+ *     emscripten/abi_generated.h              constants, the extern "C" ws_* wrappers, struct layout asserts
+ *     src/systems/water/wasmAbi.generated.ts  constants, the branded export interface, the WASM_ABI table
+ *     WASM.md                                 the export table between the gen-abi markers
+ *   watershed_voice (emscripten/voice_abi.def, the river voice's AudioWorklet module) writes
+ *     emscripten/voice_abi_generated.h        the same, for the extern "C" wv_* wrappers
+ *     src/systems/audio/riverVoice/voiceAbi.generated.ts
+ *     WASM.md                                 its table between the gen-abi:voice markers
+ *
+ *   node scripts/gen-abi.mjs          # (re)write every file (pnpm gen:abi)
  *   node scripts/gen-abi.mjs --check  # exit 1 on drift, or when an implementation
- *                                     # header's prototype disagrees with abi.def
+ *                                     # header's prototype disagrees with its .def
  *
  * --check runs in `pnpm typecheck` and as a step of every CMake build
- * (emscripten/CMakeLists.txt, target abi_check), so a parameter swap in
- * abi.def, in a header, or in a generated file fails the native build.
+ * (emscripten/CMakeLists.txt, target abi_check), so a parameter swap in a
+ * .def, in a header, or in a generated file fails the native build.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DEF = join(root, 'emscripten', 'abi.def');
-export const OUTPUTS = {
-  header: join(root, 'emscripten', 'abi_generated.h'),
-  ts: join(root, 'src', 'systems', 'water', 'wasmAbi.generated.ts'),
-  md: join(root, 'WASM.md'),
+
+/**
+ * One entry per wasm module. Every name the generated files spell is here, so
+ * the native module's output is exactly what it was before the voice joined.
+ */
+export const MODULES = {
+  native: {
+    def: join(root, 'emscripten', 'abi.def'),
+    outputs: {
+      header: join(root, 'emscripten', 'abi_generated.h'),
+      ts: join(root, 'src', 'systems', 'water', 'wasmAbi.generated.ts'),
+      md: join(root, 'WASM.md'),
+    },
+    defName: 'emscripten/abi.def',
+    prefix: 'ws',
+    cVersion: 'WATERSHED_ABI_VERSION',
+    cGuard: 'WATERSHED_ABI_GENERATED_H',
+    cExports: 'WATERSHED_ABI_EXPORTS',
+    bindingsTu: 'bindings.cpp',
+    tsVersion: 'WASM_ABI_VERSION',
+    tsTable: 'WASM_ABI',
+    tsExports: 'WatershedNativeExports',
+    tsFnName: 'WasmAbiFunctionName',
+    unitsImport: './wasmUnits',
+    handWritten: 'The hand-written half (bindNativeModule, heap helpers) is wasmAbi.ts.',
+    mdBegin: '<!-- gen-abi:begin (scripts/gen-abi.mjs from emscripten/abi.def; do not edit) -->',
+    mdEnd: '<!-- gen-abi:end -->',
+    mdLabel: 'ABI',
+  },
+  voice: {
+    def: join(root, 'emscripten', 'voice_abi.def'),
+    outputs: {
+      header: join(root, 'emscripten', 'voice_abi_generated.h'),
+      ts: join(root, 'src', 'systems', 'audio', 'riverVoice', 'voiceAbi.generated.ts'),
+      md: join(root, 'WASM.md'),
+    },
+    defName: 'emscripten/voice_abi.def',
+    prefix: 'wv',
+    cVersion: 'WATERSHED_VOICE_ABI_VERSION',
+    cGuard: 'WATERSHED_VOICE_ABI_GENERATED_H',
+    cExports: 'WATERSHED_VOICE_ABI_EXPORTS',
+    bindingsTu: 'voice_bindings.cpp',
+    tsVersion: 'VOICE_ABI_VERSION',
+    tsTable: 'VOICE_ABI',
+    tsExports: 'RiverVoiceExports',
+    tsFnName: 'VoiceAbiFunctionName',
+    unitsImport: '../../water/wasmUnits',
+    handWritten: 'The hand-written half (bindVoiceModule, the engine) is riverVoiceEngine.ts.',
+    mdBegin: '<!-- gen-abi:voice:begin (scripts/gen-abi.mjs from emscripten/voice_abi.def; do not edit) -->',
+    mdEnd: '<!-- gen-abi:voice:end -->',
+    mdLabel: 'Voice ABI',
+  },
 };
-const MD_BEGIN = '<!-- gen-abi:begin (scripts/gen-abi.mjs from emscripten/abi.def; do not edit) -->';
-const MD_END = '<!-- gen-abi:end -->';
+/** The native module's outputs (kept for callers that predate MODULES). */
+export const OUTPUTS = MODULES.native.outputs;
 
 /** Argument kinds: C type, TS type (wasmUnits.ts), and whether TS sees the argument at all. */
 const KINDS = {
@@ -35,6 +88,7 @@ const KINDS = {
   PtrU32: { c: 'uintptr_t', ts: 'Ptr<U32>' },
   PtrU8: { c: 'uintptr_t', ts: 'Ptr<U8>' },
   PtrSoA: { c: 'uintptr_t', ts: 'Ptr<ParticleSoA>' },
+  PtrVoice: { c: 'uintptr_t', ts: 'Ptr<RiverVoice>' },
   OutU32: { c: 'uintptr_t', ts: null },
   Cells: { c: 'int', ts: 'Cells' },
   Count: { c: 'int', ts: 'number' },
@@ -60,6 +114,7 @@ const RETURNS = {
   Seconds: { c: 'float', ts: 'Seconds' },
   PtrF32: { c: 'uintptr_t', ts: 'Ptr<F32>' },
   PtrSoA: { c: 'uintptr_t', ts: 'Ptr<ParticleSoA>' },
+  PtrVoice: { c: 'uintptr_t', ts: 'Ptr<RiverVoice>' },
 };
 /** The wasmUnits.ts names a set of TS types mention ('Ptr<F32>' -> Ptr, F32). */
 const brandsIn = (types) => [...new Set(types.flatMap((t) => t.match(/\b[A-Z]\w*/g) ?? []))].sort();
@@ -77,14 +132,14 @@ const LINE = {
 };
 
 /** abi.def → { version, constants, structs, fns }. Throws with file:line on anything it does not know. */
-export function parseDef(text) {
+export function parseDef(text, defName = 'abi.def') {
   const model = { version: 0, constants: [], structs: [], fns: [] };
   let open = null;
   const lines = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, '')).split('\n');
   lines.forEach((raw, i) => {
     const line = raw.trim();
     if (!line) return;
-    const fail = (why) => { throw new Error(`abi.def:${i + 1}: ${why}: ${line}`); };
+    const fail = (why) => { throw new Error(`${defName}:${i + 1}: ${why}: ${line}`); };
     let m;
     if ((m = LINE.version.exec(line))) model.version = Number(m[1]);
     else if ((m = LINE.constant.exec(line))) model.constants.push({ type: m[1], name: m[2], value: Number(m[3]), doc: m[4] });
@@ -113,46 +168,48 @@ export function parseDef(text) {
       open = null;
     } else fail('not an abi.def entry');
   });
-  if (open) throw new Error(`abi.def: ${open.name} is not closed with WS_END()`);
-  if (!model.version) throw new Error('abi.def: no WS_ABI_VERSION');
+  if (open) throw new Error(`${defName}: ${open.name} is not closed with WS_END()`);
+  if (!model.version) throw new Error(`${defName}: no WS_ABI_VERSION`);
   for (const fn of model.fns) {
     if (fn.outStruct && !model.structs.some((s) => s.name === fn.outStruct)) {
-      throw new Error(`abi.def: ${fn.name} returns Out(${fn.outStruct}), which has no WS_STRUCT`);
+      throw new Error(`${defName}: ${fn.name} returns Out(${fn.outStruct}), which has no WS_STRUCT`);
     }
     const outs = fn.args.filter((a) => a.kind === 'OutU32');
     if (outs.length > 1 || (outs.length === 1 && (fn.returns !== 'Status' || fn.args.at(-1) !== outs[0]))) {
-      throw new Error(`abi.def: ${fn.name}: one OutU32, last, on a Status export`);
+      throw new Error(`${defName}: ${fn.name}: one OutU32, last, on a Status export`);
     }
     if (outs.length === 1 && !fn.args.some((a) => `${a.name}Out` === outs[0].name)) {
-      throw new Error(`abi.def: ${fn.name}: ${outs[0].name} needs an argument ${outs[0].name.slice(0, -3)} to fall back to`);
+      throw new Error(`${defName}: ${fn.name}: ${outs[0].name} needs an argument ${outs[0].name.slice(0, -3)} to fall back to`);
     }
   }
   return model;
 }
 
-const GENERATED = 'GENERATED by scripts/gen-abi.mjs from emscripten/abi.def — do not edit (pnpm gen:abi).';
 const cLiteral = (c) => (c.type === 'float' ? `${Number.isInteger(c.value) ? c.value.toFixed(1) : c.value}f` : String(c.value));
 const cParams = (fn) => fn.args.map((a) => `${KINDS[a.kind].c} ${a.name}`);
 const implReturn = (fn) => fn.outStruct ?? RETURNS[fn.returns].c;
 
-export function emitHeader(model) {
+const generatedLine = (mod) => `GENERATED by scripts/gen-abi.mjs from ${mod.defName} — do not edit (pnpm gen:abi).`;
+
+export function emitHeader(model, mod = MODULES.native) {
+  const tsFile = mod.outputs.ts.split(/[\\/]/).pop();
   const out = [
-    `// ${GENERATED}`,
+    `// ${generatedLine(mod)}`,
     '// Checked by gen-abi --check in pnpm typecheck and in every CMake build.',
-    '#ifndef WATERSHED_ABI_GENERATED_H',
-    '#define WATERSHED_ABI_GENERATED_H',
+    `#ifndef ${mod.cGuard}`,
+    `#define ${mod.cGuard}`,
     '',
-    '/** ws_getVersion(); the loader requires exactly this number (wasmAbi.generated.ts WASM_ABI_VERSION). */',
-    `inline constexpr int WATERSHED_ABI_VERSION = ${model.version};`,
+    `/** ${mod.prefix}_getVersion(); the loader requires exactly this number (${tsFile} ${mod.tsVersion}). */`,
+    `inline constexpr int ${mod.cVersion} = ${model.version};`,
     '',
     ...model.constants.flatMap((c) => [`/** ${c.doc} */`, `inline constexpr ${c.type} ${c.name} = ${cLiteral(c)};`]),
     '',
-    '#endif  // WATERSHED_ABI_GENERATED_H',
+    `#endif  // ${mod.cGuard}`,
     '',
-    '// The exports. Compiled into bindings.cpp only: it includes the implementation headers,',
-    '// defines WS_EXPORT and writeOut, then WATERSHED_ABI_EXPORTS, and includes this file again.',
-    '#if defined(WATERSHED_ABI_EXPORTS) && !defined(WATERSHED_ABI_EXPORTS_DONE)',
-    '#define WATERSHED_ABI_EXPORTS_DONE',
+    `// The exports. Compiled into ${mod.bindingsTu} only: it includes the implementation headers,`,
+    `// defines WS_EXPORT${model.fns.some((fn) => fn.outStruct || folds(fn)) ? ' and writeOut' : ''}, then ${mod.cExports}, and includes this file again.`,
+    `#if defined(${mod.cExports}) && !defined(${mod.cExports}_DONE)`,
+    `#define ${mod.cExports}_DONE`,
   ];
   for (const s of model.structs) {
     out.push('', `static_assert(std::is_standard_layout_v<${s.name}> && sizeof(${s.name}) == ${s.fields.length} * sizeof(float),`,
@@ -164,17 +221,17 @@ export function emitHeader(model) {
     const call = `${fn.name}(${fn.args.map((a) => a.name).join(', ')})`;
     out.push('', `/** ${fn.doc.join(' ')} */`);
     if (fn.header === 'abi') {
-      out.push(`WS_EXPORT int ws_${fn.name}() noexcept {`, '    return WATERSHED_ABI_VERSION;', '}');
+      out.push(`WS_EXPORT int ${mod.prefix}_${fn.name}() noexcept {`, `    return ${mod.cVersion};`, '}');
     } else if (fn.outStruct) {
-      out.push(`WS_EXPORT void ws_${fn.name}(${[...params, 'uintptr_t outPtr'].join(', ')}) noexcept {`,
+      out.push(`WS_EXPORT void ${mod.prefix}_${fn.name}(${[...params, 'uintptr_t outPtr'].join(', ')}) noexcept {`,
         `    writeOut(outPtr, ${call});`, '}');
     } else {
       const ret = RETURNS[fn.returns].c;
-      out.push(`WS_EXPORT ${ret} ws_${fn.name}(${params.join(', ') || 'void'}) noexcept {`,
+      out.push(`WS_EXPORT ${ret} ${mod.prefix}_${fn.name}(${params.join(', ') || 'void'}) noexcept {`,
         `    ${ret === 'void' ? '' : 'return '}${call};`, '}');
     }
   }
-  out.push('', '#endif  // WATERSHED_ABI_EXPORTS', '');
+  out.push('', `#endif  // ${mod.cExports}`, '');
   return out.join('\n');
 }
 
@@ -189,15 +246,15 @@ function tsReturn(fn) {
   return RETURNS[fn.returns].ts;
 }
 
-export function emitTs(model) {
+export function emitTs(model, mod = MODULES.native) {
   const out = [
-    `// ${GENERATED}`,
-    '// The hand-written half (bindNativeModule, heap helpers) is wasmAbi.ts.',
+    `// ${generatedLine(mod)}`,
+    `// ${mod.handWritten}`,
     `import type { ${brandsIn(model.fns.flatMap((fn) => [...tsArgs(fn).map((a) => KINDS[a.kind].ts), tsReturn(fn)]))
-      .filter((b) => !model.structs.some((st) => st.name === b)).join(', ')} } from './wasmUnits';`,
+      .filter((b) => !model.structs.some((st) => st.name === b)).join(', ')} } from '${mod.unitsImport}';`,
     '',
-    '/** ws_getVersion() of the binary this table describes; the loader requires exactly this. */',
-    `export const WASM_ABI_VERSION = ${model.version};`,
+    `/** ${mod.prefix}_getVersion() of the binary this table describes; the loader requires exactly this. */`,
+    `export const ${mod.tsVersion} = ${model.version};`,
     '',
     ...model.constants.flatMap((c) => [`/** ${c.doc} */`, `export const ${c.name} = ${c.value};`]),
   ];
@@ -206,8 +263,8 @@ export function emitTs(model) {
     for (const f of s.fields) out.push(`  /** ${f.doc} */`, `  ${f.name}: number;`);
     out.push('}');
   }
-  out.push('', '/** Every ws_* export, as the bound module exposes it. Brands are erased: plain numbers pass. */',
-    'export interface WatershedNativeExports {');
+  out.push('', `/** Every ${mod.prefix}_* export, as the bound module exposes it. Brands are erased: plain numbers pass. */`,
+    `export interface ${mod.tsExports} {`);
   for (const fn of model.fns) {
     const docs = [...fn.doc];
     const args = tsArgs(fn);
@@ -217,13 +274,13 @@ export function emitTs(model) {
     out.push(...tsDoc(docs, '  '), `  ${fn.name}(${args.map((a) => `${a.name}: ${KINDS[a.kind].ts}`).join(', ')}): ${tsReturn(fn)};`);
   }
   out.push('}', '',
-    'export type WasmAbiFunctionName = keyof WatershedNativeExports;',
+    `export type ${mod.tsFnName} = keyof ${mod.tsExports};`,
     '',
     '/** The heap an out-pointer reader reads; `at` is the out block as a float index (ptr >>> 2). */',
     'export type OutReader = (heap: { HEAPF32: Float32Array; HEAP32: Int32Array }, at: number) => unknown;',
     '',
     'export interface WasmAbiEntry {',
-    '  /** Parameter count of `ws_<name>`, the trailing out-pointer included. */',
+    `  /** Parameter count of \`${mod.prefix}_<name>\`, the trailing out-pointer included. */`,
     '  readonly arity: number;',
     '  /** Floats written through the trailing out-pointer, and how to read them back. */',
     '  readonly out?: { readonly floats: number; readonly read: OutReader };',
@@ -236,7 +293,7 @@ export function emitTs(model) {
       ...s.fields.map((f, i) => `  ${f.name}: heap.HEAPF32[at${i ? ` + ${i}` : ''}],`), `}) satisfies ${s.name};`);
   }
   if (model.fns.some(folds)) out.push('', 'const readU32: OutReader = (heap, at) => heap.HEAP32[at] >>> 0;');
-  out.push('', '/** Every export of the module, keyed by its TS name; the C symbol is `ws_<name>`. */', 'export const WASM_ABI = {');
+  out.push('', `/** Every export of the module, keyed by its TS name; the C symbol is \`${mod.prefix}_<name>\`. */`, `export const ${mod.tsTable} = {`);
   for (const fn of model.fns) {
     const arity = fn.args.length + (fn.outStruct ? 1 : 0);
     const parts = [`arity: ${arity}`];
@@ -250,26 +307,26 @@ export function emitTs(model) {
     }
     out.push(`  ${fn.name}: { ${parts.join(', ')} },`);
   }
-  out.push('} as const satisfies Record<WasmAbiFunctionName, WasmAbiEntry>;', '');
+  out.push(`} as const satisfies Record<${mod.tsFnName}, WasmAbiEntry>;`, '');
   return out.join('\n');
 }
 
-function mdTable(model) {
+function mdTable(model, mod) {
   const rows = model.fns.map((fn) => {
     const args = fn.args.map((a) => `${a.name}: ${a.kind}`).join(', ');
     const ret = fn.outStruct ? `void (writes \`${fn.outStruct}\`)` : RETURNS[fn.returns].c === 'void' ? 'void' : fn.returns;
     const header = fn.header === 'abi' ? '—' : `\`${fn.header}\``;
-    return `| \`ws_${fn.name}\` | ${args || '—'} | ${ret} | ${header} |`;
+    return `| \`${mod.prefix}_${fn.name}\` | ${args || '—'} | ${ret} | ${header} |`;
   });
-  return [MD_BEGIN, '', `ABI **${model.version}**: ${model.fns.length} exports.`, '',
-    '| Export | Parameters (kind) | Returns | Implementation |', '|---|---|---|---|', ...rows, '', MD_END].join('\n');
+  return [mod.mdBegin, '', `${mod.mdLabel} **${model.version}**: ${model.fns.length} exports.`, '',
+    '| Export | Parameters (kind) | Returns | Implementation |', '|---|---|---|---|', ...rows, '', mod.mdEnd].join('\n');
 }
 
-export function emitMd(model, current) {
-  const a = current.indexOf(MD_BEGIN);
-  const b = current.indexOf(MD_END);
-  if (a < 0 || b < a) throw new Error('WASM.md: no gen-abi markers (restore them around the export table)');
-  return current.slice(0, a) + mdTable(model) + current.slice(b + MD_END.length);
+export function emitMd(model, current, mod = MODULES.native) {
+  const a = current.indexOf(mod.mdBegin);
+  const b = current.indexOf(mod.mdEnd);
+  if (a < 0 || b < a) throw new Error(`WASM.md: no ${mod.mdBegin.slice(5, 23)} markers (restore them around the export table)`);
+  return current.slice(0, a) + mdTable(model, mod) + current.slice(b + mod.mdEnd.length);
 }
 
 /**
@@ -300,19 +357,22 @@ export function checkImplementations(model, readHeader = (h) => readFileSync(joi
   return problems;
 }
 
-/** Everything --check verifies, as a list of problems (empty = in sync). */
-export function checkAbi() {
-  const model = parseDef(readFileSync(DEF, 'utf8'));
-  const problems = checkImplementations(model);
-  const expect = {
-    header: emitHeader(model),
-    ts: emitTs(model),
-    md: emitMd(model, readFileSync(OUTPUTS.md, 'utf8')),
-  };
-  for (const [key, text] of Object.entries(expect)) {
-    let current = '';
-    try { current = readFileSync(OUTPUTS[key], 'utf8'); } catch { /* missing = stale */ }
-    if (current !== text) problems.push(`${OUTPUTS[key].slice(root.length + 1)} is stale: run pnpm gen:abi`);
+/** Everything --check verifies for one module (default: every module), as a list of problems (empty = in sync). */
+export function checkAbi(mods = Object.values(MODULES)) {
+  const problems = [];
+  for (const mod of mods) {
+    const model = parseDef(readFileSync(mod.def, 'utf8'), mod.defName);
+    problems.push(...checkImplementations(model));
+    const expect = {
+      header: emitHeader(model, mod),
+      ts: emitTs(model, mod),
+      md: emitMd(model, readFileSync(mod.outputs.md, 'utf8'), mod),
+    };
+    for (const [key, text] of Object.entries(expect)) {
+      let current = '';
+      try { current = readFileSync(mod.outputs[key], 'utf8'); } catch { /* missing = stale */ }
+      if (current !== text) problems.push(`${mod.outputs[key].slice(root.length + 1)} is stale (${mod.defName}): run pnpm gen:abi`);
+    }
   }
   return problems;
 }
@@ -321,20 +381,25 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes('--check')) {
     const problems = checkAbi();
     if (problems.length) {
-      console.error(`[gen-abi] emscripten/abi.def is not what the code says:\n  ${problems.join('\n  ')}`);
+      console.error(`[gen-abi] the .def files are not what the code says:\n  ${problems.join('\n  ')}`);
       process.exit(1);
     }
-    console.log('[gen-abi] abi.def, its headers and the generated files agree');
+    console.log('[gen-abi] abi.def, voice_abi.def, their headers and the generated files agree');
   } else {
-    const model = parseDef(readFileSync(DEF, 'utf8'));
-    writeFileSync(OUTPUTS.header, emitHeader(model));
-    writeFileSync(OUTPUTS.ts, emitTs(model));
-    writeFileSync(OUTPUTS.md, emitMd(model, readFileSync(OUTPUTS.md, 'utf8')));
-    const problems = checkImplementations(model);
-    if (problems.length) {
-      console.error(`[gen-abi] wrote the files, but the headers disagree:\n  ${problems.join('\n  ')}`);
-      process.exit(1);
+    let failed = false;
+    for (const mod of Object.values(MODULES)) {
+      const model = parseDef(readFileSync(mod.def, 'utf8'), mod.defName);
+      writeFileSync(mod.outputs.header, emitHeader(model, mod));
+      writeFileSync(mod.outputs.ts, emitTs(model, mod));
+      writeFileSync(mod.outputs.md, emitMd(model, readFileSync(mod.outputs.md, 'utf8'), mod));
+      const problems = checkImplementations(model);
+      if (problems.length) {
+        failed = true;
+        console.error(`[gen-abi] wrote ${mod.defName}'s files, but the headers disagree:\n  ${problems.join('\n  ')}`);
+      } else {
+        console.log(`[gen-abi] ${mod.mdLabel} ${model.version}: ${model.fns.length} exports (${mod.defName})`);
+      }
     }
-    console.log(`[gen-abi] ABI ${model.version}: ${model.fns.length} exports`);
+    if (failed) process.exit(1);
   }
 }

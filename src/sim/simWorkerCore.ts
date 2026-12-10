@@ -43,6 +43,8 @@ import { contextFromSpec } from '../terrain/segmentMeshBuild';
 import { buildSegmentMeshBuffers, segmentMeshTransferables } from '../terrain/segmentMeshAssemble';
 import { buildSegmentPlacements } from '../terrain/placement';
 import { placementTransferables } from '../terrain/placement/format';
+import { computeVoiceFrame, createVoiceFrame } from './riverVoiceFrame';
+import { ROUTING_NOMINAL_DISCHARGE } from '../systems/water/riverRouter';
 
 /** Particle SoA plane order (emscripten/particles.h). */
 const PARTICLE_PLANE_SCALE = 8;
@@ -91,6 +93,9 @@ export function createSimWorkerCore(
   let forceBatch: SimForceBatch | null = null;
   let forceScratch = new Float64Array(0);
   let physicsPort: PhysicsPort | null = null;
+  // The river voice's frame channel (CONNECT_VOICE): its other end is on the audio thread.
+  let voicePort: MessagePort | null = null;
+  const voiceFrame = createVoiceFrame();
   const particles = new Map<number, ParticleSlot>();
   const choreHost = createNativeChoreHost(() => wasm);
 
@@ -184,6 +189,39 @@ export function createSimWorkerCore(
       },
       [buffer],
     );
+  };
+
+  /** A VoiceFrame from the field just stepped, straight to the audio thread (riverVoiceFrame.ts). */
+  const postVoiceFrame = (grid: SweSim, command: Extract<SimWorkerCommand, { type: 'STEP' }>) => {
+    const listener = command.listener;
+    if (!voicePort || !listener) return;
+    const chain = command.route?.chainIndex;
+    const routed = routing.router && chain != null ? routing.router.dischargeInto(chain) : ROUTING_NOMINAL_DISCHARGE;
+    computeVoiceFrame(
+      voiceFrame,
+      {
+        h: grid.h,
+        u: grid.u,
+        w: grid.w,
+        b: grid.b,
+        width: grid.width,
+        height: grid.height,
+        dx: grid.dx,
+        originX: command.input.originX,
+        originZ: command.input.originZ,
+        H: command.input.H,
+        g: command.input.g,
+      },
+      listener,
+      { dt: command.input.dt, discharge: routed, dischargeRef: ROUTING_NOMINAL_DISCHARGE, surface: command.surface },
+    );
+    // A copy (structured clone, 256 bytes): the scratch frame is reused next step.
+    voicePort.postMessage(voiceFrame);
+  };
+
+  const disconnectVoice = () => {
+    voicePort?.close();
+    voicePort = null;
   };
 
   const disposeGrid = () => {
@@ -352,6 +390,7 @@ export function createSimWorkerCore(
           const t0 = now();
           grid.step(command.route ? { ...command.input, edgeEta: routed?.edgeEta } : command.input);
           publish(grid, Math.round((now() - t0) * 1000), command.input.H);
+          postVoiceFrame(grid, command);
           return;
         }
         case 'RETURN_FRAME':
@@ -382,6 +421,13 @@ export function createSimWorkerCore(
           );
           return;
         }
+        case 'CONNECT_VOICE':
+          disconnectVoice();
+          voicePort = command.port;
+          return;
+        case 'DISCONNECT_VOICE':
+          disconnectVoice();
+          return;
         case 'CONNECT_PHYSICS':
           disconnectPhysics();
           physicsPort = command.port as unknown as PhysicsPort;
@@ -443,6 +489,7 @@ export function createSimWorkerCore(
       disposeGrid();
       disposeRouter();
       disconnectPhysics();
+      disconnectVoice();
       forceBatch?.dispose();
       forceBatch = null;
       pool.length = 0;

@@ -76,7 +76,8 @@ describe('native build hygiene', () => {
     const result = spawnSync('bash', ['emscripten/build.sh', '--compdb'], { cwd: checkout, env, encoding: 'utf8' });
     expect(result.status, result.stderr).toBe(0);
     expect(readFileSync(resolve(checkout, 'emscripten/build/configure.args'), 'utf8')).toBe(
-      `cmake\n..\n-DCMAKE_BUILD_TYPE=Release\n-DWATERSHED_OUTPUT_DIR=${checkout}/public\n`,
+      `cmake\n..\n-DCMAKE_BUILD_TYPE=Release\n-DWATERSHED_OUTPUT_DIR=${checkout}/public\n` +
+        `-DWATERSHED_VOICE_OUTPUT_DIR=${checkout}/src/systems/audio/riverVoice\n`,
     );
     expect(readlinkSync(resolve(checkout, 'emscripten/compile_commands.json'))).toBe('build/compile_commands.json');
     const clangd = readFileSync(resolve(repo, '.clangd'), 'utf8');

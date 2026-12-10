@@ -6,7 +6,8 @@
  * - SFX loop scales rapids roar with current strength
  * - Positional audio for transition segments (waterfall roar)
  * - Splash one-shots triggered by speed + turbulence
- * - Speed-based wind bed via SpeedWindAudio (feel-of-velocity)
+ * - Speed-based wind bed via SpeedWindAudio (feel-of-velocity), and the river voice
+ *   (RiverVoiceAudio: the SWE field's own sound, synthesized on the audio thread)
  *
  * Uses Three.js native Audio / PositionalAudio with buffers from AssetCache.audioBuffers
  * and falls back to AudioManager SOUND_LIBRARY for local dev.
@@ -31,6 +32,7 @@ import {
 } from '../systems/audio/reactiveMix';
 import { isGlacialBiome } from '../configs/TrackBiomes';
 import SpeedWindAudio from './SpeedWindAudio';
+import RiverVoiceAudio from './RiverVoiceAudio';
 import type { ReachManifest } from '../systems/reach/reachTypes';
 import type { NormalizedSegment } from '../systems/reach/ReachNormalizer';
 import type { VehicleRigidBodyRef } from '../experience/types';
@@ -395,6 +397,11 @@ export default function ReactiveAudio({
     }
   });
 
-  // Speed-based wind bed — shared component; does not alter other channels.
-  return <SpeedWindAudio targetRef={targetRef} />;
+  // Speed-based wind bed and the river's own voice — shared components; neither alters other channels.
+  return (
+    <>
+      <SpeedWindAudio targetRef={targetRef} />
+      <RiverVoiceAudio targetRef={targetRef} />
+    </>
+  );
 }

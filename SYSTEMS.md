@@ -541,7 +541,7 @@ canyon acoustics. Singleton via `initAudio(camera)` / `getAudioManager()`.
 `AudioManager` is a facade (#521 C4): it keeps the listener and the unlock gate and hands
 the rest to per-voice closures in `src/systems/audio/` (import only the facade from outside
 it):
-- `audioMix.ts` — master (listener gain) / music / SFX / mute channels, the effective SFX
+- `audioMix.ts` — master (listener gain) / music / SFX / River / mute channels, the effective SFX
   gain, and the reactive layer volumes.
 - `soundLibrary.ts` — buffer registry: one fetch + decode per file, remembered failures,
   post-unlock idle preload.
@@ -576,6 +576,13 @@ it):
   — biome `wallTightness` ≥ 0.35 enables acoustics (glacial / slot enclosed, delta open).
 - `SpeedWindAudio` — speed-wind + close-gurgle on the AudioWorklet
   (`src/systems/audio/speedWindDsp.ts`), buffer loop when `addModule` fails.
+- `RiverVoiceAudio` (#613) — the river's own voice: `emscripten/river_voice.cpp` in a standalone
+  wasm (`watershed_voice.wasm`) inside an AudioWorklet, fed one 64-float VoiceFrame per SWE step by
+  the sim worker over a `MessagePort` (`src/sim/riverVoiceFrame.ts`, `linkVoiceToSim.ts`). Pond,
+  rapids and plunge sound different because of depth / speed / Froude / breaking near the listener,
+  not because of a biome switch. Gain = River channel × a caption duck (`riverVoiceDuck.ts`),
+  routed as the `rapids` stem. Silent off the `wasm-worker` SWE backend or without
+  `AudioWorklet`. WASM.md, *watershed_voice*.
 
 **Boundaries (Do NOT):**
 - Do NOT fetch or decode before the unlock gesture — `loadSound` waits on
@@ -585,6 +592,8 @@ it):
 - Do NOT give two `SOUND_DEFS` file entries identical bytes — `soundDefs.test.ts` hashes
   `public/sounds/`; use `aliasOf`.
 - Do NOT add Howler, a second listener, or audio middleware.
+- Do NOT move river-voice samples or VoiceFrames through the main thread, or share them over a
+  `SharedArrayBuffer` (no COOP/COEP): the worker posts frames straight to the worklet's port.
 
 ---
 

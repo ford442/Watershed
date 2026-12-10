@@ -60,6 +60,25 @@ function sweHugeRadius() {
   return bytes(words);
 }
 
+/**
+ * river_voice_fuzz: one voice at 48 kHz, `steps` frames of `kind` (0 physical: one
+ * range draw per float; 2 raw: one bit pattern per float), each followed by no
+ * reset and a render of `render` = [case, pick] draws (renderCount).
+ */
+function voiceFrames(kind, floats, render, steps = 1) {
+  const words = [0, 0x5eed1234, steps - 1]; // coin: 48 kHz, seed, pick(1, 12)
+  for (let s = 0; s < steps; s += 1) {
+    words.push(kind);
+    for (let i = 0; i < 64; i += 1) words.push(floats(i));
+    words.push(1); // no reset
+    words.push(...render);
+  }
+  return bytes(words);
+}
+
+/** voice: a raw frame of zeros but for float `slot` (raw bits). */
+const voiceRaw = (slot, value) => voiceFrames(2, (i) => (i === slot ? value : 0), [4, 127]);
+
 export const SEEDS = {
   forces: {
     'nan-pos-y': forcesRow(1, NAN),
@@ -68,6 +87,22 @@ export const SEEDS = {
   },
   swe: {
     'event-huge-radius': sweHugeRadius(),
+  },
+  voice: {
+    // A NaN dt and an infinite Froude number are WS_REJECTED, a finite dt past
+    // VOICE_FRAME_MAX_DT WS_BAD_ARG: none may change what the voice renders.
+    'nan-dt': voiceRaw(0, NAN),
+    'inf-froude': voiceRaw(8 + 3, INF),
+    'huge-dt': voiceRaw(0, f32(1e30)),
+    // Every float at the top of its range (discharge 1e6, both splashes 1e4,
+    // convergence 1000), four frames, each rendered at VOICE_MAX_RENDER_FRAMES:
+    // the bubble pool fills and the limiter holds [-1, 1].
+    'max-frame-max-render': voiceFrames(0, () => at(1), [3, 8192 - 129], 4),
+    // A render count past VOICE_MAX_RENDER_FRAMES is WS_BAD_ARG, a negative one WS_REJECTED.
+    'render-past-cap': voiceFrames(0, () => at(0.5), [2, 0]),
+    'render-negative': voiceFrames(0, () => at(0.5), [1, 0]),
+    // A NaN sample rate: createVoice refuses it (0), and nothing else runs.
+    'nan-rate': bytes([1, at(0.5), 0, 0]),
   },
 };
 

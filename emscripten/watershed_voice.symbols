@@ -1,0 +1,17 @@
+0:__wasm_call_ctors
+1:_initialize
+2:claim_more_memory
+3:attempt_allocate
+4:emmalloc_free
+5:emmalloc_calloc
+6:ldexpf
+7:wv_allocateVoiceBuffer
+8:wv_createVoice
+9:(anonymous namespace)::compactBubbles((anonymous namespace)::VoiceState&)
+10:wv_destroyVoice
+11:wv_freeVoiceBuffer
+12:wv_getVersion
+13:wv_pushVoiceFrame
+14:wv_renderVoice
+15:(anonymous namespace)::spawnBubble((anonymous namespace)::VoiceState&, int, float)
+16:wv_resetVoice

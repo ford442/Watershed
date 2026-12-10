@@ -572,11 +572,18 @@ jobs:
           WASM_SIZE=$(wc -c < public/watershed_native.wasm)
           echo "watershed_native.wasm size: ${WASM_SIZE} bytes"
           test "${WASM_SIZE}" -lt 131072
+          # The river voice: one standalone module for the AudioWorklet, no imports.
+          VOICE_SIZE=$(wc -c < src/systems/audio/riverVoice/watershed_voice.wasm)
+          echo "watershed_voice.wasm size: ${VOICE_SIZE} bytes"
+          test "${VOICE_SIZE}" -lt 65536
           git diff --exit-code -- \
             public/watershed_native.js \
             public/watershed_native.wasm \
             emscripten/watershed_native.symbols \
-            src/systems/water/wasmArtifactStamp.ts
+            src/systems/water/wasmArtifactStamp.ts \
+            src/systems/audio/riverVoice/watershed_voice.wasm \
+            src/systems/audio/riverVoice/voiceArtifactStamp.ts \
+            emscripten/watershed_voice.symbols
           # The symbol map never ships (#502 B); it is copied next to the JS maps.
           test ! -e public/watershed_native.js.symbols
           test ! -e build/watershed_native.js.symbols
@@ -629,11 +636,15 @@ jobs:
       - name: Shipped pair untouched
         run: |
           test -f emscripten/build-debug/out/watershed_native.wasm
+          test -f emscripten/build-debug/out/watershed_voice.wasm
           git diff --exit-code -- \
             public/watershed_native.js \
             public/watershed_native.wasm \
             emscripten/watershed_native.symbols \
-            src/systems/water/wasmArtifactStamp.ts
+            src/systems/water/wasmArtifactStamp.ts \
+            src/systems/audio/riverVoice/watershed_voice.wasm \
+            src/systems/audio/riverVoice/voiceArtifactStamp.ts \
+            emscripten/watershed_voice.symbols
 
       - name: Integration suites against the Debug wasm
         run: |
@@ -679,7 +690,7 @@ jobs:
         run: |
           emcc --version | head -n1
           WATERSHED_ALLOW_EMCC_MISMATCH=1 pnpm build:wasm
-          git diff --exit-code -- public/ src/systems/water/wasmArtifactStamp.ts
+          git diff --exit-code -- public/ src/systems/water/wasmArtifactStamp.ts src/systems/audio/riverVoice/
 
       - name: Export list matches the pinned pair
         run: node scripts/wasm-exports.mjs public emscripten/build/out

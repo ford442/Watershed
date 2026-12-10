@@ -348,6 +348,7 @@ export const fr = {
   "settings.action.sprint": "Sprinter",
   "settings.audio.master": "Général",
   "settings.audio.music": "Musique",
+  "settings.audio.river": "Rivière",
   "settings.audio.section": "Audio",
   "settings.audio.sfx": "Effets",
   "settings.audio.volume": "Volume : {channel}",

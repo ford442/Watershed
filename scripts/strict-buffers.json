@@ -40,6 +40,7 @@
   "src/sim/headless/vehicle.ts",
   "src/sim/hullLinkProtocol.ts",
   "src/sim/linkPhysicsToSim.ts",
+  "src/sim/linkVoiceToSim.ts",
   "src/sim/nativeOwner.ts",
   "src/sim/simForceRequests.ts",
   "src/sim/simForces.ts",

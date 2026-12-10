@@ -52,7 +52,14 @@ emscripten/
 ├── chores_fuzz.cpp   # libFuzzer: reduce / histograms / downsample / blur (#502)
 ├── forces_fuzz.cpp   # libFuzzer: forces (single + batch), particle SoA (#502)
 ├── routing_fuzz.cpp  # libFuzzer: routing, special scalars (NaN / ±inf / denormals)
+├── river_voice.h/.cpp     # The river voice DSP core (granular / modal water synth) — host-clean
+├── voice_abi.def          # The voice module's C ABI (same X-macro syntax as abi.def)
+├── voice_abi_generated.h  # GENERATED from voice_abi.def: VOICE_* constants + the wv_* wrappers
+├── voice_bindings.cpp     # The voice module's only Emscripten include
+├── voice_digest.h         # The voice's golden: a fixed VoiceFrame scenario + kVoiceDigest
+├── river_voice_fuzz.cpp   # libFuzzer: frames (physical / edge / raw), render counts, twin voices
 ├── watershed_native.symbols # `N:name` symbol map of the committed wasm (build.sh; never in public/)
+├── watershed_voice.symbols  # the same for the committed voice module
 ├── build.sh          # Thin WASM wrapper (flags live in CMake); enforces the emcc pin
 ├── EMCC_VERSION      # The pinned emcc (4.0.23) — read by build.sh and scripts/emsdk-pinned.sh
 └── CMakeLists.txt    # Compute static lib + WASM exe + host smoke; compile_commands ON
@@ -66,6 +73,12 @@ src/systems/water/
 ├── WatershedWasm.ts        # createSWEGrid / createWaterForceBatch (heap views)
 ├── waterForceFallback.ts   # pure-TS twin of forces.cpp
 └── wasmArtifactStamp.ts    # pair stamp + wasm hash, written by build.sh
+
+src/systems/audio/riverVoice/   # the second module: imported by Vite (`?url`), not served from public/
+├── watershed_voice.wasm         # COMMITTED: the standalone voice module (no imports, fixed 256 KiB heap)
+├── voiceArtifactStamp.ts        # its sha256 prefix, written by build.sh
+├── voiceAbi.generated.ts        # GENERATED from voice_abi.def
+└── riverVoiceEngine.ts          # bind + a heap-view engine (the worklet's and the tests' one door)
 
 public/               # COMMITTED build artefacts — the shipped pair
 ├── watershed_native.js
@@ -924,6 +937,115 @@ Low-level heap allocation for custom grids.  Returns a byte-offset pointer
 usable as `new Float32Array(module.HEAPF32.buffer, ptr, count)`.
 
 Prefer `createSWEGrid()` which wraps these with automatic live views.
+
+---
+
+## watershed_voice — the river voice
+
+The river has its own voice: `river_voice.cpp`, a granular / modal water synth driven by the SWE
+field, built into a **second, standalone wasm module** (`watershed_voice.wasm`, ~16 kB) that runs
+in an `AudioWorkletGlobalScope`. The main thread never touches a sample.
+
+**The chain.**
+
+```
+sim worker (SWE step)                 audio thread (AudioWorklet)
+  computeVoiceFrame (riverVoiceFrame.ts) ──MessagePort──▶ riverVoice.worklet.ts
+     64 floats per step, by copy                          pushVoiceFrame → renderVoice (128-frame quanta)
+                                                           │
+main thread: THREE.Audio(node) → audioMix River × caption duck → canyon reverb (acousticRouting 'rapids')
+```
+
+- `linkVoiceToSim` makes a `MessageChannel`, gives one end to the sim worker (`CONNECT_VOICE`) and
+  the other to the worklet (`{type: 'frames', port}`). After that, frames go worker → worklet
+  directly; the main thread only sends the listener pose with each `STEP` (`sweHost.ts`,
+  `voiceListener.ts`) and the gain. There is no `SharedArrayBuffer`, so no COOP/COEP (the web build
+  is single-threaded; `public/.htaccess`).
+- The voice is fed only on the `wasm-worker` SWE backend (the default). Under `?simWorker=0` or
+  `?swe=wgsl` there is no worker step to read, so the river voice stays silent and the rest of the
+  audio is unchanged. The same goes when `AudioWorklet` is missing or the module's hash doesn't match
+  its stamp (`fetchRiverVoiceWasm` resolves `null`, never rejects).
+- **Loading.** `riverVoiceWorklet.ts` fetches the module once (`?url`, precached), checks its
+  sha256 against `voiceArtifactStamp.ts`, and passes the bytes to the processor as
+  `processorOptions.wasm`. The processor compiles them synchronously (an `AudioWorkletGlobalScope`
+  has no `fetch`). The module has **zero imports**
+  (`-s STANDALONE_WASM=1 --no-entry`, `ASSERTIONS=0` even in Debug), so `new WebAssembly.Instance(module, {})`
+  is the whole loader; `riverVoiceDigest.integration.test.ts` pins that.
+
+**The VoiceFrame** (`VOICE_FRAME_FLOATS` = 64, layout in `voice_abi.def`): an 8-float header (dt,
+routed discharge and its nominal, splash energy left / right, listener height over the sheet, wet
+share under the listener, listener speed relative to the water), then 8 bands (2 sides × 4 distance
+rings of 0–4 / 4–10 / 10–20 / 20–40 m) × 7 stats: wet coverage, depth, speed, Froude number,
+breaking share, surface relief, convergence. `computeVoiceFrame` samples at most
+`VOICE_MAX_SAMPLES` cells (strided) in the worker, from the field it just stepped. Every field has a
+documented range. A non-finite value refuses the frame (`WS_REJECTED`), a finite out-of-range one
+refuses it too (`WS_BAD_ARG`), and a refused frame changes nothing. The worker side clamps first, so
+neither happens in play.
+
+**Synthesis.** From each frame the voice sets targets and ramps to them over the frame's dt (16-sample
+sub-blocks), so the audio interpolates between sim steps:
+
+| Layer | Driven by |
+|---|---|
+| Turbulence: white noise through a 4-band TPT state-variable filter bank per side | level ∝ coverage × speed^1.5 per ring; spectral tilt by Froude number (subcritical murmurs low, supercritical hisses bright) |
+| Grains: amplitude grains on the turbulence | sparse and deep in subcritical flow, dense and shallow in rapids |
+| Bubbles: ≤ `VOICE_MAX_BUBBLES` (64) modal resonators | spawned by breaking share, convergence and splash energy; Minnaert f0 = 3.28 / r Hz, radii from an r⁻³ law in [0.35, 9] mm, van den Doel damping and rising chirp |
+| Rumble: low-passed noise | √(routed / nominal discharge) × (0.3 + 0.7 × agitation): a full river over a still pond hums, it doesn't roar |
+| Stereo | left bands → left, right bands → right (light cross-feed); bubbles pan within their side |
+
+With no frame for 0.4 s (the worker stopped stepping: paused, backgrounded) the voice fades out over
+0.3 s rather than holding the last texture. The result: pond, rapids and plunge pool sound
+different because of the field (`riverVoiceFrame.test.ts` drives synthetic fields of each through
+the committed module and compares RMS / zero-crossing rate), not because of a biome switch.
+
+**Build rules** (CMake `watershed_voice`, same `build.sh` and emcc pin): emmalloc,
+`ALLOW_MEMORY_GROWTH=0`, `INITIAL_MEMORY=256KB`, `STACK_SIZE=16KB`, `ABORTING_MALLOC=0`, `-msimd128`,
+`-ffp-contract=off`, `-fno-exceptions -fno-rtti`. A fixed heap means a heap view made at bind stays
+valid: `riverVoiceEngine.ts` allocates its two 128-sample channel buffers and one frame buffer
+once, and `render` / `push` allocate nothing. The exports are declared in `voice_abi.def` and
+generated by the same `gen-abi.mjs` (prefix `wv_`; the `PtrVoice` kind brands `Ptr<RiverVoice>`),
+with the native module's finite-or-refused statuses.
+
+**Determinism and tests.** Only `+ - * / sqrt floor ldexp`, the TU's polynomial sin / cos,
+`common.h`'s `sweExpNeg`, and one xorshift stream per voice. So a VoiceFrame sequence renders the
+same bits on the host, in the Release wasm and in the Debug (-O0) wasm:
+
+- `voice_digest.h` / `src/testing/voiceDigestScenario.ts`: 140 frames (pool, rapids with a left
+  splash, plunge with a right one, then silence) rendered in 128-sample blocks. The FNV-1a digest
+  of every output float is `kVoiceDigest`. `host_smoke.cpp` checks it on the host,
+  `riverVoiceDigest.integration.test.ts` in the wasm (under `WATERSHED_NATIVE_DIR`, the Debug one).
+  After an intended change, `WATERSHED_PRINT_DIGESTS=1 emscripten/build-host/watershed_host_smoke`.
+- `river_voice_fuzz.cpp` (`pnpm test:native:fuzz`, target `voice`) and the persisted seeds in
+  `fuzz-seeds/voice/` (`scripts/fuzz-seeds.mjs`): two same-seed voices, frames physical / edge /
+  raw. Statuses follow the contract, a refused frame leaves the output bit-identical to the twin's,
+  every sample is finite and in [−1, 1], and the bubble pool stays ≤ 64.
+- `riverVoice.perf.test.ts` (`pnpm test:perf`): a worst-case frame (every band supercritical and
+  breaking, both splashes at the cap) must render a 128-frame quantum in < 0.3 ms. When written it measured about
+  20 µs mean and 70 µs worst in Node.
+- `riverVoiceProcessor.integration.test.ts`: the real processor under a stubbed
+  `AudioWorkletGlobalScope` — frames over a `MessagePort`, NaN frames ignored, reset, dispose,
+  bad bytes → `failed` and silence.
+
+**Mix.** Options → Audio → **River** (`riverVolume`, default 0.8) × master. The voice ducks to
+0.45 under a caption (1.6 s hold, 3 s for a hazard caption; `riverVoiceDuck.ts`). Reduced motion
+doesn't touch it. Its `THREE.Audio` is routed as the `rapids` stem through the canyon reverb.
+
+<!-- gen-abi:voice:begin (scripts/gen-abi.mjs from emscripten/voice_abi.def; do not edit) -->
+
+Voice ABI **1**: 8 exports.
+
+| Export | Parameters (kind) | Returns | Implementation |
+|---|---|---|---|
+| `wv_getVersion` | — | I32 | — |
+| `wv_createVoice` | sampleRate: PerSecond, seed: U32 | PtrVoice | `river_voice.h` |
+| `wv_destroyVoice` | voice: PtrVoice | void | `river_voice.h` |
+| `wv_allocateVoiceBuffer` | count: Count | PtrF32 | `river_voice.h` |
+| `wv_freeVoiceBuffer` | ptr: PtrF32 | void | `river_voice.h` |
+| `wv_pushVoiceFrame` | voice: PtrVoice, framePtr: PtrF32 | Status | `river_voice.h` |
+| `wv_renderVoice` | voice: PtrVoice, leftPtr: PtrF32, rightPtr: PtrF32, frames: Count | Status | `river_voice.h` |
+| `wv_resetVoice` | voice: PtrVoice | Status | `river_voice.h` |
+
+<!-- gen-abi:voice:end -->
 
 ---
 

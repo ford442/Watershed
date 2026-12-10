@@ -2,7 +2,7 @@
  * audioMix.ts — AudioManager's channel mix and reactive layer volumes.
  *
  * Master is the listener's global gain (mute parks it at 0 and restores it);
- * music and SFX are per-channel multipliers the settings panel drives, applied
+ * music, SFX and river are per-channel multipliers the settings panel drives, applied
  * on TOP of the biome/speed ducking (never an override). The SFX channel is
  * further scaled by the survival wetness muffle (wetnessMuffle.ts). The
  * reactive volumes are the crossfade levels ReactiveAudio / SpeedWindAudio
@@ -34,6 +34,9 @@ export interface AudioMix {
   sfx(): number;
   /** SFX channel × live wetness muffle — what a one-shot actually multiplies by. */
   effectiveSfxGain(): number;
+  /** The river voice's channel (riverVoice.ts reads it every frame). */
+  setRiver(volume: number): void;
+  river(): number;
   setReactive(volumes: Partial<ReactiveVolumes>): void;
   /** A copy of the reactive crossfade volumes. */
   reactive(): ReactiveVolumes;
@@ -46,6 +49,7 @@ export function createAudioMix(listener: THREE.AudioListener): AudioMix {
   let masterVolume = 1.0;
   let musicVolume = 1.0;
   let sfxVolume = 1.0;
+  let riverVolume = 1.0;
   // Populated by ReactiveAudio / SpeedWindAudio if mounted.
   let reactiveVolumes: ReactiveVolumes = {
     low: 0,
@@ -78,6 +82,10 @@ export function createAudioMix(listener: THREE.AudioListener): AudioMix {
     },
     sfx: () => sfxVolume,
     effectiveSfxGain: () => sfxVolume * currentWetnessMuffle().gain,
+    setRiver(volume) {
+      riverVolume = clampUnit(volume);
+    },
+    river: () => riverVolume,
     setReactive(volumes) {
       reactiveVolumes = { ...reactiveVolumes, ...volumes };
     },

@@ -65,6 +65,8 @@ export interface SettingsState {
   masterVolume: number;
   musicVolume: number;
   sfxVolume: number;
+  /** The river voice (the SWE field's own sound), 0–1. A file without it reads the default. */
+  riverVolume: number;
   /** Mouse-look multiplier, 0.1–2.0. */
   mouseSensitivity: number;
   invertY: boolean;
@@ -189,6 +191,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   masterVolume: 1.0,
   musicVolume: 0.8,
   sfxVolume: 0.9,
+  riverVolume: 0.8,
   mouseSensitivity: 1.0,
   invertY: false,
   quality: 'high',
@@ -291,6 +294,8 @@ export function migrateSettings(
       typeof p.musicVolume === 'number' ? clampSetting(p.musicVolume, 0, 1) : base.musicVolume,
     sfxVolume:
       typeof p.sfxVolume === 'number' ? clampSetting(p.sfxVolume, 0, 1) : base.sfxVolume,
+    riverVolume:
+      typeof p.riverVolume === 'number' ? clampSetting(p.riverVolume, 0, 1) : base.riverVolume,
     mouseSensitivity:
       typeof p.mouseSensitivity === 'number'
         ? clampSetting(p.mouseSensitivity, 0.1, 2.0)
@@ -346,6 +351,7 @@ const VOLUME_KEY: Record<VolumeChannel, keyof SettingsState> = {
   master: 'masterVolume',
   music: 'musicVolume',
   sfx: 'sfxVolume',
+  river: 'riverVolume',
 };
 
 // run-state: session — the player's settings

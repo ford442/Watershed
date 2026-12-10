@@ -1,0 +1,110 @@
+/*
+ * voice_abi.def — the one declaration of the watershed_voice C ABI.
+ *
+ * watershed_voice is the river voice's DSP core (river_voice.cpp): a second,
+ * standalone wasm module with no Emscripten glue, instantiated inside an
+ * AudioWorkletGlobalScope (src/systems/audio/worklets/riverVoice.worklet.ts).
+ * Same syntax, same generator and the same rules as abi.def: every export is
+ * declared here once, `node scripts/gen-abi.mjs` writes
+ *
+ *   emscripten/voice_abi_generated.h                     constants + the extern "C" wv_* wrappers
+ *   src/systems/audio/riverVoice/voiceAbi.generated.ts   the branded TS interface, VOICE_ABI table, constants
+ *   WASM.md (between the gen-abi:voice markers)          the export reference table
+ *
+ * and `gen-abi --check` holds river_voice.h to it by type, name and order.
+ * Statuses are the native module's (WS_OK / WS_REJECTED / WS_BAD_ARG, abi.def):
+ * a frame with a non-finite float is WS_REJECTED and nothing is written; a
+ * finite one past its documented range is WS_BAD_ARG, also nothing written.
+ *
+ * The VoiceFrame (VOICE_FRAME_FLOATS floats, published by the sim worker per
+ * SWE step, src/sim/riverVoiceFrame.ts):
+ *
+ *   header  [0, VOICE_FRAME_HEADER)
+ *     0 dt              s since the previous frame: the worklet's ramp length   [0, VOICE_FRAME_MAX_DT]
+ *     1 discharge       m³/s routed into the listener's segment (0 unrouted)    [0, 1e6]
+ *     2 dischargeRef    m³/s the chain's nominal discharge                       [0, 1e6]
+ *     3 splashLeft      splash energy entering the field left of the listener    [0, 1e4]
+ *     4 splashRight     … right of the listener                                  [0, 1e4]
+ *     5 listenerHeight  m above the water surface under the listener (< 0 under) [-100, 1000]
+ *     6 wetShare        share of sampled cells that hold water                   [0, 1]
+ *     7 relativeSpeed   m/s of the water under the listener relative to it       [0, 1000]
+ *   VOICE_BANDS bands of VOICE_BAND_STRIDE floats from VOICE_FRAME_HEADER:
+ *   band = side * VOICE_RINGS + ring, side 0 left / 1 right of the listener's
+ *   heading, ring 0..3 at 0-4 / 4-10 / 10-20 / 20-40 m
+ *     0 coverage     share of the band's cells that are wet        [0, 1]
+ *     1 depth        mean depth of the wet cells (m)               [0, 100]
+ *     2 speed        mean |u, w| of the wet cells (m/s)            [0, 100]
+ *     3 froude       mean Froude number |u, w| / sqrt(g d)         [0, 100]
+ *     4 breaking     share of wet cells at a breaking front        [0, 1]
+ *     5 roughness    mean |grad eta| (m/m)                         [0, 100]
+ *     6 convergence  mean -div(u, w) (1/s): water piling up        [-1000, 1000]
+ *
+ * Changing anything here is an ABI change: bump WS_ABI_VERSION and add a row
+ * to the voice version history in WASM.md.
+ */
+
+WS_ABI_VERSION(1)
+
+/* ---- VoiceFrame layout ---------------------------------------------------- */
+WS_CONST(int, VOICE_FRAME_FLOATS, 64, "Floats per VoiceFrame: VOICE_FRAME_HEADER + VOICE_BANDS * VOICE_BAND_STRIDE.")
+WS_CONST(int, VOICE_FRAME_HEADER, 8, "Header floats: dt discharge dischargeRef splashLeft splashRight listenerHeight wetShare relativeSpeed.")
+WS_CONST(int, VOICE_SIDES, 2, "Sides of the listener's heading: 0 left, 1 right.")
+WS_CONST(int, VOICE_RINGS, 4, "Distance rings per side: 0-4, 4-10, 10-20, 20-40 m.")
+WS_CONST(int, VOICE_BANDS, 8, "Bands per frame: VOICE_SIDES * VOICE_RINGS, band = side * VOICE_RINGS + ring.")
+WS_CONST(int, VOICE_BAND_STRIDE, 7, "Floats per band: coverage depth speed froude breaking roughness convergence.")
+
+/* ---- Limits ----------------------------------------------------------------- */
+WS_CONST(float, VOICE_FRAME_MAX_DT, 1, "Largest frame dt (s); past it pushVoiceFrame returns WS_BAD_ARG.")
+WS_CONST(float, VOICE_MIN_SAMPLE_RATE, 8000, "Smallest sample rate createVoice accepts (Hz).")
+WS_CONST(float, VOICE_MAX_SAMPLE_RATE, 192000, "Largest sample rate createVoice accepts (Hz).")
+WS_CONST(int, VOICE_MAX_RENDER_FRAMES, 8192, "Largest renderVoice call (sample frames); past it WS_BAD_ARG.")
+WS_CONST(int, VOICE_MAX_BUBBLES, 64, "Bubble resonators alive at once; a spawn past it is dropped.")
+
+/* ---- Version ---------------------------------------------------------------- */
+WS_FN(I32, getVersion, abi)
+    WS_DOC("Voice ABI version; the worklet requires exactly VOICE_ABI_VERSION.")
+WS_END()
+
+/* ---- The voice (river_voice.h) ------------------------------------------- */
+WS_FN(PtrVoice, createVoice, river_voice.h)
+    WS_DOC("A silent voice at sampleRate, its noise seeded from seed; 0 for a rate outside")
+    WS_DOC("[VOICE_MIN_SAMPLE_RATE, VOICE_MAX_SAMPLE_RATE] or a failed allocation (the TS binding throws).")
+    WS_ARG(PerSecond, sampleRate, "Hz")
+    WS_ARG(U32, seed, "xorshift state; 0 is replaced by a fixed non-zero seed")
+WS_END()
+
+WS_FN(Void, destroyVoice, river_voice.h)
+    WS_DOC("Free a voice from createVoice (0 is a no-op).")
+    WS_ARG(PtrVoice, voice, "")
+WS_END()
+
+WS_FN(PtrF32, allocateVoiceBuffer, river_voice.h)
+    WS_DOC("Allocate count zeroed floats (a frame or an output channel); 0 for a count outside [1, VOICE_MAX_RENDER_FRAMES].")
+    WS_ARG(Count, count, "")
+WS_END()
+
+WS_FN(Void, freeVoiceBuffer, river_voice.h)
+    WS_DOC("Free a pointer from allocateVoiceBuffer.")
+    WS_ARG(PtrF32, ptr, "")
+WS_END()
+
+WS_FN(Status, pushVoiceFrame, river_voice.h)
+    WS_DOC("The next VoiceFrame: every parameter ramps from where it is to the frame's over its dt.")
+    WS_DOC("A non-finite float is WS_REJECTED, a finite one outside its range WS_BAD_ARG; neither changes the voice.")
+    WS_ARG(PtrVoice, voice, "")
+    WS_ARG(PtrF32, framePtr, "VOICE_FRAME_FLOATS floats")
+WS_END()
+
+WS_FN(Status, renderVoice, river_voice.h)
+    WS_DOC("Render frames stereo samples into leftPtr / rightPtr, each in [-1, 1] and finite.")
+    WS_DOC("frames past VOICE_MAX_RENDER_FRAMES is WS_BAD_ARG; a null pointer or voice WS_REJECTED (nothing written).")
+    WS_ARG(PtrVoice, voice, "")
+    WS_ARG(PtrF32, leftPtr, "frames floats")
+    WS_ARG(PtrF32, rightPtr, "frames floats")
+    WS_ARG(Count, frames, "[0, VOICE_MAX_RENDER_FRAMES]")
+WS_END()
+
+WS_FN(Status, resetVoice, river_voice.h)
+    WS_DOC("Silence now (a run reset): every level and bubble to zero; the next frame ramps up from there.")
+    WS_ARG(PtrVoice, voice, "")
+WS_END()
