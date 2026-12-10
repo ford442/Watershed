@@ -62,6 +62,17 @@ export type HazardTrigger =
  */
 export const HAZARD_RELEASE_REACH_FRACTION = 0.5;
 
+/**
+ * How far a kind's release recedes over its active phase (#610): a dam's gates
+ * hold their opening (0), but water a jam held back, or a storm's runoff, peaks
+ * as it arrives and drains away — the discharge ends at `1 - recession` of its
+ * peak before the gates close. A flash flood is a hydrograph, not a valve.
+ */
+export const HAZARD_RELEASE_RECESSION: Readonly<Partial<Record<HazardKind, number>>> = {
+  logJam: 0.7,
+  flashFlood: 0.6,
+};
+
 /** Seconds a release's gates take to open at the start of `active` (and to close at its end). */
 export const HAZARD_DEFAULT_RELEASE_RAMP_SECONDS = 2;
 
@@ -85,6 +96,35 @@ export interface HazardRelease {
    */
   stage: number;
 }
+
+/**
+ * Debris an active hazard throws down the channel (#610): the logs of a jam
+ * that has let go, the chunks of an ice bridge that has failed. Sim state like
+ * everything else here: where each piece goes is a pure function of the run's
+ * seeded stream (drawn once, on the step the hazard turns `active`) and the sim
+ * clock (hazardDebris.ts), so a replay meets every piece in the same place.
+ * The player is reached when a piece overlaps them — never by the radius alone.
+ */
+export interface HazardDebris {
+  /** Pieces, 1–12. */
+  count: number;
+  /**
+   * logJam: metres per second a log travels downstream. iceBridge: metres per
+   * second a chunk falls (its drop takes `ICE_DROP_HEIGHT / speed`).
+   */
+  speed: number;
+  /** Radius of a piece, metres — what the player must clear. */
+  size: number;
+  /** Half-width of the lanes the pieces take across the channel, metres. */
+  spread: number;
+}
+
+/** The kinds that carry debris, and what a map that names none gets (#610). */
+export const HAZARD_DEBRIS_DEFAULTS: Readonly<Partial<Record<HazardKind, HazardDebris>>> = {
+  logJam: { count: 6, speed: 7, size: 1.4, spread: 7 },
+  iceBridge: { count: 8, speed: 6, size: 2.2, spread: 8 },
+};
+export const HAZARD_MAX_DEBRIS = 12;
 
 /** What an active hazard does to a player it reaches: the survival layer, never an instant reset. */
 export interface HazardConsequence {
@@ -120,6 +160,8 @@ export interface HazardConfig {
   consequence?: HazardConsequence;
   /** Water the hazard releases while active (a dam's gates); absent = none. */
   release?: HazardRelease;
+  /** Debris the active hazard throws (logJam, iceBridge: defaults when a map names none). */
+  debris?: HazardDebris;
 }
 
 /** One line of a run's hazard log: a phase entered, or the player reached. Rides in the `.wsghost`. */

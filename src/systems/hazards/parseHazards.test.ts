@@ -3,10 +3,12 @@ import { validateLevel } from '../../utils/levelValidator';
 import { MAP_REGISTRY } from '../../maps/registry';
 import { parseHazards } from './parseHazards';
 import {
+  HAZARD_DEBRIS_DEFAULTS,
   HAZARD_DEFAULT_ACTIVE_SECONDS,
   HAZARD_DEFAULT_ARM_DISTANCE,
   HAZARD_DEFAULT_RADIUS,
   HAZARD_DEFAULT_TELEGRAPH_SECONDS,
+  HAZARD_MAX_DEBRIS,
   HAZARD_MIN_TELEGRAPH_SECONDS,
 } from './hazardTypes';
 
@@ -23,10 +25,10 @@ const JAM = {
 
 describe('parseHazards (#522 A)', () => {
   it('fills the defaults the lifecycle reads', () => {
-    expect(parseHazards([{ id: 'a', kind: 'iceBridge', segmentIndex: 3, trigger: { type: 'proximity', distance: 12 } }])).toEqual([
+    expect(parseHazards([{ id: 'a', kind: 'damRelease', segmentIndex: 3, trigger: { type: 'proximity', distance: 12 } }])).toEqual([
       {
         id: 'a',
-        kind: 'iceBridge',
+        kind: 'damRelease',
         segmentIndex: 3,
         centerT: 0.5,
         lateralOffset: 0,
@@ -37,6 +39,37 @@ describe('parseHazards (#522 A)', () => {
         activeSeconds: HAZARD_DEFAULT_ACTIVE_SECONDS,
       },
     ]);
+  });
+
+  it('gives a logJam and an iceBridge their kind\'s debris, and the other kinds none (#610)', () => {
+    const at = { segmentIndex: 3, trigger: { type: 'proximity', distance: 12 } };
+    const [jam, ice, dam, flood] = parseHazards([
+      { id: 'j', kind: 'logJam', ...at },
+      { id: 'i', kind: 'iceBridge', ...at },
+      { id: 'd', kind: 'damRelease', ...at, debris: { count: 4 } },
+      { id: 'f', kind: 'flashFlood', ...at },
+    ]);
+    expect(jam?.debris).toEqual(HAZARD_DEBRIS_DEFAULTS.logJam);
+    expect(ice?.debris).toEqual(HAZARD_DEBRIS_DEFAULTS.iceBridge);
+    expect(dam?.debris).toBeUndefined();
+    expect(flood?.debris).toBeUndefined();
+  });
+
+  it('reads authored debris over the defaults, clamped (#610)', () => {
+    const at = { id: 'j', kind: 'logJam', segmentIndex: 3, trigger: { type: 'proximity', distance: 12 } };
+    expect(parseHazards([{ ...at, debris: { count: 4, speed: 9, size: 1.5, spread: 3 } }])[0]?.debris).toEqual({
+      count: 4,
+      speed: 9,
+      size: 1.5,
+      spread: 3,
+    });
+    expect(parseHazards([{ ...at, debris: { count: 99, speed: -3, size: 100, spread: 'wide' } }])[0]?.debris).toEqual({
+      count: HAZARD_MAX_DEBRIS,
+      speed: HAZARD_DEBRIS_DEFAULTS.logJam!.speed,
+      size: 6,
+      spread: HAZARD_DEBRIS_DEFAULTS.logJam!.spread,
+    });
+    expect(parseHazards([{ ...at, debris: { count: 0.5 } }])[0]?.debris?.count).toBe(HAZARD_DEBRIS_DEFAULTS.logJam!.count);
   });
 
   it('keeps an authored hazard as written', () => {

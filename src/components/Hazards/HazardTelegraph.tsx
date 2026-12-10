@@ -10,10 +10,12 @@
  *    `telegraphActive` (#558: `getAccessPalette()`, repainted when the player
  *    changes mode). Armed draws a faint band only; the telegraph pulses band and
  *    decal; active holds them solid until the hazard is spent.
- *  - as it starts to telegraph: the dam horn (hornBuffer.ts, played through
- *    AudioManager.playSynthOneShot and captioned
- *    as "Dam horn" beside the countdown the caption layer already shows) and a
- *    `warn` rumble on a gamepad.
+ *  - as it starts to telegraph: its kind's cue (the dam horn, a jam's groan, the
+ *    bridge's cracking, a storm's thunder: CUES, played through
+ *    AudioManager.playSynthOneShot and captioned beside the countdown the caption
+ *    layer already shows) and a `warn` rumble on a gamepad.
+ *  - a debris hazard's pieces — a jam's logs, a bridge's chunks — are drawn by
+ *    HazardDebris.tsx from the buffer the sim poses (#610).
  *
  * The colour is never the only signal: the HUD banner (HazardBanner.tsx) says it
  * with a glyph and a word, and the captions say it as text. This component reads
@@ -30,8 +32,10 @@ import { getAccessPalette, subscribeAccess } from '../../systems/settings/access
 import type { AccessPalette } from '../../systems/settings/access';
 import { getAudioManager } from '../../systems/audio/AudioSystem';
 import { createHornBuffer } from '../../systems/audio/hornBuffer';
+import { createIceCrackBuffer, createLogGroanBuffer, createStormThunderBuffer } from '../../systems/hazards/hazardSounds';
 import { pulse } from '../../input/haptics';
 import { buildTelegraphBuffers } from './telegraphGeometry';
+import HazardDebris from './HazardDebris';
 
 const PHASE_COLOUR: Record<LiveHazardPhase, keyof AccessPalette> = {
   armed: 'telegraphArmed',
@@ -104,12 +108,23 @@ function dispose(d: Drawn): void {
   d.decal.material.dispose();
 }
 
-/** A telegraph starts: the horn (a dam's) and a rumble. Once per hazard per mount. */
+/**
+ * The cue each kind gives as its telegraph starts (#610): the dam's horn, a jam's
+ * groan, the bridge's cracking, a storm's thunder. Named so the caption layer
+ * captions it (`CAPTION_FOR_SOUND`), beside the countdown it already shows.
+ */
+const CUES: Readonly<Record<LiveHazard['kind'], { name: string; make: (context: AudioContext) => AudioBuffer | null; volume: number }>> = {
+  damRelease: { name: 'dam_horn', make: createHornBuffer, volume: HORN_VOLUME },
+  logJam: { name: 'log_groan', make: createLogGroanBuffer, volume: 0.9 },
+  iceBridge: { name: 'ice_crack', make: createIceCrackBuffer, volume: 0.9 },
+  flashFlood: { name: 'flash_thunder', make: createStormThunderBuffer, volume: 0.85 },
+};
+
+/** A telegraph starts: its kind's cue, and a rumble. Once per hazard per mount. */
 function cue(hazard: LiveHazard): void {
-  if (hazard.kind === 'damRelease') {
-    const at = hazard.anchor ? new THREE.Vector3(hazard.anchor[0], hazard.anchor[1], hazard.anchor[2]) : undefined;
-    getAudioManager()?.playSynthOneShot('dam_horn', createHornBuffer, HORN_VOLUME, at);
-  }
+  const sound = CUES[hazard.kind];
+  const at = hazard.anchor ? new THREE.Vector3(hazard.anchor[0], hazard.anchor[1], hazard.anchor[2]) : undefined;
+  getAudioManager()?.playSynthOneShot(sound.name, sound.make, sound.volume, at);
   pulse('warn');
 }
 
@@ -185,5 +200,10 @@ export default function HazardTelegraph(): React.ReactElement {
     }
   });
 
-  return <primitive object={group} />;
+  return (
+    <>
+      <primitive object={group} />
+      <HazardDebris />
+    </>
+  );
 }

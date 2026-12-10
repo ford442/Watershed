@@ -183,6 +183,31 @@ describe('hazard release (#578 A)', () => {
     expect(series[120]).toBe(RELEASE.discharge);
   });
 
+  it('a flash flood or a broken jam peaks as it arrives and drains; a dam holds (#610)', () => {
+    const peakAndEnd = (kind: HazardConfig['kind']) => {
+      const rt = createHazardRuntime(hazard({ kind, release: { ...RELEASE, rampSeconds: 0.5 }, activeSeconds: 10 }));
+      rt.phase = 'active';
+      const series: number[] = [];
+      for (let i = 0; i < 10 * 60; i += 1) {
+        rt.phaseTime = i * SIM_DT;
+        series.push(hazardReleaseDischarge(rt));
+      }
+      return { series, peak: Math.max(...series), mid: series[300]!, late: series[540]! };
+    };
+    const dam = peakAndEnd('damRelease');
+    expect(dam.mid).toBe(dam.peak);
+    expect(dam.late).toBe(dam.peak);
+    for (const kind of ['flashFlood', 'logJam'] as const) {
+      const flood = peakAndEnd(kind);
+      // Peaks right after the rise, never above the authored discharge, and drains steadily.
+      expect(flood.peak).toBeLessThanOrEqual(RELEASE.discharge);
+      expect(flood.peak).toBeGreaterThan(RELEASE.discharge * 0.9);
+      expect(flood.mid).toBeLessThan(flood.peak * 0.8);
+      expect(flood.late).toBeLessThan(flood.mid);
+      expect(flood.late).toBeGreaterThan(0);
+    }
+  });
+
   it('a hazard without a release never releases', () => {
     const rt = createHazardRuntime(hazard());
     rt.phase = 'active';

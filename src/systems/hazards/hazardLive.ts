@@ -23,6 +23,18 @@ import { defineRunState } from '../../sim/core/runScope';
 /** The phases a player can see. */
 export type LiveHazardPhase = 'armed' | 'telegraph' | 'active';
 
+/**
+ * A debris hazard's pieces (#610), posed by the sim each step and read by the
+ * telegraph renderer each frame: `count` pieces of `x, y, z, radius, state,
+ * lift` (hazardDebris.ts: state 0 waiting, 1 moving / falling, 2 down; lift is
+ * metres above the water). One buffer for the
+ * run, rewritten in place.
+ */
+export interface LiveDebris {
+  readonly count: number;
+  readonly data: Float32Array;
+}
+
 export interface LiveHazard {
   readonly id: string;
   readonly kind: HazardKind;
@@ -30,6 +42,10 @@ export interface LiveHazard {
   phase: LiveHazardPhase;
   /** Sim seconds left in the phase (the telegraph's countdown); null while armed. */
   secondsLeft: number | null;
+  /** Sim length of the current phase (a crack's progress is `1 - secondsLeft / phaseSeconds`); null while armed. */
+  phaseSeconds?: number | null;
+  /** The logs / ice chunks of a logJam / iceBridge; absent for the other kinds. */
+  debris?: LiveDebris;
   /** World anchor on the live segment frame; null while its segment is off the treadmill. */
   anchor: [number, number, number] | null;
   /** Horizontal reach of the active hazard, metres. */

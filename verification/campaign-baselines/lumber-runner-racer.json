@@ -18,20 +18,18 @@
   },
   "expect": {
     "finished": false,
-    "stop": "gave-up",
+    "stop": "maxFrames",
     "timeSec": null,
     "finishSegment": null,
-    "furthestSegment": 40,
-    "deaths": 5,
-    "deathsBySegment": {
-      "40": 5
-    },
-    "respawns": 4,
+    "furthestSegment": 70,
+    "deaths": 0,
+    "deathsBySegment": {},
+    "respawns": 0,
     "hazards": {
-      "telegraphed": 0,
-      "activated": 0,
+      "telegraphed": 1,
+      "activated": 1,
       "hits": 0,
-      "survived": 0
+      "survived": 1
     }
   },
   "tolerance": {
