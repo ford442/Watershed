@@ -10,6 +10,7 @@
 import { telemetryNowMs } from '../utils/wallClock';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { RAFT } from '../constants/game';
 import {
   DEFAULT_RAFT_WORKER_INIT,
   RAPIER_WORKER_PROTOCOL_VERSION,
@@ -140,7 +141,11 @@ const initWorld = async (payload: RapierWorkerInitPayload = {}) => {
 
   raftBody = world.createRigidBody(bodyDesc);
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(hx, hy, hz).setMass(raft.mass!),
+    RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+      .setMass(raft.mass!)
+      .setRestitution(RAFT.HULL_RESTITUTION)
+      .setFriction(RAFT.HULL_FRICTION)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
     raftBody,
   );
 };

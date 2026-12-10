@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "spec": {
+    "map": "delta",
+    "pilot": "novice",
+    "vehicle": "raft",
+    "seedIndex": 0,
+    "launchHour": 18,
+    "conditions": {
+      "temperature": 0,
+      "snowpackIndex": 0.3
+    },
+    "quality": "medium",
+    "obstacleColliders": true,
+    "maxDeaths": 5,
+    "maxFrames": 60000,
+    "stallSec": 90
+  },
+  "expect": {
+    "finished": true,
+    "stop": "finished",
+    "timeSec": 759.333,
+    "finishSegment": 21,
+    "furthestSegment": 18,
+    "deaths": 0,
+    "deathsBySegment": {},
+    "respawns": 0,
+    "hazards": {
+      "telegraphed": 0,
+      "activated": 0,
+      "hits": 0,
+      "survived": 0
+    }
+  },
+  "tolerance": {
+    "timePct": 5
+  }
+}

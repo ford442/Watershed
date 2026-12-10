@@ -2,8 +2,11 @@
  * lumber_flume.ts
  *
  * Authored forest → elevated flume → gap jump map.
- * Segments 0–15 are in `lumber_flume.json`; continuation into
- * `meander_to_waterfall.json` is handled by MapRegistry continuation wiring.
+ * Segments 0–15 are in `lumber_flume.json`; segment 15 (Meander Handoff) is the finish
+ * (`journeyComplete`, as glacial's Melt-out and hydro's Delta Handoff are). Continuation into
+ * `meander_to_waterfall.json` is MapRegistry continuation wiring: a campaign carries on there,
+ * a lumber run ends. Without the flag a lumber run never finished — it carried on into the
+ * meander and its gorge, where every pilot died around segment 37 (#617 B).
  */
 
 /** First segment index of the lumber flume map. */

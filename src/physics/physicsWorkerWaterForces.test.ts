@@ -48,7 +48,7 @@ describe('physicsWorkerWaterForces', () => {
 });
 
 describe('physics worker impulse scale', () => {
-  it('matches the main-thread WaterForceSystem scale', () => {
-    expect(PHYSICS_WORKER_IMPULSE_SCALE).toBe(0.001);
+  it('matches the main-thread raft\'s scale (body / model mass)', () => {
+    expect(PHYSICS_WORKER_IMPULSE_SCALE).toBeCloseTo((2.568 / 150) * (20 / 9.80665), 6);
   });
 });

@@ -1,5 +1,5 @@
 {
- "what": "The page's raft on the delta under a fixed script, ?physicsWorker=0 (main-thread raft physics), launch hour = the page default. Recorded with verification/... probe from `pnpm preview`: ?map=delta&cleanTest=1&renderer=webgl&screenshot=1&input=script:<this script>&physicsWorker=0, stepScripted(60) per row; pos = vehicle body translation.",
+ "what": "The page's raft on the delta under a fixed script, ?physicsWorker=0 (main-thread raft physics), launch hour = the page default. Recorded by verification/raft_probe_trace.mjs from `pnpm preview`: ?map=delta&cleanTest=1&renderer=webgl&screenshot=1&quality=medium&physicsWorker=0&input=script:<this script>, stepScripted(60) per row; pos = vehicle body translation. 15 rows: the raft's free water up to its first touch of the bank (at 16 s); from a contact on, a millimetre between the two becomes metres within seconds.",
  "script": {
   "version": 1,
   "dtMs": 16.6667,
@@ -43,216 +43,135 @@
    "sec": 1,
    "segmentIndex": 0,
    "pos": [
-    -0.024,
-    -6.734,
-    -10.033
+    -0.026,
+    -6.269,
+    -11.626
    ]
   },
   {
    "sec": 2,
    "segmentIndex": 0,
    "pos": [
-    -0.023,
-    -6.734,
-    -10.033
+    -0.131,
+    -6.425,
+    -13.041
    ]
   },
   {
    "sec": 3,
    "segmentIndex": 0,
    "pos": [
-    -0.023,
-    -6.734,
-    -10.033
+    -0.215,
+    -6.518,
+    -14.167
    ]
   },
   {
    "sec": 4,
    "segmentIndex": 0,
    "pos": [
-    -0.023,
-    -6.734,
-    -10.033
+    -0.204,
+    -6.604,
+    -15.178
    ]
   },
   {
    "sec": 5,
    "segmentIndex": 0,
    "pos": [
-    -0.023,
-    -6.741,
-    -10.033
+    -0.263,
+    -6.672,
+    -16.002
    ]
   },
   {
    "sec": 6,
    "segmentIndex": 0,
    "pos": [
-    -0.022,
-    -6.741,
-    -10.033
+    -0.33,
+    -6.736,
+    -16.781
    ]
   },
   {
    "sec": 7,
    "segmentIndex": 0,
    "pos": [
-    -0.022,
-    -6.741,
-    -10.033
+    -0.306,
+    -6.789,
+    -17.419
    ]
   },
   {
    "sec": 8,
    "segmentIndex": 0,
    "pos": [
-    -0.022,
-    -6.741,
-    -10.033
+    -0.356,
+    -6.842,
+    -18.045
    ]
   },
   {
    "sec": 9,
    "segmentIndex": 0,
    "pos": [
-    -0.022,
-    -6.741,
-    -10.033
+    -0.402,
+    -6.883,
+    -18.555
    ]
   },
   {
    "sec": 10,
    "segmentIndex": 0,
    "pos": [
-    -0.022,
-    -6.749,
-    -10.033
+    -0.371,
+    -6.922,
+    -19.072
    ]
   },
   {
    "sec": 11,
    "segmentIndex": 0,
    "pos": [
-    -0.021,
-    -6.749,
-    -10.033
+    0.828,
+    -6.967,
+    -19.658
    ]
   },
   {
    "sec": 12,
    "segmentIndex": 0,
    "pos": [
-    -0.021,
-    -6.749,
-    -10.033
+    3.941,
+    -6.991,
+    -20.109
    ]
   },
   {
    "sec": 13,
    "segmentIndex": 0,
    "pos": [
-    -0.021,
-    -6.749,
-    -10.033
+    7.703,
+    -6.965,
+    -20.216
    ]
   },
   {
    "sec": 14,
    "segmentIndex": 0,
    "pos": [
-    -0.021,
-    -6.749,
-    -10.033
+    10.505,
+    -7.193,
+    -22.123
    ]
   },
   {
    "sec": 15,
    "segmentIndex": 0,
    "pos": [
-    -0.02,
-    -6.749,
-    -10.033
-   ]
-  },
-  {
-   "sec": 16,
-   "segmentIndex": 0,
-   "pos": [
-    -0.017,
-    -6.758,
-    -10.033
-   ]
-  },
-  {
-   "sec": 17,
-   "segmentIndex": 0,
-   "pos": [
-    -0.017,
-    -6.758,
-    -10.034
-   ]
-  },
-  {
-   "sec": 18,
-   "segmentIndex": 0,
-   "pos": [
-    -0.017,
-    -6.758,
-    -10.034
-   ]
-  },
-  {
-   "sec": 19,
-   "segmentIndex": 0,
-   "pos": [
-    -0.016,
-    -6.758,
-    -10.034
-   ]
-  },
-  {
-   "sec": 20,
-   "segmentIndex": 0,
-   "pos": [
-    -0.016,
-    -6.758,
-    -10.034
-   ]
-  },
-  {
-   "sec": 21,
-   "segmentIndex": 0,
-   "pos": [
-    -0.017,
-    -6.758,
-    -10.037
-   ]
-  },
-  {
-   "sec": 22,
-   "segmentIndex": 0,
-   "pos": [
-    -0.017,
-    -6.767,
-    -10.037
-   ]
-  },
-  {
-   "sec": 23,
-   "segmentIndex": 0,
-   "pos": [
-    -0.017,
-    -6.767,
-    -10.037
-   ]
-  },
-  {
-   "sec": 24,
-   "segmentIndex": 0,
-   "pos": [
-    -0.017,
-    -6.767,
-    -10.037
+    12.449,
+    -7.548,
+    -25.681
    ]
   }
  ]

@@ -62,7 +62,7 @@ export interface RunSpec {
   overrides?: Record<string, number>;
   /** Deaths before the pilot gives up (default 5). */
   maxDeaths?: number;
-  /** Sim frames before the run is cut (default 40 000, 11 min). */
+  /** Sim frames before the run is cut (default 60 000, 16 min 40 s: a novice raft takes 13 min down the delta, #617). */
   maxFrames?: number;
   /** Sim seconds without entering a new segment before the run counts as stalled (default 90). */
   stallSec?: number;
@@ -86,7 +86,7 @@ export const REPORT_DEFAULTS: Readonly<SpecDefaults> = Object.freeze({
   quality: 'medium',
   obstacleColliders: true,
   maxDeaths: 5,
-  maxFrames: 40_000,
+  maxFrames: 60_000,
   stallSec: 90,
 });
 

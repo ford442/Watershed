@@ -45,9 +45,14 @@ export const RAFT = {
     // Scaled for gameplay balance: 2940 N
     BUOYANCY_MAX_FORCE: 2940,
     
-    // Drag coefficient: ~0.47 for turbulent flow around blunt body
-    // Water drag is ~800x higher than air drag due to density ratio
-    DRAG_COEFFICIENT: 0.47,
+    /**
+     * The hull's drag coefficient in forces.cpp (#617 A). One number sets both how hard the current
+     * grips the raft (flow push ∝ Cd · relative speed²) and how fast paddling can drive it (drag ∝
+     * Cd · speed²). A blunt body's 0.47 held the raft in every riffle and backwater; 0.03 let it
+     * paddle but the delta's 0.3 m/s current no longer moved it. At 0.12 it drifts downstream on the
+     * current alone and paddles to about 4 m/s with `PADDLE_THRUST_FORCE`.
+     */
+    DRAG_COEFFICIENT: 0.12,
     
     // Cross-sectional area for drag calculation (m²)
     DRAG_AREA_FRONT: 0.6,  // HEIGHT * WIDTH = 0.3 * 2
@@ -63,13 +68,30 @@ export const RAFT = {
     CALM_TURBULENCE_SCALE: 0.4,
     CALM_TIP_THRESHOLD_SPEED: 5.5,
     ROTATION_DAMPING: 0.95,
+    /** Vertical velocity a hull in the water loses per second (#617 A; raftPhysicsRuntime's heave). */
+    HEAVE_DAMPING: 30,
+    /**
+     * Rapier damping on the raft's body (page, Rapier worker and headless alike). Water drag
+     * (forces.cpp) is the raft's real resistance; this is only a settle. At 2.0 it ate the current
+     * and every stroke within a second, and the hull never left the delta's spawn (#617 A).
+     */
+    LINEAR_DAMPING: 0.05,
+    ANGULAR_DAMPING: 2.5,
+    /**
+     * The hull's contact response, on every physics path (#617 A). Friction 0 combined by `Min`:
+     * a raft skids over the gravel of a riffle instead of gripping it — the delta's riffles carry
+     * 0–0.3 m of water at its low hours, and a gripping hull stopped dead on the first one.
+     */
+    HULL_FRICTION: 0,
+    HULL_RESTITUTION: 0.4,
     RIGHTING_THRESHOLD_DEG: 45,
     RIGHTING_TORQUE: 15,
     DANGER_THRESHOLD_DEG: 70,
     DANGER_TIME: 1.0,
     RESET_HEIGHT: 2,
-    PADDLE_THRUST_FORCE: 14,
-    PADDLE_TORQUE_FORCE: 10,
+    /** Stroke impulse per second of stroke, on the 2.568 kg body (#617 A: 14 could not move it off the spawn). */
+    PADDLE_THRUST_FORCE: 180,
+    PADDLE_TORQUE_FORCE: 120,
     PADDLE_FOAM_PARTICLE_COUNT: 8,
     PADDLE_FOAM_LIFETIME: 0.6,
 
@@ -94,7 +116,7 @@ export const RAFT = {
 
     // Forward bias after a paddle stroke: keeps some momentum for this many seconds
     PADDLE_FORWARD_BIAS_DURATION: 0.35,
-    PADDLE_FORWARD_BIAS_FORCE: 3.5,
+    PADDLE_FORWARD_BIAS_FORCE: 36,
 
     // Camera dynamics
     CAMERA_BASE_OFFSET_Y: 2.5,

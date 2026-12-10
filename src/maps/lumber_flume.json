@@ -283,6 +283,7 @@
       "verticalBias": -0.15,
       "physics": { "waterFlowIntensity": 0.85 },
       "effects": { "transitionDuration": 2000, "particleCount": 100 },
+      "journeyComplete": true,
       "decorations": { "trees": 14, "rocks": 2, "ferns": 6 }
     }
   ],

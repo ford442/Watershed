@@ -20,10 +20,13 @@ import { WATER_FORCE_OUTPUT_STRIDE, type NativeWaterForceConfig } from '../syste
 import { FORCE_SAMPLE_STRIDE, readForceFlow, readForceResult, writeForceSample } from '../sim/simForces';
 import type { Vec3Tuple, WorkerRaftState } from './rapierWorkerProtocol';
 import type { WaterForceDiagnostics } from './physicsWorkerRegistry';
-import { WATER_FORCE_IMPULSE_SCALE } from './waterForceAuthority';
+import { WATER_PHYSICS } from '../constants/waterPhysics';
 
-/** Matches WaterForceSystem impulse scaling to Rapier game units. */
-export const PHYSICS_WORKER_IMPULSE_SCALE = WATER_FORCE_IMPULSE_SCALE;
+/**
+ * The worker's one body is the raft: it takes the force at the raft's body / model mass ratio,
+ * the scale WaterForceSystem gives the main-thread raft (`waterImpulseScale`, #617 A).
+ */
+export const PHYSICS_WORKER_IMPULSE_SCALE = WATER_PHYSICS.RAFT_WATER_IMPULSE_SCALE;
 
 export interface PhysicsWorkerWaterTickConfig {
   enabled: boolean;

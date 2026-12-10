@@ -16,7 +16,7 @@ import { mapRegistryIds } from '../../../maps/registry';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { loadHeadlessNative } from '../nativeNode';
 import { isPilotName, isSeededPilot, PILOT_NAMES } from '../pilots/registry';
-import { baselineName, baselineOf, compareToBaseline, type Baseline } from '../report/baseline';
+import { balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseline, type Baseline } from '../report/baseline';
 import { runReport, type RunReport, type RunSpec } from '../report/runReport';
 import { applyTunables, readTunable } from '../report/tunables';
 import { campaignVehicles, defaultHeadlessVehicle } from '../vehicle';
@@ -40,7 +40,7 @@ export function checkOverrides(overrides: Record<string, number>): Record<string
 
 export const campaignMaps = mapRegistryIds;
 export const campaignPilots = (): string[] => [...PILOT_NAMES];
-export { isPilotName, isSeededPilot, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };
+export { isPilotName, isSeededPilot, balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };
 export type { Baseline, RunReport, RunSpec };
 
 /** One row of the summary: a (map, vehicle, pilot, hour) cell over its seeds. */

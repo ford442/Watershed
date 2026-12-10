@@ -28,7 +28,8 @@
  */
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { PHYSICS, PLAYER_SPAWN } from '../../constants/game';
+import { PHYSICS, PLAYER_SPAWN, RAFT } from '../../constants/game';
+import { WATER_PHYSICS } from '../../constants/waterPhysics';
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
 import { setActiveUserRiver, userRiverMapDefinition, type UserRiver } from '../../systems/map/userRiverSession';
 import { ProceduralMapManager } from '../../systems/map/MapSystem';
@@ -154,25 +155,26 @@ function createCamera(): THREE.PerspectiveCamera {
 }
 
 /**
- * RaftVehicle.tsx's body: dynamic, damped, the hull's two cuboids (raftHull.ts) with the
- * `restitution={0.4}` `<RigidBody>` hands its child colliders; then the mount effect's spawn
- * placement and its small upward kick. Its `mass={150}` is not applied: @react-three/rapier 2.x
- * strips `mass` from the props a rigid body passes its colliders and never sets it on the body, so
- * the page's raft weighs what its cuboids do at density 1 (~2.6 kg) — the scale the water force's
- * `WATER_FORCE_IMPULSE_SCALE` is written for. So does this one.
+ * RaftVehicle.tsx's body: dynamic, damped, the hull's two cuboids (raftHull.ts) at density 1
+ * (`WATER_PHYSICS.RAFT_BODY_MASS`, ~2.6 kg — the water force is scaled to it, #617 A) with the
+ * hull's restitution and slick, `Min`-combined friction; then the mount effect's spawn placement
+ * and its small upward kick.
  */
 function createRaftBody(world: RAPIER.World): RAPIER.RigidBody {
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
   const [x, y, z] = PLAYER_SPAWN.position;
   body.setTranslation({ x, y, z }, false);
   body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, false);
-  body.setLinearDamping(2.0);
-  body.setAngularDamping(2.5);
+  body.setLinearDamping(WATER_PHYSICS.LINEAR_DAMPING);
+  body.setAngularDamping(WATER_PHYSICS.ANGULAR_DAMPING);
   body.userData = { isPlayer: true };
   for (const c of RAFT_HULL_COLLIDERS) {
     const desc = RAPIER.ColliderDesc.cuboid(c.halfExtents[0], c.halfExtents[1], c.halfExtents[2])
-      .setTranslation(c.position[0], c.position[1], c.position[2]);
-    world.createCollider(desc, body).setRestitution(0.4);
+      .setTranslation(c.position[0], c.position[1], c.position[2])
+      .setRestitution(RAFT.HULL_RESTITUTION)
+      .setFriction(RAFT.HULL_FRICTION)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+    world.createCollider(desc, body);
   }
   // mountRaftSession: at spawn, then a nudge off whatever it was created on.
   body.setTranslation({ x, y, z }, true);
@@ -467,6 +469,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       world: world as unknown as RapierWorld,
       rapier: RAPIER as unknown as RapierNamespace,
       getBody: () => body as unknown as TunedBody,
+      isRaft: () => vehicle === 'raft',
     }),
   );
   sim.ctx.water.stageAt = sampleSweStage;

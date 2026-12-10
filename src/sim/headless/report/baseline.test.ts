@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOVEMENT } from '../../../constants/game';
 import { summarize, summaryTable } from '../campaign/campaignJob';
-import { baselineOf, compareToBaseline } from './baseline';
+import { balanceRules, baselineName, baselineOf, compareToBaseline } from './baseline';
 import type { RunReport } from './runReport';
 import { applyTunables, readTunable } from './tunables';
 
@@ -54,7 +54,7 @@ describe('compareToBaseline', () => {
 
   it('says how far a time moved past the tolerance', () => {
     expect(compareToBaseline(baseline, report({ timeSec: 107.5 }))).toEqual([
-      'hydro/cautious: timeSec 100 → 107.5 (+7.5 %, tolerance 5 %)',
+      'hydro/cautious h18: timeSec 100 → 107.5 (+7.5 %, tolerance 5 %)',
     ]);
   });
 
@@ -72,13 +72,58 @@ describe('compareToBaseline', () => {
         respawns: 0,
       }),
     );
-    expect(lines[0]).toBe('hydro/cautious: no longer finishes (gave-up, last death in segment 9, below-envelope; furthest segment 9, was 15)');
-    expect(lines).toContain('hydro/cautious: deaths 0 → 1');
-    expect(lines).toContain('hydro/cautious: deathsBySegment {} → {"9":1}');
+    expect(lines[0]).toBe('hydro/cautious h18: no longer finishes (gave-up, last death in segment 9, below-envelope; furthest segment 9, was 15)');
+    expect(lines).toContain('hydro/cautious h18: deaths 0 → 1');
+    expect(lines).toContain('hydro/cautious h18: deathsBySegment {} → {"9":1}');
   });
 
   it('asks for a re-record across a schema change', () => {
     expect(compareToBaseline({ ...baseline, schema: 0 }, report())[0]).toMatch(/re-record/);
+  });
+});
+
+describe('baseline names', () => {
+  it('carry the vehicle and the launch hour', () => {
+    expect(baselineName({ map: 'delta', pilot: 'cautious' })).toBe('delta-raft-cautious-h18.json');
+    expect(baselineName({ map: 'hydro', pilot: 'racer', vehicle: 'runner', launchHour: 6 })).toBe('hydro-runner-racer-h06.json');
+  });
+});
+
+describe('balanceRules (#617 C.2, D.3)', () => {
+  const cell = (pilot: string, over: Partial<RunReport> = {}, launchHour = 14) =>
+    baselineOf({ map: 'hydro', pilot: pilot as RunReport['pilot'], launchHour }, report({ pilot: pilot as RunReport['pilot'], launchHour, ...over }));
+  const unfinished = { finished: false, stop: 'gave-up' as const, timeSec: null, finishSegment: null, furthestSegment: 9 };
+
+  it('holds when the cautious pilot finishes, the racer is 10 % faster and the novice dies as often', () => {
+    expect(balanceRules([cell('cautious'), cell('racer', { timeSec: 90 }), cell('novice', { timeSec: 130 })])).toEqual([]);
+  });
+
+  it('fails a cautious baseline that does not finish, unless the allow-list names it with a reason', () => {
+    const set = [cell('cautious', unfinished)];
+    expect(balanceRules(set)).toEqual(['hydro/cautious h14: the cautious pilot does not finish (gave-up at segment 9)']);
+    expect(balanceRules(set, [{ baseline: 'hydro-runner-cautious-h14.json', reason: 'the dam release' }], 1)).toEqual([]);
+    expect(balanceRules(set, [{ baseline: 'hydro-runner-cautious-h14.json', reason: ' ' }], 1)).toEqual([
+      'hydro-runner-cautious-h14.json: allowed not to finish without a reason',
+    ]);
+  });
+
+  it('keeps the allow-list shrinking: past its ceiling, or naming a baseline that finishes, it fails', () => {
+    const allow = [{ baseline: 'hydro-runner-cautious-h14.json', reason: 'the dam release' }];
+    expect(balanceRules([cell('cautious', unfinished)], allow, 0)[0]).toMatch(/ceiling is 0: it only shrinks/);
+    expect(balanceRules([cell('cautious')], allow, 1)).toEqual([
+      'hydro-runner-cautious-h14.json: finishes now — take it off the allow-list and lower the ceiling',
+    ]);
+    expect(balanceRules([], allow, 1)[0]).toMatch(/no such baseline/);
+  });
+
+  it('wants the racer 10 % faster and the novice dying at least as often, per hour', () => {
+    const lines = balanceRules([cell('cautious', { deaths: [{ segmentIndex: 3, cause: 'other', tSec: 1 }] }), cell('racer', { timeSec: 95 }), cell('novice')]);
+    expect(lines).toEqual([
+      'hydro/racer h14: 95 s is 5.0 % faster than cautious (100 s); the rule is 10 %',
+      'hydro/novice h14: the novice dies 0×, fewer than the cautious pilot (1×)',
+    ]);
+    // Another hour is another cell.
+    expect(balanceRules([cell('cautious'), cell('racer', { timeSec: 95 }, 6)])).toEqual([]);
   });
 });
 

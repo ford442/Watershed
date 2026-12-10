@@ -4,8 +4,8 @@
  *   - a `RunReport` *is* a `StoneRun`: the award reads the headless report as it reads the
  *     page's finish, so a balance sweep can price a change in stones;
  *   - a full campaign, as the committed baselines record it (every map, its best-finishing
- *     pilot, unassisted), banks enough stones to unlock cosmetics into a ledger — and lumber,
- *     which no pilot finishes headless yet (#617), pays its distance and hazards only.
+ *     pilot, unassisted), banks enough stones to unlock cosmetics into a ledger; every map
+ *     finishes since lumber ends at its segment 15 (#617 B).
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -54,7 +54,7 @@ describe('River Stones from run reports', () => {
       expect(award.total, map).toBeGreaterThan(0);
       ledger = applyAward(ledger, award, { map, date: '2026-12-10', finished: e.finished });
     }
-    expect([...ledger.finishedMaps].sort()).toEqual(['delta', 'glacial', 'hydro', 'meander']);
+    expect([...ledger.finishedMaps].sort()).toEqual(['delta', 'glacial', 'hydro', 'lumber', 'meander']);
     // Spend it, cheapest first: a first campaign buys at least three cosmetics.
     let bought = 0;
     for (const item of [...UNLOCKS].filter((u) => u.cost > 0).sort((a, b) => a.cost - b.cost)) {
