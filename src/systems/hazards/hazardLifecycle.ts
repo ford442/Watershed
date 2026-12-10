@@ -18,6 +18,7 @@ import {
   HAZARD_DEFAULT_RADIUS,
   HAZARD_DEFAULT_TELEGRAPH_SECONDS,
   HAZARD_MIN_TELEGRAPH_SECONDS,
+  HAZARD_RELEASE_RECESSION,
   type HazardConfig,
   type HazardPhase,
   type HazardTrigger,
@@ -122,31 +123,35 @@ export function stepHazard(rt: HazardRuntime, input: HazardStepInput, dt: number
   }
 }
 
-/**
- * Seconds left in the hazard's current phase on the sim clock: the telegraph's
- * countdown, the active phase's remaining danger. Null for a phase with no
- * fixed end (dormant, armed, spent).
- */
-export function hazardPhaseSecondsLeft(rt: HazardRuntime): number | null {
+/** Sim length (s) of the hazard's current phase, or null for one with no fixed end (dormant, armed, spent). */
+export function hazardPhaseLength(rt: HazardRuntime): number | null {
   const c = rt.config;
   switch (rt.phase) {
     case 'telegraph':
-      return Math.max(
-        0,
-        Math.max(HAZARD_MIN_TELEGRAPH_SECONDS, c.telegraphSeconds ?? HAZARD_DEFAULT_TELEGRAPH_SECONDS) - rt.phaseTime,
-      );
+      return Math.max(HAZARD_MIN_TELEGRAPH_SECONDS, c.telegraphSeconds ?? HAZARD_DEFAULT_TELEGRAPH_SECONDS);
     case 'active':
-      return Math.max(0, (c.activeSeconds ?? HAZARD_DEFAULT_ACTIVE_SECONDS) - rt.phaseTime);
+      return c.activeSeconds ?? HAZARD_DEFAULT_ACTIVE_SECONDS;
     default:
       return null;
   }
 }
 
 /**
+ * Seconds left in the hazard's current phase on the sim clock: the telegraph's
+ * countdown, the active phase's remaining danger. Null for a phase with no
+ * fixed end (dormant, armed, spent).
+ */
+export function hazardPhaseSecondsLeft(rt: HazardRuntime): number | null {
+  const length = hazardPhaseLength(rt);
+  return length === null ? null : Math.max(0, length - rt.phaseTime);
+}
+
+/**
  * The discharge (m³/s) a hazard's release adds right now (#578 A): 0 unless it
  * is active and authors a `release`. The gates open over `rampSeconds` at the
- * start of `active` and close over the same at its end, so the routed stage
- * rises and falls instead of stepping (a step would bore a shock through the
+ * start of `active` and close over the same at its end (a kind that recedes — a
+ * jam's water, a flash flood's runoff — drains toward `1 - recession` of its peak
+ * in between), so the routed stage rises and falls instead of stepping (a step would bore a shock through the
  * window). A pure function of the runtime, so a replay releases the same water
  * on the same step.
  */
@@ -157,5 +162,7 @@ export function hazardReleaseDischarge(rt: HazardRuntime): number {
   const length = rt.config.activeSeconds ?? HAZARD_DEFAULT_ACTIVE_SECONDS;
   const open = Math.min(1, rt.phaseTime / ramp);
   const closing = Math.min(1, Math.max(0, (length - rt.phaseTime) / ramp));
-  return release.discharge * Math.min(open, closing);
+  // Water that arrives in a rush drains away (a jam's, a storm's); a dam's gates hold.
+  const recede = 1 - (HAZARD_RELEASE_RECESSION[rt.config.kind] ?? 0) * Math.min(1, rt.phaseTime / length);
+  return release.discharge * Math.min(open, closing) * recede;
 }

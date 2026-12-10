@@ -19,7 +19,7 @@
   "expect": {
     "finished": true,
     "stop": "finished",
-    "timeSec": 111.35,
+    "timeSec": 119.9,
     "finishSegment": 17,
     "furthestSegment": 14,
     "deaths": 1,
@@ -28,10 +28,10 @@
     },
     "respawns": 1,
     "hazards": {
-      "telegraphed": 0,
-      "activated": 0,
+      "telegraphed": 1,
+      "activated": 1,
       "hits": 0,
-      "survived": 0
+      "survived": 1
     }
   },
   "tolerance": {

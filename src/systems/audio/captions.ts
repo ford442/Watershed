@@ -33,6 +33,10 @@ export const CAPTION_FOR_SOUND: Readonly<Record<string, { id: string; priority: 
   boost: { id: 'boost', priority: 1 },
   // The dam's horn (#578 A): its own line, beside the telegraph's countdown.
   dam_horn: { id: 'damHorn', priority: 2 },
+  // The other kinds' cues (#610).
+  log_groan: { id: 'logGroan', priority: 2 },
+  ice_crack: { id: 'iceCrack', priority: 2 },
+  flash_thunder: { id: 'stormThunder', priority: 2 },
 };
 
 /** Within this lateral share of the distance a sound reads as "ahead". */
@@ -97,7 +101,7 @@ export function startHazardCaptions(getListener: () => THREE.Object3D | null): (
       e.phase === 'telegraph' && e.warnSeconds !== undefined ? Math.round(e.warnSeconds) : undefined,
     );
   });
-  const offHit = gameEvents.on('hazard-hit', () => emitCaption('hazardHit', 0, 3));
+  const offHit = gameEvents.on('hazard-hit', (e) => emitCaption(`hazardHit.${e.kind}`, 0, 3));
   bridged = () => {
     offPhase();
     offHit();

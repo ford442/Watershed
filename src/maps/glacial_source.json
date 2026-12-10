@@ -366,6 +366,22 @@
       "strength": 2.2
     }
   ],
+  "hazards": [
+    {
+      "id": "glacial-ice-bridge",
+      "kind": "iceBridge",
+      "segmentIndex": 2,
+      "centerT": 0.5,
+      "hours": [12, 13, 14, 15, 16, 17, 18, 19],
+      "armDistance": 260,
+      "radius": 45,
+      "trigger": { "type": "proximity", "distance": 112 },
+      "telegraphSeconds": 5,
+      "activeSeconds": 10,
+      "debris": { "count": 10, "speed": 6, "size": 2, "spread": 3.4 },
+      "consequence": { "wetness": 0.5, "chill": 0.4 }
+    }
+  ],
   "spawns": {
     "start": {
       "position": [0, 4, -8],

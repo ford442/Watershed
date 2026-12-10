@@ -28,10 +28,10 @@
     },
     "respawns": 4,
     "hazards": {
-      "telegraphed": 0,
-      "activated": 0,
+      "telegraphed": 1,
+      "activated": 1,
       "hits": 0,
-      "survived": 0
+      "survived": 1
     }
   },
   "tolerance": {

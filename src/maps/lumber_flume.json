@@ -304,6 +304,23 @@
       "strength": 1.9
     }
   ],
+  "hazards": [
+    {
+      "id": "lumber-log-jam",
+      "kind": "logJam",
+      "segmentIndex": 6,
+      "centerT": 0.5,
+      "hours": [16, 17, 18, 19],
+      "armDistance": 220,
+      "radius": 60,
+      "trigger": { "type": "proximity", "distance": 110 },
+      "telegraphSeconds": 5,
+      "activeSeconds": 14,
+      "debris": { "count": 10, "speed": 12, "size": 1.3, "spread": 3.4 },
+      "release": { "discharge": 25, "rampSeconds": 3, "stage": 0.5 },
+      "consequence": { "wetness": 0.45, "chill": 0.15 }
+    }
+  ],
   "spawns": {
     "start": {
       "position": [0, 3, -8],

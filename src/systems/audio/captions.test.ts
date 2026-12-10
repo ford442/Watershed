@@ -54,4 +54,29 @@ describe('captions (#558 C.3)', () => {
     stop();
     expect(seen).toEqual([{ id: 'damRelease.telegraph', direction: 0, priority: 3, seconds: 3 }]);
   });
+
+  it('captions every kind\'s own cue (#610)', () => {
+    setCaptionsEnabled(true);
+    const { seen, off } = collect();
+    for (const name of ['dam_horn', 'log_groan', 'ice_crack', 'flash_thunder']) captionSound(name, null);
+    off();
+    expect(seen.map((c) => c.id)).toEqual(['damHorn', 'logGroan', 'iceCrack', 'stormThunder']);
+  });
+
+  it('captions a hit by what hit the player (#610)', () => {
+    setCaptionsEnabled(true);
+    const stop = startHazardCaptions(() => null);
+    const { seen, off } = collect();
+    for (const kind of ['logJam', 'iceBridge', 'flashFlood', 'damRelease'] as const) {
+      gameEvents.emit('hazard-hit', { hazardId: 'h', kind, segmentIndex: 1, wetness: 0.4, chill: 0.1 });
+    }
+    off();
+    stop();
+    expect(seen.map((c) => c.id)).toEqual([
+      'hazardHit.logJam',
+      'hazardHit.iceBridge',
+      'hazardHit.flashFlood',
+      'hazardHit.damRelease',
+    ]);
+  });
 });

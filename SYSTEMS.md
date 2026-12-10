@@ -775,6 +775,36 @@ a water-edge decal at the predicted surface, from the segment's hull floor —
 `hornBuffer.ts` through `AudioManager.playSynthOneShot`, captioned; a `warn` rumble) and `components/HazardBanner.tsx` (glyph +
 word + countdown, `--a11y-telegraph-*`). The caption layer captions the phases as before.
 
+**Kinds (#610):** the lifecycle is one skeleton; what each kind *does* is data plus a small pure
+model, so the four read alike in the log and the ghost and differ in the world.
+
+| Kind | Water | What reaches the player | Cue | Authored in |
+|------|-------|-------------------------|-----|-------------|
+| `damRelease` | `release`, a gated trapezoid | the surge, once the stage under the body is up | dam horn | `hydro_dam.json` |
+| `logJam` | a small `release` — the water the jam held back — receding after the break | a **log** overlapping the body | a groan | `lumber_flume.json` |
+| `iceBridge` | none | an ice **chunk** overlapping the body as it lands | cracking | `glacial_source.json` |
+| `flashFlood` | a hard, quick `release` that peaks then recedes | the surge, as the dam's | thunder | `meander_to_waterfall.json` |
+
+**Authoring a surge (#610):** a `release` enters the router at the *top* of the hazard's segment, and its front
+travels downstream at about a running pilot's pace, so a pilot who runs the reach can stay ahead of a short
+surge. Author `radius` as the marked reach a player is meant to stay *outside* (the cautious pilot holds at
+`radius` + 14 m, and a river carries a held body a few metres further in), and `activeSeconds` long enough
+for the front to overtake a runner (`meander-flash-flood`: 55 m, 16 s). The campaign test pins both sides.
+
+**Debris (#610):** a `logJam` and an `iceBridge` carry `debris` (`HazardDebris`: count, size, spread,
+speed; defaults per kind in `hazardTypes.ts`). The plan — which lane each piece takes and when it lets
+go — is drawn **once, when the hazard arms**, from one draw of the run's stream (`ctx.rng`) mixed with
+the hazard's id (`hazardRuntime.ts`), so the jam the player watches telegraph is the jam that breaks, a
+replay meets every piece where it was, and a map with no armed hazard leaves the stream untouched.
+From then on `hazardDebris.ts` is arithmetic on the sim clock (`poseDebris`, pure, no integration): a
+log sits in the jam, then runs `speed` m/s down the centreline polyline (`hazardPath.ts`, built from the
+live segment frames, so it follows `?seed=`); a chunk hangs in the span, falls 9 m at `speed`, and
+reaches the player from head height until 0.6 s after it lands. The player is reached by *overlap*
+(`size` + 0.7 m) — it feeds the lifecycle's existing `reachable` input, so the lifecycle, the log, the
+consequence and the baselines are untouched. The poses go to `hazardLive.debris` (one buffer, rewritten
+in place) and `components/Hazards/HazardDebris.tsx` draws them (an `InstancedMesh` per hazard, the
+shudder of the telegraph on the render clock; an ice chunk that has let go marks the water under it).
+
 **Fairness:** the hazards live at the launch hour fold into the ghost's hydro hash
 (`hazardFairness.ts` via raceFairness `currentRunFairness`); '' when none is, so other maps and
 hours hash as before.

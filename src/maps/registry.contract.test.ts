@@ -211,6 +211,15 @@ describe('map registry contract — authored JSON shape drift (ajv)', () => {
           expect(hydroIds.has(hazard.hydroEventId), `${label} hazard ${hazard.id} follows a missing hydroEvent`).toBe(true);
         }
         expect(segments.has(hazard.segmentIndex), `${label} hazard ${hazard.id} sits on an unauthored segment`).toBe(true);
+        if (hazard.debris !== undefined) {
+          // #610: the schema only says `debris` is an object; the parser clamps and defaults every
+          // field, so a map must author exactly what it means — a count of 99 would run as 12.
+          const kept = parseHazards([hazard])[0]?.debris;
+          expect(kept, `${label} hazard ${hazard.id} authors debris on a kind that throws none`).toBeDefined();
+          for (const [field, value] of Object.entries(hazard.debris as Record<string, unknown>)) {
+            expect(kept?.[field as keyof typeof kept], `${label} hazard ${hazard.id} debris.${field} is clamped by the parser`).toBe(value);
+          }
+        }
         if (hazard.release !== undefined) {
           // #578 A: a release that parses away would telegraph a surge that never comes.
           expect(
