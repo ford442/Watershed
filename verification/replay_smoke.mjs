@@ -22,6 +22,9 @@
  *     `quality=medium` so the field is on; a scripted or replay run always
  *     steps it on the main thread, in frame order — sweBackend `scripted-run`)
  *   - the gate segment's split exists
+ *   - one more replay with the visual water field off (`?waterField=0`, #595 C A.2) agrees with
+ *     replay 1 on all of the above: the field is render-only, so turning it off moves no split,
+ *     no SWE checksum and no hazard (`REPLAY_SMOKE_FIELD_OFF=0` skips it)
  * The recorded run's own splits print beside them, advisory: the ghost stores
  * input per 10 Hz window, so a replay of a run need only be close to it, and
  * must be exact to every other replay.
@@ -38,6 +41,7 @@
  *   REPLAY_SMOKE_SPLIT_SEGMENT  The meander's gate segment (default 3)
  *   REPLAY_SMOKE_REPLAYS        Replays compared (default 2)
  *   REPLAY_SMOKE_QUALITY        `?quality=` for every run (default medium; SWE is off at low)
+ *   REPLAY_SMOKE_FIELD_OFF      1 (default): add the `?waterField=0` replay; 0 skips it
  *   PUPPETEER_EXECUTABLE_PATH   Optional Chrome binary override
  */
 
@@ -82,6 +86,8 @@ const RUNS = (process.env.REPLAY_SMOKE_RUNS ?? 'meander').split(',').map((s) => 
 for (const name of RUNS) if (!RUN_CASES[name]) throw new Error(`unknown REPLAY_SMOKE_RUNS entry '${name}' (${Object.keys(RUN_CASES).join(', ')})`);
 const REPLAYS = Math.max(2, Number(process.env.REPLAY_SMOKE_REPLAYS ?? '2'));
 const QUALITY = process.env.REPLAY_SMOKE_QUALITY ?? 'medium';
+/** The visual water field is on at medium; one replay runs with it off and must agree. */
+const FIELD_OFF = process.env.REPLAY_SMOKE_FIELD_OFF !== '0';
 const FRAMES_PER_SECOND = 60;
 /** Where the page fetches the recorded ghost; served from OUT_DIR by interception. */
 const GHOST_URL_PATH = '/__replay_smoke__/recorded.wsghost';
@@ -257,6 +263,20 @@ async function smoke(name) {
     }
     replays.push(r);
   }
+  let fieldOff = null;
+  if (FIELD_OFF) {
+    fieldOff = await runOnce(`${name}: replay, water field off`, `replay=${GHOST_URL_PATH}&${common}&waterField=0`, {
+      clickStart: false,
+      ghostJson: recorded.ghostFile,
+      seconds: run.seconds,
+      splitSegment: run.splitSegment,
+    });
+    if (!fieldOff.ok) {
+      console.error(`[replay-smoke] ${name}: the water-field-off replay failed: ${fieldOff.reason}`);
+      for (const e of fieldOff.pageErrors.slice(0, 20)) console.error(`  page: ${e}`);
+      return [`${name}: water-field-off replay failed`];
+    }
+  }
 
   const failures = [];
   const first = replays[0];
@@ -272,6 +292,10 @@ async function smoke(name) {
   for (let i = 1; i < replays.length; i += 1) {
     if (hazardKey(replays[i]) !== hazardKey(first)) failures.push(`${name}: replay ${i + 1} differs from replay 1 (hazard log)`);
   }
+  if (fieldOff) {
+    if (key(fieldOff) !== key(first)) failures.push(`${name}: the water field changed gameplay (splits or SWE state differ with ?waterField=0)`);
+    if (hazardKey(fieldOff) !== hazardKey(first)) failures.push(`${name}: the water field changed gameplay (hazard log differs with ?waterField=0)`);
+  }
 
   console.log(`\n[replay-smoke] ${name}: recorded run (advisory):`);
   for (const line of table(recorded.splits, recorded.checksums)) console.log(`  ${line}`);
@@ -279,6 +303,10 @@ async function smoke(name) {
     console.log(`[replay-smoke] ${name}: replay ${i + 1}:`);
     for (const line of table(r.splits, r.checksums)) console.log(`  ${line}`);
     for (const h of r.hazards) console.log(`  hazard ${h.hazardId} ${h.event} @ ${h.tMs} ms`);
+  }
+  if (fieldOff) {
+    console.log(`[replay-smoke] ${name}: replay, water field off:`);
+    for (const line of table(fieldOff.splits, fieldOff.checksums)) console.log(`  ${line}`);
   }
   return failures;
 }
@@ -291,7 +319,10 @@ async function main() {
     for (const f of failures) console.error(`  ✗ ${f}`);
     process.exit(1);
   }
-  console.log(`[replay-smoke] ✓ pass (${RUNS.join(', ')}) — replays agree split for split, SWE state and hazard log included`);
+  console.log(
+    `[replay-smoke] ✓ pass (${RUNS.join(', ')}) — replays agree split for split, SWE state and hazard log included` +
+      (FIELD_OFF ? ', with the visual water field on and off' : ''),
+  );
 }
 
 main().catch((err) => {

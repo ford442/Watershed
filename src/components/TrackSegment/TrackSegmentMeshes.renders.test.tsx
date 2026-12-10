@@ -29,9 +29,11 @@ vi.mock('@react-three/fiber', () => ({
 vi.mock('../../rendering/compute/useParticleGpu', () => {
   const gpu = {
     renderer: {},
+    nativeWebGPU: false,
     recipes: {
       createWaterfallSpray: () => ({
         mesh: {},
+        setDropletScale: () => {},
         step: (_renderer: unknown, _delta: number, _count: number, fade: number) => {
           h.fade = fade;
         },

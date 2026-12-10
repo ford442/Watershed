@@ -131,7 +131,7 @@ src/
 │   ├── river/ canyon/           # Surface hosts (RiverNodeMaterial / CanyonNodeMaterial, #256 path A)
 │   └── tsl/                     # Shared TSL noise helpers
 ├── rendering/                   # createRenderer, gpuChores, WireframeDebug, rendererConfig
-│   └── compute/                 # GPU particle fields (#595 A): one TSL kernel (emit / integrate / collide / die), bursts + CPU reference, draw materials; node renderer only
+│   └── compute/                 # GPU particle fields (#595 A): one TSL kernel (emit / integrate / collide / die / spray gate), bursts + CPU reference, draw materials; the visual water field (#595 C); node renderer only
 ├── physics/                     # Rapier worker proxy, collider registry (worker world = streamed level)
 ├── sim/                         # Sim worker (#455): SWE step, river router, water forces — proxy, protocol, SimFrame, hull link
 │   ├── core/SimCore.ts          # ★ The one fixed-step gameplay clock + system registry (#521 A); ticked by experience/SimCoreTick
@@ -329,10 +329,10 @@ pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm previ
 pnpm test:warmup-report           # boot shader warm-up: programs the first 3 s of a run still compiled (`WARMUP_RUNS` boots, worst-run gate; needs `pnpm preview`)
 pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic (needs `pnpm preview`)
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
-pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice: identical splits + SWE checksums (needs `pnpm preview`)
+pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)
 pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)
 pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless Chromium WebGPU)
-pnpm test:particle-compute        # GPU particle kernel on WebGPU + the WebGL2 node backend vs its CPU reference, every particle material drawn (headless Chromium)
+pnpm test:particle-compute        # GPU particle kernel + the visual water field's drivers on WebGPU + the WebGL2 node backend vs their CPU references, every particle material drawn (headless Chromium)
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
 pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/ (needs `pnpm preview`)
@@ -406,6 +406,7 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/utils/lazyModule.ts` / `lazyComponent.ts` | Entry-chunk budget tools: a dynamic import with a sync `get()`, and `React.lazy` + `preload()`; `build-budget.json` gates entry and boot JS |
 | `src/assets/AssetRegistry.ts` / `scripts/build-assets.mjs` | Authored meshes: prop id → pack, primitive fallback until it lands; sources in `assets/src/`, output in `public/packs/` (`docs/reference/ASSET_PACKS.md`) |
 | `src/rendering/compute/particleCompute.ts` | GPU particle field (#595 A): one TSL compute kernel; bursts / ring slots / the CPU reference the parity tests check against in `particleBursts.ts`, each host's fields + burst shapes in `particleRecipes.ts` (lazy, node-material cache), gate in `particleComputeGate.ts` (compute-capable node renderer + loaded modules; the CPU / WASM particle path and `?particles=cpu` are gone) |
+| `src/rendering/compute/waterField.ts` / `waterFieldCore.ts` | Visual water field (#595 C): a fine (h, foam, spray) window stepped once per SWE frame (compute on native WebGPU, fragment ping-pong on WebGL2; 512² High / Ultra native, 256² Medium and WebGL2, off on Low, `?waterField=0`), its CPU reference, budget and window. Host `components/VisualWaterField.tsx` (lazy) publishes `waterFieldSnapshot.ts` for the water material and gates wall spray on it. Render-only: sim layers may not import it (dependency guard), and the replay smoke replays with it off (RENDERER.md, *Visual water field*) |
 | `emscripten/river_voice.cpp` / `src/systems/audio/riverVoice/` | River voice (#613): the DSP core (own `voice_abi.def`, standalone wasm, no imports, fixed heap), the worklet loader, mix + caption duck; `src/sim/riverVoiceFrame.ts` builds the 64-float VoiceFrame on the sim worker (WASM.md, *watershed_voice*) |
 | `src/materials/RiverNodeMaterial.ts` | River surface graph: wetness / moss / caustics / triplanar / stratification (`copyStandardPropsToRiverMaterial`) |
 | `src/components/EnhancedSky.tsx` | Sky, fog biome transitions via the biome store (`useBiomeStore` / `useBiomeId`) |

@@ -27,7 +27,7 @@ GLSL) · #610 hazards · #611 stones / unlocks / Workshop timeline / Verify rive
 | #592 | closed correctly (green-main acceptance unverifiable) |
 | #593 | 1 missing, 1 partial (browser restart does not dispose the RunContext; `RunStoreBridge` split) — NONE |
 | #594 | ~14 missing/partial — #609 (z-fight check and program-count comparison only implied) |
-| #595 | ~12 missing/partial — visual water field, waterfall perf gate, indirect-draw cull, weather particles NONE |
+| #595 | ~12 missing/partial — visual water field and weather particles landed since (#595 C follow-up); waterfall perf gate (#592), indirect-draw cull (blocked on three) remain |
 | #596 | 4 missing/partial — Workshop Verify river #611; racer rival ghost, delta raft in replay smoke NONE |
 | #597 | ~19 missing — only the damRelease hazard and offline shell (E) landed; C packs, D.3/D.4, 24 h hazard track NONE |
 | #600 | closed correctly |
@@ -38,8 +38,8 @@ GLSL) · #610 hazards · #611 stones / unlocks / Workshop timeline / Verify rive
 out of `PostProcessingPipeline`, `GameHUD` split — both done by #608 — green-main run streak, F3
 render-target counter), #576 phase E residue (warm-up gate 5000 ms vs 1 s, now 2000 ms measured; the AA mapping, 8
 `as unknown as` casts, device-lost smoke tests and `PARTICLES_*` removal landed with the GLSL deletion), #577/#596 (rival ghost,
-delta raft replay smoke, 06:00/14:00 baselines), #593 D.3, #595 (water field, weather particles,
-indirect cull), #597/#578 C–D (pack pipeline, live SWE preview, TransformControls, `.wsprofile`,
+delta raft replay smoke, 06:00/14:00 baselines), #593 D.3, #595 (indirect cull; the water field and
+weather particles landed), #597/#578 C–D (pack pipeline, live SWE preview, TransformControls, `.wsprofile`,
 photo mode).
 
 
@@ -296,19 +296,21 @@ Owner column: #609 = TSL/renderer re-cut, #610 = hazards, #611 = stones/unlocks/
 
 ## #595 GPU compute (closed with 8 items missing/partial)
 
+**Update, visual water field (the #595 C follow-up):** the field, the weather particles, the waterfall sheet and the divergence-gated spray landed; the rows below are marked with their evidence. The GPU cull + indirect draw (B.2) is still open, now with the reason recorded (RENDERER.md, *Decoration pools*, "Not yet").
+
 | item | status | evidence | owner of remainder |
 |---|---|---|---|
-| A.1 TSL compute kernel (emit/integrate/collide/die) for waterfall, splash, weather, pillar-break | PARTIAL | f7aa103; `src/rendering/compute/particleCompute.ts`, `particleRecipes.ts` (waterfall, splash, rain splash, pillar dust). Weather rain/snow particles themselves not moved (only rain splash on the water plane). Gate `particleComputeGate.ts` requires node backend, so inactive by default (GLSL default) | #609 (making node default activates it); weather part NONE |
+| A.1 TSL compute kernel (emit/integrate/collide/die) for waterfall, splash, weather, pillar-break | LANDED | f7aa103; `src/rendering/compute/particleCompute.ts`, `particleRecipes.ts` (waterfall, splash, rain splash, pillar dust). Weather rain / snow moved by the #595 C follow-up: `createWeatherDropsGpu` / `createWeatherGpu` (columns led by the player, tracked landings → splash + field ring); the node renderer is the default since #609 | n/a |
 | A.2 retire `particles.cpp` ABI where gameplay doesn't read it | MISSING (deferred by design) | `emscripten/abi.def:290-327` still has particle entries; RENDERER.md "particles.cpp inventory (A.2)" keeps them until GLSL is deleted | #609 item 6 (implicit; no explicit abi bump item) |
-| A.3 waterfall p95 improves on perf-trace gate; 400 cap raised per High | PARTIAL | f7aa103; RENDERER.md l.533 "Counts (A.3, provisional)": High x3 = 1200/1800 on segment 14; no perf-trace gate on waterfall segment (`verification/perf-baselines/meander.json` is meander only) | NONE |
+| A.3 waterfall p95 improves on perf-trace gate; 400 cap raised per High | PARTIAL | f7aa103; RENDERER.md "Counts (A.3, provisional)": High x3 = 1200/1800 on segment 14; the #595 C follow-up adds the 20 000-slot sheet on High / Ultra with native WebGPU (`waterfallFlow.ts`, ×24 / ×34, droplets √(3/density)). No perf-trace gate on a waterfall segment and no GPU box in CI, so the ≥ 55 FPS at capacity is unmeasured | #592 (GPU runner) |
 | B.1 BatchedMesh per material family per biome | MISSING (replaced) | 43c54ba, 5419fd2, 20f6197 landed treadmill-wide InstancedMesh pools instead (`src/rendering/instancing/instancePool.ts`, comment l.12: BatchedMesh draws per-instance on WebGPU r185); zero BatchedMesh use in src | n/a (documented deviation) |
-| B.2 GPU frustum/distance cull + LOD in compute -> indirect draw (WebGPU); CPU cull per batch on WebGL2 | PARTIAL | CPU prefix cull per camera landed (43c54ba, `instancePool.ts`); compute/indirect cull + per-instance LOD marked "Not yet" in RENDERER.md l.~565 | NONE |
+| B.2 GPU frustum/distance cull + LOD in compute -> indirect draw (WebGPU); CPU cull per batch on WebGL2 | PARTIAL (blocked) | CPU prefix cull per camera landed (43c54ba, `instancePool.ts`). Compute/indirect cull deferred with the reason in RENDERER.md (*Decoration pools*, "Not yet"): r185 submits compute at once while nested shadow / reflector passes run mid-list, so a shared culled buffer is overwritten before the outer pass reads it, and per-camera buffers need per-camera geometry three does not bind | NONE (needs per-pass indirect state in three) |
 | B.3 draw calls on meander seg 10 drop >= 50% | LANDED (loosely) | f53a6d2 + c9d958e (counter `main/renderer draw calls`), c3d3b58 (shadows once/frame); `verification/perf-baselines/meander.json`: p50 269.5 -> 104.5 (-61%), p95 699 -> 346 (-51%), whole-meander not seg 10, SwiftShader local run | n/a |
-| C.0 reuse swe.wgsl/WgslSweSim as visual-field kernel | MISSING | `swe.wgsl` still only the gameplay-opt-in twin (`?swe=wgsl`) | NONE |
-| C.1 (planned: <src>/materials/water/visualField.ts) fine GPU field | MISSING | file absent (`ls src/materials/water`: WaterNodeMaterial, createWaterMaterial, waterUniformSpec) | NONE |
-| C.2 FlowingWater node material samples the visual field | MISSING | no visualField references in src | NONE |
-| C.3 camera-proximity turbulence in the visual field (not a uniform) | PARTIAL | only a `cameraHeight` uniform in `src/materials/water/WaterNodeMaterial.ts:147,186` (the "uniform hack" the issue excludes) | NONE |
-| C.4 contract test: digests identical with visual field on/off | MISSING | no visual field exists | NONE |
+| C.0 reuse swe.wgsl/WgslSweSim as visual-field kernel | MISSING (replaced) | The field has its own TSL kernel (`waterField.ts`): a wave / foam / spray step forced by the SWE frame, not a second SWE solve, so it runs on the WebGL2 backend too (fragment ping-pong) | n/a (documented deviation) |
+| C.1 (planned: <src>/materials/water/visualField.ts) fine GPU field | LANDED | `src/rendering/compute/waterField.ts` (compute + fragment drivers), `waterFieldCore.ts` (budget, window, CPU reference), host `components/VisualWaterField.tsx`; 512² on High / Ultra native WebGPU, 256² on Medium and WebGL2, off on Low | n/a |
+| C.2 FlowingWater node material samples the visual field | LANDED | `materials/water/waterNodeColor.ts`: field normals + advected foam inside its window (`fieldMap` uniforms, `components/waterUniforms.ts`) | n/a |
+| C.3 camera-proximity turbulence in the visual field (not a uniform) | PARTIAL | The field's chop is flow- and divergence-driven in the field itself and the window follows the camera at 2× the resolution on High; the `cameraHeight` uniform is unchanged | NONE |
+| C.4 contract test: digests identical with visual field on/off | LANDED | `pnpm test:replay-smoke` replays the ghost once more with `?waterField=0` (splits, SWE checksums, hazard log must match); `check-dependency-direction.mjs` bans sim layers from importing `rendering/compute/waterField*`; kernel parity in `pnpm test:particle-compute` (`waterFieldParity.ts`) | n/a |
 | Acceptance: no gameplay numbers change | LANDED | 95e3d68 keeps WASM gameplay field; campaign baselines unchanged | n/a |
 | Acceptance: High perf-trace p95 improves on waterfall and meander vs #594 baseline; Low CPU fallback holds 60 FPS | UNVERIFIABLE | SwiftShader/CI numbers only, no GPU; #594 baseline never existed | n/a |
 | Acceptance: visual-smoke baselines updated once with side-by-side | UNVERIFIABLE | PR artefact, not in repo | n/a |
@@ -366,6 +368,6 @@ Owner column: #609 = TSL/renderer re-cut, #610 = hazards, #611 = stones/unlocks/
 
 ## Summary
 - #594: 12 MISSING + 2 PARTIAL (of 15 rows; 1 landed D.2b, 1 unverifiable). Almost all covered by #609, except the glacial_source z-fight check (implied) and per-GLSL program-count comparison.
-- #595: 8 MISSING/PARTIAL rows (A.1, A.2, A.3, B.2, C.0-C.4); everything in C and weather/indirect-cull has NO open owner. B.1 deliberately replaced BatchedMesh with pooled InstancedMesh.
+- #595: 8 MISSING/PARTIAL rows (A.1, A.2, A.3, B.2, C.0-C.4) at audit time; the #595 C follow-up landed A.1 (weather), C.1, C.2 and C.4, and replaced C.0 by its own kernel. Open: A.2 (ABI bump), A.3 (GPU perf gate, #592), B.2 (indirect cull, blocked on three), C.3. B.1 deliberately replaced BatchedMesh with pooled InstancedMesh.
 - #596: 5 missing/partial (B.1 handoff chain, B.2b replay-smoke delta raft, D.3 PR diff comment, F.1 Verify river -> #611, F.2 rival pilot ghost).
 - #597: B, C, D, F, G all missing; only A, E landed. Not covered by any open issue: C.1-C.3 (packs, PARSE_GLB, texture sets), D.3, D.4, 24 h hazard timeline track (partly #611), >=2 hazards per map, caption cue (partly #610).

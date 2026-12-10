@@ -46,6 +46,13 @@ export interface SWEHeightFieldSnapshot {
   enabled: boolean;
   /** Vertex displacement scale for the water shader (quality-budgeted). */
   displacementScale: number;
+  /**
+   * Bumped once per uploaded SWE frame (`fieldVersion`): the visual water
+   * field steps once per new value, so it is a function of the frames.
+   */
+  version: number;
+  /** Seconds one SWE step integrates at this budget (the field's dt). */
+  stepInterval: number;
 }
 
 const fieldState = defineRunState('swe-height-field', () => ({
@@ -66,6 +73,8 @@ const emptySnapshot = (activeBudget: SWEBudget): SWEHeightFieldSnapshot => ({
   height: activeBudget.height || SWE_GRID_HEIGHT,
   enabled: false,
   displacementScale: activeBudget.displacementScale,
+  version: 0,
+  stepInterval: activeBudget.enabled && activeBudget.stepHz > 0 ? 1 / activeBudget.stepHz : 0,
 });
 
 

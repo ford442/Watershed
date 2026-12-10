@@ -193,6 +193,15 @@ export const WATER_SHADER = {
     SWE_ANALYTIC_SCALE: 0.4,
     // SWE-driven blends fade to zero over this many cells at the grid border.
     SWE_WINDOW_FEATHER_CELLS: 2.0,
+    // --- Visual water field (#595 C: h, h_prev, foam, spray per fine cell) ----------------------
+    // Field blends fade in over this many cells inside the window border.
+    FIELD_WINDOW_FEATHER_CELLS: 24.0,
+    // Scale on the field's height gradient added to the surface normal.
+    FIELD_NORMAL_STRENGTH: 1.6,
+    // Advected field foam as drawn (it replaces the fbm streak / eddy / bubble / jump foam).
+    FIELD_FOAM_INTENSITY: 1.1,
+    // The SWE bank band is kept under the field at this weight (the field's own bank foam advects off it).
+    FIELD_BANK_KEEP: 0.5,
 } as const;
 
 export const FLOW_FORECAST_STATES = {

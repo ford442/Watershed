@@ -32,6 +32,24 @@ export function WaterReflectionLayer({ enabled, enableReflections }: WaterReflec
   );
 }
 
+// The field's host needs the node-material chunk (its kernel lives there), so
+// its own code stays out of the entry chunk too; it fetches on first mount.
+const VisualWaterFieldChunk = lazyComponent(() => import('../components/VisualWaterField'));
+
+/**
+ * The visual water field (#595 C): a fine GPU height / foam window the water
+ * material samples, forced by the SWE frames, and the wall spray gated on it.
+ * Off on Low (the host resolves the budget); render-only.
+ */
+export function VisualWaterFieldLayer({ enabled }: { enabled: boolean }) {
+  if (!enabled) return null;
+  return (
+    <Suspense fallback={null}>
+      <VisualWaterFieldChunk.Component />
+    </Suspense>
+  );
+}
+
 interface WaterPhysicsEffectsProps {
   vehicleRef: RefObject<VehicleRigidBodyRef | null>;
   vehicleType: VehicleType;
@@ -76,6 +94,7 @@ export default function WaterStack(props: WaterReflectionLayerProps & WaterPhysi
   return (
     <>
       <WaterReflectionLayer enabled={props.enabled} enableReflections={props.enableReflections} />
+      <VisualWaterFieldLayer enabled={props.enabled} />
       <WaterPhysicsEffects
         vehicleRef={props.vehicleRef}
         vehicleType={props.vehicleType}

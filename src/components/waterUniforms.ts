@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { getSWEHeightFieldSnapshot } from '../systems/water/SWEHeightField';
+import { getWaterFieldSnapshot } from '../rendering/compute/waterFieldSnapshot';
 import { useWaterReflectionStore } from '../systems/water/waterReflectionStore';
 import { useGameStore } from '../systems/GameState';
 
@@ -175,6 +176,25 @@ export function updateFlowingWaterUniforms(
   if (mat.uniforms['sweDisplacementScale']) {
     // Quality-budgeted amplitude (sweQuality.ts) — 0 on the low preset.
     mat.uniforms['sweDisplacementScale'].value = swe.displacementScale;
+  }
+
+  // Visual water field (#595 C): the texture its host last wrote and the window it covers.
+  const field = getWaterFieldSnapshot();
+  const fieldOn = field.enabled && field.texture !== null;
+  if (mat.uniforms['fieldMap']) {
+    mat.uniforms['fieldMap'].value = fieldOn ? field.texture : getBlackReflectionFallback();
+  }
+  if (mat.uniforms['fieldOrigin']) {
+    mat.uniforms['fieldOrigin'].value.set(field.originX, field.originZ);
+  }
+  if (mat.uniforms['fieldCellSize']) {
+    mat.uniforms['fieldCellSize'].value = field.cellSize;
+  }
+  if (mat.uniforms['fieldGridSize']) {
+    mat.uniforms['fieldGridSize'].value = field.size;
+  }
+  if (mat.uniforms['fieldEnabled']) {
+    mat.uniforms['fieldEnabled'].value = fieldOn ? 1.0 : 0.0;
   }
 
   // Planar reflection texture published by WaterReflection (null when pass unmounted)

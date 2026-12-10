@@ -20,11 +20,14 @@
 import { getLoadedNodeMaterials } from '../../materials/nodeMaterials';
 import type { ParticleRecipesModule } from '../../materials/nodeMaterials';
 import type { ComputeCapableRenderer } from './particleCompute';
+import { detectActiveBackend } from '../rendererState';
 
 export interface ParticleGpu {
   /** Each host's fields and bursts (`particleRecipes.ts`). */
   recipes: ParticleRecipesModule;
   renderer: ComputeCapableRenderer;
+  /** Native WebGPU (not the WebGL2 backend): the tiers that size fields by fill rate read it. */
+  nativeWebGPU: boolean;
 }
 
 /** Three's node renderer (either backend) — the only renderer with `compute`. */
@@ -38,5 +41,5 @@ export function resolveParticleGpu(gl: unknown): ParticleGpu | null {
   if (!isComputeCapableRenderer(gl)) return null;
   const nodes = getLoadedNodeMaterials();
   if (!nodes) return null;
-  return { recipes: nodes.particles, renderer: gl };
+  return { recipes: nodes.particles, renderer: gl, nativeWebGPU: detectActiveBackend(gl as never) === 'webgpu' };
 }

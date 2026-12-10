@@ -26,6 +26,9 @@
     "src/rendering/compute/particleRecipes.ts": [
       "exports"
     ],
+    "src/rendering/compute/weatherRecipes.ts": [
+      "exports"
+    ],
     "src/systems/water/wasmAbi.generated.ts": [
       "exports"
     ],
