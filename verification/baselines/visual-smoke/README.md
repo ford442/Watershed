@@ -15,6 +15,9 @@ Committed reference PNGs for `verification/visual_smoke.mjs` (CI job `visual-smo
 | `11_glacial_hour06.png` / `12_glacial_hour14.png` | Glacial start segment at a 06:00 / 14:00 launch (the sun moves) | Best-effort |
 | `13_meander_hour06.png` / `14_meander_hour14.png` | Meander segment 2 at a 06:00 / 14:00 launch | Best-effort |
 
+`15_delta_field_off` (`04`'s frame with `?waterField=0`) has no PNG: it only feeds the advisory
+`delta_water_field` contrast, which requires the visual water field to change the water it covers.
+
 **The set is TSL (#609).** The PNGs are the node boot: node materials on
 `WebGPURenderer`'s WebGL2 backend (every shot forces `renderer=webgl`, and `auto` keeps a capture run on
 WebGL2 anyway). They are the former `__material-tsl` twins, renamed when the default flipped. The
@@ -82,3 +85,18 @@ Commit updated PNGs only when the visual change is intentional.
   yet; it stays informational until the teleport is fixed.
 - Known flake: the meander top-down teleport lands in roughly one run of two or three locally;
   a capture that misses it diffs ~44% and shows up under "Best-effort over threshold".
+
+## Baseline changes (#595 C, 2026-12-10)
+
+- `04_delta_open_water.png`, `05_delta_beach.png` — re-blessed with the visual water field on
+  (High, WebGL2 backend: the 256² fragment field). Inside the field window the fbm body foam gives
+  way to the field's advected foam, which is near zero on the delta's calm water, and the surface
+  takes the field's normals. The old PNGs were stale before this change too: with
+  `?waterField=0` today's frames sat at 9.6 % / 12.8 % against them (the raft's yaw and framing,
+  lily pads and fish the old frames lack), and at 23.7 % / 21.0 % with the field on.
+- No weather shot: from the top-down height a rain or storm frame of the delta is a white-out
+  (the weather fog, whatever the intensity), and first-person frames are sky-only here (F-1).
+  GPU rain / snow are checked by `pnpm test:particle-compute`'s draw smoke instead.
+- Not re-blessed: `02_waterfall_topdown` and `03_slot_topdown` still land on the WIPEOUT overlay
+  (their baselines are WIPEOUT frames too, 0.26 % apart), so neither shows the waterfall or the
+  rocks; `14_meander_hour14` is a fog-washed frame (0.16 % against its PNG with the field on).
