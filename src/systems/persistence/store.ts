@@ -49,6 +49,8 @@ export const STORE_KEYS = {
   safeGraphicsAck: 'watershed:safe-graphics-ack',
   /** `?debug=1` stage toggles. */
   debugStages: 'watershed.debug.stages',
+  /** River Stones, unlocks and equipped cosmetics (#611; systems/journey/journeyStore.ts). */
+  journey: 'watershed.journey',
 } as const;
 
 export type StoreKey = (typeof STORE_KEYS)[keyof typeof STORE_KEYS];

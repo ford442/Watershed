@@ -8,6 +8,7 @@
  */
 
 import type { LocaleCatalog } from '../i18n';
+import { esJourney } from './es.journey';
 
 export const es = {
   "biome.canyonAutumn": "CAÑÓN EN OTOÑO",
@@ -522,4 +523,9 @@ export const es = {
   "settings.hold.toggle": "Alternar",
   "settings.page.access": "Accesibilidad",
   "settings.page.assist": "Asistencia",
+  "menu.journey": "TRAVESÍA",
+  "menu.journey.aria": "Abrir la Travesía: Piedras de río y desbloqueos",
+  "results.stones": {"one": "+{count} Piedra de río", "many": "+{count} Piedras de río", "other": "+{count} Piedras de río"},
+  "results.stonesBalance": "Saldo de la Travesía: {count}",
+  ...esJourney,
 } as const satisfies LocaleCatalog;

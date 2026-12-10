@@ -54,6 +54,10 @@ const FORMATS_DIR = path.join(REPO_ROOT, 'src/formats');
 /** Schemas compiled into the runtime graph. persistence.schema.json is deliberately
  *  absent: PersistenceSystem validates its own tiny shape with a hand-written guard. */
 export const VALIDATORS = ['level', 'reach'];
+/** Validators that also export the schema they were compiled from, and who reads it. */
+const SCHEMA_EXPORTS = new Set([
+  'level', // the Workshop's schema-driven segment form (src/workshop/schemaForm/segmentFields.ts, #611 B)
+]);
 
 /** The only ajv runtime helper the generated code calls for these schemas
  *  (`minLength` / `maxLength`), inlined so the output has no import at all. Any other
@@ -134,6 +138,14 @@ export function generateValidator(name, schemaText = fs.readFileSync(schemaPath(
   if (!exportMatch) throw new Error(`compile-validators: ${name}: ajv's export line changed shape; re-audit`);
   const fn = exportMatch[1];
   code = code.replace(exportRe, '');
+  // The root schema ajv inlined (the only one carrying `$schema`): exported as data, so a form
+  // can read the schema's shape from the chunk that validates it (#611 B, the Workshop's
+  // segment form) instead of shipping the JSON a second time. Annotations are stripped above.
+  // Only where a reader exists (knip flags an unused export): SCHEMA_EXPORTS.
+  const rootMatch = SCHEMA_EXPORTS.has(name) ? code.match(/const (schema\d+) = \{"\$schema"/) : null;
+  if (SCHEMA_EXPORTS.has(name) && !rootMatch) {
+    throw new Error(`compile-validators: ${name}: no inlined root schema constant; re-audit`);
+  }
 
   const sha = createHash('sha256').update(schemaText).digest('hex').slice(0, 16);
   const helpers = [...needed].map((id) => INLINED_HELPERS[id]).join('\n');
@@ -156,6 +168,10 @@ export function generateValidator(name, schemaText = fs.readFileSync(schemaPath(
     `  errors?: SchemaValidationError[] | null;\n` +
     `}\n` +
     `export const validate: SchemaValidateFunction = ${fn};\n` +
+    (rootMatch
+      ? `/** The schema \`validate\` was compiled from, annotations stripped (no description / title). */\n` +
+        `export const schema: unknown = ${rootMatch[1]};\n`
+      : '') +
     `export default validate;\n`;
   return { ts };
 }

@@ -32,6 +32,7 @@ import { setDebugTap } from '../debug/debugTaps';
 import { useAssetInstance } from '../assets/useAssetInstance';
 import { requestAsset } from '../assets/AssetRegistry';
 import { buildRaftHullPrimitive, RAFT_HULL_COLLIDERS } from './RaftVehicle/raftHull';
+import { RaftPaddles, useRaftHullDryColor } from './RaftVehicle/RaftCosmetics';
 
 /** Mirror the worker's post-step raft state onto the main-thread body. */
 function syncBodyFromWorkerState(body: RapierBody | null, workerState: WorkerRaftState | null) {
@@ -211,9 +212,12 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
   // Authored hull from the `core` pack once it lands; the primitive boxes until then (#536 A.3).
   const hull = useAssetInstance('raft.hull.default', buildRaftHullPrimitive, { castShadow: true, receiveShadow: true });
   const hullTintRef = useRef<{ material: THREE.MeshStandardMaterial; dryColor: THREE.Color } | null>(null);
+  // The Journey's hull finish (#611), when one is equipped: the wet tint darkens from it.
+  const dryColor = useRaftHullDryColor(hull.dryColor);
   useEffect(() => {
-    hullTintRef.current = hull.tintMaterial ? { material: hull.tintMaterial, dryColor: hull.dryColor } : null;
-  }, [hull]);
+    hullTintRef.current = hull.tintMaterial ? { material: hull.tintMaterial, dryColor } : null;
+    hull.tintMaterial?.color.copy(dryColor);
+  }, [hull, dryColor]);
   const { camera } = useThree();
   // R3F's clock: the fixed sim clock under `frameloop="never"` (scripted / replay).
   const getR3fState = useThree((state) => state.get);
@@ -283,6 +287,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
           <CuboidCollider key={i} args={[...c.halfExtents]} position={[...c.position]} />
         ))}
         <primitive object={hull.object} />
+        <RaftPaddles />
 
         {/* Bounced-light catch from the water surface — gives the hull a
             believable cool wet-rim glow along the waterline. */}

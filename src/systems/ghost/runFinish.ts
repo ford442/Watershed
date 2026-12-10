@@ -24,6 +24,7 @@ import type { RunSplitEntry } from './ghostCodec';
 import { currentRunFairness } from './raceFairness';
 import { gameEvents } from '../events/GameEvents';
 import { defineRunState } from '../../sim/core/runScope';
+import { queueFinishStones } from '../journey/finishStones';
 
 export interface RunFinishSummary {
   runKey: string;
@@ -41,11 +42,19 @@ const finishState = defineRunState('run-finish', () => ({
   listenerAttached: false,
 }));
 
-/** Idempotent per run — safe to call more than once (e.g. re-entrant callers). */
-export function commitTimedFinish(runKey: string): RunFinishSummary | null {
+/**
+ * Idempotent per run — safe to call more than once (e.g. re-entrant callers).
+ * `mapId`: the map that finished, for its River Stones (#611; absent = none banked).
+ */
+export function commitTimedFinish(runKey: string, mapId?: string): RunFinishSummary | null {
   const rf = finishState();
   if (rf.committedForRun) return rf.lastFinishSummary;
   rf.committedForRun = true;
+
+  const splits = getRecordedSplits();
+  const before = getRunBest(runKey);
+  // Captured before the PB commit below, so a gold split is against the PB that stood.
+  if (mapId) queueFinishStones(mapId, splits, before.splits ?? null);
 
   const timeMs = getGhostElapsedMs();
   if (timeMs <= 0) {
@@ -53,8 +62,6 @@ export function commitTimedFinish(runKey: string): RunFinishSummary | null {
     return null;
   }
 
-  const splits = getRecordedSplits();
-  const before = getRunBest(runKey);
   const { launchHour, hydroEventHash } = currentRunFairness();
   const isNewPB = persistGhostRecording(runKey, timeMs, splits, { launchHour, hydroEventHash });
 

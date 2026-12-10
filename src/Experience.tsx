@@ -15,6 +15,7 @@ import { initShelfLaunchScoringListener } from './systems/score/LaunchScoringSes
 import { initLaunchRewardListener } from './systems/score/launchRewards';
 import { initSplitRecordingListener } from './systems/ghost/SplitRecorder';
 import { initRunFinishListener } from './systems/ghost/runFinish';
+import { initStoneTallyListener } from './systems/journey/finishStones';
 import { loadRivalGhostFromUrl } from './systems/ghost/rivalGhostUrl';
 import { getActiveMapId } from './utils/runContext';
 import { useSettingsStore } from './systems/settings/useSettingsStore';
@@ -58,6 +59,7 @@ export default function Experience({
     initLaunchRewardListener();
     initSplitRecordingListener();
     initRunFinishListener();
+    initStoneTallyListener();
     void loadRivalGhostFromUrl(getActiveMapId(mapId ?? null));
   }, [mapId]);
 

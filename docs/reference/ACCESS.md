@@ -75,9 +75,10 @@ are those of `main`, and a scripted run steps once per frame whatever the game s
 ## Audit (E)
 
 - `pnpm test:a11y` (`verification/a11y_audit.mjs`, needs `pnpm preview`; a step in the visual-smoke
-  CI job): axe-core (`@axe-core/puppeteer`, WCAG 2.1 A/AA + best practice) on the start menu and every
-  Options page at 100 % and 200 %, the run HUD, pause + its Options, the wipeout results, and the
-  touch layout at 100 / 150 / 200 %. Serious / critical violations fail; so does a control cut off by
+  CI job): axe-core (`@axe-core/puppeteer`, WCAG 2.1 A/AA + best practice) on the start menu, the
+  Journey screen and every Options page at 100 % and 200 %, the run HUD, pause + its Options, the
+  wipeout results, the Workshop's timeline + inspector (before and after a Verify river run, scoped to
+  those panels), and the touch layout at 100 / 150 / 200 %. Serious / critical violations fail; so does a control cut off by
   `overflow: hidden` or pushed past the side of the window. In-run screens soft-skip when SwiftShader
   cannot boot a run (F-8), with the reason in `verification/output/a11y/report.json`.
 - `src/ui/__tests__/menuTraversal.test.tsx`: every control of the start menu, the pause menu and each

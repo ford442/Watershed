@@ -18,6 +18,8 @@ import {
 } from '../materials/sky/createSkyMaterials';
 import { materialUniformBag } from '../materials/dual/materialUniformBag';
 import { sinHash } from '../math/hash';
+import { SKY_VARIANTS } from '../systems/journey/skyVariants';
+import { getEquippedCosmetic } from '../systems/journey/cosmeticsRuntime';
 
 interface SkyProfile {
   turbidity: number;
@@ -200,6 +202,16 @@ const SUN_GLOW_DAY = new THREE.Color('#fff7e0');
 const SUN_GLOW_LOW = new THREE.Color('#ffb066');
 // Frame scratch.
 const _targetFog = new THREE.Color();
+/** The Journey's sky grades (#611), parsed once each: look only, the clock is untouched. */
+const SKY_VARIANT_COLORS = new Map<string, THREE.Color>();
+function skyVariantColor(id: string, hex: string): THREE.Color {
+  let color = SKY_VARIANT_COLORS.get(id);
+  if (!color) {
+    color = new THREE.Color(hex);
+    SKY_VARIANT_COLORS.set(id, color);
+  }
+  return color;
+}
 const _moonDir = new THREE.Vector3();
 
 export default function EnhancedSky() {
@@ -361,6 +373,13 @@ export default function EnhancedSky() {
         targetFogColor.lerp(DAWN_FOG, morningLow * 0.3);
         targetFogColor.lerp(GOLDEN_FOG, golden * 0.25);
         targetFogColor.lerp(NIGHT_FOG, night * 0.85);
+        // An equipped sky grade leans its phase's horizon toward its colour.
+        const skyVariantId = getEquippedCosmetic('sky');
+        const skyVariant = skyVariantId ? SKY_VARIANTS[skyVariantId] : null;
+        if (skyVariantId && skyVariant) {
+            const phase = skyVariant.phase === 'dawn' ? morningLow : skyVariant.phase === 'golden' ? golden : night;
+            targetFogColor.lerp(skyVariantColor(skyVariantId, skyVariant.color), phase * skyVariant.weight);
+        }
         const slotFogNear = 40;
         const slotFogFar = 145;
         const pondFogNear = 85;
@@ -419,7 +438,7 @@ export default function EnhancedSky() {
         if (starNear?.['uOpacity']) starNear['uOpacity'].value = starAlpha;
         const starMilky = materialUniformBag(milkyMatRef.current);
         if (starMilky?.['uTime']) starMilky['uTime'].value = state.clock.elapsedTime;
-        const milkyBoost = currentBiome.id === 'midnightMist' ? 1.0 : 0.35;
+        const milkyBoost = Math.min(1, (currentBiome.id === 'midnightMist' ? 1.0 : 0.35) + (skyVariant?.starBoost ?? 0));
         if (starMilky?.['uOpacity']) starMilky['uOpacity'].value = starAlpha * milkyBoost;
 
         const dome = materialUniformBag(skyDomeMatRef.current);

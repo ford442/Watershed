@@ -8,7 +8,8 @@ Nothing here needs cross-origin isolation: no COOP / COEP (owner rule; `public/.
 
 - **One namespace in IndexedDB** (database `watershed`, object store `kv`, via idb-keyval). Every
   key the game keeps is in `STORE_KEYS`: the save (bests, PB / rival ghosts, campaign, eroded bed),
-  settings, Workshop rivers, renderer / material preference, safe-graphics badge, debug stages.
+  settings, Workshop rivers, the Journey (River Stones, unlocks, equipped cosmetics), renderer /
+  material preference, safe-graphics badge, debug stages.
   ESLint owns `localStorage` to `store.ts`; a new key is added to `STORE_KEYS` and migrates by itself.
 - **Synchronous reads.** `bootStore()` reads the whole namespace before React mounts (`index.tsx`)
   and `storeGet` serves that snapshot. `storeSet` / `storeRemove` update it at once; IndexedDB gets the
@@ -37,7 +38,8 @@ Nothing here needs cross-origin isolation: no COOP / COEP (owner rule; `public/.
 page icon, the WASM pair, the `core` pack, and the *play closure* of `assets/`: the boot path plus
 every lazy chunk reachable from it, so a first visit that only saw the menu still starts a run
 offline. `PRECACHE_OPT_IN` leaves out the opt-in GPU backends (three's node renderer, TSL materials
-and post chain, `?swe=wgsl`, native-WebGPU chores). Budget: `precacheMaxBytes` in `build-budget.json`.
+and post chain, `?swe=wgsl`, native-WebGPU chores) and the Workshop's Verify river worker (it needs
+the page's WASM pair, which is precached, but is only fetched on a Verify click). Budget: `precacheMaxBytes` in `build-budget.json`.
 
 **Runtime caches**: hashed chunks cache-first; pack manifests network-first; stamped pack files
 cache-first; textures / sounds / levels stale-while-revalidate. All match with `ignoreVary` (a module

@@ -11,7 +11,7 @@ import {
   type MapMenuEntry,
 } from '../maps/campaign';
 import type { MapRegistryId } from '../maps/registry';
-import { allowedVehiclesForMap } from '../maps/registry';
+import { playerVehiclesForMap } from '../systems/journey/vehicleAccess';
 import type { VehicleType } from '../experience/types';
 import { setVehicleChoice } from '../utils/runContext';
 import { getMapSurvivalMetadata, mapHasSurvivalFeatures } from '../maps/survivalMetadata';
@@ -72,6 +72,10 @@ interface StartMenuProps {
   onOpenWorkshop?: (seed?: LevelData | null) => void;
   /** Start fetching the Workshop chunk (hover / focus on its button). */
   onPreloadWorkshop?: () => void;
+  /** Open the Journey screen: River Stones and unlocks (#611). */
+  onOpenJourney?: () => void;
+  /** Start fetching the Journey chunk (hover / focus on its button). */
+  onPreloadJourney?: () => void;
 }
 
 /** Vehicle picks; labels are catalog keys, resolved at render. */
@@ -102,6 +106,8 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   bootReady = true,
   onOpenWorkshop,
   onPreloadWorkshop,
+  onOpenJourney,
+  onPreloadJourney,
 }) => {
   const t = useT();
   const canInstall = useCanInstall();
@@ -117,7 +123,8 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   const [vehiclePick, setVehiclePick] = useState<VehicleType | null>(null);
 
   const effectiveMapId = playMode === 'journey' ? journeyStack[0] ?? 'glacial' : selectedMapId;
-  const allowedVehicles = allowedVehiclesForMap(effectiveMapId);
+  // The Journey's "Raft on every map" (#611) widens a map that offers only the runner.
+  const allowedVehicles = playerVehiclesForMap(effectiveMapId);
   // A pick the map does not allow falls back to "River decides".
   const vehicle = vehiclePick && allowedVehicles.includes(vehiclePick) ? vehiclePick : null;
 
@@ -388,6 +395,19 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                 aria-label={t('menu.workshop.aria')}
               >
                 {t('menu.workshop')}
+              </button>
+            )}
+
+            {onOpenJourney && (
+              <button
+                type="button"
+                className="start-menu-settings-btn start-menu-journey-btn"
+                onClick={onOpenJourney}
+                onPointerEnter={onPreloadJourney}
+                onFocus={onPreloadJourney}
+                aria-label={t('menu.journey.aria')}
+              >
+                {t('menu.journey')}
               </button>
             )}
 

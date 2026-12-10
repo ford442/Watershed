@@ -20,12 +20,17 @@
  * the last run created or stepped is also left active, which is what a test
  * that drives a single run reads.
  *
- * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
+ * App code imports it in one place only: the Workshop's Verify river worker
+ * (#611 B, scripts/check-dependency-direction.mjs), which hands in the WASM it
+ * loaded itself (`options.native`) and a player river (`options.river`). The
+ * Node loader (nativeNode.ts: fs, the file's own URL) is a dynamic import taken
+ * only when no module is given, so a browser bundle never evaluates it.
  */
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PHYSICS, PLAYER_SPAWN } from '../../constants/game';
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
+import { setActiveUserRiver, userRiverMapDefinition, type UserRiver } from '../../systems/map/userRiverSession';
 import { ProceduralMapManager } from '../../systems/map/MapSystem';
 import { ChunkManager } from '../../systems/map/ChunkManager';
 import { buildSegmentFrame, authoredGapT, publishSegmentFrames } from '../../systems/map/segmentFrames';
@@ -59,7 +64,6 @@ import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } 
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
 import { enterRun, withRun } from '../core/runScope';
 import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rapierTypes';
-import { loadHeadlessNative } from './nativeNode';
 import { ObstacleWorld, SegmentWorld } from './segmentWorld';
 import { createHeadlessWater, type HeadlessWater } from './headlessWater';
 import { defaultHeadlessVehicle, type HeadlessVehicle } from './vehicle';
@@ -76,8 +80,13 @@ export interface HeadlessRunOptions {
   seed?: number;
   /** SWE budget preset (`?quality=`); the page default is medium. */
   quality?: QualityPreset;
-  /** The WASM module, when the caller already holds one. */
+  /** The WASM module, when the caller already holds one (a browser worker must: it cannot read files). */
   native?: WatershedNativeModule;
+  /**
+   * A player's river to run in place of the map's level (the Workshop's Verify river). `mapId` is
+   * then its backing map, as on the page: its id, fallback progression and default vehicle.
+   */
+  river?: UserRiver;
   /**
    * Mount the page's static obstacle colliders (the pooled rocks and logs, `ObstacleWorld`).
    * Default off: the B pin touches none, and a run through the authored centreline does not
@@ -222,9 +231,21 @@ function initRapier(): Promise<void> {
   return rapierReady;
 }
 
+/**
+ * The Node loader (nativeNode.ts), for a caller that hands no module in. Its specifier is a value,
+ * not a literal, on purpose: vite-node (vitest, `pnpm campaign`) resolves it at run time like any
+ * import, while the browser bundle (the Verify river worker, which always passes `native`) and the
+ * app's type program never pull in a module that needs fs and Node's types.
+ */
+const NODE_NATIVE_LOADER = './nativeNode';
+async function loadNodeNative(): Promise<WatershedNativeModule> {
+  const mod = (await import(/* @vite-ignore */ NODE_NATIVE_LOADER)) as { loadHeadlessNative(): Promise<WatershedNativeModule> };
+  return mod.loadHeadlessNative();
+}
+
 export async function createHeadlessRun(options: HeadlessRunOptions): Promise<HeadlessRun> {
   await initRapier();
-  const native = options.native ?? (await loadHeadlessNative());
+  const native = options.native ?? (await loadNodeNative());
   // The map's hazards are a lazy chunk; frame 0 must not race it (the page's readiness gate).
   // Loaded before the build: everything after this is synchronous, inside the run.
   await loadHazardRuntime();
@@ -238,7 +259,9 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
 
 function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: WatershedNativeModule): HeadlessRun {
   const quality = options.quality ?? 'medium';
-  const map = getMapDefinition(options.mapId);
+  const map = options.river ? userRiverMapDefinition(options.river, options.mapId) : getMapDefinition(options.mapId);
+  // The run's session resolves its map through the active river (runSession.getRunMap), as the page's does.
+  setActiveUserRiver(options.river ?? null);
   const vehicle = options.vehicle ?? defaultHeadlessVehicle(options.mapId);
   const store = runGameStore(ctx.run).hook;
   const { sim, events } = ctx;

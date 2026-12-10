@@ -64,6 +64,8 @@ export function createBlankRiver(): LevelData {
       verticalBias: -0.5,
       forwardMomentum: 1.0,
       decorations: { trees: 10, grass: 20, rocks: 5 },
+      // The finish line: the run ends here (the timeline keeps it on the last segment).
+      ...(i === 4 ? { journeyComplete: true } : {}),
     })),
     spawns: {
       start: { position: [0, -4, 10], rotation: [0, 180, 0] },

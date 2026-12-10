@@ -6,10 +6,13 @@
  *
  *   pnpm test:a11y
  *
- * Screens: the start menu (also with its INSTALL button, #597 E.3), Options (each
- * page), the pause menu and its Options, the wipeout overlay with the run results,
- * and the 390×844 touch layout. Each at 100 % and, for the start menu, Options and
- * touch layout, at 200 % UI scale (`?uiScale=2`). A serious or critical axe violation fails the run.
+ * Screens: the start menu (also with its INSTALL button, #597 E.3), the Journey
+ * screen (#611 A), Options (each page), the pause menu and its Options, the wipeout
+ * overlay with the run results, the 390×844 touch layout, and the River Workshop's
+ * timeline and schema-driven inspector, before and after a Verify river run (#611 B;
+ * scoped to those parts). Each at 100 % and, for the start menu, Journey, Options
+ * and touch layout, at 200 % UI scale (`?uiScale=2`). A serious or critical axe
+ * violation fails the run.
  *
  * Clip check: at every scale, every visible button / tab / input on the screen
  * must sit inside the viewport or inside a scroll container that can reach it
@@ -81,8 +84,8 @@ async function launch() {
 }
 
 /** Every control a player must reach, and whether it is clipped. */
-async function clippedControls(page) {
-  return page.evaluate(() => {
+async function clippedControls(page, scope = null) {
+  return page.evaluate((scopes) => {
     const out = [];
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -100,6 +103,8 @@ async function clippedControls(page) {
       return null;
     };
     for (const el of document.querySelectorAll('button, [role="tab"], [role="radio"], [role="switch"], input, select, a[href]')) {
+      // A scoped audit checks only its own controls (the Workshop's new parts, not the whole tool).
+      if (scopes && !scopes.some((sel) => el.closest(sel))) continue;
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
       if (r.width === 0 || r.height === 0 || s.visibility === 'hidden' || s.display === 'none') continue;
@@ -119,7 +124,7 @@ async function clippedControls(page) {
       }
     }
     return out;
-  });
+  }, scope);
 }
 
 const report = { url: BASE_URL, screens: [], failures: [], skipped: [] };
@@ -128,7 +133,8 @@ async function audit(page, label, { include } = {}) {
   let builder = new AxePuppeteer(page).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']);
   // The 3D canvas is not a document; the HUD and menus are.
   builder = builder.exclude('canvas');
-  if (include) builder = builder.include(include);
+  const scopes = include ? [include].flat() : null;
+  for (const sel of scopes ?? []) builder = builder.include(sel);
   // The run's history.replaceState (`&map=`) can land mid-inject on a busy
   // SwiftShader main thread ("Page/Frame is not ready"): settle and retry.
   let result;
@@ -142,7 +148,7 @@ async function audit(page, label, { include } = {}) {
     }
   }
   const bad = result.violations.filter((v) => FAIL_IMPACTS.has(v.impact));
-  const clipped = await clippedControls(page);
+  const clipped = await clippedControls(page, scopes);
   fs.mkdirSync(OUT_DIR, { recursive: true });
   await page.screenshot({ path: path.join(OUT_DIR, `${label}.png`) }).catch(() => {});
   report.screens.push({
@@ -209,6 +215,13 @@ async function menuScreens(browser, scale) {
   });
   await page.waitForSelector('.start-menu-install-btn', { timeout: 10_000 });
   await audit(page, `${tag}_start_install`);
+  // The Journey screen (#611 A): River Stones, the unlock catalog, the history; Back returns.
+  await page.evaluate(() => document.querySelector('.start-menu-journey-btn').click());
+  await page.waitForSelector('.journey-panel', { timeout: 20_000 });
+  await sleep(150);
+  await audit(page, `${tag}_journey`);
+  await page.evaluate(() => document.querySelector('.journey-close-btn').click());
+  await page.waitForSelector('.start-menu-start-btn', { timeout: 10_000 });
   // The last of the start menu's secondary buttons is Options (the Workshop's comes
   // first, INSTALL after it).
   await page.evaluate(() =>
@@ -289,6 +302,35 @@ async function touchScreens(browser, scale) {
   await page.close();
 }
 
+/** The River Workshop's timeline and schema inspector (#611 B), scoped to them, before and after Verify river. */
+async function workshopScreens(browser) {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 720 });
+  const scope = ['.ws-timeline', '.ws-inspector', '.ws-verify-status'];
+  await page.goto(`${BASE_URL}/?editor=1&${BASE_QUERY}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Blank river'), { timeout: 90_000 });
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Blank river').click());
+  await page.waitForSelector('.ws-timeline table', { timeout: 30_000 });
+  await page.waitForSelector('.ws-form', { timeout: 30_000 });
+  // Every group open: axe reads what a player can expand.
+  await page.evaluate(() => {
+    document.querySelectorAll('.ws-inspector details').forEach((d) => (d.open = true));
+    document.querySelectorAll('.ws-inspector .ws-section-toggle[aria-expanded="false"]').forEach((b) => b.click());
+  });
+  await sleep(300);
+  await audit(page, 'workshop_timeline', { include: scope });
+  try {
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Verify river')).click());
+    await page.waitForSelector('.ws-verify-status.is-done, .ws-verify-status.is-failed', { timeout: 120_000 });
+    await sleep(200);
+    await audit(page, 'workshop_verified', { include: scope });
+  } catch (err) {
+    report.skipped.push(`workshop verify: ${err.message}`);
+    console.warn(`  ⚠ workshop verify skipped: ${err.message}`);
+  }
+  await page.close();
+}
+
 async function main() {
   console.log(`a11y audit against ${BASE_URL}`);
   const browser = await launch();
@@ -301,6 +343,10 @@ async function main() {
     if (!only || only === 'inrun') {
       console.log('\n[in-run]');
       await inRunScreens(browser);
+    }
+    if (!only || only === 'workshop') {
+      console.log('\n[workshop]');
+      await workshopScreens(browser);
     }
     for (const scale of only && only !== 'touch' ? [] : [1, 1.5, 2]) {
       console.log(`\n[touch @ ${scale * 100} %]`);

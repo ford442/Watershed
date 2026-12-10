@@ -21,7 +21,7 @@ import {
   type HazardTrigger,
 } from '../../systems/hazards/hazardTypes';
 import { Section } from './inspectorControls';
-import type { UpdateField } from './BasicPropertiesSection';
+import type { UpdateField } from './HydroSection';
 
 const KIND_LABELS: Record<(typeof HAZARD_KINDS)[number], string> = {
   logJam: 'Log jam (logs + held-back water)',
@@ -64,8 +64,9 @@ const OptionalNumber: React.FC<{
   step?: number;
 }> = ({ label, field, segment, updateField, placeholder, min, max, step = 1 }) => (
   <div style={{ marginBottom: '10px' }}>
-    <label style={labelStyle}>{label}</label>
+    <label style={labelStyle} htmlFor={`ws-hz-${field}`}>{label}</label>
     <input
+      id={`ws-hz-${field}`}
       type="number"
       min={min}
       max={max}
@@ -91,8 +92,9 @@ export const HazardSection: React.FC<{ localSegment: EditorSegmentConfig; update
   return (
     <Section title="Hazard">
       <div style={{ marginBottom: '10px' }}>
-        <label style={labelStyle}>Kind</label>
+        <label style={labelStyle} htmlFor="ws-hz-kind">Kind</label>
         <select
+          id="ws-hz-kind"
           value={kind}
           onChange={(e) => updateField('hazardKind', (e.target.value || '') as EditorSegmentConfig['hazardKind'])}
           style={inputStyle}
@@ -108,8 +110,9 @@ export const HazardSection: React.FC<{ localSegment: EditorSegmentConfig; update
       {kind ? (
         <>
           <div style={{ marginBottom: '10px' }}>
-            <label style={labelStyle}>Live at launch hours (empty = always)</label>
+            <label style={labelStyle} htmlFor="ws-hz-hours">Live at launch hours (empty = always)</label>
             <input
+              id="ws-hz-hours"
               type="text"
               placeholder="e.g. 17,18,19"
               value={localSegment.hazardHours || ''}
@@ -118,8 +121,9 @@ export const HazardSection: React.FC<{ localSegment: EditorSegmentConfig; update
             />
           </div>
           <div style={{ marginBottom: '10px' }}>
-            <label style={labelStyle}>Trigger</label>
+            <label style={labelStyle} htmlFor="ws-hz-trigger">Trigger</label>
             <select
+              id="ws-hz-trigger"
               value={trigger}
               onChange={(e) => updateField('hazardTrigger', e.target.value as HazardTrigger['type'])}
               style={inputStyle}

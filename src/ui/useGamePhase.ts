@@ -71,6 +71,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   /** Heavy Physics/track mount — deferred after Start so the menu can unmount first. */
   const [worldEnabled, setWorldEnabled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The Journey screen (#611) over the start menu. */
+  const [journeyOpen, setJourneyOpen] = useState(false);
   const settingsOpenRef = useRef(settingsOpen);
   useEffect(() => {
     settingsOpenRef.current = settingsOpen;
@@ -286,7 +288,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   // Enter starts from the menu with the selected map.
   useEffect(() => {
-    if (phase !== 'menu' || workshop.open) return;
+    if (phase !== 'menu' || workshop.open || journeyOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       if (e.key === 'Enter') {
@@ -297,13 +299,15 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [bootReady, handleStart, phase, selectedMapId, workshop.open]);
+  }, [bootReady, handleStart, journeyOpen, phase, selectedMapId, workshop.open]);
 
   return {
     phase,
     worldEnabled,
     settingsOpen,
     setSettingsOpen,
+    journeyOpen,
+    setJourneyOpen,
     selectedMapId,
     activeLaunchHour,
     handleSelectMap,

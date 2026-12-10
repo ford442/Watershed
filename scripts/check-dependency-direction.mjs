@@ -22,8 +22,9 @@
  * experience/: it builds a run out of the sim, the vehicle step, the treadmill and
  * the water, so it may import any layer (and the Zustand store the sim's systems
  * still use) and is exempt from the sim rules below. The reverse is the rule: it
- * is Node-only (fs, the shipped wasm, Rapier -compat), so no module outside it —
- * app code, the sim, a component — may import it; only tests and itself.
+ * was built for Node (fs, the shipped wasm, Rapier -compat), so no module outside
+ * it — app code, the sim, a component — may import it; only tests, itself and the
+ * entries in HEADLESS_IMPORTERS (each with its reason).
  *
  * Headless sim (#556 A, #577 A.1). The gameplay step must run in Node with no React app
  * (the headless campaign), so the modules SimCore steps — everything under
@@ -191,10 +192,21 @@ for (const file of walk(srcDir)) {
 
 const relOf = (abs) => relative(root, abs).split('\\').join('/');
 
+/**
+ * App modules allowed to import the harness, and why. Each runs it off the main thread and
+ * hands it what Node would read from disk (the WASM module); nativeNode.ts stays Node-only.
+ */
+const HEADLESS_IMPORTERS = new Map([
+  [
+    'src/workshop/verify/verifyRiver.worker.ts',
+    "Verify river (#611 B): the novice pilot over the Workshop's draft in a worker, on the WASM the worker loads itself",
+  ],
+]);
+
 // The Node-only campaign harness is imported by tests alone (any layer, every edge kind).
 for (const file of walk(srcDir)) {
   const rel = relOf(file);
-  if (isExempt(rel) || rel.startsWith(HEADLESS_DIR)) continue;
+  if (isExempt(rel) || rel.startsWith(HEADLESS_DIR) || HEADLESS_IMPORTERS.has(rel)) continue;
   for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
     const spec = m[1] ?? m[2];
     if (!spec.startsWith('.')) continue;
