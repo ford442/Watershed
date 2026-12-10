@@ -14,7 +14,8 @@ import { isMapRegistryId } from '../maps/registry';
 import { buyUnlock, equipCosmetic, getLedger, subscribeLedger } from '../systems/journey/journeyStore';
 import { STONE_RULES } from '../systems/journey/stones';
 import { UNLOCKS, isCosmeticSlot, type UnlockDef, type UnlockKind } from '../systems/journey/unlocks';
-import { PADDLES, RAFT_SKINS, SKY_VARIANTS } from '../systems/journey/cosmetics';
+import { PADDLES, RAFT_SKINS } from '../systems/journey/cosmetics';
+import { SKY_VARIANTS } from '../systems/journey/skyVariants';
 import type { JourneyAwardRecord } from '../systems/journey/journeyLedger';
 
 registerEnglish(journey);
@@ -100,12 +101,17 @@ export function JourneyPanel({ onClose }: { onClose: () => void }) {
               const equipped = isCosmeticSlot(item.kind) && ledger.equipped[item.kind] === item.id;
               const short = item.cost - ledger.balance;
               const chip = swatch(item);
-              const descId = `journey-desc-${item.id.replace('.', '-')}`;
+              const slug = item.id.replace('.', '-');
+              const descId = `journey-desc-${slug}`;
+              const nameId = `journey-name-${slug}`;
+              const buyId = `journey-buy-${slug}`;
               return (
                 <li key={item.id} className={`journey-item${equipped ? ' is-equipped' : ''}`}>
                   {chip && <span className="journey-swatch" style={{ background: chip }} aria-hidden="true" />}
                   <div className="journey-item-text">
-                    <span className="journey-item-name">{name(item)}</span>
+                    <span className="journey-item-name" id={nameId}>
+                      {name(item)}
+                    </span>
                     <span className="journey-item-desc" id={descId}>
                       {t(`journey.item.${item.id}.desc` as PlainKey)}
                       {!owned && short > 0 && <> · {t('journey.short', { count: short })}</>}
@@ -117,11 +123,13 @@ export function JourneyPanel({ onClose }: { onClose: () => void }) {
                         type="button"
                         className="journey-btn journey-btn--buy"
                         disabled={short > 0}
-                        aria-label={t('journey.unlock.aria', { name: name(item), cost: t('journey.cost', { count: item.cost }) })}
+                        id={buyId}
+                        // Its own visible text first, then the item: "Unlock · 15 stones Moss hull" (WCAG 2.5.3).
+                        aria-labelledby={`${buyId} ${nameId}`}
                         aria-describedby={descId}
                         onClick={() => buy(item)}
                       >
-                        {t('journey.unlock', { cost: item.cost })}
+                        {t('journey.unlock', { cost: t('journey.cost', { count: item.cost }) })}
                       </button>
                     )}
                     {owned && isCosmeticSlot(item.kind) && !equipped && (

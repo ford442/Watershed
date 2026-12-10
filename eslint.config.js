@@ -233,7 +233,8 @@ export default tseslint.config(
   // unlock) fails silently in a game loop, and an async function handed to a
   // void callback (an event handler, useEffect) drops its rejection.
   // `projectService` reads tsconfig.json; tests are outside it and outside this block, and so is
-  // the Node-only campaign harness (src/sim/headless, typechecked by tsconfig.test.json).
+  // the Node-only campaign harness (src/sim/headless, typechecked by tsconfig.test.json) with the
+  // Verify river worker that runs it (#611 B, typechecked there too).
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: [
@@ -242,6 +243,7 @@ export default tseslint.config(
       'src/**/__mocks__/**',
       'src/testing/**',
       'src/sim/headless/**',
+      'src/workshop/verify/verifyRiver.worker.ts',
       'src/setupTests.ts',
     ],
     languageOptions: {

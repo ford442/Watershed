@@ -44,7 +44,6 @@ export const journey = {
   'journey.kind.access': 'Access',
   'journey.cost': { one: '{count} stone', other: '{count} stones' },
   'journey.unlock': 'Unlock · {cost}',
-  'journey.unlock.aria': 'Unlock {name} for {cost}',
   'journey.short': { one: 'Needs {count} more stone', other: 'Needs {count} more stones' },
   'journey.equip': 'Equip',
   'journey.equip.aria': 'Equip {name}',

@@ -42,6 +42,10 @@ import { saveRiverFile } from './saveRiverFile';
 import { selectSegments, useWorkshop, useWorkshopHistory, workshopStore } from './workshopStore';
 import { useHistoryInput } from './useHistoryInput';
 import { createBlankRiver, levelFromCampaignMap, listStartFromMaps } from './workshopTemplates';
+import { RiverTimeline } from './timeline/RiverTimeline';
+import { setSegmentValue } from './schemaForm/segmentPatch';
+import { useVerifyRiver } from './verify/useVerifyRiver';
+import { VerifyStatus } from './verify/VerifyStatus';
 
 /**
  * The editor Canvas honours the same renderer contract as the game Canvas
@@ -196,6 +200,14 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
     workshopStore.getState().updateSegment(updated.index, updates, { coalesce: `seg:${updated.index}:${keys.join(',')}` });
   }, []);
 
+  const handleFieldChange = useCallback((position: number, path: readonly string[], value: unknown) => {
+    workshopStore
+      .getState()
+      .editLevel((l) => setSegmentValue(l, position, path, value), { coalesce: `field:${position}:${path.join('.')}` });
+  }, []);
+
+  const { state: verifyState, verify } = useVerifyRiver();
+
   const handleNavigateToField = useCallback((field: string) => {
     const match = field.match(/segments\[(\d+)\]/);
     if (match) workshopStore.getState().selectSegment(parseInt(match[1], 10));
@@ -231,6 +243,14 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
     setNotice(null);
     onTestRun(river);
   }, [onTestRun, validDraft]);
+
+  const handleVerify = useCallback(() => {
+    const draft = workshopStore.getState().level;
+    const river = validDraft();
+    if (!river || !draft) return;
+    setNotice(null);
+    verify(river.level, draft);
+  }, [validDraft, verify]);
 
   const handleSave = useCallback(() => {
     const river = validDraft();
@@ -326,6 +346,15 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
         >
           ▶ Test run
         </button>
+        <button
+          type="button"
+          style={{ ...toolbarButtonStyle, ...(hasErrors || verifyState.status === 'running' ? disabledStyle : {}) }}
+          disabled={hasErrors || verifyState.status === 'running'}
+          onClick={handleVerify}
+          title="Run the river headless with the novice pilot and mark where it falls and finishes"
+        >
+          {verifyState.status === 'running' ? 'Verifying…' : '✓ Verify river'}
+        </button>
         <button type="button" style={{ ...toolbarButtonStyle, ...(hasErrors ? disabledStyle : {}) }} disabled={hasErrors} onClick={handleShare}>
           Share
         </button>
@@ -352,9 +381,10 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
           onBlur={() => store.endGesture()}
         >
           <SegmentInspector
+            level={level}
             segment={currentSegment}
-            totalSegments={segments.length}
             onChange={handleSegmentChange}
+            onFieldChange={handleFieldChange}
             onSelectSegment={(i) => store.selectSegment(i)}
             errors={validationResult.errors}
           />
@@ -424,6 +454,13 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
               <CameraMemory />
             </Canvas>
           </div>
+
+          <VerifyStatus state={verifyState} level={level} />
+          <RiverTimeline
+            level={level}
+            selectedIndex={selectedSegmentIndex}
+            verify={verifyState.status === 'done' ? { result: verifyState.result, stale: verifyState.level !== level } : null}
+          />
 
           {showErrors && (
             <div className="workshop-errors">

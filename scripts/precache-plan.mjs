@@ -36,7 +36,8 @@ export const PRECACHE_GLOBS = [
 
 /**
  * Lazy chunks left to the runtime cache, by Rollup chunk name (`[name]-[hash]`): the
- * opt-in GPU backends. A device that opts in caches them on first use. Each pattern
+ * opt-in GPU backends, and the Workshop's Verify river worker (a click away inside a
+ * screen most players never open). A device that opts in caches them on first use. Each pattern
  * must still match a chunk (`precacheTransform` warns otherwise), so a rename cannot
  * silently move a backend into the precache.
  *
@@ -46,6 +47,7 @@ export const PRECACHE_GLOBS = [
  */
 export const PRECACHE_OPT_IN = [
   /^WgslSweSim-/, // ?swe=wgsl on native WebGPU
+  /^verifyRiver\.worker-/, // the Workshop's Verify river (#611 B): the headless harness, on a click
 ];
 
 const HTML_ASSET_REF = /(?:src|href)=["']\.?\/?(assets\/[^"'?#]+)/g;

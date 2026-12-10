@@ -40,7 +40,7 @@ describe('JourneyPanel', () => {
     render(<JourneyPanel onClose={() => {}} />);
     expect(screen.getByRole('dialog', { name: 'Journey' })).toBeTruthy();
     expect(screen.getByText('0 River Stones')).toBeTruthy();
-    const birch = screen.getByRole('button', { name: 'Unlock Birch hull for 10 stones' }) as HTMLButtonElement;
+    const birch = screen.getByRole('button', { name: 'Unlock · 10 stones Birch hull' }) as HTMLButtonElement;
     expect(birch.disabled).toBe(true);
     expect(screen.getByText('Finish a map to earn your first stones.')).toBeTruthy();
   });
@@ -53,7 +53,7 @@ describe('JourneyPanel', () => {
     expect(screen.getByText(`${balance} River Stones`)).toBeTruthy();
     expect(screen.getAllByRole('listitem').some((li) => li.textContent?.includes('Meander'))).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unlock Birch hull for 10 stones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock · 10 stones Birch hull' }));
     expect(screen.getByRole('status').textContent).toBe('Unlocked Birch hull.');
     expect(getLedger().balance).toBe(balance - 10);
     expect(getEquippedCosmetic('raftSkin')).toBe('raftSkin.birch');

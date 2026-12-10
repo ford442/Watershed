@@ -1,7 +1,8 @@
 /**
- * cosmetics.ts — what each unlock looks like (#611 A). Data only: no three, no
- * React, so the sky grade can ride the entry and the raft's parts its own chunk
- * (each consumer imports the one table it reads; the rest tree-shakes away).
+ * cosmetics.ts — what the hull, paddle and prop-pack unlocks look like (#611 A).
+ * Data only: no three, no React. The sky grades, which the boot path reads, live
+ * in skyVariants.ts, so these tables load with their lazy readers (the raft, the
+ * Journey screen, the Workshop) instead of riding the entry.
  *
  * The ids are unlocks.ts's; a slot's default maps to null here (the pre-#611 look).
  */
@@ -26,27 +27,6 @@ export const PADDLES: Readonly<Record<string, PaddleLook | null>> = {
   'paddle.ash': { shaft: '#cdb88c', blade: '#b4955f' },
   'paddle.coral': { shaft: '#5c3f2c', blade: '#ff7f66' },
   'paddle.carbon': { shaft: '#24282d', blade: '#454b55' },
-};
-
-/**
- * A sky grade for one time of day: the fog / horizon colour the sky leans to in
- * that phase, and how far. Look only — the sun, the clock and everything the sim
- * reads stay as they were.
- */
-export interface SkyVariant {
-  readonly phase: 'dawn' | 'golden' | 'night';
-  readonly color: string;
-  /** Lerp weight at the phase's peak (scaled by the phase factor each frame). */
-  readonly weight: number;
-  /** Extra star / milky-way opacity at night (0 = as is). */
-  readonly starBoost: number;
-}
-
-export const SKY_VARIANTS: Readonly<Record<string, SkyVariant | null>> = {
-  'sky.natural': null,
-  'sky.pastelDawn': { phase: 'dawn', color: '#f0b3cf', weight: 0.55, starBoost: 0 },
-  'sky.emberDusk': { phase: 'golden', color: '#ff5a2e', weight: 0.5, starBoost: 0 },
-  'sky.aurora': { phase: 'night', color: '#0d4a44', weight: 0.75, starBoost: 0.5 },
 };
 
 /**

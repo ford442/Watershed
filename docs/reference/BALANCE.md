@@ -176,6 +176,25 @@ What these already say:
 - **`PHYSICS.RIVER_FLOW_FORCE` does not reach the runner**: 14 → 20 leaves every baseline
   unchanged.
 
+## The Workshop's Verify river (#611 B)
+
+The Workshop's **✓ Verify river** runs the same harness on the river being edited: `createHeadlessRun`
+takes `river` (a `UserRiver`, the edited `LevelData`) as well as a map id, and
+`src/workshop/verify/verifyRiver.worker.ts` calls `runReport` with the novice pilot in a module
+worker, on the WASM pair the page already ships (`loadWatershedNativeWithRetry`). The reply is the
+finish (or why the novice stopped), the time, and deaths by segment; the timeline's Verify row draws
+them per column and goes stale when the river changes after the run. The worker is the one page
+module allowed to import `src/sim/headless/` (`HEADLESS_IMPORTERS` in
+`scripts/check-dependency-direction.mjs`); it is lazy, about 500 kB, and not precached
+(`PRECACHE_OPT_IN`). `verifyRiver.campaign.test.ts` pins that a blank river and a reshaped one finish.
+
+## River Stones from a report (#611 A)
+
+`src/systems/journey/stones.ts` is a pure function of a run (splits, hazards survived, assists,
+daily streak), so `stonesReport.campaign.test.ts` prices a novice campaign from its `RunReport`s.
+Every unlock is cosmetic or access (skins, paddles, sky variants, Workshop prop packs, raft on every
+map): no stat changes, so the baselines do not move.
+
 ## What it does not cover yet
 
 - **The worker raft.** The harness runs the raft's main-thread physics (`?physicsWorker=0`); the
@@ -190,7 +209,7 @@ What these already say:
   runner wedged on the bank, and the pose follows. Both are water, not the runner: the lead is a
   source of SWE inflow or disturbance those two maps have and the harness does not reproduce.
 - **Wall distances in the pilot's view.** Segment frames carry the centreline, not the banks.
-- **The Workshop's Verify river and rival ghosts from the racer** (#577 F).
+- **Rival ghosts from the racer** (#577 F).
 
 ## Sweep cost
 

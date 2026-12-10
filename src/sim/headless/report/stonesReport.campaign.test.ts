@@ -54,7 +54,7 @@ describe('River Stones from run reports', () => {
       expect(award.total, map).toBeGreaterThan(0);
       ledger = applyAward(ledger, award, { map, date: '2026-12-10', finished: e.finished });
     }
-    expect(ledger.finishedMaps.sort()).toEqual(['delta', 'glacial', 'hydro', 'meander']);
+    expect([...ledger.finishedMaps].sort()).toEqual(['delta', 'glacial', 'hydro', 'meander']);
     // Spend it, cheapest first: a first campaign buys at least three cosmetics.
     let bought = 0;
     for (const item of [...UNLOCKS].filter((u) => u.cost > 0).sort((a, b) => a.cost - b.cost)) {

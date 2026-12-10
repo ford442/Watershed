@@ -1,5 +1,6 @@
 import schema from '../../formats/level.schema.json';
-import { PADDLES, PROP_PACKS, RAFT_SKINS, SKY_VARIANTS } from './cosmetics';
+import { PADDLES, PROP_PACKS, RAFT_SKINS } from './cosmetics';
+import { SKY_VARIANTS } from './skyVariants';
 import { DEFAULT_EQUIPPED, UNLOCKS, UNLOCK_IDS } from './unlocks';
 
 const TABLES = { raftSkin: RAFT_SKINS, paddle: PADDLES, sky: SKY_VARIANTS, propPack: PROP_PACKS } as const;

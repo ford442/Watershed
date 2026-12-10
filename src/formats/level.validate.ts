@@ -31,4 +31,6 @@ export interface SchemaValidateFunction {
   errors?: SchemaValidationError[] | null;
 }
 export const validate: SchemaValidateFunction = validate10;
+/** The schema `validate` was compiled from, annotations stripped (no description / title). */
+export const schema: unknown = schema11;
 export default validate;

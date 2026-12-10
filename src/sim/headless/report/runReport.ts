@@ -32,6 +32,7 @@ import { respawnHeadless } from '../respawnHeadless';
 import { getLiveAssists, getRunAssistBits, setLiveAssists } from '../../../systems/settings/accessRuntime';
 import { NO_ASSISTS, type AssistSettings } from '../../../systems/settings/access';
 import { pilotGhostJson } from './pilotGhost';
+import type { UserRiver } from '../../../systems/map/userRiverSession';
 import { applyTunables } from './tunables';
 
 /** Bump when a field changes meaning; baselines carry it. */
@@ -72,6 +73,8 @@ export interface RunSpec {
    * finish a hazard map). Absent = none, exactly as an unassisted baseline has always run.
    */
   assists?: Partial<AssistSettings>;
+  /** A player's river to run over `map` as its backing map (the Workshop's Verify river, #611 B). */
+  river?: UserRiver;
 }
 
 type SpecDefaults = Required<Pick<RunSpec, 'seedIndex' | 'launchHour' | 'conditions' | 'quality' | 'obstacleColliders' | 'maxDeaths' | 'maxFrames' | 'stallSec'>>;
@@ -194,6 +197,7 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
       obstacleColliders: cfg.obstacleColliders,
       vehicle: cfg.vehicle,
       native,
+      ...(spec.river ? { river: spec.river } : {}),
     });
     const report = drive(run, cfg, overrides);
     if (spec.exportGhost) {

@@ -40,7 +40,6 @@ export const esJourney = {
   "journey.kind.access": "Acceso",
   "journey.cost": {"one": "{count} piedra", "many": "{count} piedras", "other": "{count} piedras"},
   "journey.unlock": "Desbloquear · {cost}",
-  "journey.unlock.aria": "Desbloquear {name} por {cost}",
   "journey.short": {"one": "Falta {count} piedra", "many": "Faltan {count} piedras", "other": "Faltan {count} piedras"},
   "journey.equip": "Equipar",
   "journey.equip.aria": "Equipar {name}",

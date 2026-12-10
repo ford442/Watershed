@@ -56,6 +56,7 @@ src/
 ├── ui/                          # useGamePhase (menu / playing / paused, map pick) + MenuShell (loader, menus, options)
 ├── harness/                     # Dev / test only, lazy behind their flags: dev toggles + overlays, ?replay= / ?river= autostart, the ?screenshot=1 harness API
 ├── workshop/                    # River Workshop (lazy chunk, StartMenu → RIVER WORKSHOP; ?editor=1 opens it at boot): workshopStore (zustand + zundo undo/redo, LevelData as truth), editorSegments, inspector / biome / path / validation panels
+│                                #   timeline/ (segments × biome / hazards / weather / gameplay / verify, drag-reorder), schemaForm/ (inspector fields derived from level.schema.json), verify/ (Verify river: headless novice in a worker, #611 B)
 ├── i18n/                        # ★ t() / useT() over typed catalogs (#566): en/*.ts is the key source (entry), locales/<id>.json lazy; format.ts on Intl. ESLint bans JSX literals in components/ + ui/
 ├── config/queryFlags.ts         # ★ The only reader of the query string (queryFlags / queryParam / editQuery); ESLint bans location.search elsewhere
 ├── platform/                    # Installable offline shell (#597 E): sw.ts (the service worker → build/sw.js), swRoutes / swPolicy (pure), lazy registration + update notice (startPlatform → serviceWorker), installPrompt (Start menu INSTALL)
@@ -105,6 +106,7 @@ src/
 │   ├── biome/BiomeSystem.tsx    # Biome look only: per-provider store (useBiomeStore / useBiomeSelector / useBiomeId / useBiomeTimeOfDay) + useBiomeSetters
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
 │   ├── gameplay/                # ★ GameplayProfile per segment (flow cap, surface, cold, wind) — gameplay never reads a palette (#521 B)
+│   ├── journey/                 # River Stones + unlocks (#611 A): stones.ts (pure: run → stones), journeyLedger (STORE_KEYS.journey), cosmetics / skyVariants, cosmeticsRuntime; cosmetic or access only, never stats
 │   ├── lod/LODManager.tsx       # LOD budgets + adaptive quality (render scale, then preset)
 │   ├── lumber/trestleSpan.ts    # Breakable trestle deck (forecast + hydroEvents)
 │   ├── water/SplashSystem.tsx   # Splash particles + SWE disturbance
@@ -410,6 +412,10 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/systems/map/MapSystem.ts` | Chunk interfaces, JSON maps, spawn calc |
 | `src/maps/registry.ts` | Active map switch point |
 | `src/workshop/Workshop.tsx` / `workshopStore.ts` | River Workshop (player river editor): one lazy chunk (`workshopMaxBytes`), undo/redo store |
+| `src/workshop/timeline/RiverTimeline.tsx` / `timelineOps.ts` | Workshop timeline: one column per segment, rows per track, pointer drag + Alt+Arrow reorder; ops remap hazards / hydro events / checkpoints / respawn on move, add, duplicate, delete |
+| `src/workshop/schemaForm/` | Inspector fields generated from `level.schema.json` (the precompiled validator exports its schema; `scripts/compile-validators.mjs`), errors mapped per field |
+| `src/workshop/verify/verifyRiver.worker.ts` | Verify river: `runReport` (novice) on the edited river in a lazy, non-precached worker — the one page module that imports `sim/headless/` |
+| `src/systems/journey/stones.ts` / `unlocks.ts` | River Stones per run (splits, hazards survived, no assists, daily streak) and the unlock catalog; the Journey screen is `src/ui/JourneyPanel.tsx` |
 | `src/systems/map/riverShare.ts` | `#river=` share link + `.wsriver` v2 (deflate) envelope; lazy (fflate) |
 | `src/systems/persistence/store.ts` | Saved data: one IndexedDB namespace (`STORE_KEYS`), sync reads from the boot snapshot, one-time migration from `localStorage`, fallback to it |
 | `src/platform/sw.ts` / `scripts/precache-plan.mjs` | Service worker (Workbox, `injectManifest`) and what it precaches: the boot path + every lazy chunk a default player reaches, not the opt-in GPU backends (`precacheMaxBytes`) |

@@ -18,7 +18,7 @@ import {
 } from '../materials/sky/createSkyMaterials';
 import { materialUniformBag } from '../materials/dual/materialUniformBag';
 import { sinHash } from '../math/hash';
-import { SKY_VARIANTS } from '../systems/journey/cosmetics';
+import { SKY_VARIANTS } from '../systems/journey/skyVariants';
 import { getEquippedCosmetic } from '../systems/journey/cosmeticsRuntime';
 
 interface SkyProfile {

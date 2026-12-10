@@ -86,7 +86,13 @@ describe('one watershed_native per session', () => {
       .filter((f) => /\bloadWatershedNative(?:WithRetry)?\s*\(/.test(f.code))
       .map((f) => f.rel)
       .sort();
-    expect(loaderUsers).toEqual(['sim/workerWasm.ts', 'systems/water/wasmLoader.ts']);
+    expect(loaderUsers).toEqual([
+      'sim/workerWasm.ts',
+      'systems/water/wasmLoader.ts',
+      // No session's instance: the Workshop's Verify river (#611 B) runs the headless harness in a
+      // worker of its own, made on a click and terminated with its answer, like the Node harness.
+      'workshop/verify/verifyRiver.worker.ts',
+    ]);
   });
 
   it('the sim worker graph holds the particle and chore kernels it now runs', () => {
