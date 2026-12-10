@@ -62,11 +62,11 @@ describe('precache plan (#597 E.2)', () => {
   it("names each opt-in backend by the chunk names Rollup gives them", () => {
     const optIn = PRECACHE_OPT_IN as RegExp[];
     const hits = (name: string) => optIn.some((re) => re.test(name));
-    for (const name of ['WgslSweSim-D5iT1kEz.js']) {
+    for (const name of ['WgslSweSim-D5iT1kEz.js', 'DirectorStage-Dqf6nacj.js', 'traceSession-C0bp5kNa.js']) {
       expect(hits(name), name).toBe(true);
     }
     // The node renderer is the default boot since #609: precached, never opt-in.
-    for (const name of ['three.webgpu-DIy9_2E_.js', 'three.tsl-Cto5qa2E.js', 'WaterNodeMaterial-6VHAtJ2i.js', 'VfxNodeMaterials-CMkqKPwF.js', 'nodePostPipeline-DJFS_YRy.js', 'webgpuDispatch-wXZsAL2E.js', 'index-26wyfLi-.js', 'vendor-three-hlkcYtsR.js', 'WaterReflection-BjSZ3fYj.js', 'Workshop-BeGY1OxJ.js', 'KTX2Loader-D6UeGq7G.js', 'basis_transcoder-VXdx5NbI.wasm']) {
+    for (const name of ['three.webgpu-DIy9_2E_.js', 'three.tsl-Cto5qa2E.js', 'WaterNodeMaterial-6VHAtJ2i.js', 'VfxNodeMaterials-CMkqKPwF.js', 'nodePostPipeline-DJFS_YRy.js', 'webgpuDispatch-wXZsAL2E.js', 'index-26wyfLi-.js', 'vendor-three-hlkcYtsR.js', 'WaterReflection-BjSZ3fYj.js', 'Workshop-BeGY1OxJ.js', 'screenshotApi-BhwVloug.js', 'RunResultsPanel-CL2b1fQe.js', 'traceControl-Bbli8gal.js', 'reactiveMix-BujoeTH0.js', 'KTX2Loader-D6UeGq7G.js', 'basis_transcoder-VXdx5NbI.wasm']) {
       expect(hits(name), name).toBe(false);
     }
   });

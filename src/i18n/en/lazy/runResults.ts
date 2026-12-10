@@ -26,6 +26,8 @@ export const runResults = {
   'results.copySplits': 'COPY SPLITS',
   'results.copied': 'COPIED!',
   'results.copyLink': 'COPY LINK',
+  'results.director': 'DIRECTOR',
+  'results.directorTitle': 'Replay this run through cinematic cameras and export an MP4',
   'results.linkCopied': 'LINK COPIED!',
   'results.copyLinkTitle': 'Link races this ghost at the same hour — host the exported file next to the game',
 

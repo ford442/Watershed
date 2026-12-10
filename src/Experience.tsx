@@ -3,7 +3,6 @@ import { Suspense, useEffect } from 'react';
 import { BiomeProvider, BiomeTransition } from './systems/biome/BiomeSystem';
 import { LODProvider, PerformanceMonitor } from './systems/lod/LODManager';
 import { SunPositionProvider } from './systems/lighting/SunPositionSystem';
-import PerfCheckpointMonitor from './debug/PerfCheckpointMonitor';
 import FrameWorkTimer from './rendering/FrameWorkTimer';
 import RendererDiagnosticsMonitor from './rendering/RendererDiagnosticsMonitor';
 import BootAssetPreloader from './components/BootAssetPreloader';
@@ -26,6 +25,8 @@ import { queryFlags } from './config/queryFlags';
 
 // `?debug=1` only: stats.js stays out of the boot path.
 const DebugStats = lazyComponent(() => import('./harness/DebugStats')).Component;
+// The DebugPanel's renderer / heap sampler: `?debug=1` only, so not in the entry.
+const PerfCheckpointMonitor = lazyComponent(() => import('./debug/PerfCheckpointMonitor')).Component;
 
 export type { ExperienceProps, InnerExperienceProps, VehicleType, RendererPreference };
 
@@ -94,7 +95,11 @@ export default function Experience({
               <ShaderWarmup worldEnabled={worldEnabled} />
               <PerformanceMonitor visible={import.meta.env.DEV} />
               <RendererDiagnosticsMonitor preference={rendererPreference} />
-              {debug.debugEnabled && <PerfCheckpointMonitor />}
+              {debug.debugEnabled && (
+                <Suspense fallback={null}>
+                  <PerfCheckpointMonitor />
+                </Suspense>
+              )}
             </SunPositionProvider>
           </BiomeProvider>
         </LODProvider>

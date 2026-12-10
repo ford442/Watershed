@@ -538,7 +538,9 @@ The job is **required** (#518 C). A best-effort shot over threshold is informati
 
 ### CI determinism smoke (`determinism` job, required)
 
-The scripted keyboard and gamepad input smokes, the replay smoke and the WGSL twin parity run in their own required job (they used to ride in the soft visual-smoke job and had never blocked a merge). Gameplay runs on sim time, so two runs of one script, or two replays of one ghost, give identical splits on any runner under any load: locally, `INPUT_SMOKE_RUNS=5 pnpm test:input-smoke` and `REPLAY_SMOKE_REPLAYS=5 pnpm test:replay-smoke` agree with a CPU hog running alongside.
+The scripted keyboard and gamepad input smokes, the replay smoke, the Director export smoke and the WGSL twin parity run in their own required job (they used to ride in the soft visual-smoke job and had never blocked a merge). Gameplay runs on sim time, so two runs of one script, or two replays of one ghost, give identical splits on any runner under any load: locally, `INPUT_SMOKE_RUNS=5 pnpm test:input-smoke` and `REPLAY_SMOKE_REPLAYS=5 pnpm test:replay-smoke` agree with a CPU hog running alongside.
+
+The Director export smoke (`pnpm test:director-smoke`) records that run, replays it to the segment-3 split (N frames), then exports the same ghost through `?director=` with `directorFrames=N`: the export's splits and SWE checksums at frame N must equal the replay's, and the MP4 must play at 1920×1080 for N/60 s, with an audio track wherever the browser has `AudioEncoder`. See [`DIRECTOR.md`](./DIRECTOR.md).
 
 #### One-command baseline refresh
 

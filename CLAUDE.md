@@ -54,7 +54,8 @@ src/
 ├── App.tsx                      # Composition only (#521 C): boot → MenuShell → Experience
 ├── boot/                        # useRendererBoot (probe, envelope, crash guard, quality clamps) + RendererBoot (Canvas)
 ├── ui/                          # useGamePhase (menu / playing / paused, map pick) + MenuShell (loader, menus, options)
-├── harness/                     # Dev / test only, lazy behind their flags: dev toggles + overlays, ?replay= / ?river= autostart, the ?screenshot=1 harness API
+├── harness/                     # Dev / test only, lazy behind their flags: dev toggles + overlays, ?replay= / ?river= autostart, the ?screenshot=1 harness API (which also starts Director mode)
+├── director/                    # Director mode (lazy, off the precache): `?director=<ghost>` replays a run from cinematic cameras (chase / drone / water / flyby / auto / rails) and exports a 1080p60 MP4 (WebCodecs + mediabunny, OfflineAudioContext soundtrack) — docs/reference/DIRECTOR.md
 ├── workshop/                    # River Workshop (lazy chunk, StartMenu → RIVER WORKSHOP; ?editor=1 opens it at boot): workshopStore (zustand + zundo undo/redo, LevelData as truth), editorSegments, inspector / biome / path / validation panels
 │                                #   timeline/ (segments × biome / hazards / weather / gameplay / verify, drag-reorder), schemaForm/ (inspector fields derived from level.schema.json), verify/ (Verify river: headless novice in a worker, #611 B)
 ├── i18n/                        # ★ t() / useT() over typed catalogs (#566): en/*.ts is the key source (entry), locales/<id>.json lazy; format.ts on Intl. ESLint bans JSX literals in components/ + ui/
@@ -328,6 +329,7 @@ pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm previ
 pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic (needs `pnpm preview`)
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
 pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice: identical splits + SWE checksums (needs `pnpm preview`)
+pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)
 pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless Chromium WebGPU)
 pnpm test:particle-compute        # GPU particle kernel on WebGPU + the WebGL2 node backend vs its CPU reference, every particle material drawn (headless Chromium)
 pnpm test:visual-smoke:glsl       # the same gate on the `?material=glsl` escape hatch (needs `pnpm preview`)
@@ -416,6 +418,7 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/workshop/schemaForm/` | Inspector fields generated from `level.schema.json` (the precompiled validator exports its schema; `scripts/compile-validators.mjs`), errors mapped per field |
 | `src/workshop/verify/verifyRiver.worker.ts` | Verify river: `runReport` (novice) on the edited river in a lazy, non-precached worker — the one page module that imports `sim/headless/` |
 | `src/systems/journey/stones.ts` / `unlocks.ts` | River Stones per run (splits, hazards survived, no assists, daily streak) and the unlock catalog; the Journey screen is `src/ui/JourneyPanel.tsx` |
+| `src/director/DirectorStage.tsx` / `exportRun.ts` | Director mode: the stage on the R3F frame loop (camera lent for the render, restored bit for bit — `cameraSwap.ts`), the offline 60 Hz export loop; `docs/reference/DIRECTOR.md` |
 | `src/systems/map/riverShare.ts` | `#river=` share link + `.wsriver` v2 (deflate) envelope; lazy (fflate) |
 | `src/systems/persistence/store.ts` | Saved data: one IndexedDB namespace (`STORE_KEYS`), sync reads from the boot snapshot, one-time migration from `localStorage`, fallback to it |
 | `src/platform/sw.ts` / `scripts/precache-plan.mjs` | Service worker (Workbox, `injectManifest`) and what it precaches: the boot path + every lazy chunk a default player reaches, not the opt-in GPU backends (`precacheMaxBytes`) |

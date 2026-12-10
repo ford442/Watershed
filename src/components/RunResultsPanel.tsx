@@ -21,8 +21,11 @@ import { getLastFinishSummary } from '../systems/ghost/runFinish';
 import {
   buildGhostShareUrl,
   downloadGhostFile,
+  exportGhostToJson,
   ghostShareFilename,
 } from '../systems/ghost/ghostExport';
+import { flushStore, storeSet } from '../systems/persistence/store';
+import { DIRECTOR_SAVED_GHOST } from '../input/scriptedRun';
 import { formatRaceTimeMs } from '../systems/ghost/raceTimeFormat';
 import type { RunSplitEntry } from '../systems/ghost/ghostCodec';
 import {
@@ -168,6 +171,15 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
 
   if (thisRunSplits.length === 0) return null;
 
+  // Enough to `?replay=` the run on its own river.
+  const runMeta = () => ({
+    seed: getProceduralBaseSeed(),
+    vehicle: useGameStore.getState().vehicleType,
+    conditions: getActiveConditions(),
+    hazards: getRecordedHazardLog(),
+    assists,
+  });
+
   const handleExport = () => {
     const payload = getCurrentGhostPayload();
     if (!payload) return;
@@ -179,15 +191,27 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
       thisRunSplits,
       ghostShareFilename(mapId, thisFairness.launchHour),
       thisFairness,
-      // Enough to `?replay=` the run on its own river.
-      {
-        seed: getProceduralBaseSeed(),
-        vehicle: useGameStore.getState().vehicleType,
-        conditions: getActiveConditions(),
-        hazards: getRecordedHazardLog(),
-        assists,
-      },
+      runMeta(),
     );
+  };
+
+  // Director mode replays this run on a page of its own (`?director=saved`; the ghost
+  // names its river), so the ghost is handed over through the device store, flushed
+  // before the navigation. A browser without WebCodecs still previews the cameras
+  // there; the Director page feature-detects the export (director/support.ts).
+  const handleDirector = () => {
+    const payload = getCurrentGhostPayload();
+    if (!payload) return;
+    const json = exportGhostToJson(
+      mapId,
+      thisRunTimeMs ?? getGhostElapsedMs(),
+      payload,
+      thisRunSplits,
+      thisFairness,
+      runMeta(),
+    );
+    storeSet('watershed.director.ghost', json);
+    void flushStore().then(() => window.location.assign(`${window.location.pathname}?director=${DIRECTOR_SAVED_GHOST}`));
   };
 
   const handleCopyLink = () => {
@@ -300,6 +324,14 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
         </button>
         <button type="button" className="run-results-panel__action-btn" onClick={handleCopySplits}>
           {copyStatus === 'copied' ? t('results.copied') : t('results.copySplits')}
+        </button>
+        <button
+          type="button"
+          className="run-results-panel__action-btn"
+          onClick={handleDirector}
+          title={t('results.directorTitle')}
+        >
+          {t('results.director')}
         </button>
         <button
           type="button"

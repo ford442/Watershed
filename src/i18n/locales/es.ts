@@ -299,6 +299,8 @@ export const es = {
   "pause.yesLabel": "Sí, reiniciar",
   "results.copied": "¡COPIADO!",
   "results.copyLink": "COPIAR ENLACE",
+  "results.director": "DIRECTOR",
+  "results.directorTitle": "Repite el recorrido con cámaras de cine y expórtalo en MP4",
   "results.copyLinkTitle": "El enlace compite con este fantasma a la misma hora: aloja el archivo exportado junto al juego",
   "results.copySplits": "COPIAR PARCIALES",
   "results.differentRiver": "{label} bajó otro río",

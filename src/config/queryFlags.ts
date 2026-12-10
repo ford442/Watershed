@@ -45,7 +45,7 @@ export interface QueryFlags {
   readonly particles: string | null;
   /** `?no-pointer-lock` — harness: never lock the pointer, skip the loader. */
   readonly noPointerLock: boolean;
-  /** `?screenshot=1` — harness capture. */
+  /** `?screenshot=1` — harness capture (also on a `?director=` page, which steps the run through it). */
   readonly screenshot: boolean;
   /** `?physicsDebug=1|true` — Rapier collider draw from boot. */
   readonly physicsDebug: boolean;
@@ -141,7 +141,7 @@ export function parseQueryFlags(search: string): QueryFlags {
     simWorker: p.get('simWorker'),
     particles: p.get('particles'),
     noPointerLock: presence(p, 'no-pointer-lock'),
-    screenshot,
+    screenshot: screenshot || p.has('director'),
     physicsDebug,
     wireframe: isOnValue(p.get('wireframe')),
     editor: p.get('editor') === '1',
