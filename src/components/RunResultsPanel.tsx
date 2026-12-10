@@ -9,7 +9,7 @@
  * partial splits and the untouched, still-current PB for comparison.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { getActiveMapId, getActiveRunKey, getProceduralBaseSeed } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
 import { getActiveConditions } from '../systems/journey/runSession';
@@ -39,9 +39,28 @@ import type { TFunction } from '../i18n/i18n';
 import { formatFixed, formatLaunchHour } from '../i18n/format';
 import { registerEnglish } from '../i18n/i18n';
 import { runResults } from '../i18n/en/lazy/runResults';
+import { getRunAward, subscribeRunAward } from '../systems/journey/awardRun';
+import { currentStoneRunSeq } from '../systems/journey/finishStones';
 
 // This chunk's English rides with it, not the entry (#566).
 registerEnglish(runResults);
+
+/** The River Stones this finish banked (#611); nothing until the award lands, or for a run that earns none. */
+function RunStonesLine() {
+  const t = useT();
+  const [seq] = useState(currentStoneRunSeq);
+  const banked = useSyncExternalStore(subscribeRunAward, () => getRunAward(seq), () => null);
+  if (!banked || banked.award.total <= 0) return null;
+  return (
+    <div className="run-results-panel__stones" data-testid="results-stones" role="status">
+      <span className="run-results-panel__stones-gain">
+        <span aria-hidden="true">◆ </span>
+        {t('results.stones', { count: banked.award.total })}
+      </span>
+      <span className="run-results-panel__stones-balance">{t('results.stonesBalance', { count: banked.balance })}</span>
+    </div>
+  );
+}
 
 interface RunResultsPanelProps {
   outcome: 'complete' | 'wipeout';
@@ -233,6 +252,8 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
           quality: thisFairness.qualityPreset ?? '',
         })}
       </div>
+
+      {outcome === 'complete' && <RunStonesLine />}
 
       {assists !== 0 && (
         <div className="run-results-panel__assisted" data-testid="results-assisted">

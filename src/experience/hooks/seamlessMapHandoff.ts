@@ -7,6 +7,8 @@ import type { BiomeId } from '../../configs/biomes';
 import type { TrackManagerRef } from '../../components/TrackManager';
 import { useGameStore } from '../../systems/GameState';
 import { commitTimedFinish } from '../../systems/ghost/runFinish';
+import { getRecordedSplits } from '../../systems/ghost/SplitRecorder';
+import { queueFinishStones } from '../../systems/journey/finishStones';
 import { getActiveRunKey } from '../../utils/runContext';
 import type { MapRegistryId } from '../../maps/registry';
 import { getJourneyCompletionDecision, syncMapUrl } from '../../maps/campaign';
@@ -35,7 +37,7 @@ export function performSeamlessMapHandoff(
       // Commit the timed PB synchronously, before the Zustand flip below —
       // any component reading isJourneyComplete=true must see the final
       // getRunBest() already, not a stale pre-commit value.
-      commitTimedFinish(getActiveRunKey(fromMapId));
+      commitTimedFinish(getActiveRunKey(fromMapId), fromMapId);
       useGameStore.getState().setJourneyComplete();
     }
     return false;
@@ -71,6 +73,8 @@ export function performSeamlessMapHandoff(
   }
 
   seamlessHandoffRef.current = true;
+  // The map just left was finished: its stones bank now; the journey's last map banks at its commit.
+  queueFinishStones(fromMapId, getRecordedSplits());
 
   const score = useGameStore.getState().score;
   advanceRunSessionMap(nextMapId, { score, segmentIndex: plan.nextMapStartIndex });

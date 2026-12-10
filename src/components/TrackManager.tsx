@@ -354,7 +354,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
         } else if (!seamlessJourneyRef.current) {
           // Commit the timed PB before the Zustand flip below — see the
           // matching comment in useExperienceWorld.performSeamlessMapHandoff.
-          commitTimedFinish(getActiveRunKey(activeMapIdRef.current));
+          commitTimedFinish(getActiveRunKey(activeMapIdRef.current), activeMapIdRef.current);
           useGameStore.getState().setJourneyComplete();
         }
       }

@@ -8,6 +8,7 @@
  */
 
 import type { LocaleCatalog } from '../i18n';
+import { frJourney } from './fr.journey';
 
 export const fr = {
   "biome.canyonAutumn": "CANYON EN AUTOMNE",
@@ -522,4 +523,9 @@ export const fr = {
   "settings.hold.toggle": "Basculer",
   "settings.page.access": "Accessibilité",
   "settings.page.assist": "Assistance",
+  "menu.journey": "PÉRIPLE",
+  "menu.journey.aria": "Ouvrir le Périple : Pierres de rivière et déblocages",
+  "results.stones": {"one": "+{count} Pierre de rivière", "many": "+{count} Pierres de rivière", "other": "+{count} Pierres de rivière"},
+  "results.stonesBalance": "Solde du Périple : {count}",
+  ...frJourney,
 } as const satisfies LocaleCatalog;

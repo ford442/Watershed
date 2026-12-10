@@ -5,6 +5,7 @@
  */
 import type { captions } from './en/lazy/captions';
 import type { hazards } from './en/lazy/hazards';
+import type { journey } from './en/lazy/journey';
 import type { pauseMenu } from './en/lazy/pauseMenu';
 import type { platform } from './en/lazy/platform';
 import type { runResults } from './en/lazy/runResults';
@@ -15,6 +16,7 @@ import type { userRivers } from './en/lazy/userRivers';
 
 export type LazyEnglish = typeof captions &
   typeof hazards &
+  typeof journey &
   typeof pauseMenu &
   typeof platform &
   typeof runResults &

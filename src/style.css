@@ -14,6 +14,7 @@
 @import './styles/run-results.css';
 @import './styles/access.css';
 @import './styles/platform.css';
+@import './styles/journey.css';
 
 /* ---- River Workshop (src/workshop/, lazy) ------------------------------- */
 .workshop-root {

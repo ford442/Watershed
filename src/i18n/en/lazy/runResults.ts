@@ -29,6 +29,10 @@ export const runResults = {
   'results.linkCopied': 'LINK COPIED!',
   'results.copyLinkTitle': 'Link races this ghost at the same hour — host the exported file next to the game',
 
+  // --- River Stones (#611) ---
+  'results.stones': { one: '+{count} River Stone', other: '+{count} River Stones' },
+  'results.stonesBalance': 'Journey balance: {count}',
+
   // --- Access (#558) ---
   'results.assisted': "Assisted run — kept out of ghost and Daily River comparisons",
 } as const;

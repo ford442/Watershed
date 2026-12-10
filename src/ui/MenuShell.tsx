@@ -26,6 +26,9 @@ const TouchControls = TouchControlsChunk.Component;
 // (`workshopMaxBytes` in build-budget.json). Its editor Canvas and drei controls never ride the entry.
 const WorkshopChunk = lazyComponent(() => import('../workshop/Workshop'));
 const Workshop = WorkshopChunk.Component;
+// The Journey screen (#611): River Stones and unlocks, with the ledger's rules in its chunk.
+const JourneyPanelChunk = lazyComponent(() => import('./JourneyPanel'));
+const JourneyPanel = JourneyPanelChunk.Component;
 export function preloadOverlays() {
   PauseMenuChunk.preload();
   SettingsPanelChunk.preload();
@@ -64,10 +67,11 @@ interface MenuShellProps {
 }
 
 export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, bootReady }: MenuShellProps) {
-  const { phase, settingsOpen, setSettingsOpen, worldEnabled, workshop } = game;
+  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, worldEnabled, workshop } = game;
   const t = useT();
   if (!overlaysEnabled) return null;
   const workshopOpen = workshop.open && phase === 'menu';
+  const journeyShown = journeyOpen && phase === 'menu' && !settingsOpen && !workshopOpen;
   return (
     <>
       {/* Asset loading overlay */}
@@ -76,7 +80,7 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
       )}
 
       {/* Goal 4: Start Menu — shown before first run */}
-      {phase === 'menu' && !settingsOpen && !workshopOpen && (
+      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && (
         <StartMenu
           onStart={game.handleStart}
           selectedMapId={game.selectedMapId}
@@ -84,8 +88,18 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           onOpenOptions={() => setSettingsOpen(true)}
           onOpenWorkshop={game.openWorkshop}
           onPreloadWorkshop={WorkshopChunk.preload}
+          onOpenJourney={() => setJourneyOpen(true)}
+          onPreloadJourney={JourneyPanelChunk.preload}
           bootReady={bootReady}
         />
+      )}
+      {/* Journey — River Stones and unlocks (#611), in the start menu's place */}
+      {journeyShown && (
+        <div className="settings-panel-overlay journey-overlay">
+          <React.Suspense fallback={null}>
+            <JourneyPanel onClose={() => setJourneyOpen(false)} />
+          </React.Suspense>
+        </div>
       )}
       {/* River Workshop — over the idle menu scene, on its own Canvas */}
       {workshopOpen && (
