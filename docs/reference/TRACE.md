@@ -26,7 +26,7 @@ exporter are lazy chunks, and a worker loads its side only on `TRACE_CONNECT`.
 | `main: warmup` | `shader-warmup` (the async compile) |
 | `main: assets` | `parse-glb` (a pack's GLTF decode; the sim worker's `PARSE_GLB` when #536 B moves it) |
 | `main: longtask` | `longtask` entries (Chromium) |
-| `sim worker` | One span per command: `STEP`, `BUILD_TILE`, `SCROLL`, `FORCES`, `CHORES`, `PARTICLES_*`, … |
+| `sim worker` | One span per command: `STEP`, `BUILD_TILE`, `SCROLL`, `FORCES`, `CHORES`, … |
 | `rapier worker` | `STEP` and its `world.step` (raft runs with the physics worker) |
 | counters | `gpu frame ms` (`gpuTimer.ts`, resolved 2–4 frames late), `js heap MB` (Chromium; a drop is a GC — a page cannot observe GC events, only DevTools can), `renderer draw calls` (the whole frame's draws, every pass, from `frameRenderInfo.ts`; `drawCalls` on the node renderer; gated as a raw count by `pnpm test:perf-trace`, #595 B.3) |
 

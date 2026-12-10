@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { buildTreeGeometry, TREE_SPECIES_LOOK, type TreeSpecies } from './TreeAssets';
 import { createTreeSurfaceMaterial, updateTreeSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { WATER_LEVEL } from '../../constants/game';
 import { isAutumnLike } from '../../configs/biomes';
 import type { TreePlacement, VegetationProps } from './types';
@@ -51,7 +50,7 @@ function createTreeMaterial(species: TreeSpecies, season: PaletteSeason): THREE.
     metalness: 0,
     vertexColors: true,
   });
-  return createTreeSurfaceMaterial(resolveMaterialBackend().backend, material, {
+  return createTreeSurfaceMaterial(material, {
     windStrength: look.swayAmount * 1.6,
     windSpeed: 1.35,
     sssColor: SSS_TINTS[season],

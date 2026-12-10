@@ -7,51 +7,47 @@
  * ref with zero commits. The frame loop's distance write notifies the store only
  * when the whole metre changes.
  */
-import React, { Profiler, forwardRef, useImperativeHandle } from 'react';
+import React, { Profiler } from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
-import type * as THREE from 'three';
 import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   frames: [] as ((state: unknown, delta: number) => void)[],
-  material: null as { opacity: number } | null,
+  /** The spray's last `step(renderer, delta, count, fade)` call. */
+  fade: -1,
 }));
 
 vi.mock('@react-three/fiber', () => ({
   useFrame: (cb: (state: unknown, delta: number) => void) => {
     h.frames.push(cb);
   },
-  // No compute-capable renderer: the hosts take their CPU / native path (#595).
-  useThree: (selector: (state: { gl: object }) => unknown) => selector({ gl: {} }),
 }));
+
+// A compute-capable renderer double: the spray's per-frame step is what is observed (#595).
+vi.mock('../../rendering/compute/useParticleGpu', () => {
+  const gpu = {
+    renderer: {},
+    recipes: {
+      createWaterfallSpray: () => ({
+        mesh: {},
+        step: (_renderer: unknown, _delta: number, _count: number, fade: number) => {
+          h.fade = fade;
+        },
+        dispose: () => {},
+      }),
+    },
+  };
+  return { useParticleGpu: () => gpu };
+});
 
 vi.mock('../../systems/lod/LODManager', () => ({
   useLOD: () => ({ config: { particleDensity: 1, maxParticles: 500 } }),
 }));
 
-vi.mock('../../sim/nativeOwner', () => ({
-  resolveNativeOwner: () => Promise.resolve({ kind: 'none' }),
-}));
-
 // The spray light rides a DOM <group> here; the pool is not under test.
 vi.mock('../../rendering/sceneLightPool', () => ({ usePooledPointLights: () => [] }));
-
-vi.mock('../../rendering/instancing/NonEmptyInstancedMesh', () => ({
-  NonEmptyInstancedMesh: forwardRef(function FakeMesh(
-    { args }: { args: [unknown, THREE.Material, number] },
-    ref: React.Ref<unknown>,
-  ) {
-    h.material = args[1];
-    useImperativeHandle(ref, () => ({
-      material: args[1],
-      setMatrixAt: () => {},
-      instanceMatrix: { needsUpdate: false },
-    }));
-    return null;
-  }),
-}));
 
 import WaterfallParticles from '../Environment/WaterfallParticles';
 import { useGameStore } from '../../systems/GameState';
@@ -90,11 +86,11 @@ describe('segment particle inputs are refs, not React state (#574 E.3)', () => {
 
     // Standing still: the spray fades out (0.5 / s).
     frames(150);
-    expect(h.material!.opacity).toBeCloseTo(0, 5);
+    expect(h.fade).toBeCloseTo(0, 5);
     // Moving: it fades back in, read from the ref inside useFrame.
     velocity.current = 12;
     frames(60);
-    expect(h.material!.opacity).toBeCloseTo(0.6, 5);
+    expect(h.fade).toBeCloseTo(1, 5);
     velocity.current = 25;
     frames(60);
 

@@ -77,7 +77,7 @@ const addBarkRidges = (geometry: THREE.BufferGeometry, amplitude = 0.035, ridges
   return geometry;
 };
 
-// Bakes per-vertex wind sway strength + a foliage mask used by TreeShader.
+// Bakes per-vertex wind sway strength + a foliage mask used by the tree node material.
 const addWindAndFoliageAttrs = (geometry: THREE.BufferGeometry, { isFoliage = false, windBase = 0, windHeightScale = 0.05 }: WindFoliageOptions = {}): THREE.BufferGeometry => {
   const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
   const wind = new Float32Array(pos.count);
@@ -108,7 +108,7 @@ const applyVertexColor = (geometry: THREE.BufferGeometry, color: string): THREE.
 
 
 // Adds a per-vertex isFoliageCard mask + per-card leafSeed + cardUv (copy of uv),
-// used by TreeShader to flutter and carve a leaf/needle silhouette out of a quad.
+// used by the tree node material to flutter and carve a leaf/needle silhouette out of a quad.
 const markAsLeafCard = (geometry: THREE.BufferGeometry, seed: number): THREE.BufferGeometry => {
   const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
   const count = geometry.getAttribute('position').count;
@@ -119,7 +119,7 @@ const markAsLeafCard = (geometry: THREE.BufferGeometry, seed: number): THREE.Buf
 };
 
 // Small alpha-carved leaf/needle card: a plane positioned/rotated within the canopy,
-// flagged for per-card flutter and silhouette discard via TreeShader.
+// flagged for per-card flutter and silhouette discard in the tree node material.
 const createLeafCard = ({ width, height, position, rotation = [0, 0, 0], seed, color, windBase, windHeightScale }: LeafCardOptions): THREE.BufferGeometry => {
   const geo = new THREE.PlaneGeometry(width, height, 1, 1);
   geo.rotateX(rotation[0]);

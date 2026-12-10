@@ -5,14 +5,6 @@ import {
   toContextAttributes,
   type RendererContextOptions,
 } from './deriveRendererContextOptions';
-import {
-  getSessionMaterialBackend,
-  hasSceneResolvedTsl,
-  pinSessionMaterialBackend,
-  requestedMaterialBackend,
-  type MaterialBackend,
-} from './materialBackend';
-import { isGlslBootReason, recordGlslBoot } from './glslEscapeHatch';
 import { decideRendererApi, reversedDepthFor, type RendererApiDecision } from './rendererApi';
 import type { BootFailureReason } from './bootCrashGuard';
 import { updateRendererDiagnostics } from './rendererState';
@@ -20,7 +12,6 @@ import { loadNodeMaterials } from '../materials/nodeMaterials';
 import { loadNodePost } from '../components/postProcessing/nodePostLoader';
 import { bridgeCoreNodeClasses, type NodeClassExports } from './nodeLibraryBridge';
 import { extractRendererGpuDevice, registerSessionGpuDevice } from './gpuChores/device';
-import { canEnableNativeWebgpu } from './nativeWebgpuGate';
 import { GL_CONTEXT_NAME, webGLContextAttributesFor } from './contextAttributes';
 
 export interface GameRendererOptions {
@@ -30,15 +21,9 @@ export interface GameRendererOptions {
   /** Quality-derived tone mapping, color space, and shadow configuration. */
   contextOptions?: RendererContextOptions;
   /**
-   * Material implementation the scene will build (#256 path A). `tsl` (default
-   * since #609) builds `WebGPURenderer`; `glsl` — the one-release escape hatch,
-   * and the Workshop's drei `Grid` — keeps the classic WebGLRenderer.
-   */
-  materialBackend?: MaterialBackend;
-  /**
-   * `game` (default) is the run's Canvas: its GLSL boots are counted
-   * (`glslEscapeHatch.ts`). `tool` is an authoring Canvas that asks for GLSL on
-   * purpose (the Workshop) and is not a use of the escape hatch.
+   * `game` (default) is the run's Canvas. `tool` is an authoring Canvas (the
+   * Workshop) mounted over a running game: it leaves the game's renderer
+   * diagnostics and the session's shared GPU device as they are.
    */
   surface?: 'game' | 'tool';
   /** How the previous boot of this tab failed (`bootCrashGuard`): `auto` keeps WebGL2 after one. */
@@ -48,43 +33,36 @@ export interface GameRendererOptions {
 }
 
 /**
- * What the Canvas gets. `THREE.WebGLRenderer` on the default path; the node
- * renderer (WebGPURenderer, WebGL2 backend unless WebGPU is also requested)
- * when TSL materials are active.
+ * What the Canvas gets: the node renderer (`WebGPURenderer`, on native WebGPU or
+ * its WebGL2 backend). It is typed as the classic renderer's surface because
+ * that is the shape every consumer (R3F, the quality sync, the post chain) reads.
  */
 export type GameRenderer = THREE.WebGLRenderer;
 
 /**
- * The node renderer failed after a material host had already resolved `tsl`:
- * those NodeMaterials cannot run on the WebGLRenderer the fallback would hand
- * back. The session is pinned to glsl by the time this is thrown, so the
- * caller remounts the Canvas and the next attempt comes up GLSL throughout.
+ * No node renderer could start: not on native WebGPU and not on its WebGL2
+ * backend. There is no other material language to fall back to, so this reaches
+ * the ErrorBoundary and `bootCrashGuard` records it for the next boot.
  */
-export class MaterialBackendFallbackError extends Error {
+export class RendererUnavailableError extends Error {
   constructor() {
-    super('[Renderer] Node renderer failed after TSL materials were built — remount with GLSL.');
-    this.name = 'MaterialBackendFallbackError';
+    super('[Renderer] No node-capable renderer could start (WebGPU and WebGL2 both failed).');
+    this.name = 'RendererUnavailableError';
   }
 }
 
 /**
  * Creates the Three.js renderer for the game Canvas.
  *
- * @invariant One creation path on the default boot (#609): `WebGPURenderer`
- *   with node materials, on native WebGPU when `decideRendererApi` says so and
- *   on its WebGL2 backend otherwise. On WebGL2 the context is created here from
- *   the attribute object the boot probe tested, and handed to the renderer;
- *   native WebGPU gets explicit parameters (`nativeWebGPURendererParameters`),
- *   plus reversed-Z (`reversedDepthFor`).
+ * @invariant One creation path (#609): `WebGPURenderer` with node materials, on
+ *   native WebGPU when `decideRendererApi` says so and on its WebGL2 backend
+ *   otherwise. On WebGL2 the context is created here from the attribute object
+ *   the boot probe tested, and handed to the renderer; native WebGPU gets
+ *   explicit parameters (`nativeWebGPURendererParameters`), plus reversed-Z
+ *   (`reversedDepthFor`).
  *
- *   Fallback ladder, each step only when the one above cannot start:
- *     native WebGPU → WebGPURenderer on WebGL2 → THREE.WebGLRenderer + GLSL.
- *   The last rung pins the session to glsl before any material host resolves,
- *   and is counted (`glslEscapeHatch.ts`) like `?material=glsl`.
- *
- *   `materialBackend: 'glsl'` (the escape hatch, the Workshop) returns
- *   THREE.WebGLRenderer, whatever the renderer preference: GLSL materials crash
- *   inside WebGPURenderer's node pipeline (PRs #252 and #253).
+ *   Ladder, each step only when the one above cannot start:
+ *     native WebGPU → WebGPURenderer on WebGL2 → `RendererUnavailableError`.
  *
  *   See docs/reference/RENDERER_CONTRACT.md before changing the return type or
  *   fallback logic.
@@ -100,9 +78,6 @@ export async function createGameRenderer(
     contextOptions,
     surface = 'game',
   } = options;
-  // A session already pinned to glsl by an earlier fallback does not retry the
-  // node renderer on a remount (context loss, epoch bump).
-  const materialBackend = getSessionMaterialBackend()?.backend ?? options.materialBackend ?? 'tsl';
 
   // Quality-derived context attributes (alpha/depth/stencil/caveat/…) when the
   // caller passed a contract; otherwise just the two legacy knobs. These are
@@ -114,123 +89,59 @@ export async function createGameRenderer(
   const webglParameters: THREE.WebGLRendererParameters = {
     ...canvasProps,
     ...contextAttributes,
-    // three's HDR output (r185 `WebGLOutput`): the GLSL post chain is a
-    // `renderer.setEffects` list over this buffer, and three applies the one
-    // tone map + sRGB encode in its final blit (#534 E). With no effects
-    // installed, a canvas render still goes through it (scene → HalfFloat
-    // target → graded blit), so the editor and the no-post fallback grade the
-    // same way. Ignored on the node renderers.
-    outputBufferType: THREE.HalfFloatType,
   };
 
-  const countGlslBoot = (reason: string) => {
-    if (surface === 'game' && isGlslBootReason(reason)) recordGlslBoot(reason);
-  };
+  const decision: RendererApiDecision = await decideRendererApi({
+    preference,
+    previousFailure: options.previousBootFailure ?? null,
+    captureMode: options.captureMode ?? false,
+    ...(contextAttributes.powerPreference && contextAttributes.powerPreference !== 'default'
+      ? { powerPreference: contextAttributes.powerPreference }
+      : {}),
+  });
+  if (surface === 'game') updateRendererDiagnostics({ rendererApiReason: decision.reason });
 
-  // `context`: a WebGL2 context already created on this canvas with exactly
-  // these parameters (the TSL path below). Reused rather than asking again.
-  const createWebGLRenderer = (context?: WebGL2RenderingContext) => {
-    const renderer = new THREE.WebGLRenderer(
-      context ? { ...webglParameters, context } : webglParameters
-    );
-    // Handed a context, THREE takes `alpha` from it (always true) instead of
-    // our `alpha: false`, and WebGLBackground would clear transparent. Pin the
-    // opaque clear our parameters asked for.
-    if (context) renderer.setClearAlpha(1);
-    if (contextOptions) {
-      applyRendererContextOptions(renderer, contextOptions);
-    }
-    registerSessionGpuDevice(null);
-    // The Workshop's tool Canvas mounts over a running game: leave the game's
-    // diagnostics (backend, API reason) as they are.
-    if (surface === 'game') updateRendererDiagnostics({ materialBackend: 'glsl', rendererApiReason: null });
-    return renderer;
-  };
-
-  if (materialBackend === 'tsl') {
-    const fallBackToGlsl = (context?: WebGL2RenderingContext) => {
-      console.warn(
-        '[Renderer] Node-capable renderer unavailable — falling back to WebGLRenderer with GLSL materials.'
-      );
-      // Pin before any host resolves: every material host re-reads the backend
-      // from the URL / storage (`tsl`, or the default) and would find the node
-      // modules loaded — NodeMaterials on a WebGLRenderer.
-      pinSessionMaterialBackend({ backend: 'glsl', reason: 'renderer-fallback' });
-      updateRendererDiagnostics({ materialBackend: 'glsl' });
-      countGlslBoot('renderer-fallback');
-      if (hasSceneResolvedTsl()) throw new MaterialBackendFallbackError();
-      return createWebGLRenderer(context);
-    };
-
-    const decision: RendererApiDecision = await decideRendererApi({
-      preference,
-      nativeAllowed: canEnableNativeWebgpu(),
-      previousFailure: options.previousBootFailure ?? null,
-      captureMode: options.captureMode ?? false,
-      ...(contextAttributes.powerPreference && contextAttributes.powerPreference !== 'default'
-        ? { powerPreference: contextAttributes.powerPreference }
-        : {}),
-    });
-    updateRendererDiagnostics({ rendererApiReason: decision.reason });
-
-    if (decision.api === 'webgpu') {
-      const nativeRenderer = await createNodeRenderer({
-        parameters: nativeWebGPURendererParameters(canvasProps, contextAttributes),
-        contextOptions,
-        clearOpaque: true,
-      });
-      if (nativeRenderer) return forwardZOnWebGlFallback(nativeRenderer);
-      // Nothing usable came back (three's own WebGL2 fallback failed too).
-      // The WebGL2 rung below asks this canvas for a context; if WebGPU
-      // already configured it, that returns null and the GLSL rung takes over.
-      console.warn('[Renderer] Native WebGPU did not start — trying the WebGL2 backend.');
-    }
-
-    // The node WebGL2 backend would build its own attribute object (antialias
-    // from its internal sample count; no power preference, caveat flag, or
-    // preserveDrawingBuffer). Create the context the boot probe proved instead —
-    // the same object THREE.WebGLRenderer would request — and hand it over.
-    // R3F hands us its DOM canvas; three's OffscreenCanvas typing is a stub.
-    const canvas = (canvasProps.canvas as HTMLCanvasElement | undefined) ?? createCanvasElement();
-    webglParameters.canvas = canvas;
-    const context = canvas.getContext(
-      GL_CONTEXT_NAME,
-      webGLContextAttributesFor(webglParameters)
-    ) as WebGL2RenderingContext | null;
-    // No context: nothing was created on this canvas, so the classic renderer's
-    // own request (same attributes) is the first real one — and its throw is the
-    // one bootCrashGuard records.
-    if (!context) return fallBackToGlsl();
-
-    const nodeRenderer = await createNodeRenderer({
-      parameters: {
-        ...webglParameters,
-        context,
-        forceWebGL: true,
-        trackTimestamp: true,
-        reversedDepthBuffer: reversedDepthFor('webgl2'),
-      },
+  if (decision.api === 'webgpu') {
+    const nativeRenderer = await createNodeRenderer({
+      parameters: nativeWebGPURendererParameters(canvasProps, contextAttributes),
       contextOptions,
-      clearOpaque: false,
+      clearOpaque: true,
+      surface,
     });
-    return nodeRenderer ?? fallBackToGlsl(context);
+    if (nativeRenderer) return forwardZOnWebGlFallback(nativeRenderer);
+    // Nothing usable came back (three's own WebGL2 fallback failed too).
+    // The WebGL2 rung below asks this canvas for a context; if WebGPU
+    // already configured it, that returns null and the boot fails.
+    console.warn('[Renderer] Native WebGPU did not start — trying the WebGL2 backend.');
   }
 
-  // The GLSL escape hatch (or an authoring Canvas): classic WebGLRenderer.
-  // Count the choice handed in, not a fresh read of the URL: the debug panel's
-  // GLSL pick under `?material=tsl` still resolves `query-tsl` from the URL.
-  const requested = getSessionMaterialBackend() ?? requestedMaterialBackend();
-  countGlslBoot(requested.backend === 'glsl' ? requested.reason : 'stored-glsl');
-  if (preference === 'webgpu') {
-    // GLSL materials crash inside WebGPURenderer's node pipeline (PRs #252,
-    // #253): `webgpu` means nothing here. Not persisted — the preference still
-    // applies the next time the session is on node materials.
-    console.warn(
-      '[Renderer] ?renderer=webgpu is ignored on the GLSL material backend — WebGLRenderer. ' +
-        'See docs/reference/RENDERER_CONTRACT.md.'
-    );
-  }
-  return createWebGLRenderer();
+  // The node WebGL2 backend would build its own attribute object (antialias
+  // from its internal sample count; no power preference, caveat flag, or
+  // preserveDrawingBuffer). Create the context the boot probe proved instead
+  // and hand it over. R3F hands us its DOM canvas; three's OffscreenCanvas
+  // typing is a stub.
+  const canvas = (canvasProps.canvas as HTMLCanvasElement | undefined) ?? createCanvasElement();
+  webglParameters.canvas = canvas;
+  const context = canvas.getContext(
+    GL_CONTEXT_NAME,
+    webGLContextAttributesFor(webglParameters)
+  ) as WebGL2RenderingContext | null;
+  if (!context) throw new RendererUnavailableError();
+
+  const nodeRenderer = await createNodeRenderer({
+    parameters: {
+      ...webglParameters,
+      context,
+      forceWebGL: true,
+      trackTimestamp: true,
+      reversedDepthBuffer: reversedDepthFor('webgl2'),
+    },
+    contextOptions,
+    clearOpaque: false,
+    surface,
+  });
+  if (!nodeRenderer) throw new RendererUnavailableError();
+  return nodeRenderer;
 }
 
 interface BackendDepthState {
@@ -337,11 +248,10 @@ export function nativeWebGPURendererParameters(
  * Whether the node renderer's own output target should be multisampled.
  *
  * The node post chain renders the scene into its own PassNode target and edge
- * AA is SMAA inside the chain (`nodeStructureFor` maps `msaa4` to `smaa`: GTAO
- * and the god-ray march sample the scene depth, which a multisampled depth
- * texture cannot serve on native WebGPU). Every AA tier therefore leaves the
- * output target single-sampled — MSAA there would only resolve a fullscreen
- * quad. A function rather than a literal so a future tier that does draw
+ * AA is the chain's own: SMAA for `smaa`, and for `msaa4` the scene pass's
+ * `samples: 4` (`aaSceneSamples`), on native WebGPU and its WebGL2 backend
+ * alike. Every AA tier therefore leaves the output target single-sampled —
+ * MSAA there would only resolve a fullscreen quad. A function rather than a literal so a future tier that does draw
  * geometry into the output target has one place to say so.
  */
 function nodeRendererAntialias(): boolean {
@@ -371,13 +281,15 @@ interface NodeRendererRequest {
    * as WebGLBackground does on the WebGL paths.
    */
   clearOpaque: boolean;
+  /** `tool` canvases leave the game's diagnostics and shared GPU device alone. */
+  surface: 'game' | 'tool';
 }
 
 /**
  * Build the node-capable renderer, or null when it cannot be created.
  *
- * `three/webgpu` is imported lazily so the GLSL escape hatch never pays for the
- * WebGPU bundle, and every failure mode (missing module, no adapter, init
+ * `three/webgpu` is imported lazily so the WebGPU bundle stays out of the entry
+ * chunk, and every failure mode (missing module, no adapter, init
  * rejection) resolves to null rather than throwing into the Canvas.
  */
 async function createNodeRenderer(
@@ -414,9 +326,9 @@ async function createNodeRenderer(
     if (request.contextOptions) {
       applyRendererContextOptions(renderer, request.contextOptions);
     }
-    updateRendererDiagnostics({ materialBackend: 'tsl' });
-    const device = extractRendererGpuDevice(renderer);
-    registerSessionGpuDevice(device);
+    if (request.surface === 'game') {
+      registerSessionGpuDevice(extractRendererGpuDevice(renderer));
+    }
     return renderer;
   } catch (error) {
     console.warn('[Renderer] WebGPURenderer initialization failed', error);

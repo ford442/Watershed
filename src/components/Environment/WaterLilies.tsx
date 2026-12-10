@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
@@ -50,7 +49,7 @@ function createLilyMaterial(): THREE.Material {
     side: THREE.DoubleSide,
     vertexColors: true,
   });
-  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { windStrength: 0.035, windSpeed: 1.0, mode: 'bob' });
+  return createVegetationSurfaceMaterial(mat, { windStrength: 0.035, windSpeed: 1.0, mode: 'bob' });
 }
 
 /** Every segment's lily pads share one draw; the bob is advanced once per frame for the pool (#595 B.1). */

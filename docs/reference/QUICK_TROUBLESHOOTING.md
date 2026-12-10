@@ -30,20 +30,9 @@ const canyonGeometry = useMemo(() => {
 }, [dependencies]);
 ```
 
-### Shader Compilation Errors
+### Material / Renderer Errors
 
-**Quick Fix - Add Error Handling:**
-```javascript
-// In src/components/FlowingWater.tsx, line ~35
-mat.onBeforeCompile = (shader) => {
-    try {
-        // existing shader code
-        mat.userData.shader = shader;
-    } catch (error) {
-        console.error('[FlowingWater] Shader error:', error);
-    }
-};
-```
+Every material is a TSL node material (no GLSL), so there is no shader string to patch. A node-material build error propagates to the console with the node that failed; a renderer that cannot start at all throws `RendererUnavailableError` (see [`STARTUP_DIAGNOSTICS.md`](./STARTUP_DIAGNOSTICS.md)). `?debug=1` shows which renderer was produced and why, and `?renderer=webgl` forces the WebGL2 backend to separate a native-WebGPU problem from a material one.
 
 ---
 
@@ -191,8 +180,8 @@ src/
 │   ├── UI.tsx
 │   ├── Loader.tsx
 │   └── ErrorBoundary.tsx
-└── utils/
-    └── RiverShader.ts
+└── materials/
+    └── RiverNodeMaterial.ts
 ```
 
 ---

@@ -1,13 +1,11 @@
 /**
- * shader_warmup_report.mjs — the boot shader warm-up, measured on both material
- * backends (#555 Phase A.3).
+ * shader_warmup_report.mjs — the boot shader warm-up, measured on the node
+ * renderer (#555 Phase A.3, #576 C.4).
  *
- * For each backend (`?material=glsl`: WebGLRenderer; `?material=tsl`: the node
- * renderer, WebGL2 on the wire) this boots the scripted meander run with
- * `?warmup=1` — scripted pages skip the warm-up otherwise — waits at the menu
- * for the warm-up to land (the compile, and on GLSL the warm frame), clicks
- * Start, steps 3 s of sim time at the fixed 1/60 s, and reads the
- * `shaderWarmup` debug tap (`src/experience/ShaderWarmup.tsx`):
+ * This boots the scripted meander run with `?warmup=1` — scripted pages skip the
+ * warm-up otherwise — waits at the menu for the warm-up to land (the compile,
+ * then the warm frame), clicks Start, steps 3 s of sim time at the fixed 1/60 s,
+ * and reads the `shaderWarmup` debug tap (`src/experience/ShaderWarmup.tsx`):
  *
  *   warm      objects / programs the warm-up compiled, and how long it took
  *   warmFrame programs the warm frame added (post chain, shadow depth, scene
@@ -15,23 +13,31 @@
  *   firstRun  programs the first 3 s after Start still had to compile — the
  *             number the warm-up exists to drive down
  *
- * Program counts are per backend (`src/rendering/programCount.ts`): linked
- * programs on GLSL, pipelines on the node renderer (one linked program each on
- * WebGL2). Frames are drawn every STEP_BATCH sim frames, so an object that is
- * only in view between two drawn frames is not counted; the batch is the same
- * for both backends.
+ * Program counts are node pipelines (`src/rendering/programCount.ts`), one
+ * linked program each on the WebGL2 backend. Frames are drawn every STEP_BATCH
+ * sim frames, so an object that is only in view between two drawn frames is not
+ * counted.
  *
- * Gate (#576 A.2): each backend must report `warm` and `firstRun`, `firstRun`
- * must be at most MAX_FIRST_RUN programs on every backend, and the node
- * renderer's compile step must land within MAX_WARM_MS_TSL. The numbers are
- * also printed and written to verification/output/shader-warmup/report.json.
+ * The boot is repeated WARMUP_RUNS times and the gate reads the worst run: a
+ * single SwiftShader sample is noisy.
  *
- * `warm ms` is not comparable across backends on a driver without
- * KHR_parallel_shader_compile (SwiftShader): WebGLRenderer marks a program
- * ready at once and pays its link on first draw, while the node WebGL2 backend
- * reads LINK_STATUS inside `compileAsync`, so the TSL number includes every
- * link and the GLSL number none. The TSL ceiling is a regression guard (the
- * step took 10 s before #576 A), not a target.
+ * Gate: every run must report `warm` and `firstRun`, `firstRun` must be at most
+ * MAX_FIRST_RUN programs, and the compile step must land within MAX_WARM_MS.
+ * The numbers are also printed and written to
+ * verification/output/shader-warmup/report.json.
+ *
+ * `warm ms` on a driver without KHR_parallel_shader_compile (SwiftShader)
+ * includes every program link, because the node WebGL2 backend reads
+ * LINK_STATUS inside `compileAsync`. MAX_WARM_MS is where that measures on CI's
+ * runner with headroom, not a target for hardware: see the default below.
+ *
+ * Why 2000 and not the 1000 ms #576 A.2 asked for: measured on the one node
+ * backend over 3 boots under SwiftShader (no GPU), the compile step took
+ * 1177 / 1225 / 1232 ms (30 objects, 27 programs). 1000 ms is below what a CPU
+ * rasteriser can link, so a 1000 gate would be permanently red here. 2000 is
+ * ~1.6x the worst measured run; the old 5000 had 4x slack and would not have
+ * noticed a doubling. A hardware GPU runs it faster: tighten with
+ * WARMUP_MAX_WARM_MS=1000 on such a machine.
  *
  * Usage:
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173
@@ -39,10 +45,10 @@
  *
  * Env:
  *   WATERSHED_URL              Base URL (default http://127.0.0.1:4173)
- *   WARMUP_BACKENDS            Comma list (default glsl,tsl)
+ *   WARMUP_RUNS                Boots to measure (default 3)
  *   WARMUP_STEP_BATCH          Sim frames per drawn frame (default 6)
- *   WARMUP_MAX_FIRST_RUN       Programs allowed in the first 3 s, per backend (default 80)
- *   WARMUP_MAX_WARM_MS_TSL     The node compile step's ceiling in ms (default 5000)
+ *   WARMUP_MAX_FIRST_RUN       Programs allowed in the first 3 s (default 80)
+ *   WARMUP_MAX_WARM_MS         The compile step's ceiling in ms (default 2000)
  *   PUPPETEER_EXECUTABLE_PATH  Optional Chrome binary override
  */
 
@@ -56,10 +62,10 @@ const REPO_ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(__dirname, 'output', 'shader-warmup');
 const BASE_URL = (process.env.WATERSHED_URL ?? 'http://127.0.0.1:4173').replace(/\/$/, '');
 const SCRIPT_PATH = '/verification/fixtures/input/meander_run.json';
-const BACKENDS = (process.env.WARMUP_BACKENDS ?? 'glsl,tsl').split(',').map((b) => b.trim()).filter(Boolean);
+const RUNS = Math.max(1, Number(process.env.WARMUP_RUNS ?? '3'));
 const STEP_BATCH = Math.max(1, Number(process.env.WARMUP_STEP_BATCH ?? '6'));
 const MAX_FIRST_RUN = Number(process.env.WARMUP_MAX_FIRST_RUN ?? '80');
-const MAX_WARM_MS_TSL = Number(process.env.WARMUP_MAX_WARM_MS_TSL ?? '5000');
+const MAX_WARM_MS = Number(process.env.WARMUP_MAX_WARM_MS ?? '2000');
 /** Sim frames stepped before giving up on the 3 s window (it closes at 180). */
 const MAX_FRAMES = 240;
 
@@ -153,8 +159,8 @@ async function clickStart(page) {
   throw new Error('Start never left the menu');
 }
 
-async function measure(backend) {
-  const query = `map=meander&cleanTest=1&renderer=webgl&screenshot=1&warmup=1&material=${backend}&input=script:${SCRIPT_PATH}`;
+async function measure(run) {
+  const query = `map=meander&cleanTest=1&renderer=webgl&screenshot=1&warmup=1&input=script:${SCRIPT_PATH}`;
   const pageErrors = [];
   const browser = await puppeteer.launch({
     headless: 'new',
@@ -175,7 +181,7 @@ async function measure(backend) {
     });
     await serveFixtures(page);
 
-    console.log(`\n[${backend}] ${BASE_URL}/?${query}`);
+    console.log(`\n[run ${run}/${RUNS}] ${BASE_URL}/?${query}`);
     await page.goto(`${BASE_URL}/?${query}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await page.waitForSelector('.start-menu-start-btn', { timeout: 60_000 });
     await until(
@@ -188,8 +194,8 @@ async function measure(backend) {
       'the start button to arm',
     );
     // The warm-up runs at the menu; Start before it lands would measure a cold run.
-    // Both backends then draw the warm frame (immediately, under frameloop="never").
-    const tap = await until(
+    // The warm frame is drawn right after (immediately, under frameloop="never").
+    await until(
       page,
       () => {
         const t = window.__watershed?.shaderWarmup;
@@ -200,7 +206,6 @@ async function measure(backend) {
       180_000,
       'the warm-up to land',
     );
-    if (tap.backend !== backend) throw new Error(`asked for ?material=${backend}, the page built ${tap.backend}`);
     const warmMs = Date.now() - wallStart;
 
     await clickStart(page);
@@ -220,7 +225,7 @@ async function measure(backend) {
     const final = await page.evaluate(() => JSON.parse(JSON.stringify(window.__watershed.shaderWarmup)));
     return {
       ok: true,
-      backend,
+      run,
       warm: final.warm,
       warmFrame: final.warmFrame,
       firstRun: final.firstRun,
@@ -230,31 +235,31 @@ async function measure(backend) {
       pageErrors,
     };
   } catch (err) {
-    return { ok: false, backend, reason: String(err?.message || err), pageErrors };
+    return { ok: false, run, reason: String(err?.message || err), pageErrors };
   } finally {
     await browser.close().catch(() => {});
   }
 }
 
 async function main() {
-  console.log(`[warmup-report] backends=${BACKENDS.join(',')} batch=${STEP_BATCH} sim frames per drawn frame`);
+  console.log(`[warmup-report] runs=${RUNS} batch=${STEP_BATCH} sim frames per drawn frame`);
   const results = [];
-  for (const backend of BACKENDS) results.push(await measure(backend));
+  for (let run = 1; run <= RUNS; run += 1) results.push(await measure(run));
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(path.join(OUT_DIR, 'report.json'), JSON.stringify({ stepBatch: STEP_BATCH, results }, null, 2));
 
-  console.log('\n── shader warm-up per backend ──');
-  console.log('backend  warm objects  warm programs  warm ms  warm frame  first 3 s');
+  console.log('\n── shader warm-up ──');
+  console.log('run  warm objects  warm programs  warm ms  warm frame  first 3 s');
   for (const r of results) {
     if (!r.ok) {
-      console.log(`${r.backend.padEnd(8)} ✗ ${r.reason}`);
-      for (const e of r.pageErrors.slice(0, 10)) console.log(`         page: ${e}`);
+      console.log(`${String(r.run).padEnd(4)} ✗ ${r.reason}`);
+      for (const e of r.pageErrors.slice(0, 10)) console.log(`     page: ${e}`);
       continue;
     }
     const n = (v) => (v === null || v === undefined ? '—' : String(v));
     console.log(
-      `${r.backend.padEnd(8)} ${n(r.warm.objects).padStart(12)}  ${n(r.warm.programs).padStart(13)}  ` +
+      `${String(r.run).padEnd(4)} ${n(r.warm.objects).padStart(12)}  ${n(r.warm.programs).padStart(13)}  ` +
         `${String(Math.round(r.warm.ms)).padStart(7)}  ${n(r.warmFrame).padStart(10)}  ${n(r.firstRun).padStart(9)}` +
         (r.warm.failed.length ? `   (recipes skipped: ${r.warm.failed.join(', ')})` : ''),
     );
@@ -263,23 +268,24 @@ async function main() {
 
   const failed = results.filter((r) => !r.ok || r.firstRun === null || r.warm?.programs === null);
   if (failed.length > 0) {
-    console.error(`[warmup-report] ✗ not measured on: ${failed.map((r) => r.backend).join(', ')}`);
+    console.error(`[warmup-report] ✗ not measured on run(s): ${failed.map((r) => r.run).join(', ')}`);
     process.exit(1);
   }
-  console.log('[warmup-report] ✓ measured on every backend');
+  console.log('[warmup-report] ✓ measured on every run');
 
+  const worstFirstRun = Math.max(...results.map((r) => r.firstRun));
+  const worstWarmMs = Math.max(...results.map((r) => r.warm.ms));
   const over = [];
-  for (const r of results) {
-    if (r.firstRun > MAX_FIRST_RUN) over.push(`${r.backend}: ${r.firstRun} programs in the first 3 s (max ${MAX_FIRST_RUN})`);
-    if (r.backend === 'tsl' && r.warm.ms > MAX_WARM_MS_TSL) {
-      over.push(`tsl: compile step ${Math.round(r.warm.ms)} ms (max ${MAX_WARM_MS_TSL})`);
-    }
-  }
+  if (worstFirstRun > MAX_FIRST_RUN) over.push(`${worstFirstRun} programs in the first 3 s (max ${MAX_FIRST_RUN})`);
+  if (worstWarmMs > MAX_WARM_MS) over.push(`compile step ${Math.round(worstWarmMs)} ms (max ${MAX_WARM_MS})`);
   if (over.length > 0) {
     for (const line of over) console.error(`[warmup-report] ✗ ${line}`);
     process.exit(1);
   }
-  console.log(`[warmup-report] ✓ within budget (first 3 s <= ${MAX_FIRST_RUN} programs; tsl compile <= ${MAX_WARM_MS_TSL} ms)`);
+  console.log(
+    `[warmup-report] ✓ within budget (worst of ${RUNS}: ${worstFirstRun} programs in the first 3 s <= ${MAX_FIRST_RUN}; ` +
+      `compile ${Math.round(worstWarmMs)} ms <= ${MAX_WARM_MS})`,
+  );
 }
 
 main().catch((err) => {

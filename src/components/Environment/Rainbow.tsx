@@ -2,9 +2,8 @@ import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { RainbowProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createRainbowMaterial } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 
 export default function Rainbow({
   opacity = 0.4,
@@ -16,7 +15,7 @@ export default function Rainbow({
 
   const material = useMemo(
     () =>
-      createRainbowMaterial(resolveMaterialBackend().backend, {
+      createRainbowMaterial({
         opacity,
         sunDirection,
       }),

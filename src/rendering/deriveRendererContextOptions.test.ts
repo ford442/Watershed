@@ -361,13 +361,11 @@ describe('buildCanvasIdentityKey — the actual Canvas remount trigger', () => {
     quality: QualityPreset,
     overrides: Partial<{
       rendererPreference: string;
-      materialBackend: string;
       epoch: number;
     }> = {}
   ) =>
     buildCanvasIdentityKey({
       rendererPreference: overrides.rendererPreference ?? 'webgl',
-      materialBackend: overrides.materialBackend ?? 'glsl',
       contextOptions: deriveRendererContextOptions(quality, { devicePixelRatio: 2 }),
       epoch: overrides.epoch ?? 0,
     });
@@ -377,9 +375,8 @@ describe('buildCanvasIdentityKey — the actual Canvas remount trigger', () => {
     expect(new Set(keys).size).toBe(1);
   });
 
-  it('remounts when the renderer class or material pipeline changes', () => {
+  it('remounts when the renderer class changes', () => {
     expect(keyFor('high', { rendererPreference: 'webgpu' })).not.toBe(keyFor('high'));
-    expect(keyFor('high', { materialBackend: 'tsl' })).not.toBe(keyFor('high'));
   });
 
   it('remounts on the context-loss epoch', () => {

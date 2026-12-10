@@ -53,8 +53,6 @@ export interface PhysicsWorkerTap {
 
 /** The boot shader warm-up and what the run still compiled after it (#555 A.3). */
 export interface ShaderWarmupTap {
-  /** `'glsl'` (WebGLRenderer) or `'tsl'` (node renderer). */
-  backend: string;
   /** null until the warm-up has compiled; `objects` / `programs` are what it built. */
   warm: { objects: number; programs: number | null; ms: number; failed: string[] } | null;
   /** Programs the warm frame added (post chain, shadow depth, scene-target variants, menu scene). */

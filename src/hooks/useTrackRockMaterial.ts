@@ -9,7 +9,6 @@ import {
   tagRockColorSpaces,
 } from '../rendering/ktx2Textures';
 import { createRiverSurfaceMaterial } from '../materials/river/createRiverSurfaceMaterial';
-import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { WATER_LEVEL, REACH_API_BASE } from '../constants/game';
 import { AssetCache } from '../systems/reach/reachAssetCache';
 import { useGameStore } from '../systems/GameState';
@@ -109,7 +108,7 @@ export function useTrackRockMaterial(reachId: string | null) {
     material.displacementMap = effectiveDisplacementMap as THREE.Texture;
 
     try {
-      return createRiverSurfaceMaterial(resolveMaterialBackend().backend, material, {
+      return createRiverSurfaceMaterial(material, {
         waterLevel: WATER_LEVEL,
         enableMoss: false,
         enableTriplanar: false,

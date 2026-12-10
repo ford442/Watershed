@@ -1,9 +1,7 @@
 /**
- * LIVE under the `?material=tsl` backend (#256 path A) — no longer dormant.
- *
- * Reached through the material hosts (src/materials/{river,canyon}/…), which are
- * what the scene calls; nothing constructs this directly. The default `glsl`
- * backend never loads this module. See docs/reference/RENDERER_CONTRACT.md.
+ * Shared TSL building blocks for the river / canyon surface graphs.
+ * Reached through the material hosts (src/materials/{river,canyon}/…); nothing
+ * constructs these directly. See docs/reference/RENDERER_CONTRACT.md.
  */
 
 /** Moss height fade band above waterline (world-space meters). */
@@ -12,7 +10,7 @@ export const MOSS_HEIGHT_FADE = { low: 2.0, high: 4.5 } as const;
 /** Moss normal mask — upward-facing surface dot-product thresholds. */
 export const MOSS_NORMAL_MASK = { low: 0.15, high: 0.82 } as const;
 
-/** CPU smoothstep mirror of the GLSL/TSL moss normal mask. */
+/** CPU smoothstep mirror of the TSL moss normal mask. */
 export function mossNormalFactor(dotUp: number): number {
   const range = MOSS_NORMAL_MASK.high - MOSS_NORMAL_MASK.low;
   const t = (dotUp - MOSS_NORMAL_MASK.low) / range;

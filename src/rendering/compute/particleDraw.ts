@@ -132,7 +132,6 @@ export function createComputeMeshMaterial(
     return rotateAbout(local, spinAxis, inst.rotation).add(inst.center).add(vec3(0, inst.bobY, 0));
   })();
   material.userData['uniforms'] = { sizeScale };
-  material.userData['materialBackend'] = 'tsl';
   return material as ComputeMeshMaterial;
 }
 
@@ -162,8 +161,8 @@ export type ComputeRainSplashMaterial = PointsNodeMaterial & {
 /**
  * The rain-splash layer of `WeatherNodeMaterial` (`kind: 'splash'`) over a
  * field instead of spawn-time attributes: a point sprite `size · 250 / depth`
- * pixels across, shrinking to half and fading out over its life. The rise the
- * GLSL layer computes from `life · 0.4` is the particle's own upward velocity.
+ * pixels across, shrinking to half and fading out over its life. The rise
+ * (`life · 0.4` on the attribute-driven layer) is the particle's own upward velocity.
  */
 export function createComputeRainSplashMaterial(field: ParticleFieldPlanes): ComputeRainSplashMaterial {
   const globalAlpha = uniform(0);
@@ -187,7 +186,6 @@ export function createComputeRainSplashMaterial(field: ParticleFieldPlanes): Com
     return vec4(vec3(0.9, 0.95, 1.0), a.mul(vertexAlpha).mul(globalAlpha));
   })();
   material.userData['uniforms'] = { globalAlpha };
-  material.userData['materialBackend'] = 'tsl';
   return material as ComputeRainSplashMaterial;
 }
 

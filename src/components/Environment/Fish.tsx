@@ -4,7 +4,6 @@ import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WATER_LEVEL } from '../../constants/game';
 import type { BiomeDecorationProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createFishBodyMaterial, createFishRingMaterial, updateCritterMaterialTime } from '../../materials/critters/createCritterMaterials';
 import { usePooledLayer } from '../../rendering/instancing/InstancePools';
 import { type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
@@ -91,8 +90,7 @@ const buildBodyGeometry = (): THREE.BufferGeometry => {
   paintTailWeight(merged);
   // The material has vertexColors on and the shape has no colour of its own:
   // white, so the instance colour alone tints it. Without the attribute the
-  // GLSL program read whatever generic value the GL context last held there
-  // (the node material skips vertex colour on a geometry without one).
+  // node material skips vertex colour on a geometry without one.
   const white = new Float32Array(merged.getAttribute('position').count * 3).fill(1);
   merged.setAttribute('color', new THREE.BufferAttribute(white, 3));
   return merged;
@@ -105,27 +103,21 @@ const buildRingGeometry = (): THREE.BufferGeometry => {
 };
 
 const createBodyMaterial = (): THREE.Material =>
-  createFishBodyMaterial(
-    resolveMaterialBackend().backend,
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.35,
-      metalness: 0.25,
-      vertexColors: true,
-      side: THREE.DoubleSide,
-    }),
-  );
+  createFishBodyMaterial(new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.35,
+    metalness: 0.25,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+  }));
 
 const createRingMaterial = (): THREE.Material =>
-  createFishRingMaterial(
-    resolveMaterialBackend().backend,
-    new THREE.MeshBasicMaterial({
-      color: '#dff6ff',
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
+  createFishRingMaterial(new THREE.MeshBasicMaterial({
+    color: '#dff6ff',
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  }));
 
 /**
  * Bodies: one pool for every segment (#595 B.1), rewritten each frame. The

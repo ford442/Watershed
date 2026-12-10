@@ -5,7 +5,6 @@ import {
   createRiverSurfaceMaterial,
   updateRiverSurfaceMaterial,
 } from '../../materials/river/createRiverSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
@@ -14,7 +13,7 @@ const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
 const createPineconeMaterial = (): THREE.Material =>
-  createRiverSurfaceMaterial(resolveMaterialBackend().backend, createPineconeBaseMaterial(), { enableMoss: false });
+  createRiverSurfaceMaterial(createPineconeBaseMaterial(), { enableMoss: false });
 
 /**
  * One pool across every segment (#595 B.1). No shadows, as before: the old

@@ -5,7 +5,6 @@ import {
   createRiverSurfaceMaterial,
   updateRiverSurfaceMaterial,
 } from '../../materials/river/createRiverSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
@@ -14,7 +13,7 @@ const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 
 const createDriftwoodMaterial = (): THREE.Material =>
-  createRiverSurfaceMaterial(resolveMaterialBackend().backend, createDriftwoodBaseMaterial(), { enableMoss: false });
+  createRiverSurfaceMaterial(createDriftwoodBaseMaterial(), { enableMoss: false });
 
 /** One pool across every segment (#595 B.1). */
 const DRIFTWOOD_POOL: PoolSpec = {

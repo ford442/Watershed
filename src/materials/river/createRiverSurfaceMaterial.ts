@@ -1,23 +1,16 @@
 /**
  * createRiverSurfaceMaterial.ts — the canyon/rock material host (#256 path A, phase 2).
  *
- * Same shape as the water host: one call site asks for "a river-aware surface",
- * and this decides between the legacy GLSL injection and the TSL node graph.
+ * One call site asks for "a river-aware surface" and gets the node graph:
+ * `copyStandardPropsToRiverMaterial()` rebuilds the wetness / moss / caustics /
+ * triplanar / stratification math as a MeshStandardNodeMaterial from the source's
+ * texture and colour properties (RiverNodeMaterial.ts is the one owner of that graph).
  *
- *   glsl — `extendRiverMaterial()` patches a MeshStandardMaterial through
- *          `onBeforeCompile`. Only the classic WebGLRenderer honours that hook.
- *   tsl  — `copyStandardPropsToRiverMaterial()` rebuilds the same wetness / moss /
- *          triplanar / stratification math as a MeshStandardNodeMaterial. This
- *          wires up the previously dormant RiverNodeMaterial seed.
- *
- * Update calls dispatch on what the material actually is, so a caller's per-frame
- * loop is a single `updateRiverSurfaceMaterial(...)` regardless of backend.
+ * Update calls are a single `updateRiverSurfaceMaterial(...)` per frame.
  */
 
 import * as THREE from 'three';
-import type { MaterialBackend } from '../../rendering/materialBackend';
-import { extendRiverMaterial, updateRiverMaterial } from '../../utils/RiverShader';
-import { getLoadedNodeMaterials } from '../nodeMaterials';
+import { requireNodeMaterials } from '../nodeMaterials';
 
 export interface RiverSurfaceOptions {
   enableWetness?: boolean;
@@ -32,90 +25,48 @@ export interface RiverSurfaceUpdate {
   weatherWetness?: number;
 }
 
-let warnedTslFailure = false;
-
-/**
- * True when the material carries the TSL river uniform bag. The GLSL path stores
- * `userData.shader` instead, so the two are unambiguous.
- */
+/** True when the material carries the TSL river uniform bag. */
 export function isRiverNodeSurface(material: THREE.Material | null | undefined): boolean {
   return !!material && !!(material.userData as { riverUniforms?: unknown })?.riverUniforms;
 }
 
 /**
- * Build a river-aware surface material for the given backend.
+ * Build a river-aware surface material.
  *
- * The GLSL branch mutates and returns the material it was handed (call sites
- * already pass `.clone()`); the TSL branch returns a NEW node material built from
- * the source's texture/color properties, leaving the source untouched.
- *
- * A non-standard source material (Basic/Phong/ShaderMaterial) has no node
- * equivalent here, so it stays on the GLSL path even when TSL is requested.
+ * Returns a NEW node material built from the source's texture/color properties,
+ * leaving the source untouched. A non-standard source material (Basic/Phong) has
+ * no river graph, so it is returned unchanged.
  *
  * The overload preserves `MeshStandardMaterial` for standard sources so call sites
  * can keep passing the result to consumers that read standard-material properties.
  * `MeshStandardNodeMaterial` mirrors that property surface (map, roughness,
- * metalness, …), so the narrowing holds at runtime on both backends.
+ * metalness, …), so the narrowing holds at runtime.
  */
 export function createRiverSurfaceMaterial(
-  backend: MaterialBackend,
   source: THREE.MeshStandardMaterial,
   options?: RiverSurfaceOptions,
 ): THREE.MeshStandardMaterial;
 export function createRiverSurfaceMaterial(
-  backend: MaterialBackend,
   source: THREE.Material,
   options?: RiverSurfaceOptions,
 ): THREE.Material;
 export function createRiverSurfaceMaterial(
-  backend: MaterialBackend,
   source: THREE.Material,
   options: RiverSurfaceOptions = {},
 ): THREE.Material {
-  const standardSource = (source as THREE.MeshStandardMaterial).isMeshStandardMaterial
-    ? (source as THREE.MeshStandardMaterial)
-    : null;
-
-  const nodeMaterials = getLoadedNodeMaterials();
-
-  if (backend === 'tsl' && standardSource && nodeMaterials) {
-    try {
-      return nodeMaterials.river.copyStandardPropsToRiverMaterial(
-        standardSource,
-        options,
-      );
-    } catch (error) {
-      if (!warnedTslFailure) {
-        warnedTslFailure = true;
-        console.warn(
-          '[createRiverSurfaceMaterial] TSL river material failed to build; falling back to GLSL.',
-          error,
-        );
-      }
-    }
-  }
-
-  return extendRiverMaterial(source, options);
+  if (!(source as THREE.MeshStandardMaterial).isMeshStandardMaterial) return source;
+  return requireNodeMaterials().river.copyStandardPropsToRiverMaterial(
+    source as THREE.MeshStandardMaterial,
+    options,
+  );
 }
 
-/** Per-frame uniform update, dispatched by material kind. */
+/** Per-frame uniform update. */
 export function updateRiverSurfaceMaterial(
   material: THREE.Material | null | undefined,
   time: number,
   options: RiverSurfaceUpdate | number = {},
 ): void {
-  if (!material) return;
-
-  const nodeMaterials = getLoadedNodeMaterials();
-  if (nodeMaterials && isRiverNodeSurface(material)) {
-    nodeMaterials.river.updateRiverNodeMaterial(material as never, time, options);
-    return;
-  }
-
-  updateRiverMaterial(material, time, options);
-}
-
-/** Test seam — resets the once-per-session warning. */
-export function resetRiverSurfaceWarnings(): void {
-  warnedTslFailure = false;
+  if (!material || !isRiverNodeSurface(material)) return;
+  requireNodeMaterials().river.updateRiverNodeMaterial(material as never, time, options);
 }

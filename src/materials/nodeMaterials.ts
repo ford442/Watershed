@@ -3,15 +3,14 @@
  *
  * WHY THIS EXISTS: `three/webgpu` is ~800 kB. A static import of it anywhere in
  * the render graph drags the whole WebGPU bundle into the main chunk, which every
- * player pays for even though the default backend is GLSL. So the node materials
+ * player would pay for before the renderer starts. So the node materials
  * are imported dynamically, and the material hosts read them through this cache.
  *
  * ORDERING: `createGameRenderer` awaits `loadNodeMaterials()` while building the
  * node renderer, which happens in the Canvas `gl` callback — strictly before any
  * material is constructed inside the scene. By the time FlowingWater or
- * TrackSegment ask for a TSL material, the module is resolved and the hosts can
- * stay synchronous. If it somehow isn't, the hosts fall back to GLSL rather than
- * blocking a frame.
+ * TrackSegment ask for a node material, the module is resolved and the hosts
+ * stay synchronous (`requireNodeMaterials`).
  */
 
 export type WaterNodeModule = typeof import('./water/WaterNodeMaterial');
@@ -66,6 +65,19 @@ export function loadNodeMaterials(): Promise<NodeMaterialModules> {
 
 /** Synchronous accessor — null until `loadNodeMaterials()` has resolved. */
 export function getLoadedNodeMaterials(): NodeMaterialModules | null {
+  return cached;
+}
+
+/**
+ * The loaded node-material modules, for the material hosts. There is no other
+ * material language to fall back to: `createGameRenderer` awaits
+ * `loadNodeMaterials()` before any scene host runs, so reaching a host without
+ * it is a wiring bug, and says so.
+ */
+export function requireNodeMaterials(): NodeMaterialModules {
+  if (!cached) {
+    throw new Error('[nodeMaterials] A material host ran before loadNodeMaterials() resolved.');
+  }
   return cached;
 }
 

@@ -5,7 +5,7 @@
  * import cycle: `deriveRendererContextOptions` composes the renderer's options
  * from it, and `probeGraphicsCapability` needs it to ask the *same* question the
  * renderer will later ask. A probe that requests a different attribute set than
- * `THREE.WebGLRenderer` is a probe that can pass while the real context request
+ * the node renderer is a probe that can pass while the real context request
  * fails — the old bug, with extra latency.
  *
  * - `alpha: false` — an opaque game view. THREE always *requests* the GL context
@@ -22,7 +22,7 @@
  *   would change how all of them blend. Pinned at the value the content assumes.
  * - `depth: true` — THREE's default; required by every 3D pass and by SSAO.
  * - `stencil: false` — THREE's default since r163. No pass in either post chain
- *   uses a stencil (no mask / outline pass exists; the composer targets are
+ *   uses a stencil (no mask / outline pass exists; the post pipeline's targets are
  *   `stencilBuffer: false`; the node path asks `stencil: false` too), and the
  *   default framebuffer only receives a fullscreen blit. It used to be pinned
  *   `true` "for the post stack's mask/outline passes", which cost a stencil
@@ -37,18 +37,18 @@ export const SHARED_CONTEXT_ATTRIBUTES = {
 
 /**
  * The context name THREE r185 asks for. WebGL1 is not a fallback anywhere in
- * this codebase — the shaders are GLSL ES 3.00.
+ * this codebase — the node backend emits GLSL ES 3.00.
  */
 export const GL_CONTEXT_NAME = 'webgl2';
 
 /**
- * The attribute object `THREE.WebGLRenderer` (0.185) builds from its constructor
- * parameters and hands to `getContext` — its defaults, its hardcoded
- * `alpha: true`, nothing else.
+ * The attribute object three's classic WebGL renderer (0.185) builds from its
+ * constructor parameters and hands to `getContext` — its defaults, its
+ * hardcoded `alpha: true`, nothing else. It is the object the boot probe tests.
  *
  * The node renderer's WebGL2 backend builds a *different* object (antialias from
  * its internal sample count, no power preference, no caveat flag, no
- * preserveDrawingBuffer). So on `?material=tsl` the context is created here,
+ * preserveDrawingBuffer). So the context is created here,
  * from this object, and passed in as `context` — one context, the probed one.
  */
 export function webGLContextAttributesFor(parameters: {

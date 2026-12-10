@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { isAutumnLike } from '../../configs/biomes';
 import type { BiomeScopedDecorationProps } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
@@ -112,7 +111,7 @@ function createFernMaterial(): THREE.Material {
         metalness: 0,
         side: THREE.DoubleSide,
     });
-    return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 1.2, windStrength: 0.05, windSpeed: 1.0 });
+    return createVegetationSurfaceMaterial(mat, { plantHeight: 1.2, windStrength: 0.05, windSpeed: 1.0 });
 }
 
 /** One fern pool across every segment (#595 B.1). */

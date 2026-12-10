@@ -411,11 +411,12 @@ quality logic).
 
 **Purpose:** Sole player/raft water-contact VFX owner — entry/exit splash arcs, rate-limited
 cruise splash near the surface, foam trail while submerged at speed, raft mist crown, and
-raft bow-wave mesh. All particles draw from pre-allocated `ParticlePool`s — or, on a node
-renderer that can run compute, from GPU particle fields (`createSplashGpu` in `rendering/compute/particleRecipes.ts`, #595 A.1; gate in
-`rendering/compute/particleComputeGate.ts`, details in RENDERER.md *GPU particles*). SWE height-field
-disturbances inject only on this path via `injectSWEDisturbance`, decided before either particle
-path runs, so the sim sees the same run on both.
+raft bow-wave mesh. Particles draw from GPU particle fields on the node renderer
+(`createSplashGpu` in `rendering/compute/particleRecipes.ts`, #595 A.1; gate in
+`rendering/compute/particleComputeGate.ts`, details in RENDERER.md *GPU particles*); only a
+scene with no compute-capable renderer (a test double) keeps the pre-allocated plain-JS `ParticlePool`s.
+There is no CPU / WASM integrate. SWE height-field disturbances inject only on this path via
+`injectSWEDisturbance`, decided before either particle path runs, so the sim sees the same run on both.
 
 **Runs in:** React render (component) + `useFrame` (particle update + instanced mesh write).
 Mounted inside Rapier `<Physics>` by `WaterPhysicsEffects` in `src/experience/WaterStack.tsx`.
@@ -528,8 +529,6 @@ resolution; unmounted for `low` / `medium` (no extra scene render).
 
 **Known Pain:**
 - Clip plane / mirrored camera still approximate; no screen-space refraction pass.
-- Dynamic shader overrides loaded via `useShaderLoader` must include `reflectionTexture` /
-  `vReflectionUv` themselves if they replace the built-in fragment entirely.
 
 ---
 
@@ -884,7 +883,7 @@ dependency). World frame: +X east, +Y up, −Z north.
 **Produces:** `getSkyClock()` per frame — the sun vector and factors (`daylight`, `night`,
 `golden`, `elevation01`) that `SceneLighting`, `EnhancedSky` (turbidity / horizon), fog, water
 (`sunDirection`, `nightFactor`, deep colour / specular), post and the stars gate all read —
-GLSL and TSL from the same uniforms. `subscribeSkyPhase()` for coarse React state (~every 5
+the TSL materials from the same uniforms. `subscribeSkyPhase()` for coarse React state (~every 5
 game minutes). Night mode follows the clock (`useNightMode`); the `N` key only overrides it
 under `?debug=1`.
 
@@ -1013,8 +1012,8 @@ and the tick order.
 
 **Purpose:** Run the SWE field — and everything that only feeds or reads it — off the render
 thread, in one dedicated worker that owns its own `watershed_native` instance. Phase A: the
-SWE step. **Phase B (shipped):** the river router and the water forces. Later: particle SoA +
-HUD chores (C) and an opt-in Atomics/SharedArrayBuffer fast path (D). Rapier stays in its own
+SWE step. **Phase B (shipped):** the river router and the water forces. Later: HUD chores (C;
+the particle commands are gone — splash / mist / waterfall run as GPU compute) and an opt-in Atomics/SharedArrayBuffer fast path (D). Rapier stays in its own
 worker: two workers, one for rigid bodies, one for the field.
 
 **Backend (`sweBackend.ts`, once per session):** `wasm-worker` (default, on every renderer
@@ -1075,7 +1074,7 @@ the main thread (`useWorkerStaticCollider`): the main world needs it anyway, and
 **Main thread on `wasm-worker`, steady state:** no `computeWaterForcesBatch`, `routeReach*`,
 `routedEdgeState`, `stepShallowWater*`, `applySWEEvent` or `scrollShallowWater` calls
 (`WaterForceSystem.simWorker.test.tsx` spies on every one). Its module still serves gpu-chores
-and particles until Phase C. **Instances per session on WebGL2: two** (main + sim worker).
+until Phase C. **Instances per session on WebGL2: two** (main + sim worker).
 
 **Protocol (`simWorkerProtocol.ts`):** `INIT` (page-resolved glue/wasm URLs — a worker's own
 location is its script, not the page) → `READY {abi}`; `CONFIGURE`, `COMMIT_BED`, `ORIGIN`,
@@ -1243,7 +1242,7 @@ smoke-tested at both scouting hours.
 **Constraint:** `h` is the free-surface *perturbation* η (swe.h ABI), zero at rest —
 never seed it with the still depth. One sim backend per session, fixed at first use by
 `resolveSweSimBackend()` (`sweBackend.ts`): the C++ WASM stepper, or on a native-WebGPU boot
-(`?material=tsl&renderer=webgpu`, gate open) its WGSL twin `swe.wgsl` via `WgslSweSim.ts` on the
+(`?swe=wgsl`, device limits met) its WGSL twin `swe.wgsl` via `WgslSweSim.ts` on the
 renderer's own `GPUDevice` — never both. `WaterForceSystem` drives either through `SweSim`
 (`sweSim.ts`). On WGSL the field and every writer (splash delta, bed, `applySWEEvent` kernel) live on
 the GPU; `h/u/w/b` readers see a mirror refreshed by async readback (one step behind) and
@@ -1259,7 +1258,7 @@ HeightmapFlow was deleted (#413) and must not come back.
 
 **Layout:** `emscripten/common.h` (shared constants/types) + `forces.h`/`forces.cpp` (water force
 math) + `swe.h`/`swe.cpp` (solver + SIMD grid sweeps) + `simdf32.h` + `chores.h`/`chores.cpp` (optional gpu-chores;
-not SWE) + `particles.h`/`particles.cpp` (waterfall / splash SoA) + `routing.h`/`routing.cpp` + `bindings.cpp` (the plain C ABI: `extern "C" ws_*`
+not SWE) + `particles.h`/`particles.cpp` (waterfall / splash SoA; no JS caller since the CPU particle path was removed — the ABI entries stay until an `abi.def` bump retires them) + `routing.h`/`routing.cpp` + `bindings.cpp` (the plain C ABI: `extern "C" ws_*`
 exports, the only Emscripten include; `ws_getVersion()` — **17**) + `host_smoke.cpp` (host assert runner). TypeScript: `wasmAbi.ts` (the `WASM_ABI` export table and `bindNativeModule`), `wasmLoader.ts` (fetch once, hash once, instantiate — shared by `getWasm()` and the sim worker), `WatershedWasm.ts` (SWE grid / force batch heap helpers), `waterForceFallback.ts` (TS twin of `forces.cpp`). The loader requires `getVersion()` to equal `WASM_ABI_VERSION` (**17**) exactly — no floor since #533: every export is required at bind, and 17 changed contracts (the SWE step sub-cycles and returns the time it integrated; every export that can refuse its arguments returns `WS_OK` / `WS_REJECTED`; new `packSurfaceField`, the flow texture's bytes) — and `wasmAbiVersion.drift.test.ts` holds the TS and C++ numbers and WASM.md to one value. Since #467 the whole `swe.cpp` step is 4-wide (`simdf32.h`): lift + CFL max, a branchless HLL / hydrostatic reconstruction over four adjacent faces, and the per-cell gather with damping fused — bit-identical to the scalar scheme on the host. Every preset's step is held to `SWE_STEP_BUDGET_MS` by `pnpm profile:swe` / `profile:physics`. All compile/link flags live in `CMakeLists.txt`; `build.sh` and `COMPUTE_SOURCES` are the only
 places a new compute translation unit must be registered. Host: `cmake -S emscripten -B emscripten/build-host`.
 
@@ -1269,7 +1268,7 @@ well-balanced Shallow Water Equations (SWE) grid simulator (conservative finite
 volume, HLL + hydrostatic reconstruction, wetting/drying). A pure-TypeScript fallback is provided
 for every calculation so the game runs correctly when the WASM binary is absent.
 SWE is **domain hydrology**, not gpu-chores. HUD reduce/hist/downsample live in
-`src/rendering/gpuChores/` and optionally call `chores.cpp`. Independent of `?material=tsl`.
+`src/rendering/gpuChores/` and optionally call `chores.cpp`. Independent of the renderer backend.
 
 **Lazy-load pattern:**
 

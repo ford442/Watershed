@@ -1,25 +1,17 @@
 /**
  * waterfallFlow.ts — how many waterfall particles fly, and how faded (#595 A.3).
  *
- * Shared by the two waterfall hosts: the CPU / WASM integrate
- * (`WaterfallParticles.tsx`) and the GPU compute field
- * (`WaterfallParticlesCompute.tsx`). The count follows the player's speed
- * (cruise / above 20 m/s), eased; the spray fades out when the player stalls.
+ * Read by the GPU compute field (`WaterfallParticlesCompute.tsx`). The count
+ * follows the player's speed (cruise / above 20 m/s), eased; the spray fades
+ * out when the player stalls.
  */
 
-/** How a session steps the chute. */
-export type WaterfallSim = 'js' | 'native' | 'gpu';
-
-/** JS object-pool cap when no native module is loaded (#390). */
-export const WATERFALL_MAX_POOL_JS = 500;
-/** InstancedMesh / native SoA cap; Ultra may simulate up to this on the native path. */
-export const WATERFALL_MAX_POOL = 1000;
 /** GPU field size: the cap the compute path's counts stay under. */
 export const WATERFALL_GPU_CAPACITY = 4096;
 
 /**
- * The GPU path's density over the CPU counts, by LOD tier (`maxParticles`):
- * stepping costs no CPU, so only fill rate limits it. Low keeps the CPU count.
+ * The GPU field's density over the base counts, by LOD tier (`maxParticles`):
+ * stepping costs no CPU, so only fill rate limits it. Low keeps the base count.
  * Provisional until the perf-trace gate runs on a real GPU (#592): it records
  * render spans on SwiftShader but does not gate them.
  */
@@ -40,7 +32,6 @@ export interface WaterfallCounts {
 export function waterfallTargetCounts(
   particleDensity: number,
   maxParticles: number,
-  sim: WaterfallSim,
 ): WaterfallCounts {
   const densityBase = 100 + particleDensity * 300;
 
@@ -48,13 +39,12 @@ export function waterfallTargetCounts(
   if (maxParticles <= 200) lodMultiplier = 0.25;
   else if (maxParticles <= 500) lodMultiplier = 0.6;
 
-  let absoluteMax: number;
+  let absoluteMax = 100;
   let simMultiplier = 1;
-  if (maxParticles <= 200) absoluteMax = 100;
-  else if (sim === 'gpu') {
+  if (maxParticles > 200) {
     absoluteMax = WATERFALL_GPU_CAPACITY;
     simMultiplier = gpuWaterfallDensity(maxParticles);
-  } else absoluteMax = sim === 'native' && maxParticles >= 2000 ? WATERFALL_MAX_POOL : WATERFALL_MAX_POOL_JS;
+  }
 
   const countAt = (velocityMultiplier: number) =>
     Math.min(absoluteMax, Math.floor(densityBase * velocityMultiplier * lodMultiplier * simMultiplier));

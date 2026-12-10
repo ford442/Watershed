@@ -3,8 +3,6 @@
   "entry": [
     "src/**/*.test.{ts,tsx}",
     "src/**/*.perf.test.{ts,tsx}",
-    "src/debug/postParity.ts",
-    "src/debug/hostParity.ts",
     "src/systems/water/sweParity.ts",
     "src/rendering/compute/particleParity.ts",
     "scripts/generate-sounds.mjs",
@@ -25,9 +23,6 @@
     "emscripten/build-host-asan/watershed_host_smoke"
   ],
   "ignoreIssues": {
-    "src/materials/**/*NodeMaterial*.ts": [
-      "exports"
-    ],
     "src/rendering/compute/particleRecipes.ts": [
       "exports"
     ],

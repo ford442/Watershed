@@ -3,9 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useBiomeId } from '../../systems/biome/BiomeSystem';
 import type { CanyonDustProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createCanyonDustMaterial } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
 
 const DUMMY_OBJ = new THREE.Object3D();
@@ -43,7 +42,7 @@ export default function CanyonDust({
 
   const material = useMemo(
     () =>
-      createCanyonDustMaterial(resolveMaterialBackend().backend, {
+      createCanyonDustMaterial({
         flowSpeed,
         colorBase: new THREE.Color('#f7e9cf'),
       }),

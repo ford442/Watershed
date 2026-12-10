@@ -2,7 +2,7 @@
  * WeatherSystem.tsx
  *
  * Dynamic weather effects for Watershed:
- * - Rain particles (Points + custom shader)
+ * - Rain particles (instanced sprites + node material)
  * - Water surface splash particles (a GPU particle field on a compute-capable
  *   node renderer, #595 A.1; spawn-time attributes written here otherwise)
  * - Dynamic fog density and color
@@ -17,10 +17,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { WATER_LEVEL } from '../constants/game';
 import { WEATHER_CONFIG, type WeatherType } from '../constants/weather';
-import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
 import { createParticleGeometry, createParticleObject, particleCenters } from '../materials/particles';
-import { materialUniformBag } from '../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../materials/materialUniformBag';
 import { createLightningState, lightningSeed, stepLightning } from '../systems/weather/lightning';
 import { getDirectorVisualWeather } from '../systems/weather/weatherDirector';
 import { getAudioManager } from '../systems/audio/AudioSystem';
@@ -73,7 +72,6 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
     },
     [gl, scene],
   );
-  const materialBackend = useMemo(() => resolveMaterialBackend().backend, []);
   const currentWeatherRef = useRef<WeatherType>('clear');
   const intensityRef = useRef(getDirectorVisualWeather().intensity);
   const transitionRef = useRef(0); // 0 = clear, 1 = full weather
@@ -110,33 +108,33 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       speedVars[i] = 0.8 + random() * 0.4;
     }
 
-    return createParticleGeometry(materialBackend, {
+    return createParticleGeometry({
       position: new THREE.BufferAttribute(positions, 3),
       offset: new THREE.BufferAttribute(offsets, 1),
       speedVar: new THREE.BufferAttribute(speedVars, 1),
     });
-  }, [materialBackend]);
+  }, []);
 
   const rainMaterial = useMemo(
     () =>
-      createWeatherParticleMaterial(materialBackend, {
+      createWeatherParticleMaterial({
         kind: 'rain',
         fallSpeed: WEATHER_CONFIG.rain.fallSpeed,
         windX: WEATHER_CONFIG.rain.windX,
         windZ: WEATHER_CONFIG.rain.windZ,
       }),
-    [materialBackend],
+    [],
   );
 
   const snowMaterial = useMemo(
     () =>
-      createWeatherParticleMaterial(materialBackend, {
+      createWeatherParticleMaterial({
         kind: 'snow',
         fallSpeed: WEATHER_CONFIG.snow.fallSpeed,
         windX: WEATHER_CONFIG.snow.windX,
         windZ: WEATHER_CONFIG.snow.windZ,
       }),
-    [materialBackend],
+    [],
   );
 
   const snowGeometry = useMemo(() => {
@@ -153,12 +151,12 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       speedVars[i] = 0.6 + random() * 0.8;
     }
 
-    return createParticleGeometry(materialBackend, {
+    return createParticleGeometry({
       position: new THREE.BufferAttribute(positions, 3),
       offset: new THREE.BufferAttribute(offsets, 1),
       speedVar: new THREE.BufferAttribute(speedVars, 1),
     });
-  }, [materialBackend]);
+  }, []);
   const splashGeometry = useMemo(() => {
     const count = WEATHER_CONFIG.rain.splashCount;
     const positions = new Float32Array(count * 3);
@@ -179,21 +177,21 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       sizes[i] = 1.5 + random() * 2.5;
     }
 
-    return createParticleGeometry(materialBackend, {
+    return createParticleGeometry({
       position: new THREE.BufferAttribute(positions, 3),
       spawnTime: new THREE.BufferAttribute(spawnTimes, 1),
       origin: new THREE.BufferAttribute(origins, 3),
       duration: new THREE.BufferAttribute(durations, 1),
       size: new THREE.BufferAttribute(sizes, 1),
     });
-  }, [materialBackend]);
+  }, []);
 
   const splashMaterial = useMemo(
-    () => createWeatherParticleMaterial(materialBackend, { kind: 'splash' }),
-    [materialBackend],
+    () => createWeatherParticleMaterial({ kind: 'splash' }),
+    [],
   );
 
-  // Points on GLSL, instanced point sprites on TSL (materials/particles.ts).
+  // Instanced point sprites (materials/particles.ts).
   const rainObject = useMemo(() => createParticleObject(rainGeometry, rainMaterial), [rainGeometry, rainMaterial]);
   const snowObject = useMemo(() => createParticleObject(snowGeometry, snowMaterial), [snowGeometry, snowMaterial]);
   const splashObject = useMemo(

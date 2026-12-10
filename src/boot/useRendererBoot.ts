@@ -18,7 +18,6 @@ import {
 import { isSoftwareRendererAllowed, parseRendererPreference } from '../rendering/rendererConfig';
 import { negotiateBootGraphics, type GraphicsCapability } from '../rendering/probeGraphicsCapability';
 import type { RendererPreference } from '../rendering/types';
-import { requestedMaterialBackend, type MaterialBackend } from '../rendering/materialBackend';
 import { pinSessionRendererApiToWebGl2 } from '../rendering/rendererApi';
 import { attachGpuLossHandlers, isGpuLossDebugEnabled, simulateGpuLoss } from '../rendering/gpuLossRecovery';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
@@ -67,9 +66,6 @@ export interface RendererBootState extends GraphicsBoot {
   rendererPreference: RendererPreference;
   /** Session state only (remounts the Canvas); the DebugPanel's switch also persists it. */
   setRendererPreference: Dispatch<SetStateAction<RendererPreference>>;
-  materialBackend: MaterialBackend;
-  /** Session state only (remounts the Canvas); the DebugPanel's switch also persists it. */
-  setMaterialBackend: Dispatch<SetStateAction<MaterialBackend>>;
   contextOptions: RendererContextOptions;
   canvasKey: string;
   canvasReady: boolean;
@@ -88,12 +84,6 @@ export function useRendererBoot(graphicsBoot?: GraphicsBoot): RendererBootState 
   );
   const [rendererPreference, setRendererPreference] = useState<RendererPreference>(() =>
     parseRendererPreference()
-  );
-  // #256 path A: which material implementation the scene builds. Changing it
-  // remounts the Canvas, because the renderer class itself depends on it.
-  // The renderer *request* — not a material host (see requestedMaterialBackend).
-  const [materialBackend, setMaterialBackend] = useState<MaterialBackend>(
-    () => requestedMaterialBackend().backend
   );
   const qualityPreset = useQualityPreset();
   const { active: assetsLoading } = useProgress();
@@ -119,7 +109,6 @@ export function useRendererBoot(graphicsBoot?: GraphicsBoot): RendererBootState 
   // WASM SWE grids, audio, and the vehicle body alive.
   const canvasKey = buildCanvasIdentityKey({
     rendererPreference,
-    materialBackend,
     contextOptions,
     epoch: canvasEpoch,
   });
@@ -209,8 +198,6 @@ export function useRendererBoot(graphicsBoot?: GraphicsBoot): RendererBootState 
     previousFailure,
     rendererPreference,
     setRendererPreference,
-    materialBackend,
-    setMaterialBackend,
     contextOptions,
     canvasKey,
     canvasReady,

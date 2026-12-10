@@ -9,7 +9,7 @@ const jobs = new Map(
 );
 
 describe('browser gates remain independent of unit tests (#592)', () => {
-  it.each(['visual-smoke', 'visual-smoke-glsl', 'a11y', 'render-parity', 'determinism', 'perf-trace'])(
+  it.each(['visual-smoke', 'a11y', 'warmup-report', 'determinism', 'perf-trace'])(
     '%s depends only on the production build',
     (job) => {
       const body = jobs.get(job);

@@ -2,9 +2,8 @@ import { useMemo, type RefObject } from 'react';
 import * as THREE from 'three';
 import { getSkyClock } from '../../systems/sky/skyClock';
 import type { MistPlacement, MistProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createMistMaterial } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { useGameStore } from '../../systems/GameState';
@@ -18,7 +17,7 @@ interface MistSources {
 const mistSources = new WeakMap<THREE.Material, MistSources>();
 
 function createPoolMaterial(sources: MistSources): THREE.Material {
-  const material = createMistMaterial(resolveMaterialBackend().backend, {
+  const material = createMistMaterial({
     colorBase: new THREE.Color('#d8eaf0'),
     flowSpeed: sources.flowSpeed,
     isSlotCanyon: sources.isSlotCanyon,
@@ -71,7 +70,7 @@ const MIST_POOL: PoolSpec = {
  * 4 × 3.2 m wide and 0.5 × 7 × 2.8 m tall, times the speed stretch (≤ 2.8),
  * plus drift. Bounds that cover the largest, so the pool's block cull never
  * drops a sprite that reaches into view (the matrix must stay a pure
- * translation: both backends read the position from it).
+ * translation: the material reads the position from it).
  */
 const MIST_BOUNDS_RADIUS = 30;
 

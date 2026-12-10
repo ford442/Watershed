@@ -2,9 +2,8 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getSkyClock } from '../../systems/sky/skyClock';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createPondFogMaterial } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 import { WATER_LEVEL } from '../../constants/game';
 import { useGameStore } from '../../systems/GameState';
 
@@ -57,7 +56,7 @@ export default function PondFog({ segmentCenter, waterLevel = WATER_LEVEL }: Pon
   }, [scene]);
 
   const groundMistMaterial = useMemo(
-    () => createPondFogMaterial(resolveMaterialBackend().backend, { tintColor: new THREE.Color('#c8d8d0') }),
+    () => createPondFogMaterial({ tintColor: new THREE.Color('#c8d8d0') }),
     [],
   );
 

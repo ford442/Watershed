@@ -19,7 +19,7 @@
  * Draws read the planes as instanced attributes (`toAttribute()`), so a field
  * is one dispatch plus one draw, whatever its particle count. Hosts reach this
  * module through the node-material cache (`materials/nodeMaterials.ts`): it
- * imports `three/webgpu`, which must stay out of the GLSL entry chunk.
+ * imports `three/webgpu`, which must stay out of the entry chunk.
  *
  * Visual only: nothing here feeds the sim, the forces or a ghost.
  */

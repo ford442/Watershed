@@ -10,7 +10,6 @@ import DebugPanel from '../components/DebugPanel';
 import SWEBedDebugOverlay from '../components/SWEBedDebugOverlay';
 import { persistRendererPreference } from '../rendering/rendererConfig';
 import type { RendererPreference } from '../rendering/types';
-import { persistMaterialBackend, type MaterialBackend } from '../rendering/materialBackend';
 import { setCleanTestMode } from '../utils/cleanTestMode';
 import { useDebugHotkeys } from '../debug/useDebugHotkeys';
 import type { DebugStageController } from '../debug/debugStages';
@@ -46,11 +45,6 @@ export default function DevOverlays({ debug, dev, boot }: DevOverlaysProps) {
           onRendererPreferenceChange={(next: RendererPreference) => {
             persistRendererPreference(next);
             boot.setRendererPreference(next);
-          }}
-          materialBackend={boot.materialBackend}
-          onMaterialBackendChange={(next: MaterialBackend) => {
-            persistMaterialBackend(next);
-            boot.setMaterialBackend(next);
           }}
           wireframeDebug={dev.wireframeDebug}
           onToggleWireframeDebug={dev.setWireframeDebug}

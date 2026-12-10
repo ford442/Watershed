@@ -28,8 +28,6 @@ export interface QueryFlags {
   readonly map: string | null;
   /** `?vehicle=runner|raft`. */
   readonly vehicle: string | null;
-  /** `?material=glsl|tsl`. */
-  readonly material: string | null;
   /** `?renderer=webgl|webgpu|auto`. */
   readonly renderer: string | null;
   /** `?input=touch|script:<url>`. */
@@ -38,11 +36,6 @@ export interface QueryFlags {
   readonly replay: string | null;
   /** `?simWorker=0|1`. */
   readonly simWorker: string | null;
-  /**
-   * `?particles=cpu` — keep the CPU / WASM particle integrate on a node
-   * renderer that could run them as GPU compute (#595 A, A/B and fallback).
-   */
-  readonly particles: string | null;
   /** `?no-pointer-lock` — harness: never lock the pointer, skip the loader. */
   readonly noPointerLock: boolean;
   /** `?screenshot=1` — harness capture (also on a `?director=` page, which steps the run through it). */
@@ -134,12 +127,10 @@ export function parseQueryFlags(search: string): QueryFlags {
     debug,
     map: p.get('map'),
     vehicle: p.get('vehicle'),
-    material: p.get('material'),
     renderer: p.get('renderer'),
     input: p.get('input'),
     replay: p.get('replay'),
     simWorker: p.get('simWorker'),
-    particles: p.get('particles'),
     noPointerLock: presence(p, 'no-pointer-lock'),
     screenshot: screenshot || p.has('director'),
     physicsDebug,

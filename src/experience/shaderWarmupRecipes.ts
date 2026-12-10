@@ -6,10 +6,9 @@
  * whose parameters match, so one warm instance covers every segment's copy.
  *
  * What makes a program differ (and therefore what a recipe must match): the
- * material class, GLSL source + defines (ShaderMaterial), `customProgramCacheKey`
- * (`extendRiverMaterial` keys on its flags), which texture slots are bound,
- * `vertexColors` + the colour attribute's item size, instancing, side,
- * transparency/fog flags. Uniform values never matter — so the textures here
+ * node graph (which the river / rock / tree hosts shape by their flags), which
+ * texture slots are bound, `vertexColors` + the colour attribute's item size,
+ * instancing, side, transparency/fog flags. Uniform values never matter — so the textures here
  * are 1×1 stand-ins and the uniforms are defaults.
  *
  * A recipe that misses a variant costs one synchronous compile on first draw,
@@ -23,9 +22,7 @@ import { createParticleGeometry, createParticleObject } from '../materials/parti
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
 import { createSplashBowWaveMaterial } from '../materials/vfx/createVfxMaterials';
 import { createRockSurfaceMaterial, createTreeSurfaceMaterial } from '../materials/foliage/createFoliageSurfaceMaterial';
-import { WATER_FRAGMENT_GLSL, WATER_VERTEX_GLSL, waterGlslDefines } from '../components/flowingWaterGlsl';
 import { WATER_SURFACE_LAYER } from '../rendering/renderLayers';
-import type { MaterialBackend } from '../rendering/materialBackend';
 import type { ShaderWarmupRecipe } from '../rendering/shaderWarmup';
 
 /** A triangle with every attribute the canyon meshes carry (segmentMeshBuild.ts). */
@@ -82,12 +79,10 @@ function instanced(material: THREE.Material, withColor: boolean): THREE.Instance
 }
 
 /**
- * One particle, drawn the way the host draws its layer (`materials/particles.ts`:
- * `THREE.Points` on GLSL, the instanced quad on TSL — a different program), with
+ * One particle, drawn the way the host draws its layer (`materials/particles.ts`: the instanced quad), with
  * every per-particle attribute the material reads (`itemSize` per name).
  */
 function points(
-  backend: MaterialBackend,
   material: THREE.Material,
   attributes: Record<string, number>,
 ): THREE.Object3D {
@@ -97,15 +92,14 @@ function points(
   for (const [name, itemSize] of Object.entries(attributes)) {
     layer[name] = new THREE.BufferAttribute(new Float32Array(itemSize), itemSize);
   }
-  return createParticleObject(createParticleGeometry(backend, layer), material);
+  return createParticleObject(createParticleGeometry(layer), material);
 }
 
 const FALLING_PARTICLE = { offset: 1, speedVar: 1 };
 const SPLASH_PARTICLE = { spawnTime: 1, origin: 3, duration: 1, size: 1 };
 
-function water(backend: MaterialBackend, hasFlowMap: boolean): THREE.Mesh {
+function water(): THREE.Mesh {
   const { material } = createWaterMaterial({
-    backend,
     init: {
       flowSpeed: 1,
       waterColor: '#2a6f7a',
@@ -113,9 +107,8 @@ function water(backend: MaterialBackend, hasFlowMap: boolean): THREE.Mesh {
       foamColor: '#ffffff',
       edgeHighlight: '#bfe8ff',
     },
-    glsl: { vertexShader: WATER_VERTEX_GLSL, fragmentShader: WATER_FRAGMENT_GLSL, defines: waterGlslDefines(hasFlowMap) },
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material as THREE.Material);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   mesh.layers.set(WATER_SURFACE_LAYER);
   mesh.frustumCulled = false;
   return mesh;
@@ -123,18 +116,17 @@ function water(backend: MaterialBackend, hasFlowMap: boolean): THREE.Mesh {
 
 /**
  * The warm set: canyon floor + wall (river-extended rock), the river / rock /
- * tree extensions the first segments' props use, water with and without the
- * SWE flow map, weather (rain / snow / splash), the splash bow wave, and the
+ * tree extensions the first segments' props use, water, weather (rain / snow / splash), the splash bow wave, and the
  * plain standard-material shapes most decorations and the runner's props
  * reduce to.
  */
-export function shaderWarmupRecipes(backend: MaterialBackend): ShaderWarmupRecipe[] {
+export function shaderWarmupRecipes(): ShaderWarmupRecipe[] {
   return [
     {
       id: 'canyon-floor',
       build: () =>
         quad(
-          createRiverSurfaceMaterial(backend, rockSource(), {
+          createRiverSurfaceMaterial(rockSource(), {
             waterLevel: WATER_LEVEL,
             enableMoss: false,
             enableTriplanar: false,
@@ -145,7 +137,7 @@ export function shaderWarmupRecipes(backend: MaterialBackend): ShaderWarmupRecip
       id: 'canyon-wall',
       build: () =>
         quad(
-          createRiverSurfaceMaterial(backend, rockSource(), {
+          createRiverSurfaceMaterial(rockSource(), {
             enableWetness: true,
             enableMoss: true,
             enableTriplanar: true,
@@ -156,37 +148,36 @@ export function shaderWarmupRecipes(backend: MaterialBackend): ShaderWarmupRecip
     {
       // Driftwood / pinecone: the river extension without moss, on instances.
       id: 'river-prop',
-      build: () => instanced(createRiverSurfaceMaterial(backend, new THREE.MeshStandardMaterial(), { enableMoss: false }), false),
+      build: () => instanced(createRiverSurfaceMaterial(new THREE.MeshStandardMaterial(), { enableMoss: false }), false),
     },
     {
       // Obstacles/Rock: the segment's rock material, and the plain fallback, both instanced.
       id: 'rock-obstacle',
       build: () => [
-        instanced(createRockSurfaceMaterial(backend, rockSource()), false),
-        instanced(createRockSurfaceMaterial(backend, new THREE.MeshStandardMaterial({ roughness: 0.9 })), false),
+        instanced(createRockSurfaceMaterial(rockSource()), false),
+        instanced(createRockSurfaceMaterial(new THREE.MeshStandardMaterial({ roughness: 0.9 })), false),
       ],
     },
     {
       // Environment/Vegetation: vertex-coloured trees with the wind / SSS extension.
       id: 'tree',
       build: () =>
-        instanced(createTreeSurfaceMaterial(backend, new THREE.MeshStandardMaterial({ vertexColors: true }), { waterLevel: WATER_LEVEL }), false),
+        instanced(createTreeSurfaceMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), { waterLevel: WATER_LEVEL }), false),
     },
-    { id: 'water', build: () => water(backend, false) },
-    { id: 'water-flowmap', build: () => water(backend, true) },
+    { id: 'water', build: () => water() },
     {
       id: 'weather-rain',
-      build: () => points(backend, createWeatherParticleMaterial(backend, { kind: 'rain' }), FALLING_PARTICLE),
+      build: () => points(createWeatherParticleMaterial({ kind: 'rain' }), FALLING_PARTICLE),
     },
     {
       id: 'weather-snow',
-      build: () => points(backend, createWeatherParticleMaterial(backend, { kind: 'snow' }), FALLING_PARTICLE),
+      build: () => points(createWeatherParticleMaterial({ kind: 'snow' }), FALLING_PARTICLE),
     },
     {
       id: 'weather-splash',
-      build: () => points(backend, createWeatherParticleMaterial(backend, { kind: 'splash' }), SPLASH_PARTICLE),
+      build: () => points(createWeatherParticleMaterial({ kind: 'splash' }), SPLASH_PARTICLE),
     },
-    { id: 'splash-bow-wave', build: () => quad(createSplashBowWaveMaterial(backend)) },
+    { id: 'splash-bow-wave', build: () => quad(createSplashBowWaveMaterial()) },
     {
       id: 'standard',
       build: () => [

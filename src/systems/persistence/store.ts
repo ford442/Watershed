@@ -39,10 +39,6 @@ export const STORE_KEYS = {
   settings: 'watershed-settings',
   /** The Workshop's saved rivers (userLevelStore). */
   userLevels: 'watershed.userLevels',
-  /** The debug panel's material backend toggle. */
-  materialBackend: 'watershed.material.backend',
-  /** How often this device booted the legacy GLSL backend, and why (#609 escape hatch). */
-  glslEscapeHatch: 'watershed.material.glslEscapeHatch',
   /** The renderer preference (`?renderer=` remembered). */
   rendererPreference: 'watershed.renderer.preference',
   /** The safe-graphics badge, dismissed once. */

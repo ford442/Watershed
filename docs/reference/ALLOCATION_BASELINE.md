@@ -174,8 +174,8 @@ vars, which has nothing to do with allocation.
 blocks (splash and mist) — the fix for #415 while the module shipped
 `ALLOW_MEMORY_GROWTH=1`, where a growth replaced the `ArrayBuffer` and
 silently detached every view made over the old one. The heap is fixed-size
-now (`ALLOW_MEMORY_GROWTH=0`): the views are made once per allocation
-(`systems/pools/nativeParticles.ts`) and none of this applies.
+now (`ALLOW_MEMORY_GROWTH=0`), and the WASM particle integrate that held those views
+(`systems/pools/nativeParticles.ts`) is gone, so none of this applies.
 
 `no-new-in-loop` is a bare `CallExpression[callee.name=useFrame] NewExpression`
 selector and could not tell a wasteful `new THREE.Vector3()` from the heap

@@ -17,7 +17,7 @@
  * computeWaterForcesBatch (the wasm-main loop; ABI 15 has no single-body
  * export) — bit for bit.
  *
- * One module per session: splash / waterfall integrate and the heightfield
+ * One module per session: the heightfield
  * chores run on the worker's module too, and must match the main-thread
  * module's (`?simWorker=0`) bit for bit.
  *
@@ -50,8 +50,6 @@ import { SimWorkerProxy } from './createSimWorkerProxy';
 import { createSimWorkerCore } from './simWorkerCore';
 import type { SimWorkerCommand, SimWorkerLike, SimWorkerResponse } from './simWorkerProtocol';
 import { createWorkerSweSim } from './workerSweSim';
-import { createSplashIntegrator, createWaterfallIntegrator } from '../systems/pools/nativeParticles';
-import { ParticlePool, VFXParticle } from '../systems/pools/ParticlePool';
 import { createNativeChoreHost } from '../rendering/gpuChores/watershedHost';
 import { heightfieldThumbSize, summarizeHeightfield } from '../rendering/gpuChores/heightfieldSummary';
 import { loadNativeFromDisk, NATIVE_WASM_PATH } from '../testing/nativeFromDisk';
@@ -507,90 +505,7 @@ describeIntegration('sim worker (wasm-worker) vs main-thread stepper (wasm-main)
       pump();
     });
   });
-  describe('one module per session: particles and chores in the worker', () => {
-    const chute = { width: 15, height: 25, depthZ: 5, fanSpreadRad: 0.4, seed: 0xc0ffee };
-
-    function spawnSplash(pool: ParticlePool<VFXParticle>, seed: number, count: number) {
-      const rand = mulberry32(seed);
-      for (const p of pool.acquireMultiple(count)) {
-        p.position.set(rand() * 4 - 2, 0.5 + rand(), rand() * 4 - 2);
-        p.velocity.set(rand() * 6 - 3, 3 + rand() * 2, rand() * 6 - 3);
-        p.life = 0;
-        p.maxLife = 0.3 + rand() * 0.6;
-        p.rotationSpeed = rand() * 10 - 5;
-      }
-    }
-
-    function snapshot(pool: ParticlePool<VFXParticle>) {
-      return pool.getActive().map((p) => [
-        p.position.x, p.position.y, p.position.z, p.velocity.x, p.velocity.y, p.velocity.z, p.life, p.rotation,
-      ]);
-    }
-
-    it('steps splash particles bit for bit like the main-thread module, a frame later', () => {
-      const { worker, pump } = fakeWorker(wasmWorker);
-      const proxy = new SimWorkerProxy(worker);
-      const main = createSplashIntegrator({ kind: 'main', wasm: wasmMain }, 64)!;
-      const viaWorker = createSplashIntegrator({ kind: 'worker', proxy }, 64)!;
-      const mainPool = new ParticlePool(() => new VFXParticle(), 0, 64);
-      const workerPool = new ParticlePool(() => new VFXParticle(), 0, 64);
-      spawnSplash(mainPool, 7, 37);
-      spawnSplash(workerPool, 7, 37);
-      const jsUpdate = () => {
-        throw new Error('every particle fits the native capacity');
-      };
-
-      for (let frame = 0; frame < 90 && mainPool.getActive().length > 0; frame += 1) {
-        const dt = 1 / 60 + (frame % 3) * 0.002;
-        main.integrate([...mainPool.getActive()], dt, -9.8, 0.98, jsUpdate, (p) => mainPool.release(p));
-        // The worker's step lands before the next frame applies it.
-        viaWorker.integrate([...workerPool.getActive()], dt, -9.8, 0.98, jsUpdate, (p) => workerPool.release(p));
-        pump();
-        viaWorker.integrate([], dt, -9.8, 0.98, jsUpdate, (p) => workerPool.release(p));
-        expect(snapshot(workerPool), `frame ${frame}`).toEqual(snapshot(mainPool));
-      }
-      expect(mainPool.getActive()).toHaveLength(0); // every particle lived and died natively
-
-      main.dispose();
-      viaWorker.dispose();
-      pump();
-    });
-
-    it('steps the waterfall bit for bit like the main-thread module, recycling inside the chute', () => {
-      const { worker, pump } = fakeWorker(wasmWorker);
-      const proxy = new SimWorkerProxy(worker);
-      const main = createWaterfallIntegrator({ kind: 'main', wasm: wasmMain }, 1000, chute)!;
-      const viaWorker = createWaterfallIntegrator({ kind: 'worker', proxy }, 1000, chute)!;
-      const record = (out: number[][]) => (i: number, x: number, y: number, z: number, scale: number) => {
-        out[i] = [x, y, z, scale];
-      };
-
-      let previous: number[][] = [];
-      for (let frame = 0; frame < 120; frame += 1) {
-        const want: number[][] = [];
-        const got: number[][] = [];
-        const active = 400;
-        expect(main.step(active, 1 / 60, record(want))).toBe(active);
-        const landed = viaWorker.step(active, 1 / 60, record(got));
-        // The worker's step from the previous frame lands now.
-        if (frame === 0) expect(landed).toBe(-1);
-        else expect(got, `frame ${frame}`).toEqual(previous);
-        pump();
-        previous = want;
-        // Recycled at the top once below the pool; the fan only spreads x / z.
-        for (const [x, y, z, scale] of want) {
-          expect(y).toBeGreaterThanOrEqual(0);
-          expect(y).toBeLessThanOrEqual(chute.height);
-          expect(Number.isFinite(x) && Number.isFinite(z)).toBe(true);
-          expect(scale).toBeGreaterThanOrEqual(0.5);
-        }
-      }
-
-      main.dispose();
-      viaWorker.dispose();
-      pump();
-    });
-
+  describe('one module per session: chores in the worker', () => {
     it('summarizes the worker\'s field exactly as the main-thread chore host does', async () => {
       const width = 48;
       const height = 32;

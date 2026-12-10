@@ -1,38 +1,21 @@
-import * as THREE from 'three';
-import type { MaterialBackend } from '../../rendering/materialBackend';
-import { getLoadedNodeMaterials } from '../nodeMaterials';
-import {
-  extendTreeMaterial,
-  updateTreeMaterial,
-  type TreeShaderOptions,
-} from '../../utils/TreeShader';
-import {
-  extendVegetationMaterial,
-  updateVegetationMaterial,
-  type VegetationShaderOptions,
-} from '../../utils/VegetationShader';
-import { extendRockMaterial, type RockShaderOptions } from '../../utils/RockShader';
+/**
+ * createFoliageSurfaceMaterial.ts — the tree / vegetation / rock material hosts.
+ *
+ * Each `create*` builds the node graph from a `MeshStandardMaterial` source's
+ * texture and colour properties (FoliageNodeMaterials.ts) and returns a NEW
+ * material, leaving the source untouched; each `update*` writes the per-frame
+ * uniforms.
+ */
 
-const warned = { current: false };
+import * as THREE from 'three';
+import { requireNodeMaterials } from '../nodeMaterials';
+import type { RockShaderOptions, TreeShaderOptions, VegetationShaderOptions } from './foliageOptions';
 
 export function createTreeSurfaceMaterial(
-  backend: MaterialBackend,
   source: THREE.MeshStandardMaterial,
   options?: TreeShaderOptions,
 ): THREE.Material {
-  const nodes = getLoadedNodeMaterials();
-  if (backend === 'tsl' && nodes?.foliage) {
-    try {
-      return nodes.foliage.createTreeNodeMaterial(source, options);
-    } catch (error) {
-      if (!warned.current) {
-        warned.current = true;
-        console.warn('[createTreeSurfaceMaterial] TSL failed; falling back to GLSL.', error);
-      }
-    }
-  }
-  extendTreeMaterial(source as never, options);
-  return source;
+  return requireNodeMaterials().foliage.createTreeNodeMaterial(source, options);
 }
 
 export function updateTreeSurfaceMaterial(
@@ -41,32 +24,14 @@ export function updateTreeSurfaceMaterial(
   playerPos?: THREE.Vector3,
 ): void {
   if (!material) return;
-  const nodes = getLoadedNodeMaterials();
-  if (material.userData['materialBackend'] === 'tsl' && nodes?.foliage) {
-    nodes.foliage.updateTreeNodeMaterial(material, time, playerPos);
-    return;
-  }
-  updateTreeMaterial(material as never, time, playerPos);
+  requireNodeMaterials().foliage.updateTreeNodeMaterial(material, time, playerPos);
 }
 
 export function createVegetationSurfaceMaterial(
-  backend: MaterialBackend,
   source: THREE.MeshStandardMaterial,
   options?: VegetationShaderOptions,
 ): THREE.Material {
-  const nodes = getLoadedNodeMaterials();
-  if (backend === 'tsl' && nodes?.foliage) {
-    try {
-      return nodes.foliage.createVegetationNodeMaterial(source, options);
-    } catch (error) {
-      if (!warned.current) {
-        warned.current = true;
-        console.warn('[createVegetationSurfaceMaterial] TSL failed; falling back to GLSL.', error);
-      }
-    }
-  }
-  extendVegetationMaterial(source as never, options);
-  return source;
+  return requireNodeMaterials().foliage.createVegetationNodeMaterial(source, options);
 }
 
 export function updateVegetationSurfaceMaterial(
@@ -75,36 +40,20 @@ export function updateVegetationSurfaceMaterial(
   intensity = 1,
 ): void {
   if (!material) return;
-  const nodes = getLoadedNodeMaterials();
-  if (material.userData['materialBackend'] === 'tsl' && nodes?.foliage) {
-    nodes.foliage.updateVegetationNodeMaterial(material, time, intensity);
-    return;
-  }
-  updateVegetationMaterial(material as never, time, intensity);
+  requireNodeMaterials().foliage.updateVegetationNodeMaterial(material, time, intensity);
 }
 
+/**
+ * The rock surface for a standard source. A non-standard source (Basic/Phong)
+ * has no rock graph, so it is returned unchanged. The overload keeps
+ * `MeshStandardMaterial` for standard sources.
+ */
 export function createRockSurfaceMaterial(
-  backend: MaterialBackend,
-  source: THREE.Material,
+  source: THREE.MeshStandardMaterial,
   options?: RockShaderOptions,
-): THREE.Material {
-  const nodes = getLoadedNodeMaterials();
-  const standard = (source as THREE.MeshStandardMaterial).isMeshStandardMaterial
-    ? (source as THREE.MeshStandardMaterial)
-    : null;
-  if (backend === 'tsl' && nodes?.foliage && standard) {
-    try {
-      return nodes.foliage.createRockNodeMaterial(standard, options);
-    } catch (error) {
-      if (!warned.current) {
-        warned.current = true;
-        console.warn('[createRockSurfaceMaterial] TSL failed; falling back to GLSL.', error);
-      }
-    }
-  }
-  return extendRockMaterial(source, options) ?? source;
-}
-
-export function resetFoliageSurfaceWarnings(): void {
-  warned.current = false;
+): THREE.MeshStandardMaterial;
+export function createRockSurfaceMaterial(source: THREE.Material, options?: RockShaderOptions): THREE.Material;
+export function createRockSurfaceMaterial(source: THREE.Material, options?: RockShaderOptions): THREE.Material {
+  if (!(source as THREE.MeshStandardMaterial).isMeshStandardMaterial) return source;
+  return requireNodeMaterials().foliage.createRockNodeMaterial(source as THREE.MeshStandardMaterial, options);
 }
