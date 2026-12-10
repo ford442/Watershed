@@ -343,7 +343,16 @@ export function createFieldSprayGpu(capacity: number): FieldSprayGpu {
     new THREE.PlaneGeometry(0.45, 0.45),
     {
       shading: 'basic',
-      parameters: { color: '#f4fbff', transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false },
+      // forceSinglePass: a transparent DoubleSide material otherwise draws twice
+      // per pass (back faces, then front); faint flat puffs need no ordering.
+      parameters: {
+        color: '#f4fbff',
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+        depthWrite: false,
+      },
       spinAxis: 'z',
       sizeOverLife: 'halfFade',
     },

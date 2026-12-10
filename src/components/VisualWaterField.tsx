@@ -39,6 +39,7 @@ import {
 import type { WaterFieldRenderer } from '../rendering/compute/waterField';
 import { useParticleGpu } from '../rendering/compute/useParticleGpu';
 import { detectActiveBackend } from '../rendering/rendererState';
+import { WATER_SURFACE_LAYER } from '../rendering/renderLayers';
 import { createRng } from '../math/random';
 import { useQualityPreset } from '../systems/GameState';
 import { getSWEHeightFieldSnapshot } from '../systems/water/SWEHeightField';
@@ -72,10 +73,15 @@ export default function VisualWaterField() {
 
   // Wall spray and mist (B.3): only with the field, and only on the compute path.
   const gpu = useParticleGpu();
-  const spray = useMemo(
-    () => (field && gpu ? gpu.recipes.createFieldSprayGpu(fieldSprayCapacity(budget)) : null),
-    [field, gpu, budget],
-  );
+  const spray = useMemo(() => {
+    if (!field || !gpu) return null;
+    const created = gpu.recipes.createFieldSprayGpu(fieldSprayCapacity(budget));
+    // On the water layer: the planar reflection's camera leaves it out (spray a
+    // few cm over the water is not worth a draw in the mirror); the main camera
+    // enables it with the water surface.
+    created.mesh.layers.set(WATER_SURFACE_LAYER);
+    return created;
+  }, [field, gpu, budget]);
   useEffect(() => () => spray?.dispose(), [spray]);
 
   const stateRef = useRef<{
