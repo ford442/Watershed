@@ -12,6 +12,9 @@
  *     fallback is passed in by the vehicle / component that owns it, never imported;
  *   - math/ is a leaf: it imports nothing from src/;
  *   - constants/ imports only constants/ and configs/.
+ *   - director/ (Director mode: cinematic cameras, the MP4 export) is presentation
+ *     over a replay: no layer the sim steps (systems/, physics/, sim/, vehicles/,
+ *     terrain/) may import it, so a camera can never feed the run it films.
  *
  * Every edge counts — static, dynamic `import()`, `export … from` and
  * `import type` (a type import still couples the layers' contracts). Tests,
@@ -55,10 +58,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = join(root, 'src');
 
 const RULES = [
-  { from: 'terrain', banned: ['components', 'vehicles', 'experience', 'hooks', 'ui'] },
-  { from: 'systems', banned: ['components', 'vehicles'] },
-  { from: 'physics', banned: ['components', 'vehicles', 'experience'] },
-  { from: 'sim', banned: ['components', 'vehicles', 'experience'] },
+  { from: 'terrain', banned: ['components', 'vehicles', 'experience', 'hooks', 'ui', 'director'] },
+  { from: 'systems', banned: ['components', 'vehicles', 'director'] },
+  { from: 'physics', banned: ['components', 'vehicles', 'experience', 'director'] },
+  { from: 'sim', banned: ['components', 'vehicles', 'experience', 'director'] },
+  { from: 'vehicles', banned: ['director'] },
   { from: 'assets', banned: ['components', 'vehicles', 'experience', 'ui'] },
   { from: 'math', onlyWithin: ['math'] },
   { from: 'constants', onlyWithin: ['constants', 'configs'] },

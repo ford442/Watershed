@@ -27,6 +27,7 @@ import { getActiveConditions, getRunMap } from '../systems/journey/runSession';
 import type { TrackManagerRef } from '../components/TrackManager';
 import type { MapRegistryId } from '../maps/registry';
 import type { VehicleRigidBodyRef } from '../experience/types';
+import { queryParam } from '../config/queryFlags';
 
 /** What the API reads from the world hook — the values as of the render that installed it. */
 export interface ScreenshotApiContext {
@@ -154,6 +155,12 @@ export function installScreenshotApi({
   };
 
   window.__watershedScreenshot = api;
+  // A Director page (`?director=<ghost>`) is a harness page: it steps the run through this
+  // API and starts from the same frame 0 (`isScriptedReady`). Its stage is one lazy chunk,
+  // off the precache plan; a reinstall only hands it the current vehicle ref and API.
+  if (queryParam('director') !== null) {
+    void import('../director/DirectorStage').then((m) => m.startDirectorStage(vehicleRef, api.isScriptedReady));
+  }
   return () => {
     delete window.__watershedScreenshot;
   };

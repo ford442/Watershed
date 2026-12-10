@@ -7,6 +7,26 @@
 
 import fs from 'fs';
 import path from 'path';
+import { AUDIO_CONFIG } from '../constants/audioConfig';
+import {
+  createReactiveMixFrame,
+  createReactiveMixState,
+  stepReactiveMix,
+  type ReactiveMixInputs,
+} from '../systems/audio/reactiveMix';
+
+const inputs = (patch: Partial<ReactiveMixInputs> = {}): ReactiveMixInputs => ({
+  delta: 1 / 60,
+  playerSpeed: 12,
+  flowSpeed: 2,
+  turbulence: 0.6,
+  lowQuality: false,
+  glacial: false,
+  music: 1,
+  sfx: 1,
+  wetnessMuffle: 1,
+  ...patch,
+});
 
 describe('ReactiveAudio', () => {
   it('should have guards against non-finite delta values', () => {
@@ -18,65 +38,6 @@ describe('ReactiveAudio', () => {
     // Check for delta guard - ensures delta is finite and > 0
     expect(sourceFile).toContain('!isFinite(delta)');
     expect(sourceFile).toContain('delta <= 0');
-  });
-
-  it('should have guards against non-finite lerp values', () => {
-    const sourceFile = fs.readFileSync(
-      path.join(__dirname, 'ReactiveAudio.tsx'),
-      'utf-8'
-    );
-    
-    // Check for lerp guard - ensures lerp is finite and >= 0
-    expect(sourceFile).toContain('!isFinite(lerp)');
-    expect(sourceFile).toContain('lerp < 0');
-  });
-
-  it('should reset NaN volume state values to 0', () => {
-    const sourceFile = fs.readFileSync(
-      path.join(__dirname, 'ReactiveAudio.tsx'),
-      'utf-8'
-    );
-    
-    // Check that volume state is hardened against NaN
-    expect(sourceFile).toContain('!isFinite(v.low)');
-    expect(sourceFile).toContain('v.low = 0');
-    expect(sourceFile).toContain('!isFinite(v.mid)');
-    expect(sourceFile).toContain('v.mid = 0');
-    expect(sourceFile).toContain('!isFinite(v.high)');
-    expect(sourceFile).toContain('v.high = 0');
-    expect(sourceFile).toContain('!isFinite(v.rapids)');
-    expect(sourceFile).toContain('v.rapids = 0');
-    expect(sourceFile).toContain('!isFinite(v.transition)');
-    expect(sourceFile).toContain('v.transition = 0');
-  });
-
-  it('should guard all setVolume calls with isFinite checks', () => {
-    const sourceFile = fs.readFileSync(
-      path.join(__dirname, 'ReactiveAudio.tsx'),
-      'utf-8'
-    );
-    
-    // Check for guards before each setVolume() call. Ambient stems scale by the
-    // `music` channel multiplier, SFX layers by the `sfx` channel multiplier
-    // (both layered on top of the biome/speed ducking).
-    expect(sourceFile).toContain('const lowVol = v.low * AUDIO_CONFIG.ambient.lowVolume * music');
-    expect(sourceFile).toContain('if (isFinite(lowVol))');
-    expect(sourceFile).toContain('ambientLowRef.current.setVolume(lowVol)');
-
-    expect(sourceFile).toContain('const midVol = v.mid * AUDIO_CONFIG.ambient.midVolume * music');
-    expect(sourceFile).toContain('if (isFinite(midVol))');
-    expect(sourceFile).toContain('ambientMidRef.current.setVolume(midVol)');
-
-    expect(sourceFile).toContain('const highVol = v.high * AUDIO_CONFIG.ambient.highVolume * music');
-    expect(sourceFile).toContain('if (isFinite(highVol))');
-    expect(sourceFile).toContain('ambientHighRef.current.setVolume(highVol)');
-
-    expect(sourceFile).toContain('if (isFinite(rapidsVol))');
-    expect(sourceFile).toContain('sfxRapidsRef.current.setVolume(rapidsVol * sfx * wetnessMuffle)');
-
-    expect(sourceFile).toContain('const transitionVol = v.transition * sfx');
-    expect(sourceFile).toContain('if (isFinite(transitionVol))');
-    expect(sourceFile).toContain('posTransitionRef.current.setVolume(transitionVol)');
   });
 
   it('should handle velocity values from Rapier with isFinite guards', () => {
@@ -98,26 +59,6 @@ describe('ReactiveAudio', () => {
     
     // Check that flow speed is guarded
     expect(sourceFile).toContain('isFinite(rawFlowSpeed) ? rawFlowSpeed : 1');
-  });
-
-  it('applies sfxWetnessMultiplier as a gain multiplier on rapids/whoosh/splash', () => {
-    const sourceFile = fs.readFileSync(
-      path.join(__dirname, 'ReactiveAudio.tsx'),
-      'utf-8'
-    );
-
-    expect(sourceFile).toContain(
-      "import { getActiveSurvivalModifiers } from '../systems/journey/runSession'"
-    );
-    expect(sourceFile).toContain('const survivalMods = getActiveSurvivalModifiers()');
-    expect(sourceFile).toContain('const wetnessMuffle = survivalMods?.sfxWetnessMultiplier ?? 1');
-
-    // Reaches the rapids loop, the whoosh loop, and the splash one-shot.
-    expect(sourceFile).toContain('sfxRapidsRef.current.setVolume(rapidsVol * sfx * wetnessMuffle)');
-    expect(sourceFile).toContain('sfxWhooshRef.current.setVolume(whooshVol * wetnessMuffle)');
-    expect(sourceFile).toContain(
-      'AUDIO_CONFIG.sfx.splashVolume * dynamicVolume * wetnessMuffle'
-    );
   });
 
   it('mounts SpeedWindAudio for the continuous speed wind bed', () => {
@@ -168,5 +109,64 @@ describe('ReactiveAudio', () => {
       v.low = isFinite(v.low) ? v.low : 0;
       expect(v.low).toBe(0);
     });
+  });
+
+  // The mix itself is a pure step (systems/audio/reactiveMix.ts), shared with Director
+  // mode's offline soundtrack: its guards and gains are tested on the function.
+  it('mix: a frame with no usable time step changes nothing', () => {
+    const state = createReactiveMixState();
+    const out = createReactiveMixFrame();
+    for (const delta of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(stepReactiveMix(state, inputs({ delta }), out)).toBe(false);
+    }
+    expect(state).toEqual(createReactiveMixState());
+  });
+
+  it('mix: non-finite levels and inputs come out as finite gains', () => {
+    const state = createReactiveMixState();
+    state.low = Number.NaN;
+    state.rapids = Number.POSITIVE_INFINITY;
+    const out = createReactiveMixFrame();
+    expect(stepReactiveMix(state, inputs({ playerSpeed: Number.NaN, flowSpeed: Number.NaN, turbulence: Number.NaN }), out)).toBe(true);
+    for (const gain of Object.values(out.gains)) expect(Number.isFinite(gain)).toBe(true);
+    expect(Number.isFinite(state.low)).toBe(true);
+    expect(Number.isFinite(state.rapids)).toBe(true);
+  });
+
+  it('mix: survival wetness muffles rapids, whoosh and splash, not the ambient stems', () => {
+    const run = (wetnessMuffle: number) => {
+      const state = createReactiveMixState();
+      const out = createReactiveMixFrame();
+      let splash = 0;
+      for (let i = 0; i < 120; i++) {
+        stepReactiveMix(state, inputs({ playerSpeed: 30, turbulence: 1, wetnessMuffle }), out);
+        if (out.splash) splash = out.splash.volume;
+      }
+      return { gains: { ...out.gains }, splash };
+    };
+    const dry = run(1);
+    const wet = run(0.5);
+    expect(wet.gains.rapids).toBeCloseTo(dry.gains.rapids * 0.5, 10);
+    expect(wet.gains.whoosh).toBeCloseTo(dry.gains.whoosh * 0.5, 10);
+    expect(wet.splash).toBeCloseTo(dry.splash * 0.5, 10);
+    expect(wet.gains.low).toBe(dry.gains.low);
+    expect(dry.splash).toBeGreaterThan(0);
+    expect(dry.splash).toBeLessThanOrEqual(AUDIO_CONFIG.sfx.splashVolume);
+  });
+
+  it('mix: the channel volumes scale music stems and sfx loops apart', () => {
+    const a = createReactiveMixFrame();
+    const b = createReactiveMixFrame();
+    stepReactiveMix(createReactiveMixState(), inputs(), a);
+    stepReactiveMix(createReactiveMixState(), inputs({ music: 0.5, sfx: 0.25 }), b);
+    expect(b.gains.mid).toBeCloseTo(a.gains.mid * 0.5, 12);
+    expect(b.gains.rapids).toBeCloseTo(a.gains.rapids * 0.25, 12);
+  });
+
+  it('component: applies the mix to its voices and reads the survival muffle', () => {
+    const sourceFile = fs.readFileSync(path.join(__dirname, 'ReactiveAudio.tsx'), 'utf-8');
+    expect(sourceFile).toContain('stepReactiveMix(v, mixInputs, mixFrame)');
+    expect(sourceFile).toContain('getActiveSurvivalModifiers()?.sfxWetnessMultiplier ?? 1');
+    expect(sourceFile).toContain('if (isFinite(transitionVol))');
   });
 });

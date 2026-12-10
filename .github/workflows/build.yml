@@ -380,6 +380,13 @@ jobs:
         run: pnpm test:replay-smoke
         timeout-minutes: 20
 
+      # Director mode: the same ghost exported offline at 1080p60 through
+      # `?director=`; gates on the export's splits and SWE checksums equalling
+      # the replay's at frame N, and on a playable MP4 of N frames.
+      - name: Director export smoke
+        run: pnpm test:director-smoke
+        timeout-minutes: 30
+
       # #435: the WGSL SWE twin must track the committed C++ stepper within
       # 1e-5. Runs in headless Chrome on SwiftShader's WebGPU adapter; brings
       # up its own Vite dev server, independent of the preview above.

@@ -18,7 +18,8 @@
  * Since #609 that includes three's node renderer, the TSL twins and the node post
  * chain (the default boot builds them), and the native-WebGPU chores (`auto` picks
  * WebGPU on a hardware adapter). Not the opt-in WGSL solver (PRECACHE_OPT_IN,
- * `?swe=wgsl`), nor anything reached only through it. That, biome packs, textures
+ * `?swe=wgsl`), nor Director mode (`?director=`: its chunks, the export loop and mediabunny),
+ * nor the trace recorder's session, nor anything reached only through them. That, biome packs, textures
  * and sounds are cached at runtime as they are used (platform/swRoutes.ts),
  * including what the first visit fetched before the worker took control.
  */
@@ -36,8 +37,9 @@ export const PRECACHE_GLOBS = [
 
 /**
  * Lazy chunks left to the runtime cache, by Rollup chunk name (`[name]-[hash]`): the
- * opt-in GPU backends, and the Workshop's Verify river worker (a click away inside a
- * screen most players never open). A device that opts in caches them on first use. Each pattern
+ * opt-in GPU backends, the Workshop's Verify river worker (a click away inside a
+ * screen most players never open), Director mode and the trace recorder's session
+ * (developer tools behind their own flags). A device that opts in caches them on first use. Each pattern
  * must still match a chunk (`precacheTransform` warns otherwise), so a rename cannot
  * silently move a backend into the precache.
  *
@@ -48,6 +50,13 @@ export const PRECACHE_GLOBS = [
 export const PRECACHE_OPT_IN = [
   /^WgslSweSim-/, // ?swe=wgsl on native WebGPU
   /^verifyRiver\.worker-/, // the Workshop's Verify river (#611 B): the headless harness, on a click
+  // Director mode (`?director=`): a replay rendered to MP4. Its in-Canvas stage opens the
+  // panel; not traversed, so nothing only it reaches is precached either: the panel, the
+  // export loop and mediabunny.
+  /^DirectorStage-/,
+  // The trace recorder's session (#559 D): `?trace=1`, or Record on a `?debug=1` page.
+  // Never a default player's; its small control chunk stays (the F3 readout imports it).
+  /^traceSession-/,
 ];
 
 const HTML_ASSET_REF = /(?:src|href)=["']\.?\/?(assets\/[^"'?#]+)/g;

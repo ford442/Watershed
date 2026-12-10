@@ -25,6 +25,8 @@ import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { normalizeWeatherScript } from '../systems/weather/weatherScript';
 import { createInputFrame, INPUT_FIXED_DT_MS } from './InputFrame';
 import type { InputScript, InputScriptRow } from './sources/ScriptedSource';
+import { storeGet } from '../systems/persistence/store';
+import { DIRECTOR_SAVED_GHOST } from './scriptedRun';
 
 export interface ReplayPlan {
   file: WsGhostFile;
@@ -97,15 +99,27 @@ export function replayPlanFromFile(file: WsGhostFile): ReplayPlan | null {
 
 const plans = new Map<string, Promise<ReplayPlan | null>>();
 
-/** Fetch and parse the ghost at `url` once per page; null (with a console error) when unusable. */
+/** The ghost file's text: the stored Director ghost (`?director=saved`) or a fetch. */
+function readGhostText(url: string): Promise<string> {
+  if (url === DIRECTOR_SAVED_GHOST) {
+    const saved = storeGet('watershed.director.ghost');
+    return saved ? Promise.resolve(saved) : Promise.reject(new Error('no ghost saved for Director mode'));
+  }
+  return fetch(url).then((res) => {
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  });
+}
+
+/**
+ * Fetch and parse the ghost at `url` once per page; null (with a console error)
+ * when unusable. `url` may be `DIRECTOR_SAVED_GHOST`: the ghost the results
+ * screen stored for Director mode.
+ */
 export function loadReplayPlan(url: string): Promise<ReplayPlan | null> {
   let plan = plans.get(url);
   if (!plan) {
-    plan = fetch(url)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.text();
-      })
+    plan = readGhostText(url)
       .then((json) => {
         const result = importGhostFromJson(json);
         if (!result.ok) throw new Error(`ghost file rejected (${result.reason})`);

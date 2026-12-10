@@ -23,6 +23,12 @@ import { useGameStore } from '../systems/GameState';
 import { getActiveSurvivalModifiers } from '../systems/journey/runSession';
 import { useLOD } from '../systems/lod/LODManager';
 import { gameEvents } from '../systems/events/GameEvents';
+import {
+  createReactiveMixFrame,
+  createReactiveMixState,
+  stepReactiveMix,
+  type ReactiveMixInputs,
+} from '../systems/audio/reactiveMix';
 import { isGlacialBiome } from '../configs/TrackBiomes';
 import SpeedWindAudio from './SpeedWindAudio';
 import type { ReachManifest } from '../systems/reach/reachTypes';
@@ -42,6 +48,9 @@ interface ReactiveAudioProps {
 
 /** Player position for the positional-transition fade, rewritten each frame (#521 F). */
 const _playerPos = new THREE.Vector3();
+/** The mix step's argument and result, rewritten each frame (#521 D). */
+const mixInputs = {} as ReactiveMixInputs;
+const mixFrame = createReactiveMixFrame();
 
 function resolveAudioBuffer(
   reachId: string | undefined,
@@ -95,16 +104,7 @@ export default function ReactiveAudio({
   const posTransitionRef = useRef<THREE.PositionalAudio | null>(null);
 
   // Lerped volume targets
-  const volumesRef = useRef({
-    low: 0,
-    mid: 0,
-    high: 0,
-    rapids: 0,
-    whoosh: 0,
-    transition: 0,
-    coldWind: 0,
-    iceCrack: 0,
-  });
+  const volumesRef = useRef(createReactiveMixState());
 
   const flowRef = useRef({
     flowSpeed: 1,
@@ -112,7 +112,6 @@ export default function ReactiveAudio({
     state: 'Normal',
   });
 
-  const splashCooldownRef = useRef(0);
   const [audioReady, setAudioReady] = useState(false);
   const currentSegmentIndex = useGameStore((s) => s.currentSegmentIndex);
   const currentBiomeId = useGameStore((s) => s.currentBiome);
@@ -284,8 +283,7 @@ export default function ReactiveAudio({
     });
     const offRunReset = gameEvents.on('watershed-run-reset', () => {
       flowRef.current = { flowSpeed: 1, turbulence: 0, state: 'Normal' };
-      volumesRef.current = { low: 0, mid: 0, high: 0, rapids: 0, whoosh: 0, transition: 0, coldWind: 0, iceCrack: 0 };
-      splashCooldownRef.current = 0;
+      volumesRef.current = createReactiveMixState();
     });
     const onDemolition = () => {
       // Brief biome duck so the demolition rumble reads over ambient stems.
@@ -323,117 +321,37 @@ export default function ReactiveAudio({
     const flowSpeed = isFinite(rawFlowSpeed) ? rawFlowSpeed : 1;
     const turbulence = isFinite(flowRef.current.turbulence) ? flowRef.current.turbulence : 0;
 
-    // Compute overall intensity 0-1
-    const rawIntensity =
-      flowSpeed * AUDIO_CONFIG.intensity.flowSpeedWeight +
-      playerSpeed * AUDIO_CONFIG.intensity.playerSpeedWeight;
-    const intensity = Math.min(AUDIO_CONFIG.intensity.maxIntensity, rawIntensity);
-
-    // Crossfade targets for ambient layers
-    // Low dominates at 0, fades by ~0.4
-    const targetLow = Math.max(0, 1 - intensity * 2.8);
-    // Mid peaks around 0.35
-    const targetMid = Math.max(0, 1 - Math.abs(intensity - 0.35) * 3.5);
-    // High fades in above 0.5
-    const targetHigh = quality === 'low'
-      ? 0
-      : Math.min(1, Math.max(0, (intensity - 0.25) * 1.6));
-    // Rapids sfx rises quadratically
-    const targetRapids = Math.min(1, intensity * intensity * 1.6);
-    const whooshSpan = Math.max(1, AUDIO_CONFIG.sfx.whooshFullSpeed - AUDIO_CONFIG.sfx.whooshStartSpeed);
-    const targetWhoosh = quality === 'low'
-      ? 0
-      : THREE.MathUtils.clamp((playerSpeed - AUDIO_CONFIG.sfx.whooshStartSpeed) / whooshSpan, 0, 1);
-
-    const inGlacialBiome = isGlacialBiome(currentBiomeId);
-    const targetColdWind = inGlacialBiome ? AUDIO_CONFIG.glacial.coldWindVolume : 0;
-    const targetIceCrack = inGlacialBiome
-      ? AUDIO_CONFIG.glacial.iceCrackVolume * (0.35 + turbulence * 0.65)
-      : 0;
-
-    // Smooth interpolation
-    const lerp = AUDIO_CONFIG.ambient.crossfadeSpeed * delta;
-    // Guard lerp against non-finite values
-    if (!isFinite(lerp) || lerp < 0) return;
-
-    const v = volumesRef.current;
-    
-    // Update volume states
-    v.low += (targetLow - v.low) * lerp;
-    v.mid += (targetMid - v.mid) * lerp;
-    v.high += (targetHigh - v.high) * lerp;
-    v.rapids += (targetRapids - v.rapids) * lerp;
-    v.whoosh += (targetWhoosh - v.whoosh) * lerp;
-    v.coldWind += (targetColdWind - v.coldWind) * AUDIO_CONFIG.glacial.crossfadeSpeed * delta;
-    v.iceCrack += (targetIceCrack - v.iceCrack) * AUDIO_CONFIG.glacial.crossfadeSpeed * delta;
-
-    // Harden: reset any NaN values back to 0
-    if (!isFinite(v.low)) v.low = 0;
-    if (!isFinite(v.mid)) v.mid = 0;
-    if (!isFinite(v.high)) v.high = 0;
-    if (!isFinite(v.rapids)) v.rapids = 0;
-    if (!isFinite(v.whoosh)) v.whoosh = 0;
-    if (!isFinite(v.coldWind)) v.coldWind = 0;
-    if (!isFinite(v.iceCrack)) v.iceCrack = 0;
-
     // Channel multipliers from the settings panel, layered on TOP of the ducking
-    // above (never an override). `AUDIO_CONFIG.masterVolume` remains the baseline
+    // (never an override). `AUDIO_CONFIG.masterVolume` remains the baseline
     // mix constant; the store channels scale it. Read transiently from the
     // AudioManager singleton so slider drags don't re-render this subtree.
     const amMix = getAudioManager();
     const music = AUDIO_CONFIG.masterVolume * (amMix?.getMusicVolume() ?? 1);
     const sfx = AUDIO_CONFIG.masterVolume * (amMix?.getSfxVolume() ?? 1);
 
+    // The mix itself is pure (systems/audio/reactiveMix.ts): Director mode renders the same step offline.
+    mixInputs.delta = delta;
+    mixInputs.playerSpeed = playerSpeed;
+    mixInputs.flowSpeed = flowSpeed;
+    mixInputs.turbulence = turbulence;
+    mixInputs.lowQuality = quality === 'low';
+    mixInputs.glacial = isGlacialBiome(currentBiomeId);
+    mixInputs.music = music;
+    mixInputs.sfx = sfx;
     // Wetness muffles the water-contact SFX channels (rapids/whoosh/splash) —
     // a soaked player rides lower in the roar. See SurvivalModifiers.sfxWetnessMultiplier.
-    const survivalMods = getActiveSurvivalModifiers();
-    const wetnessMuffle = survivalMods?.sfxWetnessMultiplier ?? 1;
+    mixInputs.wetnessMuffle = getActiveSurvivalModifiers()?.sfxWetnessMultiplier ?? 1;
+    const v = volumesRef.current;
+    if (!stepReactiveMix(v, mixInputs, mixFrame)) return;
+    const { gains, lerp } = mixFrame;
 
-    // Set ambient layer volumes with guards
-    if (ambientLowRef.current) {
-      const lowVol = v.low * AUDIO_CONFIG.ambient.lowVolume * music;
-      if (isFinite(lowVol)) {
-        ambientLowRef.current.setVolume(lowVol);
-      }
-    }
-    if (ambientMidRef.current) {
-      const midVol = v.mid * AUDIO_CONFIG.ambient.midVolume * music;
-      if (isFinite(midVol)) {
-        ambientMidRef.current.setVolume(midVol);
-      }
-    }
-    if (ambientHighRef.current) {
-      const highVol = v.high * AUDIO_CONFIG.ambient.highVolume * music;
-      if (isFinite(highVol)) {
-        ambientHighRef.current.setVolume(highVol);
-      }
-    }
-    if (sfxRapidsRef.current) {
-      const rapidsVol =
-        v.rapids *
-        THREE.MathUtils.lerp(AUDIO_CONFIG.sfx.rapidsBaseVolume, AUDIO_CONFIG.sfx.rapidsMaxVolume, intensity);
-      if (isFinite(rapidsVol)) {
-        sfxRapidsRef.current.setVolume(rapidsVol * sfx * wetnessMuffle);
-      }
-    }
-    if (sfxWhooshRef.current) {
-      const whooshVol = v.whoosh * AUDIO_CONFIG.sfx.whooshMaxVolume * sfx;
-      if (isFinite(whooshVol)) {
-        sfxWhooshRef.current.setVolume(whooshVol * wetnessMuffle);
-      }
-    }
-    if (sfxColdWindRef.current) {
-      const windVol = v.coldWind * sfx;
-      if (isFinite(windVol)) {
-        sfxColdWindRef.current.setVolume(windVol);
-      }
-    }
-    if (sfxIceCrackRef.current) {
-      const crackVol = v.iceCrack * sfx;
-      if (isFinite(crackVol)) {
-        sfxIceCrackRef.current.setVolume(crackVol);
-      }
-    }
+    ambientLowRef.current?.setVolume(gains.low);
+    ambientMidRef.current?.setVolume(gains.mid);
+    ambientHighRef.current?.setVolume(gains.high);
+    sfxRapidsRef.current?.setVolume(gains.rapids);
+    sfxWhooshRef.current?.setVolume(gains.whoosh);
+    sfxColdWindRef.current?.setVolume(gains.coldWind);
+    sfxIceCrackRef.current?.setVolume(gains.iceCrack);
 
     // Positional transition volume based on distance
     if (posTransitionRef.current) {
@@ -472,25 +390,8 @@ export default function ReactiveAudio({
     });
 
     // Splash one-shots
-    if (splashCooldownRef.current > 0) {
-      splashCooldownRef.current -= delta;
-    }
-    if (
-      splashCooldownRef.current <= 0 &&
-      playerSpeed > AUDIO_CONFIG.sfx.splashThresholdSpeed &&
-      turbulence > AUDIO_CONFIG.sfx.splashThresholdTurbulence
-    ) {
-      const dynamicCooldown = Math.max(0.08, 0.4 - playerSpeed * 0.015);
-      splashCooldownRef.current = Math.min(AUDIO_CONFIG.sfx.splashCooldown, dynamicCooldown);
-      if (am) {
-        const dynamicPitch = THREE.MathUtils.clamp(0.8 + playerSpeed * 0.02, 0.8, 1.8);
-        const dynamicVolume = THREE.MathUtils.clamp(playerSpeed * 0.04, 0.15, 1.0);
-        am.playSound(
-          AUDIO_CONFIG.defaultSfxTracks.splash,
-          AUDIO_CONFIG.sfx.splashVolume * dynamicVolume * wetnessMuffle,
-          dynamicPitch
-        );
-      }
+    if (mixFrame.splash && am) {
+      am.playSound(AUDIO_CONFIG.defaultSfxTracks.splash, mixFrame.splash.volume, mixFrame.splash.pitch);
     }
   });
 

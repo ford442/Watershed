@@ -28,6 +28,15 @@ import { frustumReachesBelow, updateMirrorCamera } from '../rendering/planarMirr
 import { WATER_SURFACE_LAYER } from '../rendering/renderLayers';
 import { renderScaleViewport } from '../rendering/renderScaleViewport';
 import { useRenderScale } from '../systems/GameState';
+import { queryParam } from '../config/queryFlags';
+
+/**
+ * Director mode (`?director=`) lends the gameplay camera each shot's view at useFrame
+ * priority 0.5, after every gameplay subscriber (director/cameraSwap.ts): the mirror
+ * then follows the shot. Anywhere else 0 — a positive priority takes over the render
+ * loop, and the post pipeline (1) that draws the frame can be switched off.
+ */
+const REFLECTION_PRIORITY = queryParam('director') !== null ? 0.75 : 0;
 
 export interface WaterReflectionProps {
   /** Sheet height above the centreline path (the `sampleWaterSheetY` offset). */
@@ -210,7 +219,7 @@ export default function WaterReflection({
     gl.setViewport(_viewport.x, _viewport.y, _viewport.z, _viewport.w);
     gl.setScissor(_scissor.x, _scissor.y, _scissor.z, _scissor.w);
     gl.setScissorTest(currentScissorTest);
-  });
+  }, REFLECTION_PRIORITY);
 
   return null;
 }

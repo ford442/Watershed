@@ -299,6 +299,8 @@ export const fr = {
   "pause.yesLabel": "Oui, recommencer",
   "results.copied": "COPIÉ !",
   "results.copyLink": "COPIER LE LIEN",
+  "results.director": "RÉALISATEUR",
+  "results.directorTitle": "Rejouer la descente en caméras de cinéma et l'exporter en MP4",
   "results.copyLinkTitle": "Le lien affronte ce fantôme à la même heure — hébergez le fichier exporté à côté du jeu",
   "results.copySplits": "COPIER LES TEMPS",
   "results.differentRiver": "{label} a descendu une autre rivière",

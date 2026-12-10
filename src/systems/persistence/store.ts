@@ -53,7 +53,14 @@ export const STORE_KEYS = {
   journey: 'watershed.journey',
 } as const;
 
-export type StoreKey = (typeof STORE_KEYS)[keyof typeof STORE_KEYS];
+/**
+ * Keys only lazy chunks read and write — Director mode's (src/director/; the results
+ * screen hands it a ghost): the same namespace, listed by type so their strings stay
+ * out of the entry. New since the IndexedDB move, so there is nothing to migrate.
+ */
+export type LazyStoreKey = 'watershed.director' | 'watershed.director.ghost';
+
+export type StoreKey = (typeof STORE_KEYS)[keyof typeof STORE_KEYS] | LazyStoreKey;
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set(Object.values(STORE_KEYS));
 
