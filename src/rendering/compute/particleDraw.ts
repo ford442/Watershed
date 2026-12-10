@@ -224,9 +224,10 @@ export function createComputeWeatherDropMaterial(
   const vertexAlpha = varying(fade.mul(inst.alive));
   material.colorNode = Fn(() => {
     const p = uv().sub(vec2(0.5));
+    // Rain: a vertical streak, narrow across the sprite (x), long down it (y).
     const a =
       kind === 'rain'
-        ? float(1).sub(smoothstep(float(0), float(0.5), p.x.abs().mul(0.15).add(p.y.abs().mul(1.8))))
+        ? float(1).sub(smoothstep(float(0), float(0.5), p.x.abs().mul(1.8).add(p.y.abs().mul(0.15))))
         : float(1).sub(smoothstep(float(0.2), float(0.5), length(p)));
     Discard(a.lessThan(0.05));
     const tint = kind === 'snow' ? vec3(0.95, 0.98, 1.0) : vec3(0.75, 0.8, 0.9);
