@@ -8,6 +8,11 @@
  *
  * Frame: the group sits at −height/2, the chute spans y ∈ [0, height] inside
  * it. The droplets tumble about x, each at its own steady rate.
+ *
+ * On High / Ultra with native WebGPU the chute is the sheet (#595 C, B.1):
+ * 20 000 slots, 24–34× the base counts, smaller droplets. The sheet drifts
+ * with a share of the river's velocity at its lip — the SWE frame the visual
+ * water field is forced by.
  */
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -16,11 +21,14 @@ import { useLOD } from '../../systems/lod/LODManager';
 import { usePooledPointLights } from '../../rendering/sceneLightPool';
 import type { ParticleGpu } from '../../rendering/compute/particleComputeGate';
 import { createRng } from '../../math/random';
+import { getSWEHeightFieldSnapshot } from '../../systems/water/SWEHeightField';
+import { meanSweFlow, sampleSweFlowBits } from '../../rendering/compute/waterFieldCore';
 import type { WaterfallParticlesProps } from './types';
 import {
-  WATERFALL_GPU_CAPACITY,
   gpuWaterfallDensity,
   stepWaterfallFlow,
+  waterfallCapacity,
+  waterfallDropletScale,
   waterfallTargetCounts,
   type WaterfallFlowState,
 } from './waterfallFlow';
@@ -31,6 +39,19 @@ const random = createRng(0x5be3a1c7);
 const SPRAY_LIGHT = { color: '#aaddff', distance: 20, decay: 2 } as const;
 const DEPTH_Z = 5;
 const ZERO_VELOCITY = { current: 0 } as const;
+/**
+ * Share of the lip's flow the sheet drifts with, and the cap on it (m/s): the
+ * full river velocity would carry the bottom of a 25 m drop metres past the
+ * authored impact zone.
+ */
+const DRIFT_SHARE = 0.35;
+const DRIFT_MAX = 2;
+/** Drift easing rate (1/s): a sample that jumps (the SWE window reaching the lip) eases in. */
+const DRIFT_EASE = 2;
+
+const _lip = new THREE.Vector3();
+const _flow = new THREE.Vector3();
+const _invQuat = new THREE.Quaternion();
 
 interface Props extends WaterfallParticlesProps {
   gpu: ParticleGpu;
@@ -51,31 +72,41 @@ export default function WaterfallParticlesCompute({
   const [sprayLight] = usePooledPointLights(1, SPRAY_LIGHT);
   const flowRef = useRef<WaterfallFlowState>({ count: baseCount, fade: 1.0 });
 
+  const maxParticles = lodConfig?.maxParticles ?? 500;
+  const native = gpu.nativeWebGPU;
+  const capacity = waterfallCapacity(maxParticles, native);
+  const density = gpuWaterfallDensity(maxParticles, native);
   const targetCounts = useMemo(
-    () => waterfallTargetCounts(particleDensity, lodConfig?.maxParticles ?? 500),
-    [particleDensity, lodConfig],
+    () => waterfallTargetCounts(particleDensity, maxParticles, native),
+    [particleDensity, maxParticles, native],
   );
+  const driftRef = useRef({ x: 0, z: 0 });
 
   // The whole chute at once, as initWaterfallParticles fills the SoA
   // (`createWaterfallSpray` in particleRecipes.ts); the seed is this host's stream.
   const spray = useMemo(
-    () => gpu.recipes.createWaterfallSpray(WATERFALL_GPU_CAPACITY, { width, height, depth: DEPTH_Z, fanSpreadRad }, random()),
-    [gpu, width, height, fanSpreadRad],
+    () => gpu.recipes.createWaterfallSpray(capacity, { width, height, depth: DEPTH_Z, fanSpreadRad }, random()),
+    [gpu, capacity, width, height, fanSpreadRad],
   );
 
-  useEffect(() => () => spray.dispose(), [spray]);
+  useEffect(() => {
+    spray.setDropletScale(waterfallDropletScale(density));
+    return () => spray.dispose();
+  }, [spray, density]);
 
   useFrame((state, delta) => {
     const flow = flowRef.current;
     stepWaterfallFlow(flow, targetCounts, playerVelocityRef.current, delta);
-    const count = Math.min(WATERFALL_GPU_CAPACITY, Math.floor(flow.count));
-    spray.step(gpu.renderer, delta, count, flow.fade);
-
+    const count = Math.min(capacity, Math.floor(flow.count));
     const group = groupRef.current;
+    const drift = driftRef.current;
+    if (group instanceof THREE.Object3D) easeDrift(group, height, drift, delta);
+    spray.step(gpu.renderer, delta, count, flow.fade, drift);
+
     if (sprayLight && group) {
       group.getWorldPosition(sprayLight.position);
       // Brightness follows the base count / 300 at this tier, not the GPU's denser one.
-      const intensityScale = count / gpuWaterfallDensity(lodConfig?.maxParticles ?? 500) / 300;
+      const intensityScale = count / density / 300;
       sprayLight.intensity = (2 + Math.sin(state.clock.elapsedTime * 10) * 0.5) * intensityScale * flow.fade;
     }
   });
@@ -85,4 +116,30 @@ export default function WaterfallParticlesCompute({
       <primitive object={spray.mesh} />
     </group>
   );
+}
+
+/**
+ * Ease `drift` (the chute's field-local x / z drift) toward a share of the
+ * river's flow at the lip: the SWE velocity there when the SWE window covers
+ * it, else the window's mean flow (the river upstream of the lip). Both come
+ * from the frame the water field is forced by; no GPU readback.
+ */
+function easeDrift(group: THREE.Object3D, height: number, drift: { x: number; z: number }, delta: number): void {
+  const swe = getSWEHeightFieldSnapshot();
+  let targetX = 0;
+  let targetZ = 0;
+  if (swe.enabled && swe.flowTexture) {
+    const bits = swe.flowTexture.image.data as Uint16Array;
+    group.localToWorld(_lip.set(0, height, 0));
+    const at = sampleSweFlowBits(bits, swe, _lip.x, _lip.z) ?? meanSweFlow(bits, swe.width * swe.height);
+    group.getWorldQuaternion(_invQuat).invert();
+    _flow.set(at.x, 0, at.z).applyQuaternion(_invQuat).multiplyScalar(DRIFT_SHARE);
+    const len = Math.hypot(_flow.x, _flow.z);
+    const cap = len > DRIFT_MAX ? DRIFT_MAX / len : 1;
+    targetX = _flow.x * cap;
+    targetZ = _flow.z * cap;
+  }
+  const k = 1 - Math.exp(-DRIFT_EASE * Math.max(0, delta));
+  drift.x += (targetX - drift.x) * k;
+  drift.z += (targetZ - drift.z) * k;
 }

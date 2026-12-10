@@ -9,8 +9,14 @@
  *      (burst seed, index in burst), so no buffer is ever written from the CPU;
  *   2. integrate — Euler, then gravity and an exponential drag on the velocity;
  *   3. collide — a `collide` particle falling through the water plane dies;
- *      a waterfall chute re-enters a particle that fell out of its bottom;
+ *      a waterfall chute drifts with the river at its lip and re-enters a
+ *      particle that fell out of its bottom;
  *   4. die — age past `maxLife`.
+ *
+ * A gated field (`createParticleField(n, { gated: true })`, #595 C B.3) also
+ * reads a texture at emit: a `gated` burst's particle survives its spawn with
+ * probability smoothstep(lo, hi, spray) at its texel of the visual water
+ * field, so wall spray and mist appear only where the surface diverges.
  *
  * Every thread reads and writes only its own slot, so the same kernel runs on
  * native WebGPU and on three's WebGL2 node backend (transform feedback: one
@@ -24,18 +30,24 @@
  * Visual only: nothing here feeds the sim, the forces or a ghost.
  */
 import * as THREE from 'three';
-import type { ComputeNode, Node, StorageBufferNode, UniformArrayNode, UniformNode } from 'three/webgpu';
+import type { ComputeNode, Node, StorageBufferNode, TextureNode, UniformArrayNode, UniformNode } from 'three/webgpu';
 import {
   Fn,
   If,
   Loop,
+  clamp,
   cos,
   exp,
   float,
+  floor,
   instanceIndex,
   instancedArray,
+  int,
+  ivec2,
+  max,
   mix,
   sin,
+  texture,
   uint,
   uniform,
   uniformArray,
@@ -48,7 +60,9 @@ import {
   MAX_BURSTS_PER_STEP,
   ParticleBurstQueue,
   ParticleRing,
+  particleGateUniforms,
   type ParticleBurst,
+  type ParticleGateWindow,
   type ParticleStepParams,
 } from './particleBursts';
 
@@ -65,6 +79,22 @@ export interface ParticleFieldPlanes {
   readonly phys: StorageBufferNode<'vec4'>;
 }
 
+/** A gated field's gate for one step: the window and the texture whose w channel it reads. */
+export interface ParticleGateTexture extends ParticleGateWindow {
+  texture: THREE.Texture;
+}
+
+export interface ParticleFieldOptions {
+  /** Build the emit gate (#595 C B.3); only then do `gated` bursts ever survive. */
+  gated?: boolean;
+}
+
+export type ParticleFieldStepParams = Partial<ParticleStepParams> & {
+  dt: number;
+  /** A gated field's gate this step; null / absent kills every gated spawn. */
+  gate?: ParticleGateTexture | null;
+};
+
 export interface ParticleField extends ParticleFieldPlanes {
   readonly capacity: number;
   readonly kernel: ComputeNode;
@@ -76,7 +106,7 @@ export interface ParticleField extends ParticleFieldPlanes {
    * Pack up to MAX_BURSTS_PER_STEP queued bursts, write the uniforms and
    * dispatch the kernel. `params.activeLimit` defaults to the capacity.
    */
-  step(renderer: ComputeCapableRenderer, params: Partial<ParticleStepParams> & { dt: number }): void;
+  step(renderer: ComputeCapableRenderer, params: ParticleFieldStepParams): void;
   /** Drop queued bursts and restart the ring (the particles already live keep living). */
   clearQueue(): void;
   dispose(): void;
@@ -87,8 +117,8 @@ const MAX_STEP_DT = 0.1;
 
 type UintNode = Node<'uint'>;
 
-/** PCG (pcg-random.org) in u32 — `pcgHash` in particleBursts.ts, op for op. */
-const pcg = (value: UintNode): UintNode => {
+/** PCG (pcg-random.org) in u32 — `pcgHash` in particleBursts.ts, op for op. Also the water field's chop hash. */
+export const pcg = (value: UintNode): UintNode => {
   const state = value.mul(uint(747796405)).add(uint(2891336453)).toVar();
   const word = state.shiftRight(state.shiftRight(uint(28)).add(uint(4))).bitXor(state).mul(uint(277803737)).toVar();
   return word.shiftRight(uint(22)).bitXor(word);
@@ -106,13 +136,33 @@ interface KernelUniforms {
   waterY: UniformNode<'float', number>;
   /** (enabled, width, height, depth) */
   chute: UniformNode<'vec4', THREE.Vector4>;
+  /** The chute's drift (x, z) in m/s: the river's velocity at the lip. */
+  chuteDrift: UniformNode<'vec2', THREE.Vector2>;
 }
+
+/** A gated kernel's gate: the texture and (originX, originZ, 1 / cell, size), (lo, 1 / (hi − lo), 0, 0). */
+interface GateNodes {
+  map: TextureNode;
+  window: UniformNode<'vec4', THREE.Vector4>;
+  ramp: UniformNode<'vec4', THREE.Vector4>;
+}
+
+/** 2×2 of zero spray: what a gated kernel binds before its first gate. */
+function emptyGateTexture(): THREE.DataTexture {
+  const tex = new THREE.DataTexture(new Uint16Array(16), 2, 2, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** `clamp` on int nodes (the typings only take floats). */
+const clampInt = clamp as unknown as (value: Node<'int'>, lo: Node<'int'>, hi: Node<'int'>) => Node<'int'>;
 
 function buildKernel(
   planes: ParticleFieldPlanes,
   bursts: UniformArrayNode<'vec4'>,
   u: KernelUniforms,
   capacity: number,
+  gate: GateNodes | null,
 ): ComputeNode {
   const capacityU = uint(capacity);
   return Fn(() => {
@@ -170,6 +220,26 @@ function buildKernel(
             ),
           );
           phys.assign(vec4(v4.w, v9.x, v1.w, 0));
+          if (gate) {
+            // `gatePasses` in particleBursts.ts, op for op.
+            If(v9.z.greaterThan(0.5), () => {
+              const w = gate.window;
+              const gx = floor(posAge.x.sub(w.x).mul(w.z).add(0.5));
+              const gz = floor(posAge.z.sub(w.y).mul(w.z).add(0.5));
+              const inside = gx
+                .greaterThanEqual(0)
+                .and(gz.greaterThanEqual(0))
+                .and(gx.lessThan(w.w))
+                .and(gz.lessThan(w.w));
+              const last = int(max(w.w.sub(1), float(0)));
+              const texel = ivec2(clampInt(int(gx), int(0), last), clampInt(int(gz), int(0), last));
+              const t = clamp(gate.map.load(texel).w.sub(gate.ramp.x).mul(gate.ramp.y), 0, 1);
+              const ramp = t.mul(t).mul(float(3).sub(t.mul(2)));
+              If(inside.not().or(r(DRAW.gate).greaterThanEqual(ramp)), () => {
+                posAge.w.assign(-1);
+              });
+            });
+          }
         });
       });
 
@@ -177,6 +247,10 @@ function buildKernel(
       If(posAge.w.greaterThanEqual(0), () => {
         const dt = u.dt;
         posAge.assign(vec4(posAge.xyz.add(velLife.xyz.mul(dt)), posAge.w.add(dt)));
+        If(u.chute.x.greaterThan(0.5), () => {
+          posAge.x.assign(posAge.x.add(u.chuteDrift.x.mul(dt)));
+          posAge.z.assign(posAge.z.add(u.chuteDrift.y.mul(dt)));
+        });
         const decay = exp(phys.y.mul(dt).negate());
         velLife.assign(
           vec4(
@@ -212,7 +286,7 @@ function buildKernel(
 }
 
 /** A field of `capacity` particles, all dead until a burst spawns them. */
-export function createParticleField(capacity: number): ParticleField {
+export function createParticleField(capacity: number, options: ParticleFieldOptions = {}): ParticleField {
   const ring = new ParticleRing(capacity);
   const queue = new ParticleBurstQueue(ring);
   const cap = ring.capacity;
@@ -233,8 +307,13 @@ export function createParticleField(capacity: number): ParticleField {
     activeLimit: uniform(cap, 'uint'),
     waterY: uniform(0),
     chute: uniform(new THREE.Vector4()),
+    chuteDrift: uniform(new THREE.Vector2()),
   };
-  const kernel = buildKernel(planes, bursts, u, cap);
+  const placeholder = options.gated ? emptyGateTexture() : null;
+  const gate: GateNodes | null = placeholder
+    ? { map: texture(placeholder), window: uniform(new THREE.Vector4()), ramp: uniform(new THREE.Vector4()) }
+    : null;
+  const kernel = buildKernel(planes, bursts, u, cap, gate);
 
   return {
     ...planes,
@@ -260,6 +339,14 @@ export function createParticleField(capacity: number): ParticleField {
       u.waterY.value = params.waterY ?? -1e9;
       const chute = params.chute;
       u.chute.value.set(chute ? 1 : 0, chute?.width ?? 0, chute?.height ?? 0, chute?.depth ?? 0);
+      u.chuteDrift.value.set(chute?.driftX ?? 0, chute?.driftZ ?? 0);
+      if (gate && placeholder) {
+        const g = params.gate ? particleGateUniforms(params.gate) : null;
+        gate.map.value = params.gate?.texture ?? placeholder;
+        // size 0: every gated spawn is outside the window.
+        gate.window.value.set(g?.originX ?? 0, g?.originZ ?? 0, g?.invCell ?? 1, g?.size ?? 0);
+        gate.ramp.value.set(g?.lo ?? 0, g?.invSpan ?? 1, 0, 0);
+      }
       renderer.compute(kernel);
     },
     clearQueue() {
@@ -269,6 +356,7 @@ export function createParticleField(capacity: number): ParticleField {
     dispose() {
       queue.clear();
       kernel.dispose();
+      placeholder?.dispose();
     },
   };
 }

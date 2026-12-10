@@ -13,6 +13,7 @@ import {
   float,
   length,
   max,
+  min,
   mix,
   normalize,
   pow,
@@ -78,7 +79,35 @@ export function buildColorNode(
     dot(worldXZ, streakDir).negate(),
   );
 
-  const normalN = normalize(surface.vNormal);
+  // --- visual water field (#595 C): (h, h_prev, foam, spray) on a fine camera window ---
+  // Texel (i, j) is centred at origin + (i, j) * cellSize, as the SWE's. The fine height's
+  // gradient perturbs the normal (chop round rocks, rain rings); its advected foam replaces
+  // the fbm foam below. fieldMask is 0 off the window and while no field runs (Low).
+  const fieldCell = nd(u.fieldCellSize);
+  const fieldN = nd(u.fieldGridSize);
+  const fieldLocal = worldXZ.sub(nd(u.fieldOrigin)).div(fieldCell);
+  const fieldLast = fieldN.sub(1);
+  const fieldEdge = min(
+    min(fieldLocal.x, fieldLocal.y),
+    min(fieldLast.sub(fieldLocal.x), fieldLast.sub(fieldLocal.y)),
+  );
+  const fieldMask = smoothstep(float(0), float(WATER_SHADER.FIELD_WINDOW_FEATHER_CELLS), fieldEdge).mul(
+    step(float(0.5), nd(u.fieldEnabled)),
+  );
+  const fieldUv = clamp(fieldLocal.add(0.5).div(fieldN), vec2(0, 0), vec2(1, 1));
+  const fieldTexel = float(1).div(fieldN);
+  const fieldMap = nd(u.fieldMap);
+  const fieldHere = fieldMap.sample(fieldUv);
+  const fieldH = (dx: number, dz: number) =>
+    fieldMap.sample(fieldUv.add(vec2(fieldTexel.mul(dx), fieldTexel.mul(dz)))).x;
+  const fieldSlopeScale = float(WATER_SHADER.FIELD_NORMAL_STRENGTH).div(fieldCell.mul(2)).mul(fieldMask);
+  const fieldTilt = vec3(
+    fieldH(-1, 0).sub(fieldH(1, 0)).mul(fieldSlopeScale),
+    float(0),
+    fieldH(0, -1).sub(fieldH(0, 1)).mul(fieldSlopeScale),
+  );
+
+  const normalN = normalize(normalize(surface.vNormal).add(fieldTilt));
   const viewDirN = normalize(surface.vViewDir);
   const wave = surface.vWave;
   const current = surface.vCurrent;
@@ -155,8 +184,12 @@ export function buildColorNode(
 
   // Glassy pond/delta water suppresses the rough-water foam terms.
   const pondCalm = mix(float(1), float(WATER_SHADER.POND_CALM_MULTIPLIER), isPond);
-  const foamStreak = foamStreakBase.add(foamStreakVortex).mul(pondCalm);
-  const edgeFoam = edgeFoamBase.mul(mix(float(1), float(0.6), isPond));
+  const foamStreak = foamStreakBase.mul(pondCalm);
+  const foamVortex = foamStreakVortex.mul(pondCalm);
+  // Inside the field window its own bank foam advects off the contour, so the static band thins.
+  const edgeFoam = edgeFoamBase
+    .mul(mix(float(1), float(0.6), isPond))
+    .mul(mix(float(1), float(WATER_SHADER.FIELD_BANK_KEEP), fieldMask.mul(sweMask)));
   const eddyFoam = eddyFoamBase.mul(pondCalm);
   const bubbleLines = bubbleLinesBase.mul(pondCalm);
   // Hydraulic-jump foam: positive horizontal divergence of the simulated velocity.
@@ -193,8 +226,16 @@ export function buildColorNode(
     .mul(pondCalm);
   const wakeDisplacement = wakeMask.mul(wave).mul(0.15);
 
+  // Field foam (advected, decaying, piled up where the flow converges) replaces the fbm
+  // body foam inside the window; the streak noise only breaks up its edge.
+  const fieldFoam = fieldHere.z
+    .mul(WATER_SHADER.FIELD_FOAM_INTENSITY)
+    .mul(float(0.75).add(streakNoise.mul(0.25)))
+    .mul(pondCalm);
+  const bodyFoam = mix(foamStreak.add(eddyFoam).add(bubbleLines).add(jumpFoam), fieldFoam, fieldMask);
+
   const foam = clamp(
-    clamp(foamStreak.add(edgeFoam).add(wakeFoam).add(eddyFoam).add(bubbleLines).add(jumpFoam), float(0), float(1)).mul(
+    clamp(bodyFoam.add(foamVortex).add(edgeFoam).add(wakeFoam), float(0), float(1)).mul(
       float(1).add(slushiness.mul(0.85)),
     ),
     float(0),

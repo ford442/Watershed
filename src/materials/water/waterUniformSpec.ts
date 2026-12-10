@@ -47,6 +47,11 @@ export const WATER_UNIFORM_NAMES = [
   'vortexCenter',
   'vortexRadius',
   'vortexIntensity',
+  'fieldMap',
+  'fieldOrigin',
+  'fieldCellSize',
+  'fieldGridSize',
+  'fieldEnabled',
 ] as const;
 
 export type WaterUniformName = (typeof WATER_UNIFORM_NAMES)[number];
@@ -57,6 +62,7 @@ export const WATER_TEXTURE_UNIFORM_NAMES: readonly WaterUniformName[] = [
   'sweHeightMap',
   'sweFlowMap',
   'reflectionTexture',
+  'fieldMap',
 ];
 
 export interface WaterUniformInit {
@@ -130,5 +136,11 @@ export function createWaterUniformValues(init: WaterUniformInit): Record<WaterUn
       : new THREE.Vector3(WATER_FAR_AWAY.x, 0, WATER_FAR_AWAY.z),
     vortexRadius: init.vortexRadius || 10,
     vortexIntensity: init.vortexIntensity ?? 0,
+    // Visual water field (#595 C): bound by the frame loop once a field runs.
+    fieldMap: null,
+    fieldOrigin: new THREE.Vector2(),
+    fieldCellSize: 0.125,
+    fieldGridSize: 256,
+    fieldEnabled: 0,
   };
 }

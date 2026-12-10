@@ -193,3 +193,46 @@ export function createComputeRainSplashMaterial(field: ParticleFieldPlanes): Com
 export function createFieldSpriteGeometry(capacity: number): THREE.InstancedBufferGeometry {
   return createSpriteQuadGeometry(capacity);
 }
+
+export type ComputeWeatherDropMaterial = PointsNodeMaterial & {
+  userData: { uniforms: { globalAlpha: { value: number } } };
+};
+
+/**
+ * Rain drops and snow flakes from a field (#595 C, B.2): the point sprites of
+ * `WeatherNodeMaterial`'s rain / snow layers — a streak (additive) or a soft
+ * flake (normal blending), `size · 300 / depth` pixels across — at the
+ * particle's integrated position instead of a time-wrapped column. A drop
+ * fades in over the first 12 % of its life and out over the last 15 %, so
+ * the column has no popping edge.
+ */
+export function createComputeWeatherDropMaterial(
+  field: ParticleFieldPlanes,
+  kind: 'rain' | 'snow',
+): ComputeWeatherDropMaterial {
+  const globalAlpha = uniform(0);
+  const material = new PointsNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: kind === 'snow' ? THREE.NormalBlending : THREE.AdditiveBlending,
+    fog: false,
+  });
+  const inst = instanceNodes(field);
+  const center = inst.center.add(vec3(0, inst.bobY, 0));
+  placePointSprite(material, center, inst.size.mul(float(300).div(viewDepth(center))).mul(inst.alive));
+  const fade = smoothstep(float(0), float(0.12), inst.life01).mul(float(1).sub(smoothstep(float(0.85), float(1), inst.life01)));
+  const vertexAlpha = varying(fade.mul(inst.alive));
+  material.colorNode = Fn(() => {
+    const p = uv().sub(vec2(0.5));
+    // Rain: a thin vertical streak, ~12 % of the sprite across (x), its full height down it (y).
+    const a =
+      kind === 'rain'
+        ? float(1).sub(smoothstep(float(0), float(0.5), p.x.abs().mul(6).add(p.y.abs().mul(0.15))))
+        : float(1).sub(smoothstep(float(0.2), float(0.5), length(p)));
+    Discard(a.lessThan(0.05));
+    const tint = kind === 'snow' ? vec3(0.95, 0.98, 1.0) : vec3(0.75, 0.8, 0.9);
+    return vec4(tint, a.mul(vertexAlpha).mul(globalAlpha));
+  })();
+  material.userData['uniforms'] = { globalAlpha };
+  return material as ComputeWeatherDropMaterial;
+}

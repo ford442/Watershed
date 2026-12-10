@@ -20,7 +20,7 @@ import SurvivalMarkers from '../components/Survival/SurvivalMarkers';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
 import PillarFragmentPool from '../components/Obstacles/PillarFragmentPool';
 import GhostReplayer from '../components/GhostReplayer';
-import { WaterReflectionLayer, WaterPhysicsEffects } from './WaterStack';
+import { VisualWaterFieldLayer, WaterReflectionLayer, WaterPhysicsEffects } from './WaterStack';
 import SettingsLookSync from '../ui/SettingsLookSync';
 import { isCleanTestMode } from '../utils/cleanTestMode';
 import { useInnerExperience } from './hooks/useInnerExperience';
@@ -112,6 +112,7 @@ export default function InnerExperience({
           enableReflections={lodConfig.enableReflections}
         />
       )}
+      {worldEnabled && <VisualWaterFieldLayer enabled={debug.isStageEnabled('worldSystems')} />}
 
       {worldEnabled && debug.isStageEnabled('physics') && (
         <Physics paused debug={state.isDebug || state.physicsDebugEnabled} gravity={[0, PHYSICS.GRAVITY, 0]}>

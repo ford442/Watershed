@@ -10,7 +10,10 @@
  *   mist crown is a second field (planes, half fade);
  * - `createWaterfallSpray` — a waterfall's chute, filled once, recycled at the
  *   bottom (`particles.cpp`'s chute);
- * - `createRainSplashGpu` — WeatherSystem's rain splashes on the water plane;
+ * - `createWeatherGpu` — WeatherSystem's rain and snow columns, their splashes
+ *   and the field's rain rings (`weatherRecipes.ts`, #595 C B.2);
+ * - `createFieldSprayGpu` — wall spray and mist where the visual water field's
+ *   surface diverges (#595 C, B.3): a gated field, candidates over the window;
  * - `createDustGpu` — PillarDustVFX's burst when a pillar shatters.
  *
  * Each recipe matches its CPU host's spawn ranges (the source is named per
@@ -22,18 +25,23 @@
  * awaits before the scene builds. Hosts reach it through `particleComputeGate.ts`.
  */
 import * as THREE from 'three';
-import { createParticleField, type ComputeCapableRenderer, type ParticleField } from './particleCompute';
+import {
+  createParticleField,
+  type ComputeCapableRenderer,
+  type ParticleField,
+  type ParticleFieldOptions,
+  type ParticleGateTexture,
+} from './particleCompute';
 import {
   createComputeMeshMaterial,
-  createComputeRainSplashMaterial,
   createFieldGeometry,
   createFieldMesh,
-  createFieldSpriteGeometry,
   type ComputeMeshMaterial,
   type ComputeMeshMaterialOptions,
-  type ComputeRainSplashMaterial,
 } from './particleDraw';
 import { IMMORTAL_LIFE, burstSeed, dragFromPerFrameDamp } from './particleBursts';
+
+export { createWeatherGpu, type WeatherGpu, type WeatherGpuConfig, type WeatherGpuFrame } from './weatherRecipes';
 
 type Vec = { readonly x: number; readonly y: number; readonly z: number };
 
@@ -57,8 +65,9 @@ function meshLayer(
   capacity: number,
   base: THREE.BufferGeometry,
   options: ComputeMeshMaterialOptions,
+  fieldOptions: ParticleFieldOptions = {},
 ): Layer & { material: ComputeMeshMaterial } {
-  const field = createParticleField(capacity);
+  const field = createParticleField(capacity, fieldOptions);
   const geometry = createFieldGeometry(base, field.capacity);
   const material = createComputeMeshMaterial(field, options);
   return {
@@ -218,9 +227,18 @@ export interface WaterfallSpray {
   /**
    * Step `count` droplets. The first step fills every slot; after it, slots
    * past `count` hold still (as the native SoA's past `active` do) and take up
-   * where they were when the count grows back.
+   * where they were when the count grows back. `drift` (field-local x / z, m/s)
+   * carries the whole sheet: the river's velocity at the lip.
    */
-  step(renderer: ComputeCapableRenderer, dt: number, count: number, fade: number): void;
+  step(
+    renderer: ComputeCapableRenderer,
+    dt: number,
+    count: number,
+    fade: number,
+    drift?: { x: number; z: number },
+  ): void;
+  /** Droplet size multiplier (a denser sheet's droplets are smaller). */
+  setDropletScale(scale: number): void;
   dispose(): void;
 }
 
@@ -261,14 +279,20 @@ export function createWaterfallSpray(capacity: number, chute: WaterfallChuteShap
   );
   let filled = false;
   let frame = burstSeed(seed * 0.5 + 0.25);
-  const shape = { width, height, depth };
+  let dropletScale = 1;
+  const shape = { width, height, depth, driftX: 0, driftZ: 0 };
 
   return {
     mesh: layer.mesh,
-    step(renderer, dt, count, fade) {
+    setDropletScale(scale) {
+      dropletScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+    },
+    step(renderer, dt, count, fade, drift) {
       const n = Math.max(0, Math.min(layer.field.capacity, Math.floor(count)));
       layer.material.opacity = 0.6 * fade;
-      layer.material.userData.uniforms.sizeScale.value = fade;
+      layer.material.userData.uniforms.sizeScale.value = fade * dropletScale;
+      shape.driftX = drift?.x ?? 0;
+      shape.driftZ = drift?.z ?? 0;
       layer.geometry.instanceCount = n;
       frame = (frame + 1) & 0xffffff;
       layer.field.step(renderer, {
@@ -285,47 +309,86 @@ export function createWaterfallSpray(capacity: number, chute: WaterfallChuteShap
   };
 }
 
-// ── WeatherSystem ────────────────────────────────────────────────────────────
+// ── Field spray (VisualWaterField, #595 C B.3) ───────────────────────────────
 
-export interface RainSplashGpu {
+/** Where spray candidates are thrown: a box over the field's window, at the water plane. */
+export interface FieldSprayArea {
+  x: number;
+  z: number;
+  waterY: number;
+  halfX: number;
+  halfZ: number;
+  /** The current the mist drifts with (m/s, world x / z). */
+  flowX: number;
+  flowZ: number;
+}
+
+export interface FieldSprayGpu {
   readonly mesh: THREE.Mesh;
-  readonly material: ComputeRainSplashMaterial;
-  /** `rate` splashes in the `halfWidth × halfLength` box around `center`, on the water plane. */
-  emit(center: Vec, waterY: number, halfWidth: number, halfLength: number, rate: number, seed: number): void;
-  step(renderer: ComputeCapableRenderer, dt: number): void;
+  readonly capacity: number;
+  /**
+   * `count` candidates over `area`. Each survives its spawn only with
+   * probability smoothstep(lo, hi, spray) at its texel of the step's gate.
+   */
+  emit(area: FieldSprayArea, count: number, seed: number): void;
+  /** Step with the field's current texture as the gate (null: every candidate dies). */
+  step(renderer: ComputeCapableRenderer, dt: number, gate: ParticleGateTexture | null): void;
   dispose(): void;
 }
 
-export function createRainSplashGpu(capacity: number): RainSplashGpu {
-  const field = createParticleField(capacity);
-  const geometry = createFieldSpriteGeometry(field.capacity);
-  const material = createComputeRainSplashMaterial(field);
+/** Wall spray and mist puffs: lift, a slow spin, carried a little by the current. */
+export function createFieldSprayGpu(capacity: number): FieldSprayGpu {
+  const layer = meshLayer(
+    capacity,
+    new THREE.PlaneGeometry(0.45, 0.45),
+    {
+      shading: 'basic',
+      // forceSinglePass: a transparent DoubleSide material otherwise draws twice
+      // per pass (back faces, then front); faint flat puffs need no ordering.
+      parameters: {
+        color: '#f4fbff',
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+        depthWrite: false,
+      },
+      spinAxis: 'z',
+      sizeOverLife: 'halfFade',
+    },
+    { gated: true },
+  );
   return {
-    mesh: createFieldMesh(geometry, material),
-    material,
-    emit(center, waterY, halfWidth, halfLength, rate, seed) {
-      if (rate <= 0) return;
-      field.emit(
+    mesh: layer.mesh,
+    capacity: layer.field.capacity,
+    emit(area, count, seed) {
+      const n = Math.floor(count);
+      if (n < 1) return;
+      layer.field.emit(
         {
-          count: rate,
-          origin: [center.x, waterY, center.z],
-          offsetMin: [-halfWidth, 0, -halfLength],
-          offsetMax: [halfWidth, 0, halfLength],
-          // The attribute layer rises 0.4 m over a 0.3–0.6 s life.
-          upSpeed: [0.4 / 0.6, 0.4 / 0.3],
-          life: [0.3, 0.6],
-          size: [1.5, 4],
+          count: n,
+          origin: [area.x, area.waterY, area.z],
+          offsetMin: [-area.halfX, 0.05, -area.halfZ],
+          offsetMax: [area.halfX, 0.35, area.halfZ],
+          velocity: [area.flowX * 0.6, 0, area.flowZ * 0.6],
+          radialSpeed: [0, 0.5],
+          upSpeed: [0.8, 2.2],
+          life: [0.7, 1.5],
+          size: [0.5, 1.2],
+          rotation: [0, Math.PI],
+          spin: [-0.6, 0.6],
+          gravity: -1.2,
+          drag: 0.9,
+          gated: true,
         },
         burstSeed(seed),
       );
     },
-    step(renderer, dt) {
-      field.step(renderer, { dt });
+    step(renderer, dt, gate) {
+      layer.field.step(renderer, { dt, gate });
     },
     dispose() {
-      field.dispose();
-      geometry.dispose();
-      material.dispose();
+      layer.dispose();
     },
   };
 }

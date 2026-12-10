@@ -36,6 +36,11 @@ export interface QueryFlags {
   readonly replay: string | null;
   /** `?simWorker=0|1`. */
   readonly simWorker: string | null;
+  /**
+   * The visual water field (#595 C): on unless `?waterField=0|false`. Off is
+   * the replay smoke's control run — gameplay must not notice the difference.
+   */
+  readonly waterField: boolean;
   /** `?no-pointer-lock` — harness: never lock the pointer, skip the loader. */
   readonly noPointerLock: boolean;
   /** `?screenshot=1` — harness capture (also on a `?director=` page, which steps the run through it). */
@@ -131,6 +136,7 @@ export function parseQueryFlags(search: string): QueryFlags {
     input: p.get('input'),
     replay: p.get('replay'),
     simWorker: p.get('simWorker'),
+    waterField: !['0', 'false'].includes(p.get('waterField') ?? ''),
     noPointerLock: presence(p, 'no-pointer-lock'),
     screenshot: screenshot || p.has('director'),
     physicsDebug,

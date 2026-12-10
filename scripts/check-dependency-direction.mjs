@@ -15,6 +15,10 @@
  *   - director/ (Director mode: cinematic cameras, the MP4 export) is presentation
  *     over a replay: no layer the sim steps (systems/, physics/, sim/, vehicles/,
  *     terrain/) may import it, so a camera can never feed the run it films.
+ *   - the visual water field (#595 C, `rendering/compute/waterField*`) is render
+ *     state forced by the SWE, never read back: no layer the sim steps may import
+ *     it, so gameplay is byte-identical with the field on or off (the replay
+ *     smoke's `?waterField=0` replay checks the same at run time).
  *
  * Every edge counts — static, dynamic `import()`, `export … from` and
  * `import type` (a type import still couples the layers' contracts). Tests,
@@ -195,6 +199,21 @@ for (const file of walk(srcDir)) {
 }
 
 const relOf = (abs) => relative(root, abs).split('\\').join('/');
+
+/** The visual water field's modules (#595 C): render-only, never imported by a layer the sim steps. */
+const WATER_FIELD_MODULE = /^src\/rendering\/compute\/waterField[^/]*\.ts$/;
+const SIM_LAYERS = ['systems', 'physics', 'sim', 'vehicles', 'terrain'];
+for (const file of walk(srcDir)) {
+  const rel = relOf(file);
+  if (isExempt(rel) || !SIM_LAYERS.includes(layerOf(file) ?? '')) continue;
+  for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+    const spec = m[1] ?? m[2];
+    if (!spec.startsWith('.')) continue;
+    if (WATER_FIELD_MODULE.test(relOf(resolveRelative(file, spec)))) {
+      violations.push(`${rel}: '${spec}' (the visual water field is render-only: no sim layer may import it)`);
+    }
+  }
+}
 
 /**
  * App modules allowed to import the harness, and why. Each runs it off the main thread and
