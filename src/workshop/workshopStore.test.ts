@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import hydroLevel from '../maps/hydro_dam.json';
+import glacialLevel from '../maps/glacial_source.json';
+import { parseHazards } from '../systems/hazards/parseHazards';
+import { validateEditorLevel } from './levelEditorValidator';
 import {
   COALESCE_WINDOW_MS,
   HISTORY_LIMIT,
@@ -151,6 +154,80 @@ describe('editorSegments round trip', () => {
     s().updateSegment(withHydro!.index, { hydroKind: '' });
     expect(s().level!.hydroEvents ?? []).toHaveLength(hydro.hydroEvents!.length - 1);
     expect((s().level!.hydroEvents ?? []).some((e) => e.id === before.id)).toBe(false);
+  });
+
+  it('shows an authored hazard in its segment\'s row, as the file has it (#610)', () => {
+    const glacial = glacialLevel as unknown as LevelData;
+    const authored = glacial.hazards![0]!;
+    const row = levelToEditorSegments(glacial).find((r) => r.index === authored.segmentIndex)!;
+    expect(row).toMatchObject({
+      hazardKind: 'iceBridge',
+      hazardTrigger: 'load',
+      hazardTriggerDistance: 125,
+      hazardTriggerSeconds: 1.6,
+      hazardTelegraph: 5,
+      hazardActive: 10,
+      hazardRadius: 45,
+      hazardWetness: 0.5,
+      hazardChill: 0.4,
+    });
+    expect(row.hazardHours).toBe('12,13,14,15,16,17,18,19');
+    expect(row.hazardReleaseDischarge).toBeUndefined();
+    // Only the anchored segment carries it.
+    expect(levelToEditorSegments(glacial).filter((r) => r.hazardKind)).toHaveLength(1);
+  });
+
+  it('edits a hazard in place, keeping its id and every field the inspector does not show (#610)', () => {
+    const glacial = glacialLevel as unknown as LevelData;
+    s().loadLevel(structuredClone(glacial));
+    const before = glacial.hazards![0]!;
+    s().updateSegment(before.segmentIndex, { hazardTelegraph: 6, hazardHours: '13,14', hazardTriggerSeconds: 2 });
+    const after = s().level!.hazards![0]!;
+    expect(after).toEqual({
+      ...before,
+      hours: [13, 14],
+      telegraphSeconds: 6,
+      // The load trigger's melt term rides along with the edited strain.
+      trigger: { ...before.trigger, seconds: 2 },
+    });
+    // Still a hazard the runtime runs.
+    expect(parseHazards(s().level!.hazards)).toHaveLength(1);
+  });
+
+  it('adds a hazard the runtime runs, switches its trigger cleanly, and clears it (#610)', () => {
+    s().loadLevel(structuredClone(hydro));
+    const free = hydro.segments.find((seg) => !(hydro.hazards ?? []).some((h) => h.segmentIndex === seg.index))!;
+    s().updateSegment(free.index, { hazardKind: 'flashFlood', hazardHours: '18', hazardReleaseDischarge: 50 });
+    let hazards = s().level!.hazards!;
+    expect(hazards).toHaveLength(hydro.hazards!.length + 1);
+    const added = hazards.find((h) => h.segmentIndex === free.index)!;
+    expect(added).toMatchObject({
+      id: `flashFlood-${free.index}`,
+      kind: 'flashFlood',
+      hours: [18],
+      trigger: { type: 'proximity', distance: 120 },
+      release: { discharge: 50, stage: 0.5 },
+    });
+    expect(parseHazards([added])).toHaveLength(1);
+
+    // A new trigger type starts from its own defaults; nothing of the old one lingers.
+    s().updateSegment(free.index, { hazardTrigger: 'delay' });
+    hazards = s().level!.hazards!;
+    expect(hazards.find((h) => h.segmentIndex === free.index)!.trigger).toEqual({ type: 'delay', seconds: 3 });
+
+    // A discharge of 0 takes the release away; clearing the kind removes only this hazard.
+    s().updateSegment(free.index, { hazardReleaseDischarge: 0 });
+    expect(s().level!.hazards!.find((h) => h.segmentIndex === free.index)!.release).toBeUndefined();
+    s().updateSegment(free.index, { hazardKind: '' });
+    expect(s().level!.hazards).toEqual(hydro.hazards);
+  });
+
+  it('flags a hazard telegraph under the fairness minimum (#610)', () => {
+    s().loadLevel(structuredClone(hydro));
+    const index = hydro.hazards![0]!.segmentIndex;
+    s().updateSegment(index, { hazardTelegraph: 1 });
+    const { errors } = validateEditorLevel(selectSegments(s()));
+    expect(errors.map((e) => e.code)).toContain('HAZARD_TELEGRAPH_SHORT');
   });
 
   it('apply-to-all clears overrides; a plain world biome change keeps them', () => {

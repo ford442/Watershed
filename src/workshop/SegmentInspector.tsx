@@ -12,6 +12,7 @@ import type { EditorValidationError } from './levelEditorValidator';
 
 import { BasicPropertiesSection } from './inspector/BasicPropertiesSection';
 import { DecorationsSection } from './inspector/DecorationsSection';
+import { HazardSection } from './inspector/HazardSection';
 import { EffectsSection, FlowSection, PhysicsSection, SafeZoneSection } from './inspector/TuningSections';
 
 interface SegmentInspectorProps {
@@ -224,6 +225,8 @@ export const SegmentInspector: React.FC<SegmentInspectorProps> = ({
         <BasicPropertiesSection localSegment={localSegment} updateField={updateField} />
 
         <FlowSection localSegment={localSegment} updateField={updateField} />
+
+        <HazardSection localSegment={localSegment} updateField={updateField} />
 
         <PhysicsSection localSegment={localSegment} updatePhysics={updatePhysics} />
 
