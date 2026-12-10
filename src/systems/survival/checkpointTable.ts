@@ -15,8 +15,18 @@ export interface CheckpointDefinition {
 export type CheckpointTable = ReadonlyArray<CheckpointDefinition>;
 
 /**
- * Given a segment enter event, return the respawn segment index.
- * Falls back to `enteredSegment` when no checkpoints are defined.
+ * Segments behind the one entered that a checkpoint may lie and still be a respawn: the treadmill
+ * holds `GENERATION.MAX_ACTIVE_SEGMENTS` (7), a couple of them ahead, so one further back has been
+ * recycled — no floor under its spawn point, and the respawn lands far above the live segment's
+ * out-of-bounds envelope and dies again at once. A map's checkpoints also never apply to its
+ * continuation: lumber's segment-11 checkpoint caught a wipeout 29 segments on, in the meander,
+ * and every respawn after it was an instant death (#617 B; the in-map case was #610).
+ */
+export const RESPAWN_MAX_SEGMENTS_BEHIND = 4;
+
+/**
+ * Given a segment enter event, return the respawn segment index: the latest checkpoint at or
+ * behind it, no more than `RESPAWN_MAX_SEGMENTS_BEHIND` back. Falls back to `enteredSegment`.
  */
 export function resolveRespawnSegment(
   checkpoints: CheckpointTable,
@@ -32,7 +42,8 @@ export function resolveRespawnSegment(
       }
     }
   }
-  return best ?? enteredSegment;
+  if (best === null || enteredSegment - best > RESPAWN_MAX_SEGMENTS_BEHIND) return enteredSegment;
+  return best;
 }
 
 /**

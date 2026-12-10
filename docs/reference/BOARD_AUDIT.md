@@ -177,14 +177,14 @@ Checked against the working tree at HEAD (191 commits). Open re-cuts read: #609 
 | A.4 run-scoped state, interleave test | LANDED | f50a449 (#593): `src/sim/core/RunContext.ts`, `src/sim/headless/headless.interleave.campaign.test.ts` | none |
 | B.1 `createHeadlessRun` for all five maps, both vehicles, map hand-offs | PARTIAL | d1ff828: `src/sim/headless/createHeadlessRun.ts`; raft only on delta. The `performSeamlessMapHandoff` coverage was not found. | NOT covered |
 | B.2 one pin per map equal to the browser | PARTIAL | `src/sim/headless/browserPins.campaign.test.ts`: meander, delta, hydro pinned. Glacial and lumber are explicitly unpinned (their SWE water parts from the page's). | NOT covered |
-| B.2 `test:replay-smoke` gains the delta raft run | MISSING | `verification/replay_smoke.mjs` is runner/meander only. | NOT covered |
+| B.2 `test:replay-smoke` gains the delta raft run | PARTIAL | #617 A.3: `verification/replay_smoke.mjs` has a `delta-raft` run, opt-in (`REPLAY_SMOKE_RUNS=delta-raft`): the raft's browser replay is not yet deterministic (BALANCE.md, What it does not cover yet). | #617 A.3 |
 | B.3 campaign job under 5 min, report sim s per wall s | PARTIAL | `simPerWall` is in `RunReport` (`docs/reference/BALANCE.md:60`). The baselines step has `timeout-minutes: 10`; the BALANCE doc mentions a 600-run sweep. The CI time was not measured. | none |
 | C.1 `Pilot` interface over a player-visible observation | LANDED | 95b6d41, 7c1ec71: `src/sim/headless/pilots/pilot.ts` | none |
 | C.2 cautious / racer / novice, seeded noise | LANDED | 7c1ec71: `pilots/cautious.ts`, `racer.ts`, `novice.ts` | none |
 | C.3 pilot run exports a `.wsghost` that replays | LANDED | 7c1ec71: `src/sim/headless/report/pilotGhost.ts`; CLI `--ghosts` | none |
 | D.1 `RunReport` JSON | LANDED | 7c1ec71: `src/sim/headless/report/runReport.ts` | none |
 | D.2 baselines in `verification/campaign-baselines/`, CI fails on 5 % drift | LANDED | 7c1ec71 and d1ff828: 18 files (5 maps, vehicle-keyed); `.github/workflows/build.yml` "Balance baselines" step | none |
-| D.2 "CI fails when a map stops being finishable by cautious" | PARTIAL | Cautious baselines record `finished:false` for `lumber-runner-*` and `delta-raft-*` (all 3 pilots). The gate cannot fail on maps already unfinishable. | NOT covered |
+| D.2 "CI fails when a map stops being finishable by cautious" | LANDED | #617 D.3: `balanceRules` (`report/baseline.ts`) fails `pnpm campaign --baselines` on a cautious baseline with `finished:false` outside `CAUTIOUS_UNFINISHED_ALLOW` (empty, ceiling 0). Every cautious baseline finishes. | none |
 | D.3 CI posts report diff as a PR comment | PARTIAL | Written to `$GITHUB_STEP_SUMMARY` plus an uploaded `campaign-reports` artifact (build.yml). No PR comment. | NOT covered |
 | E.1 `pnpm campaign` with map/hour/pilot/seeds/assists/`--set`, worker_threads | LANDED | 7c1ec71: `scripts/campaign.mjs` (issue says `tools/campaign.mjs`); `--set` via `report/tunables.ts`. The assists flag was not checked. | none |
 | E.2 `--sweep hour=0..23` | LANDED | `scripts/campaign.mjs:111-113`; BALANCE.md has a hydro sweep. | none |
@@ -194,7 +194,7 @@ Checked against the working tree at HEAD (191 commits). Open re-cuts read: #609 
 | Accept: dependency guard covers both vehicles, no `useFrame` steps gameplay | LANDED | See A.1, A.2. | none |
 | Accept: headless pins for all five maps and delta raft equal browser | PARTIAL | See B.2. A raft probe fixture exists (`verification/fixtures/headless/delta_raft_probe.json`). | NOT covered |
 | Accept: two interleaved runs equal solo | LANDED | f50a449 | none |
-| Accept: cautious finishes every campaign map at 06:00 and 14:00 | MISSING | All baselines are at hour 18. `lumber` runner and `delta` raft are `finished:false` for cautious. | NOT covered |
+| Accept: cautious finishes every campaign map at 06:00 and 14:00 | LANDED | #617 D.1: baselines at 06, 14 and 18 for every map × vehicle × pilot (`<map>-<vehicle>-<pilot>-hHH.json`); every cautious run finishes. | none |
 | Accept: `--map meander --seeds 100` under 60 s on 4 cores | UNVERIFIABLE | Needs the 4-core runner and a timing run. | none |
 | Accept: pilot `.wsghost` replays in browser with identical splits | UNVERIFIABLE | The browser replay of a pilot ghost was not run. | none |
 | Accept: assisted runs key apart (`meander~a3:seed`) in reports/baselines | UNVERIFIABLE | Not checked in `RunReport`/baselines. | none |
@@ -318,7 +318,7 @@ Owner column: #609 = TSL/renderer re-cut, #610 = hazards, #611 = stones/unlocks/
 | A.4 run owns its RunContext; two interleaved maps equal solo runs | LANDED | f50a449 (#593); `src/sim/headless/headless.interleave.campaign.test.ts` | n/a |
 | B.1 glacial, lumber, delta + raft on delta + performSeamlessMapHandoff chain headless | PARTIAL | 7c1ec71, d1ff828; baselines for 5 maps x runner and delta raft in `verification/campaign-baselines/` (18 files); `src/sim/headless/raft.campaign.test.ts`. No `performSeamlessMapHandoff` chain test found | NONE |
 | B.2 one scripted pin per map equal to browser (splits, positions, 4 SWE checksums) | LANDED | d1ff828; `src/sim/headless/browserPins.campaign.test.ts` | n/a |
-| B.2b `test:replay-smoke` gains the delta raft run | MISSING | `verification/replay_smoke.mjs` runs only `map=meander` (l.197) | NONE |
+| B.2b `test:replay-smoke` gains the delta raft run | PARTIAL | #617 A.3: `verification/replay_smoke.mjs` `RUN_CASES.delta-raft`, opt-in until the raft's browser replay is deterministic | #617 A.3 |
 | B.3 campaign CI < 5 min; sim-s per wall-s per map | PARTIAL | `simPerWall` reported (`src/sim/headless/campaign/campaignJob.ts:60,103`); CI job at `.github/workflows/build.yml:457`; job duration UNVERIFIABLE offline | n/a |
 | C.1 Pilot observation type limited to player-perceivable data + dependency rule | LANDED | 7c1ec71; `src/sim/headless/pilots/pilot.ts`; `scripts/check-dependency-direction.mjs` "pilot observation" rule (l.42-44, 101) | n/a |
 | C.2 racer, novice (seeded noise), raft pilot | LANDED | 7c1ec71, d1ff828; `pilots/racer.ts`, `novice.ts`, `raft.ts` | n/a |

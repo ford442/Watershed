@@ -1,13 +1,14 @@
 import React, { useRef, useEffect, forwardRef } from 'react';
 import { useThree } from '@react-three/fiber';
-import { CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
+import { CoefficientCombineRule, CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
 import type { RapierBody } from '../physics/rapierTypes';
 import * as THREE from 'three';
 import { ParticlePoolMesh } from '../components/CollisionParticles';
-import { PLAYER_SPAWN } from '../constants/game';
+import { PLAYER_SPAWN, RAFT } from '../constants/game';
 import { createRapierWorkerProxy } from '../physics/createRapierWorkerProxy';
 import { buildRaftWorkerWaterForceConfig } from '../physics/physicsWorkerConfig';
 import { computeHullMirrorForce } from '../physics/hullMirrorForce';
+import { getVehicleWaterLevel } from '../systems/water/vehicleWaterDatum';
 import {
   getPhysicsWorkerTickParams,
   setPhysicsWorkerActive,
@@ -79,6 +80,7 @@ function stepRaftWorker(refs: RaftWorkerStepRefs, body: RapierBody, delta: numbe
     mirror: computeHullMirrorForce(
       { position: body.translation(), velocity: body.linvel() },
       waterForceConfig,
+      getVehicleWaterLevel(),
     ),
   };
 
@@ -137,9 +139,9 @@ function mountRaftSession(m: RaftSessionMount): () => void {
         createProxy: createRapierWorkerProxy,
         raft: {
           halfExtents: [WATER_PHYSICS.RAFT_WIDTH * 0.5, WATER_PHYSICS.RAFT_HEIGHT * 0.5, WATER_PHYSICS.RAFT_LENGTH * 0.5],
-          mass: WATER_PHYSICS.RAFT_MASS,
-          linearDamping: 2,
-          angularDamping: 2.5,
+          mass: WATER_PHYSICS.RAFT_BODY_MASS,
+          linearDamping: WATER_PHYSICS.LINEAR_DAMPING,
+          angularDamping: WATER_PHYSICS.ANGULAR_DAMPING,
         },
         getRaftPosition: () => {
           const t = m.bodyRef.current?.translation?.();
@@ -273,10 +275,9 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
       <RigidBody
         ref={bodyRef}
         type="dynamic"
-        mass={150}
-        restitution={0.4}
-        linearDamping={2.0}
-        angularDamping={2.5}
+        restitution={RAFT.HULL_RESTITUTION}
+        linearDamping={WATER_PHYSICS.LINEAR_DAMPING}
+        angularDamping={WATER_PHYSICS.ANGULAR_DAMPING}
         position={PLAYER_SPAWN.position}
         userData={{ isPlayer: true }}
         colliders={false}
@@ -284,7 +285,13 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
         {/* The visual never feeds physics: colliders are explicit (raftHull.ts), so the
             auto-collider pass is off and swapping primitive → authored moves nothing. */}
         {RAFT_HULL_COLLIDERS.map((c, i) => (
-          <CuboidCollider key={i} args={[...c.halfExtents]} position={[...c.position]} />
+          <CuboidCollider
+            key={i}
+            args={[...c.halfExtents]}
+            position={[...c.position]}
+            friction={RAFT.HULL_FRICTION}
+            frictionCombineRule={CoefficientCombineRule.Min}
+          />
         ))}
         <primitive object={hull.object} />
         <RaftPaddles />

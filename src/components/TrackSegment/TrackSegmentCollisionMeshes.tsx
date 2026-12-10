@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
-import { RigidBody, CuboidCollider, TrimeshCollider } from '@react-three/rapier';
+import { RigidBody, TrimeshCollider } from '@react-three/rapier';
 import type { BufferGeometry } from 'three';
 import {
   resolveSegmentFriction,
@@ -20,8 +20,6 @@ export type TrackSegmentCollisionMeshesProps = {
   biomeProfile: TrackBiomeProfile;
   slipperiness: number;
   segmentState?: string;
-  type: string;
-  segmentCenter: { x: number; y: number; z: number };
 };
 
 /** Rapier collision mount for a track segment (visual mesh is separate). */
@@ -32,8 +30,6 @@ export function TrackSegmentCollisionMeshes({
   biomeProfile,
   slipperiness,
   segmentState,
-  type,
-  segmentCenter,
 }: TrackSegmentCollisionMeshesProps) {
   useEffect(() => {
     if (openFloor) return undefined;
@@ -66,10 +62,11 @@ export function TrackSegmentCollisionMeshes({
   );
   useWorkerStaticCollider(`seg:${segmentId}`, openFloor ? null : buildWorkerTrimesh);
 
-  // The splash/pond safety box below sits at an absolute y = -8; it is not
-  // mirrored — the worker world carries no absolute-Y floors (the trimesh
-  // already has the pool bed).
-  const hasPoolFloor = type === 'splash' || type === 'pond';
+  // Ponds and splash pools have no extra floor: the trimesh carries the pool bed.
+  // (A 120 m safety box at an absolute y = -8 stood here; a river that descends
+  // through y = -8 met its top as a shelf above the water, and the main-thread
+  // raft ran aground on it in the delta's first segment, #617 A. The worker world
+  // never had it.)
 
   return (
     <>
@@ -91,17 +88,6 @@ export function TrackSegmentCollisionMeshes({
             args={[floor.vertices, floor.indices]}
             friction={friction}
             restitution={restitution}
-          />
-        </RigidBody>
-      )}
-
-      {hasPoolFloor && (
-        <RigidBody type="fixed" colliders={false}>
-          <CuboidCollider
-            args={[60, 0.5, 60]}
-            position={[segmentCenter.x, -8, segmentCenter.z]}
-            friction={0.9}
-            restitution={0.1}
           />
         </RigidBody>
       )}

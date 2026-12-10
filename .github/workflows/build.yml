@@ -488,12 +488,14 @@ jobs:
         run: pnpm test:campaign
         timeout-minutes: 10
 
-      # #577 D: every committed balance baseline (verification/campaign-baselines/: 5 maps x
-      # cautious / racer / novice) run on worker threads and compared. A gameplay change that
-      # moves a finish time past 5 %, a death, or stops a pilot finishing fails here with one
-      # line per change; a deliberate one re-records them in the same PR
-      # (`pnpm campaign --baselines --write`). The table and the diff go to the job summary and
-      # the reports to an artifact.
+      # #577 D / #617 D: every committed balance baseline (verification/campaign-baselines/:
+      # 5 maps x their vehicles x cautious / racer / novice x 06:00, 14:00, 18:00) run on worker
+      # threads and compared. A gameplay change that moves a finish time past 5 %, a death, or
+      # stops a pilot finishing fails here with one line per change; a deliberate one re-records
+      # them in the same PR (`pnpm campaign --baselines --write`). The balance rules fail it too
+      # (BALANCE.md, Acceptance): a cautious run that does not finish, a racer less than 10 %
+      # faster than cautious, a novice that dies less than cautious. The table, the diff and the
+      # rules go to the job summary and the reports to an artifact.
       - name: Balance baselines
         run: pnpm campaign --baselines --out campaign-reports
         timeout-minutes: 10
@@ -510,6 +512,12 @@ jobs:
               echo '#### Against verification/campaign-baselines/'
               echo
               cat campaign-reports/baseline-diff.md
+              if [ -f campaign-reports/balance-rules.md ]; then
+                echo
+                echo '#### Balance rules'
+                echo
+                cat campaign-reports/balance-rules.md
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 

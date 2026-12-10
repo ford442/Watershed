@@ -12,6 +12,7 @@ import { useRapier } from '@react-three/rapier';
 import { runSimCore } from '../sim/core/SimCore';
 import { createVehicleTunerSimSystem, type TunedBody } from '../systems/vehicle/vehicleTunerSimSystem';
 import { gameEvents } from '../systems/events/GameEvents';
+import { useGameStore } from '../systems/GameState';
 import { getAudioManager } from '../systems/audio/AudioSystem';
 import type { VehicleRigidBodyRef } from '../experience/types';
 import type { RapierNamespace, RapierWorldQueries } from '../physics/rapierTypes';
@@ -26,6 +27,7 @@ export function useVehicleTunerSim(targetRef: RefObject<VehicleRigidBodyRef | nu
         rapier: rapier as unknown as Pick<RapierNamespace, 'Ray'>,
         // The mounted vehicle is a Rapier body; the tuner reads parts VehicleRigidBodyRef leaves out.
         getBody: () => (targetRef.current as unknown as TunedBody | null) ?? null,
+        isRaft: () => useGameStore.getState().vehicleType === 'raft',
       }),
     );
     const offCue = gameEvents.on('vehicle-surge', ({ kind }) => {

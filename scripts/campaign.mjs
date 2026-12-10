@@ -10,8 +10,10 @@
  *   pnpm campaign --map all --pilot racer,novice
  *   pnpm campaign --map hydro --pilot cautious --sweep hour=0..23
  *   pnpm campaign --map meander --pilot racer --set MOVEMENT.SLIDE_SPEED_BOOST=1.2 --seeds 3
- *   pnpm campaign --baselines            # every committed baseline, compared (exit 1 on a diff)
- *   pnpm campaign --baselines --write    # re-record them (a deliberate act in a gameplay PR)
+ *   pnpm campaign --baselines            # every committed baseline, compared, and the balance rules
+ *                                        # (exit 1 on a diff or a broken rule; BALANCE.md, "Acceptance")
+ *   pnpm campaign --baselines --write    # re-record them: every map × vehicle × pilot at 06, 14, 18
+ *                                        # (a deliberate act in a gameplay PR)
  *
  * Options:
  *   --map <ids|all>         maps (default all)
@@ -23,7 +25,7 @@
  *   --seeds <n>             seed indices 0..n-1 per cell for a seeded pilot (the novice's noise; default 1);
  *                           a deterministic pilot runs once per cell whatever --seeds says
  *   --set KEY=VALUE         override a tunable for every run (repeatable; report/tunables.ts)
- *   --max-frames <n>        per-run cap (default 40000)
+ *   --max-frames <n>        per-run cap (default 60000)
  *   --workers <n>           worker threads (default: available cores, capped by the job count)
  *   --json                  print the reports as JSON instead of the table
  *   --out <dir>             write every report (and summary.md / summary.json) there
@@ -33,7 +35,7 @@
  * TypeScript is loaded with vite-node over the repo's vite config — the loader vitest uses for
  * `pnpm test:campaign` — so a campaign run and a campaign test run the same modules.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -139,13 +141,28 @@ function readBaselines() {
     .map((f) => ({ file: f, baseline: JSON.parse(readFileSync(join(BASELINE_DIR, f), 'utf8')) }));
 }
 
-/** The default baseline matrix: every map × its vehicles × the three reference pilots, the campaign defaults. */
+/** The default baseline matrix: every map × its vehicles × the three reference pilots × the baseline hours (06, 14, 18). */
 function baselineMatrix(job) {
   const specs = [];
   for (const map of job.campaignMaps()) {
-    for (const vehicle of job.campaignVehicles(map)) for (const pilot of ['cautious', 'racer', 'novice']) specs.push({ map, vehicle, pilot });
+    for (const vehicle of job.campaignVehicles(map)) {
+      for (const pilot of ['cautious', 'racer', 'novice']) for (const launchHour of job.BASELINE_HOURS) specs.push({ map, vehicle, pilot, launchHour });
+    }
   }
   return specs;
+}
+
+/** The balance rules over a baseline set (#617 C.2 / D.3); sets the exit code on a break. */
+function checkBalance(job, baselines) {
+  const broken = job.balanceRules(baselines);
+  if (broken.length) {
+    console.error(`\n[campaign] ${broken.length} balance rule(s) broken (docs/reference/BALANCE.md, "Acceptance"):`);
+    for (const line of broken) console.error(`  - ${line}`);
+    process.exitCode = 1;
+  } else {
+    console.error(`[campaign] balance rules hold over ${baselines.length} baselines`);
+  }
+  return broken;
 }
 
 /** The vehicles `--vehicle` asks for on `map`. */
@@ -261,12 +278,21 @@ async function main() {
 
     if (opts.baselines && opts.write) {
       mkdirSync(BASELINE_DIR, { recursive: true });
+      // The matrix is the whole set: a file it no longer names (an old name, a dropped cell) goes.
+      for (const stale of readBaselines()) rmSync(join(BASELINE_DIR, stale.file));
+      const written = [];
       for (let i = 0; i < specs.length; i += 1) {
         const file = join(BASELINE_DIR, job.baselineName(specs[i]));
-        writeFileSync(file, `${JSON.stringify(job.baselineOf(specs[i], reports[i]), null, 2)}\n`);
+        const baseline = job.baselineOf(specs[i], reports[i]);
+        written.push(baseline);
+        writeFileSync(file, `${JSON.stringify(baseline, null, 2)}\n`);
       }
       console.error(`[campaign] wrote ${specs.length} baselines to ${BASELINE_DIR}`);
+      const broken = checkBalance(job, written);
+      if (opts.out) writeFileSync(join(opts.out, 'balance-rules.md'), broken.length ? `${broken.map((d) => `- ${d}`).join('\n')}\n` : 'Every balance rule holds.\n');
     } else if (baselines) {
+      const broken = checkBalance(job, baselines.map((b) => b.baseline));
+      if (opts.out) writeFileSync(join(opts.out, 'balance-rules.md'), broken.length ? `${broken.map((d) => `- ${d}`).join('\n')}\n` : 'Every balance rule holds.\n');
       const diffs = baselines.flatMap((b, i) => job.compareToBaseline(b.baseline, reports[i]));
       if (opts.out) writeFileSync(join(opts.out, 'baseline-diff.md'), diffs.length ? `${diffs.map((d) => `- ${d}`).join('\n')}\n` : 'No change against the committed baselines.\n');
       if (diffs.length) {

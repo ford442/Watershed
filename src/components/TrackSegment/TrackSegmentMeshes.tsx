@@ -330,8 +330,6 @@ export function TrackSegmentMeshes({
                 biomeProfile={biomeProfile}
                 slipperiness={slipperiness}
                 segmentState={segmentState}
-                type={type}
-                segmentCenter={segmentCenterRef.current}
             />
 
             {/* Goal 3: Pond fog override */}

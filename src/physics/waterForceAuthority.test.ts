@@ -7,6 +7,7 @@ import { calculateWaterForceFallback } from '../systems/water/waterForceFallback
 import { WATER_FORCE_FIXTURES } from './__tests__/waterForceFixtures';
 import { computeHullMirrorForce } from './hullMirrorForce';
 import { PHYSICS_WORKER_IMPULSE_SCALE } from './physicsWorkerWaterForces';
+import { waterImpulseScale } from '../systems/water/waterForceBridge';
 import type { WaterForceDiagnostics } from './rapierWorkerProtocol';
 import {
   pickHullForce,
@@ -73,6 +74,7 @@ describe('computeHullMirrorForce — the TS mirror the hull falls back to', () =
           flowDirX: fixture.sample.flowDirection.x,
           flowDirZ: fixture.sample.flowDirection.z,
         },
+        fixture.config.waterLevel,
       );
       const expected = calculateWaterForceFallback(fixture.sample, fixture.config);
       expect(mirror.source).toBe('fallback');
@@ -88,14 +90,32 @@ describe('computeHullMirrorForce — the TS mirror the hull falls back to', () =
     const mirror = computeHullMirrorForce(
       { position: fixture.sample.position, velocity: fixture.sample.velocity },
       { enabled: false, ...fixture.config, flowDirX: 0, flowDirZ: -1 },
+      fixture.config.waterLevel,
     );
     expect(mirror.source).toBe('disabled');
     expect(mirror.forceX).toBe(0);
   });
 
-  it('uses one impulse scale on every path', () => {
+  it('floats the hull on the surface over it, not on the tick params\' authored level (#617 A)', () => {
+    const fixture = WATER_FORCE_FIXTURES[0];
+    const config = { enabled: true, ...fixture.config, waterLevel: 0.5, flowDirX: 0, flowDirZ: -1 };
+    // A hull 6 m down a descending river, floating on its own sheet: not drowned under y = 0.5.
+    const sheet = fixture.sample.position.y - 6;
+    const at = { x: fixture.sample.position.x, y: sheet, z: fixture.sample.position.z };
+    const mirror = computeHullMirrorForce({ position: at, velocity: fixture.sample.velocity }, config, sheet);
+    const expected = calculateWaterForceFallback({ ...fixture.sample, position: at }, { ...fixture.config, waterLevel: sheet });
+    expect(mirror.forceY).toBe(expected.forceY);
+    expect(mirror.submergedRatio).toBeLessThan(1);
+    // Over no segment there is no water.
+    expect(computeHullMirrorForce({ position: at, velocity: fixture.sample.velocity }, config, null).source).toBe('disabled');
+  });
+
+  it('gives the raft one impulse scale on every path: its body / model mass ratio', () => {
     expect(WATER_FORCE_IMPULSE_SCALE).toBe(0.001);
-    expect(PHYSICS_WORKER_IMPULSE_SCALE).toBe(WATER_FORCE_IMPULSE_SCALE);
+    expect(PHYSICS_WORKER_IMPULSE_SCALE).toBe(waterImpulseScale(true, 'raft'));
+    expect(waterImpulseScale(true, 'raft')).toBeCloseTo((2.568 / 150) * (20 / 9.80665), 6);
+    expect(waterImpulseScale(true, 'runner')).toBe(WATER_FORCE_IMPULSE_SCALE);
+    expect(waterImpulseScale(false, 'raft')).toBe(WATER_FORCE_IMPULSE_SCALE);
   });
 });
 

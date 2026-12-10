@@ -1,3 +1,5 @@
+import { WATER_PHYSICS } from '../constants/waterPhysics';
+
 export type Vec3Tuple = [number, number, number];
 export type QuatTuple = [number, number, number, number];
 
@@ -185,9 +187,9 @@ export const DEFAULT_RAFT_WORKER_INIT: Required<RapierWorkerInitPayload> = {
   raft: {
     position: [0, -4, -10],
     halfExtents: [1, 0.15, 1.5],
-    mass: 150,
-    linearDamping: 2,
-    angularDamping: 2.5,
+    mass: WATER_PHYSICS.RAFT_BODY_MASS,
+    linearDamping: WATER_PHYSICS.LINEAR_DAMPING,
+    angularDamping: WATER_PHYSICS.ANGULAR_DAMPING,
   },
   // None: an absolute-Y floor does not descend with the centreline (#465 C2).
   staticColliders: [],

@@ -70,7 +70,7 @@ export function createCollisionTracker(): CollisionTracker {
 
 /** The raft's A/D steer: lateral impulse, yaw torque, then the downstream speed cap. */
 export const RAFT_STEER = {
-  /** Lateral impulse per second at full input (the old config's baseSpeed 18 × 0.4). */
+  /** Impulse per second at full input along the hull's level right axis (the old config's baseSpeed 18 × 0.4). */
   speed: 18 * 0.4,
   /** Yaw torque impulse per second at full input. */
   torque: 3,
@@ -79,6 +79,7 @@ export const RAFT_STEER = {
 } as const;
 
 interface SteerableBody {
+  rotation(): { x: number; y: number; z: number; w: number };
   applyImpulse(impulse: { x: number; y: number; z: number }, wake: boolean): void;
   applyTorqueImpulse(torque: { x: number; y: number; z: number }, wake: boolean): void;
   linvel(): { x: number; y: number; z: number };
@@ -88,12 +89,30 @@ interface SteerableBody {
 // run-state: scratch — written before every read, inside one call
 const _steer = { x: 0, y: 0, z: 0 };
 
-/** One step of raft steering (`moveX` −1 left … 1 right). */
+/**
+ * One step of raft steering (`moveX` −1 left … 1 right). The push is along the hull's right
+ * axis, levelled — the camera follows the hull, so that is the player's right. It was world X
+ * (#617 A): on a reach that runs east, D pushed the raft downstream and nothing pushed it off
+ * the bank.
+ */
 export function applyRaftSteer(body: SteerableBody, moveX: number, delta: number): void {
   if (moveX !== 0) {
-    _steer.x = moveX * RAFT_STEER.speed * delta;
+    const q = body.rotation();
+    // The hull's +X, rotated by q, on the level.
+    let rx = 1 - 2 * (q.y * q.y + q.z * q.z);
+    let rz = 2 * (q.x * q.z - q.w * q.y);
+    const len = Math.hypot(rx, rz);
+    if (len > 1e-6) {
+      rx /= len;
+      rz /= len;
+    } else {
+      rx = 1;
+      rz = 0;
+    }
+    const push = moveX * RAFT_STEER.speed * delta;
+    _steer.x = rx * push;
     _steer.y = 0;
-    _steer.z = 0;
+    _steer.z = rz * push;
     body.applyImpulse(_steer, true);
     _steer.x = 0;
     _steer.y = -moveX * RAFT_STEER.torque * delta;
