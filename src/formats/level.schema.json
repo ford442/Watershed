@@ -901,8 +901,7 @@
             }
           },
           "debris": {
-            "type": "object",
-            "description": "Debris a logJam or iceBridge throws while active (#610): count pieces (1-12), each size m (0-6) in radius, spread across +/-spread m (0-30) of the channel. speed (0-40) is a log's m/s downstream, or a chunk's m/s falling (9 m). Where each piece goes is drawn once from the run's seeded stream when the hazard arms. Every field defaults per kind; the other kinds ignore it. The player is reached by overlapping a piece, not by radius alone (radius is how far downstream a log still counts). Like a trigger's number, the fields and their ranges are left to parseHazards (which clamps them) and registry.contract.test.ts (which fails an authored map whose debris it would clamp), to keep the compiled validator small."
+            "description": "An object. Debris a logJam or iceBridge throws while active (#610): count pieces (1-12), each size m (0-6) in radius, spread across +/-spread m (0-30) of the channel. speed (0-40) is a log's m/s downstream, or a chunk's m/s falling (9 m). Where each piece goes is drawn once from the run's seeded stream when the hazard arms. Every field defaults per kind; the other kinds ignore it. The player is reached by overlapping a piece, not by radius alone (radius is how far downstream a log still counts). Like a trigger's number, the fields and their ranges are left to parseHazards (which clamps them) and registry.contract.test.ts (which fails an authored map whose debris it would clamp), to keep the compiled validator small."
           }
         }
       }
