@@ -10,6 +10,8 @@
  *    amount (ice water: the chill dominates);
  *  - a pilot that heeds it (`cautious.ts`) sees the same telegraph → active → spent, is never
  *    struck, and carries on down the tube;
+ *  - the span gives way under load (a `load` trigger): only once the player is within its load
+ *    distance, and sooner on the 14:00 melt (head flow above nominal) than on the 18:00 cool-down;
  *  - at 06:00 the bridge never leaves dormant (it is live only on the warm-day launches);
  *  - two runs stepped alike log the same transitions on the same ghost-clock instants, hang the
  *    span's chunks the same way (the plan is drawn from the run's seeded stream) and record the
@@ -55,6 +57,8 @@ interface Drive {
   coreBeforeActive: number | null;
   /** The span's chunks as they hung when it armed: x, y, z, radius, state, lift per chunk. */
   layout: number[];
+  /** Horizontal metres from the body to the anchor when the span gave way (began to telegraph). */
+  telegraphDistance: number | null;
 }
 
 async function drive(launchHour: number, pilotOf: (run: HeadlessRun) => Pilot): Promise<Drive> {
@@ -69,12 +73,15 @@ async function drive(launchHour: number, pilotOf: (run: HeadlessRun) => Pilot): 
   let atHit: Drive['atHit'] = null;
   let coreBeforeActive: number | null = null;
   let layout: number[] = [];
+  let telegraphDistance: number | null = null;
   const offs = [
     gameEvents.on('hazard-phase', (e) => {
       events.push(`${e.hazardId}:${e.phase}`);
       if (e.phase === 'telegraph') {
         const debris = getLiveHazards().find((h) => h.id === e.hazardId)?.debris;
         if (debris) layout = Array.from(debris.data, (v) => Math.round(v * 100) / 100);
+        const p = run.body.translation();
+        if (e.anchor) telegraphDistance = Math.hypot(p.x - e.anchor.x, p.z - e.anchor.z);
       }
       if (e.phase === 'active') coreBeforeActive = getActiveSurvivalState()?.coreTemp ?? null;
     }),
@@ -98,7 +105,7 @@ async function drive(launchHour: number, pilotOf: (run: HeadlessRun) => Pilot): 
       maxFrames: MAX_FRAMES,
       until: () => useGameStore.getState().currentSegmentIndex >= PAST_SEGMENT,
     });
-    return { events, log: getRecordedHazardLog(), checksums: getRecordedSplitChecksums(), result, atHit, coreBeforeActive, layout };
+    return { events, log: getRecordedHazardLog(), checksums: getRecordedSplitChecksums(), result, atHit, coreBeforeActive, layout, telegraphDistance };
   } finally {
     for (const off of offs) off();
   }
@@ -134,6 +141,24 @@ describe('glacial ice bridge on a warm-day launch (headless)', () => {
     expect(result.stop).toBe('until');
     const id = BRIDGE.id;
     expect(events).toEqual([`${id}:armed`, `${id}:telegraph`, `${id}:active`, `${id}:spent`]);
+  });
+
+  it('gives way under load, and sooner on the 14:00 melt than the 18:00 cool-down (#610)', async () => {
+    expect(BRIDGE.trigger.type).toBe('load');
+    const trigger = BRIDGE.trigger as Extract<typeof BRIDGE.trigger, { type: 'load' }>;
+    const cool = await drive(18, centrelinePilot);
+    live?.dispose();
+    live = null;
+    const melt = await drive(14, centrelinePilot);
+    // Never before the player is on it: within the load distance, after some strain.
+    expect(cool.telegraphDistance).not.toBeNull();
+    expect(melt.telegraphDistance).not.toBeNull();
+    expect(cool.telegraphDistance!).toBeLessThan(trigger.distance);
+    expect(melt.telegraphDistance!).toBeLessThan(trigger.distance);
+    // The melt hour's strain runs faster, so the span fails with the player further out.
+    expect(melt.telegraphDistance!).toBeGreaterThan(cool.telegraphDistance! + 1);
+    // Still a fair warning either way: telegraph → active → spent.
+    for (const d of [cool, melt]) expect(d.events.slice(1, 3)).toEqual([`${BRIDGE.id}:telegraph`, `${BRIDGE.id}:active`]);
   });
 
   it('stays dormant on a 06:00 launch', async () => {

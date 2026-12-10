@@ -380,7 +380,7 @@ Optional. Set-pieces that read the simulated water. Each hazard runs
 | `segmentIndex`, `centerT`, `lateralOffset` | Anchor: path parameter on the segment, metres right of the centreline |
 | `hours` / `hydroEventId` | When it is live. `hydroEventId` follows a `hydroEvents[]` entry's hours exactly |
 | `armDistance` | Horizontal metres from the anchor at which a live hazard arms (default 150) |
-| `trigger` | `proximity {distance}` · `stage {above, distance?}` (SWE stage at the anchor; `distance` is also the fallback with no field) · `delay {seconds}` after arming |
+| `trigger` | `proximity {distance}` · `stage {above, distance?}` (SWE stage at the anchor; `distance` is also the fallback with no field) · `delay {seconds}` after arming · `load {distance, seconds, meltAbove?, meltGain?}` (#610: a span that fails under the player — strain at 1/s while they are within `distance`, times `1 + meltGain × (flow − meltAbove)` when the hour's melt flow, the head hydrograph as a multiple of the router's nominal discharge, runs above `meltAbove` (defaults 1 and 1); it gives way at `seconds` of strain. No strain without the player, so a melt hour only makes it fail sooner) |
 | `telegraphSeconds` | Warning before it is dangerous — **minimum 1.5 s** (default 2.5) |
 | `activeSeconds`, `radius` | How long it is dangerous, and how close the player must be to be reached |
 | `consequence` | `wetness` added / `chill` taken off core temperature, once per activation — never a reset |

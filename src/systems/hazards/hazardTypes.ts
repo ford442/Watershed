@@ -49,11 +49,28 @@ export const HAZARD_DEFAULT_RADIUS = 8;
  *                  unknown and, when `distance` is given, the trigger falls back
  *                  to proximity so the hazard still happens.
  *  - `delay`     — `seconds` after the hazard armed (a siren on a schedule).
+ *  - `load`      — a span that fails under load (#610, the ice bridge): while
+ *                  the player is within `distance` m it takes strain at 1 per
+ *                  second, times `1 + meltGain × (flow − meltAbove)` when the
+ *                  hour's melt `flow` runs above `meltAbove` (meltwater
+ *                  undercutting the abutments). It gives way once the strain
+ *                  reaches `seconds`. `flow` is the head hydrograph the router
+ *                  routes, as a multiple of its nominal discharge
+ *                  (`headDischargeAtHour / ROUTING_NOMINAL_DISCHARGE`): known
+ *                  at every quality, unlike the SWE stage at an anchor 100 m
+ *                  out of the window. Strain never builds without the player
+ *                  under it, so a warm afternoon brings the span down sooner,
+ *                  never unseen.
  */
 export type HazardTrigger =
   | { type: 'proximity'; distance: number }
   | { type: 'stage'; above: number; distance?: number }
-  | { type: 'delay'; seconds: number };
+  | { type: 'delay'; seconds: number }
+  | { type: 'load'; distance: number; seconds: number; meltAbove?: number; meltGain?: number };
+
+/** A `load` trigger's melt term when the map names none: flow over nominal starts to tell, gently. */
+export const HAZARD_DEFAULT_MELT_ABOVE = 1;
+export const HAZARD_DEFAULT_MELT_GAIN = 1;
 
 /**
  * Share of a release's authored `stage` the water under the player must reach

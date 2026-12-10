@@ -42,6 +42,16 @@ function parseTrigger(raw: unknown): HazardTrigger | null {
         : { type: 'stage', above: rec['above'] };
     case 'delay':
       return finite(rec['seconds']) && rec['seconds'] >= 0 ? { type: 'delay', seconds: rec['seconds'] } : null;
+    case 'load': {
+      if (!positive(rec['distance']) || !finite(rec['seconds']) || rec['seconds'] < 0) return null;
+      return {
+        type: 'load',
+        distance: rec['distance'],
+        seconds: rec['seconds'],
+        ...(finite(rec['meltAbove']) ? { meltAbove: Math.max(0, rec['meltAbove']) } : {}),
+        ...(finite(rec['meltGain']) ? { meltGain: Math.min(10, Math.max(0, rec['meltGain'])) } : {}),
+      };
+    }
     default:
       return null;
   }

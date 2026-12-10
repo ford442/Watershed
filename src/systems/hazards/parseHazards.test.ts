@@ -94,6 +94,8 @@ describe('parseHazards (#522 A)', () => {
       { ...JAM, id: 't', trigger: { type: 'whenever' } },
       { ...JAM, id: 'p', trigger: { type: 'proximity', distance: 0 } },
       { ...JAM, id: 'd', trigger: { type: 'delay', seconds: -1 } },
+      { ...JAM, id: 'l', trigger: { type: 'load', seconds: 2 } },
+      { ...JAM, id: 'm', trigger: { type: 'load', distance: 40 } },
       null,
       'jam',
     ]);
@@ -120,8 +122,23 @@ describe('level schema: hazards[] (#522 A)', () => {
         JAM,
         { id: 'b', kind: 'iceBridge', segmentIndex: 2, trigger: { type: 'proximity', distance: 10 } },
         { id: 'c', kind: 'damRelease', segmentIndex: 4, trigger: { type: 'delay', seconds: 3 }, hours: [14] },
+        {
+          id: 'd',
+          kind: 'iceBridge',
+          segmentIndex: 2,
+          trigger: { type: 'load', distance: 120, seconds: 2, meltAbove: 1, meltGain: 1.5 },
+        },
       ]),
     ).toEqual([]);
+  });
+
+  it('keeps a load trigger with its melt term, clamped, and leaves the term out when unauthored (#610)', () => {
+    const [bridge] = parseHazards([
+      { ...JAM, kind: 'iceBridge', trigger: { type: 'load', distance: 120, seconds: 2, meltAbove: -1, meltGain: 40 } },
+    ]);
+    expect(bridge.trigger).toEqual({ type: 'load', distance: 120, seconds: 2, meltAbove: 0, meltGain: 10 });
+    const [plain] = parseHazards([{ ...JAM, trigger: { type: 'load', distance: 50, seconds: 1 } }]);
+    expect(plain.trigger).toEqual({ type: 'load', distance: 50, seconds: 1 });
   });
 
   it('rejects a telegraph under 1.5 s, an unknown kind, field or trigger type, and no trigger', () => {

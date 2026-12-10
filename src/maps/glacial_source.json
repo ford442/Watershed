@@ -375,7 +375,7 @@
       "hours": [12, 13, 14, 15, 16, 17, 18, 19],
       "armDistance": 260,
       "radius": 45,
-      "trigger": { "type": "proximity", "distance": 112 },
+      "trigger": { "type": "load", "distance": 125, "seconds": 1.6, "meltAbove": 1, "meltGain": 1.5 },
       "telegraphSeconds": 5,
       "activeSeconds": 10,
       "debris": { "count": 10, "speed": 6, "size": 2, "spread": 3.4 },

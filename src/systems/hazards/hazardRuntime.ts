@@ -25,7 +25,7 @@ import type { SimContext } from '../../sim/core/SimCore';
 import { fnv1a32 } from '../../math/hash';
 import { createRng } from '../../math/random';
 import { gameEvents } from '../events/GameEvents';
-import { shockRunSurvival, getRunMap } from '../journey/runSession';
+import { getActiveConditions, shockRunSurvival, getRunMap } from '../journey/runSession';
 import { getSegmentFrame, getSegmentFramesVersion, resolveSegmentAnchor } from '../map/segmentFrames';
 import {
   createHazardRuntime,
@@ -56,6 +56,15 @@ import {
 } from './hazardTypes';
 import { parseHazards } from './parseHazards';
 import { initHazardLogListener } from './hazardLog';
+import { headDischargeAtHour, ROUTING_NOMINAL_DISCHARGE, type RoutingForecast } from '../water/riverRouter';
+import { DEFAULT_FORECAST_INPUTS } from '../../constants/forecast';
+import { launchWeatherOf } from '../weather/weatherScript';
+
+/** The day the run's router spins up on (sweHostRouting's `runRoutingForecast`, without the store it reads). */
+function runForecast(): RoutingForecast {
+  const { temperature, snowpackIndex, weatherScript } = getActiveConditions();
+  return { ...DEFAULT_FORECAST_INPUTS, temperature, snowpackIndex, weather: launchWeatherOf(weatherScript) };
+}
 
 interface HazardSlot {
   rt: HazardRuntime;
@@ -104,7 +113,9 @@ export function createHazardStepper(): HazardStepper {
   let source: unknown = undefined;
   let slots: HazardSlot[] = [];
   let framesVersion = -1;
-  const input: HazardStepInput = { live: false, distance: null, stage: null, reachable: true };
+  const input: HazardStepInput = { live: false, distance: null, stage: null, flow: null, reachable: true };
+  /** The day the router routes (melt, launch weather): read once a run, for a `load` trigger's melt term. */
+  let forecast: RoutingForecast | null = null;
   const releaseScratch: LiveRelease = { segmentIndex: 0, discharge: 0 };
 
   function syncSlots(): HazardSlot[] {
@@ -174,6 +185,13 @@ export function createHazardStepper(): HazardStepper {
         input.distance = anchor && v.posOk ? Math.hypot(v.x - anchor[0], v.z - anchor[2]) : null;
         input.stage =
           anchor && rt.phase === 'armed' && c.trigger.type === 'stage' ? ctx.water.stageAt(anchor[0], anchor[2]) : null;
+        // A span under load fails sooner on a melt hour: the head hydrograph at this sim instant.
+        if (rt.phase === 'armed' && c.trigger.type === 'load') {
+          forecast ??= runForecast();
+          input.flow = headDischargeAtHour(ctx.water.launchHour + ctx.time / 3600, forecast) / ROUTING_NOMINAL_DISCHARGE;
+        } else {
+          input.flow = null;
+        }
         // A release reaches the player once its water has: the stage under them
         // is up. No field there (Low quality, off the window): the radius decides.
         input.reachable = true;
@@ -244,6 +262,7 @@ export function createHazardStepper(): HazardStepper {
         slot.plan = null;
         slot.live.debris?.data.fill(0);
       }
+      forecast = null;
       resetHazardLive();
     },
   };
