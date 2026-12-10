@@ -96,9 +96,10 @@ export function createWeatherParticleNodeMaterial(init: WeatherParticleInit): Po
 
   material.colorNode = Fn(() => {
     const p = uv().sub(vec2(0.5));
-    // Rain is a vertical streak: narrow across the sprite (x), long down it (y).
-    // (The GLSL original weighted the axes the other way round, a horizontal dash.)
-    const d = init.kind === 'rain' ? p.x.abs().mul(1.8).add(p.y.abs().mul(0.15)) : length(p);
+    // Rain is a thin vertical streak: ~12 % of the sprite across (x), its full
+    // height down it (y). (The GLSL original weighted the axes the other way
+    // round, a horizontal dash as wide as the sprite.)
+    const d = init.kind === 'rain' ? p.x.abs().mul(6).add(p.y.abs().mul(0.15)) : length(p);
     const a =
       init.kind === 'rain'
         ? float(1).sub(smoothstep(float(0), float(0.5), d))
