@@ -639,6 +639,83 @@ remaining weight is the scene itself (`TrackManager` → `TrackSegment` ≈ 390 
 
 ---
 
+## 12. Delivery rehearsal after #615 (2026-12-10, `0036487`)
+
+Fresh clone, `pnpm install --frozen-lockfile`, emcc 4.0.23 from `scripts/emsdk-pinned.sh`, Chrome 146 on SwiftShader.
+
+**Verdict: NO-GO for a release until someone has run this build on a GPU.** The build is sound. The caveat that matters
+the other way: the live directory URL is blank today, so almost any current build is better than what is served.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| `typecheck`, `typecheck:test`, `typecheck:native`, `lint --max-warnings 0`, `check:assets`, docs paths, version table | pass |
+| `pnpm test` | 2719 passed, 38 skipped |
+| `pnpm build:full` | pass; tree stays clean (WASM pair and stamp reproduce) |
+| `board.mjs --check` | **fail**: #617–#622 were filed after the last regeneration |
+| `test:a11y` | pass; 3 screens skipped |
+| `test:replay-smoke`, default and `material=glsl` | pass; identical splits and SWE checksums |
+| `test:visual-smoke` | pass, but compared **5 of 16** shots; 11 skipped |
+| `test:offline-smoke` | **fail**, 3 of 3 runs (passes in CI, see below) |
+| `test:post-parity` | **fail**, same numbers as CI |
+
+### Budgets (nothing raised)
+
+| Budget | Bytes | Ceiling | Margin |
+|---|---|---|---|
+| entry | 800,149 | 801,000 | 851 |
+| boot JS | 2,139,330 | 2,140,000 | 670 |
+| total JS | 4,104,061 | 4,105,000 | 939 |
+| precache | 6,325,365 | 6,326,000 | 635 |
+
+`--chunks` passes: no node-stack markers in entry, `vendor-rapier` or `vendor-three`. All 98 precache entries exist in
+`build/`; the WASM stamp matches and 49 of 49 unhashed passengers equal `public/`.
+
+**Stale:** boot JS counts only entry + `modulepreload`. Since #609 the default node renderer also imports
+`three.webgpu` (673 kB) and the node post pipeline before the first frame, so the number no longer measures a default boot.
+The CI perf trace also records no `post:*` spans any more, though its baseline has them.
+
+### Offline shell
+
+- A run needs the five KTX2 rock textures, which are not precached. They are cached by the first-visit warm-up, which
+  depends on timing: locally they were missing in all three smoke runs, and present in two unhurried probes.
+- With them missing, offline boot ends on **Application Error** (`TypeError: Failed to fetch`). There is no fallback.
+- The smoke's `offline: run started` is not evidence: it waits for `window.__watershedScreenshot`, which exists as soon
+  as the scene mounts. CI's `03_offline_run.png` for `0036487` is the start menu. Only the failed-request check caught
+  this. Both fixes (the harness, the texture fallback) are outside this change.
+
+### CI on `0036487`: red, both older than #615
+
+- **GLSL vs TSL parity:** with god rays on, the GLSL frame is almost black (luma 0.0092, node 0.4681). God rays are on
+  at Medium and High, and GLSL is the fallback path. Not checked on a GPU.
+- **Perf trace:** every gated span passes; the live raft phase times out after 120 s.
+
+### Needs a GPU
+
+The 11 skipped visual shots and their contrast gates, the 3 skipped a11y screens, god rays under `?material=glsl`,
+WebGPU auto and reversed-Z on real hardware, frame rate, and the perf trace's live raft phase.
+
+### Live site (not deployed to)
+
+`https://test.1ink.us/watershed/` still serves build `6dae9a5` (stamped 2026-09-26): 729 bytes of UTF-8 labelled
+`charset=utf-16`, so a browser loads no scripts. `pnpm verify:deploy --skip-zip` fails 23 checks.
+
+- `build.yml` has **no deploy job**. Deploying is manual: `python3 build_and_patch.py` with `DEPLOY_TOKEN`.
+- Its upload step (`deploy.py`, bundle POST) has not published an `index.html` or `BUILD_ID` since 09-26. So the
+  `.htaccess` charset / header fix and the service worker are not on the host (`sw.js` answers 302).
+- `watershed_native.{js,wasm}` on the host are dated 10-01 and do not match that bundle. How they got there is not visible
+  from outside.
+- `deploy.py` says a token once committed to git history must be rotated. Rotation was not checked.
+
+### Before GO
+
+1. On a GPU machine, play the preview build once with default settings and once with `?material=glsl` at High.
+2. Decide on the offline crash: fix the texture miss first, or accept it for this upload.
+3. Run `python3 build_and_patch.py`, then `pnpm verify:deploy`.
+
+---
+
 ## Appendix: reproducing this
 
 ```bash
