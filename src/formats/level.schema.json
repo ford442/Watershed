@@ -869,15 +869,17 @@
           },
           "armDistance": { "type": "number", "exclusiveMinimum": 0, "maximum": 600 },
           "trigger": {
-            "description": "What fires an armed hazard: proximity (player within distance m), stage (SWE stage at the anchor reaches above m, optionally gated on distance, which is also the fallback with no SWE field), or delay (seconds after arming). Each type needs its number (proximity: distance, stage: above, delay: seconds); parseHazards drops one without it and registry.contract.test.ts fails an authored map that has one.",
+            "description": "What fires an armed hazard: proximity (player within distance m), stage (SWE stage at the anchor reaches above m, optionally gated on distance, which is also the fallback with no SWE field), delay (seconds after arming), or load (a span that fails under the player: strain at 1/s while they are within distance m, times 1 + meltGain x (the hour's melt flow - meltAbove) when that flow, a multiple of the router's nominal head discharge, runs above meltAbove; it gives way at seconds of strain). Each type needs its number (proximity: distance, stage: above, delay: seconds, load: distance and seconds); parseHazards drops one without it and registry.contract.test.ts fails an authored map that has one.",
             "type": "object",
             "required": ["type"],
             "additionalProperties": false,
             "properties": {
-              "type": { "type": "string", "enum": ["proximity", "stage", "delay"] },
+              "type": { "type": "string", "enum": ["proximity", "stage", "delay", "load"] },
               "distance": { "type": "number", "exclusiveMinimum": 0, "maximum": 300 },
               "above": { "type": "number", "minimum": -5, "maximum": 10 },
-              "seconds": { "type": "number", "minimum": 0, "maximum": 600 }
+              "seconds": { "type": "number", "minimum": 0, "maximum": 600 },
+              "meltAbove": { "type": "number", "minimum": 0, "maximum": 10 },
+              "meltGain": { "type": "number", "minimum": 0, "maximum": 10 }
             }
           },
           "telegraphSeconds": { "type": "number", "minimum": 1.5, "maximum": 30 },

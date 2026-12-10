@@ -122,6 +122,40 @@ describe('hazard lifecycle (#522 A)', () => {
     expect(stepUntilEvent(rt, at(null))).toEqual({ event: 'telegraph', steps: 60 });
   });
 
+  it('a load trigger takes strain only under load, faster on a melt hour, and gives way at its seconds (#610)', () => {
+    const bridge = hazard({
+      kind: 'iceBridge',
+      trigger: { type: 'load', distance: 30, seconds: 1, meltAbove: 1, meltGain: 2 },
+    });
+    const withFlow = (distance: number | null, flow: number | null): HazardStepInput => ({ ...at(distance), flow });
+
+    // Out of reach the span holds however long it is armed, whatever the melt.
+    const idle = createHazardRuntime(bridge);
+    stepHazard(idle, at(80), SIM_DT);
+    for (let i = 0; i < 600; i += 1) expect(stepHazard(idle, withFlow(60, 3), SIM_DT)).toBeNull();
+    expect(idle.strain).toBe(0);
+
+    // Under load at or below `meltAbove`: one second of plain load.
+    const cold = createHazardRuntime(bridge);
+    stepHazard(cold, at(80), SIM_DT);
+    expect(stepUntilEvent(cold, withFlow(10, 0.85))).toEqual({ event: 'telegraph', steps: 60 });
+
+    // Flow 1.5 over a 1.0 threshold, gain 2: strain at 2 per second, half the time.
+    const melt = createHazardRuntime(bridge);
+    stepHazard(melt, at(80), SIM_DT);
+    expect(stepUntilEvent(melt, withFlow(10, 1.5))).toEqual({ event: 'telegraph', steps: 30 });
+
+    // Strain kept while the player steps back out, and cleared by the phase change and a reset.
+    const paused = createHazardRuntime(bridge);
+    stepHazard(paused, at(80), SIM_DT);
+    for (let i = 0; i < 30; i += 1) stepHazard(paused, withFlow(10, null), SIM_DT);
+    for (let i = 0; i < 120; i += 1) expect(stepHazard(paused, withFlow(50, null), SIM_DT)).toBeNull();
+    expect(stepUntilEvent(paused, withFlow(10, null))).toEqual({ event: 'telegraph', steps: 30 });
+    expect(paused.strain).toBe(0);
+    resetHazardRuntime(paused);
+    expect(paused).toMatchObject({ phase: 'dormant', strain: 0 });
+  });
+
   it('reset puts a spent hazard back to the top of the run', () => {
     const rt = createHazardRuntime(hazard({ trigger: { type: 'delay', seconds: 0 } }));
     stepHazard(rt, at(3), SIM_DT);

@@ -15,6 +15,8 @@ import {
   HAZARD_DEFAULT_RELEASE_RAMP_SECONDS,
   HAZARD_DEFAULT_ACTIVE_SECONDS,
   HAZARD_DEFAULT_ARM_DISTANCE,
+  HAZARD_DEFAULT_MELT_ABOVE,
+  HAZARD_DEFAULT_MELT_GAIN,
   HAZARD_DEFAULT_RADIUS,
   HAZARD_DEFAULT_TELEGRAPH_SECONDS,
   HAZARD_MIN_TELEGRAPH_SECONDS,
@@ -34,6 +36,8 @@ export interface HazardRuntime {
   phaseTime: number;
   /** The player has been reached during this activation. */
   hit: boolean;
+  /** A `load` trigger's strain while armed, in sim seconds of plain load (0 otherwise). */
+  strain: number;
 }
 
 /** What the sim sampled for one hazard this step. */
@@ -44,6 +48,11 @@ export interface HazardStepInput {
   distance: number | null;
   /** SWE stage η (m) at the anchor; null with no field there. */
   stage: number | null;
+  /**
+   * The hour's melt flow, as a multiple of the router's nominal head discharge
+   * (a `load` trigger's melt term). Absent / null = no melt term.
+   */
+  flow?: number | null;
   /**
    * Whether an active hazard can reach the player where they are (#578 A): a
    * release reaches only once its water has (the stage under the player has
@@ -56,7 +65,7 @@ export interface HazardStepInput {
 export type HazardStepEvent = HazardPhase | 'hit' | null;
 
 export function createHazardRuntime(config: HazardConfig): HazardRuntime {
-  return { config, phase: 'dormant', phaseTime: 0, hit: false };
+  return { config, phase: 'dormant', phaseTime: 0, hit: false, strain: 0 };
 }
 
 /** Back to the top of a run. */
@@ -64,11 +73,28 @@ export function resetHazardRuntime(rt: HazardRuntime): void {
   rt.phase = 'dormant';
   rt.phaseTime = 0;
   rt.hit = false;
+  rt.strain = 0;
 }
 
 const within = (distance: number | null, limit: number): boolean => distance !== null && distance <= limit;
 
-function triggerFires(trigger: HazardTrigger, input: HazardStepInput, armedFor: number): boolean {
+/**
+ * Strain a `load` trigger takes in one step (#610): none without the player
+ * within `distance`; 1 per second under load, faster when the hour's melt runs
+ * above `meltAbove`.
+ */
+export function loadStrainRate(
+  trigger: Extract<HazardTrigger, { type: 'load' }>,
+  distance: number | null,
+  flow: number | null | undefined,
+): number {
+  if (!within(distance, trigger.distance)) return 0;
+  const excess = flow == null ? 0 : Math.max(0, flow - (trigger.meltAbove ?? HAZARD_DEFAULT_MELT_ABOVE));
+  return 1 + (trigger.meltGain ?? HAZARD_DEFAULT_MELT_GAIN) * excess;
+}
+
+function triggerFires(rt: HazardRuntime, trigger: HazardTrigger, input: HazardStepInput, dt: number): boolean {
+  const armedFor = rt.phaseTime;
   switch (trigger.type) {
     case 'proximity':
       return within(input.distance, trigger.distance);
@@ -83,12 +109,16 @@ function triggerFires(trigger: HazardTrigger, input: HazardStepInput, armedFor: 
       );
     case 'delay':
       return armedFor >= trigger.seconds - PHASE_EPSILON;
+    case 'load':
+      rt.strain += loadStrainRate(trigger, input.distance, input.flow) * dt;
+      return rt.strain >= trigger.seconds - PHASE_EPSILON;
   }
 }
 
 function enter(rt: HazardRuntime, phase: HazardPhase): HazardPhase {
   rt.phase = phase;
   rt.phaseTime = 0;
+  rt.strain = 0;
   return phase;
 }
 
@@ -102,7 +132,7 @@ export function stepHazard(rt: HazardRuntime, input: HazardStepInput, dt: number
         ? enter(rt, 'armed')
         : null;
     case 'armed':
-      return triggerFires(c.trigger, input, rt.phaseTime) ? enter(rt, 'telegraph') : null;
+      return triggerFires(rt, c.trigger, input, dt) ? enter(rt, 'telegraph') : null;
     case 'telegraph': {
       const warn = Math.max(HAZARD_MIN_TELEGRAPH_SECONDS, c.telegraphSeconds ?? HAZARD_DEFAULT_TELEGRAPH_SECONDS);
       if (rt.phaseTime < warn - PHASE_EPSILON) return null;

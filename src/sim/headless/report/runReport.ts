@@ -29,6 +29,8 @@ import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { createNamedPilot, type PilotName } from '../pilots/registry';
 import { runUntil, type WipeoutCause } from '../pilots/runUntil';
 import { respawnHeadless } from '../respawnHeadless';
+import { getLiveAssists, getRunAssistBits, setLiveAssists } from '../../../systems/settings/accessRuntime';
+import { NO_ASSISTS, type AssistSettings } from '../../../systems/settings/access';
 import { pilotGhostJson } from './pilotGhost';
 import { applyTunables } from './tunables';
 
@@ -65,6 +67,11 @@ export interface RunSpec {
   stallSec?: number;
   /** Put the run's `.wsghost` on the report (`ghost`): the last attempt, as the page keeps it. */
   exportGhost?: boolean;
+  /**
+   * The player's assists for this run (#610: a novice under the non-lethal assist must still
+   * finish a hazard map). Absent = none, exactly as an unassisted baseline has always run.
+   */
+  assists?: Partial<AssistSettings>;
 }
 
 type SpecDefaults = Required<Pick<RunSpec, 'seedIndex' | 'launchHour' | 'conditions' | 'quality' | 'obstacleColliders' | 'maxDeaths' | 'maxFrames' | 'stallSec'>>;
@@ -111,6 +118,8 @@ export interface RunReport {
   launchHour: number;
   quality: QualityPreset;
   overrides: Record<string, number>;
+  /** The run's assist bits (`getRunAssistBits`; 0 = unassisted), as its `.wsghost` would carry them. */
+  assistBits: number;
   finished: boolean;
   stop: ReportStop;
   /** Run clock at the finish (deaths and respawns included), s; null when not finished. */
@@ -170,6 +179,9 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
   const cfg = { ...REPORT_DEFAULTS, ...spec, vehicle: spec.vehicle ?? defaultHeadlessVehicle(spec.map) };
   const overrides = { ...(spec.overrides ?? {}) };
   const restore = applyTunables(overrides);
+  // Set before the run begins, so its run-assist bits (and the .wsghost) carry them.
+  const assistsBefore = { ...getLiveAssists() };
+  if (spec.assists) setLiveAssists({ ...NO_ASSISTS, ...spec.assists });
   const wallStart = telemetryNowMs();
   let run: HeadlessRun | null = null;
   try {
@@ -194,6 +206,7 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
   } finally {
     run?.dispose();
     restore();
+    setLiveAssists(assistsBefore);
   }
 }
 
@@ -301,6 +314,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
     launchHour: cfg.launchHour,
     quality: cfg.quality,
     overrides,
+    assistBits: getRunAssistBits(),
     finished,
     stop,
     timeSec: finished ? sec(finishFrame ?? run.clock.frame) : null,

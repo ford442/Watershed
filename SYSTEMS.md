@@ -736,7 +736,10 @@ flood). A map authors `hazards[]` (`level.schema.json`); each one runs
   `hydroEventId` it follows, so the water and the set-piece agree — and the player is within
   `armDistance` (horizontal) of its anchor (segment frame + `centerT` / `lateralOffset`);
 - **fires** on its trigger: `proximity {distance}`, `stage {above, distance?}` (the SWE stage at the
-  anchor; with no field it falls back to `distance`), or `delay {seconds}` after arming;
+  anchor; with no field it falls back to `distance`), `delay {seconds}` after arming, or
+  `load {distance, seconds, meltAbove?, meltGain?}` (#610: strain while the player is within
+  `distance`, faster when the hour's melt flow — `headDischargeAtHour / ROUTING_NOMINAL_DISCHARGE`
+  on the sim clock — runs above `meltAbove`; it gives way at `seconds`. The ice bridge's);
 - **telegraphs** for `telegraphSeconds`, never under `HAZARD_MIN_TELEGRAPH_SECONDS` (1.5 s — the
   schema minimum and the parser's clamp);
 - is **active** for `activeSeconds`: the first step the player is within `radius`, its
@@ -782,7 +785,7 @@ model, so the four read alike in the log and the ghost and differ in the world.
 |------|-------|-------------------------|-----|-------------|
 | `damRelease` | `release`, a gated trapezoid | the surge, once the stage under the body is up | dam horn | `hydro_dam.json` |
 | `logJam` | a small `release` — the water the jam held back — receding after the break | a **log** overlapping the body | a groan | `lumber_flume.json` |
-| `iceBridge` | none | an ice **chunk** overlapping the body as it lands | cracking | `glacial_source.json` |
+| `iceBridge` | none; gives way on a `load` trigger, sooner on a melt hour | an ice **chunk** overlapping the body as it lands | cracking | `glacial_source.json` |
 | `flashFlood` | a hard, quick `release` that peaks then recedes | the surge, as the dam's | thunder | `meander_to_waterfall.json` |
 
 **Authoring a surge (#610):** a `release` enters the router at the *top* of the hazard's segment, and its front

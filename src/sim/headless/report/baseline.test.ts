@@ -19,6 +19,7 @@ function report(over: Partial<RunReport> = {}): RunReport {
     launchHour: 18,
     quality: 'medium',
     overrides: {},
+    assistBits: 0,
     finished: true,
     stop: 'finished',
     timeSec: 100,

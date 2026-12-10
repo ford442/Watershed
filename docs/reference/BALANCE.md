@@ -89,6 +89,11 @@ the hull's `heading` and `yawRate` (a player watches the raft turn); the command
 | `racer` | Looks further, strokes every 45 frames up to 12 m/s whatever the current, ignores hazards |
 | `novice` | `cautious` with a reaction delay, one stroke in five missed, and a wrong-way steer now and then; seeded |
 
+A spec can turn the player's assists on for one run (`assists: { nonLethal: true }`; the report's
+`assistBits` says what the run carried). Baselines run unassisted and store no `assists`;
+`hazardAssist.campaign.test.ts` (#610) is the assisted check: a novice under the non-lethal assist
+meets every shipped hazard at an hour it is live and still finishes.
+
 Any report can carry its run's `.wsghost` (`exportGhost`, `--ghosts`; `report/pilotGhost.ts`): it
 plays in the browser with `?replay=` and in Node through the ghost pilot, and says which pilot
 drove it (`pilot`), so a pilot ghost is never taken for a player's. A pilot decides every frame and
