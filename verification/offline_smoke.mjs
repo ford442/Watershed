@@ -167,17 +167,21 @@ async function onlineVisit(browser) {
   }
 
   // The worker caches what the visit fetched before it took control (WATERSHED_CACHE_URLS):
-  // wait for the caches to stop growing.
+  // wait for the caches to stop growing. The message goes out when the install reports ready
+  // and the worker then fetches every URL, so the media cache can appear a second after the
+  // precache is complete: it takes three equal polls in a row, not one.
   let last = -1;
+  let stable = 0;
   let caches = {};
-  for (let i = 0; i < 30; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     caches = await page.evaluate(async () => {
       const out = {};
       for (const name of await globalThis.caches.keys()) out[name] = (await (await globalThis.caches.open(name)).keys()).length;
       return out;
     });
     const total = Object.values(caches).reduce((a, b) => a + b, 0);
-    if (total === last) break;
+    stable = total === last ? stable + 1 : 0;
+    if (stable >= 3) break;
     last = total;
     await new Promise((r) => setTimeout(r, 1_000));
   }

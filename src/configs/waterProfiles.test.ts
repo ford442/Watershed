@@ -16,7 +16,6 @@ describe('WATER_PROFILES (#465 C1)', () => {
     expect(WATER_PROFILES.slotCanyon.flowMultiplier).toBe(1.4);
     expect(WATER_PROFILES.glacialMelt.flowMultiplier).toBe(1.2);
     expect(WATER_PROFILES.lumberFlume.flowMultiplier).toBe(1.8);
-    expect(WATER_PROFILES.lumberFlume.shaderId).toBe('flume-turbulent-v1');
   });
 
   it('resolves legacy aliases at the boundary', () => {

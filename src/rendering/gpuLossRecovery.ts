@@ -1,7 +1,7 @@
 /**
  * gpuLossRecovery — one place for "the GPU went away" (#466 Phase C).
  *
- *   WebGL2 (GLSL, and the node renderer's WebGL2 backend): `webglcontextlost`
+ *   WebGL2 (the node renderer's WebGL2 backend): `webglcontextlost`
  *     → onLost('context-lost'); `webglcontextrestored` → onRestored(). The
  *     browser decides when the context comes back.
  *   Native WebGPU: there is no restore event — a lost GPUDevice stays lost — so

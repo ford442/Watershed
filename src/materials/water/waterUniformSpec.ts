@@ -1,16 +1,12 @@
 /**
- * waterUniformSpec.ts — the single uniform contract shared by both water backends.
+ * waterUniformSpec.ts — the single uniform contract of the water surface.
  *
  * `FlowingWater` drives the water surface by poking `material.uniforms.<name>.value`
- * every frame. That update loop must not care whether it is talking to a GLSL
- * ShaderMaterial or a TSL NodeMaterial, so both backends expose the SAME uniform
- * names, and both build them from this one spec.
+ * every frame. The node material builds exactly these uniforms (waterNodeUniforms.ts)
+ * from this one spec: add a uniform here and the node material gets it.
  *
  * TSL `uniform()` / `texture()` nodes are `.value`-addressable exactly like
- * `THREE.IUniform`, which is what makes the shared update loop possible.
- *
- * `waterUniformSpec.test.ts` asserts the two backends' key sets stay identical —
- * add a uniform here and both backends get it or the guard fails.
+ * `THREE.IUniform`, which is what makes the update loop a plain `.value` write.
  */
 
 import * as THREE from 'three';
@@ -55,7 +51,7 @@ export const WATER_UNIFORM_NAMES = [
 
 export type WaterUniformName = (typeof WATER_UNIFORM_NAMES)[number];
 
-/** Uniform names that carry a texture (backends bind these differently). */
+/** Uniform names that carry a texture (bound as texture nodes). */
 export const WATER_TEXTURE_UNIFORM_NAMES: readonly WaterUniformName[] = [
   'flowMap',
   'sweHeightMap',
@@ -88,7 +84,7 @@ export interface WaterUniformInit {
 export const WATER_FAR_AWAY = Object.freeze({ x: 99999, y: 99999, z: 99999 });
 
 /**
- * Plain values for every uniform, before either backend wraps them.
+ * Plain values for every uniform, before the node material wraps them.
  * Colors are cloned so a material can never mutate a caller's Color.
  */
 export function createWaterUniformValues(init: WaterUniformInit): Record<WaterUniformName, unknown> {
@@ -135,16 +131,4 @@ export function createWaterUniformValues(init: WaterUniformInit): Record<WaterUn
     vortexRadius: init.vortexRadius || 10,
     vortexIntensity: init.vortexIntensity ?? 0,
   };
-}
-
-/** Wrap the spec values as classic `THREE.IUniform` records for a ShaderMaterial. */
-export function createGlslWaterUniforms(
-  init: WaterUniformInit,
-): Record<WaterUniformName, THREE.IUniform> {
-  const values = createWaterUniformValues(init);
-  const uniforms = {} as Record<WaterUniformName, THREE.IUniform>;
-  for (const name of WATER_UNIFORM_NAMES) {
-    uniforms[name] = { value: values[name] };
-  }
-  return uniforms;
 }

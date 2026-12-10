@@ -185,7 +185,7 @@ const HELP = `check-build-manifest.mjs — assert the unhashed-passenger contrac
   --public-dir <dir>  passenger sources          (default: public)
   --manifest          print the full manifest to stdout
   --json <file>       write the manifest as JSON
-  --chunks            assert the GLSL boot's eager chunks carry no three.webgpu node stack
+  --chunks            assert the eager entry chunks carry no three.webgpu node stack
                       (#485 A); with --build-log, also that vite emitted no
                       "dynamic import will not move module into another chunk" warning
   --budget            enforce build-budget.json (entry / boot JS / vendor-three / workshop / per-chunk /
@@ -471,7 +471,7 @@ for (const entry of manifest) {
   );
 }
 
-/* --- 9. --chunks: the GLSL boot must not carry the node stack (#485 A) -- */
+/* --- 9. --chunks: the entry chunk must not carry the node stack (#485 A) -- */
 
 /* Why markers and not a bare "WebGPURenderer" grep: app code legitimately holds
  * that string (`isWebGPURenderer` flag reads, diagnostic labels), so it appears
@@ -500,7 +500,7 @@ if (opts.chunks) {
       check(
         !re.test(text),
         `--chunks: ${rel} (loaded on every boot) contains ${label} — three.webgpu.js is in the ` +
-          'GLSL entry. Some module reachable from src/index.tsx imports three/webgpu, three/tsl ' +
+          'entry chunk. Some module reachable from src/index.tsx imports three/webgpu, three/tsl ' +
           'or a *NodeMaterial statically; route it through src/materials/nodeMaterials.ts.',
       );
     }

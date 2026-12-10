@@ -12,9 +12,9 @@
  * entering-cell inflow) and the water forces (FORCES from the main thread;
  * HULL over a MessagePort from the Rapier worker — hullLinkProtocol.ts).
  *
- * Phase C (one module per session): splash / waterfall particle integrate
- * (PARTICLES_*) and the heightfield chores (CHORES) run here too, so a WebGL
- * session never instantiates `watershed_native` on the main thread.
+ * Phase C (one module per session): the heightfield chores (CHORES) run here
+ * too, so a WebGL session never instantiates `watershed_native` on the main
+ * thread.
  *
  * #487 Phase B: a treadmill segment's meshes are built here (BUILD_TILE →
  * TILE): the WASM terrain tile plus the TS mesh builders, posted back as
@@ -177,49 +177,6 @@ export type SimWorkerCommand =
    */
   | { type: 'CONNECT_VOICE'; port: MessagePort }
   | { type: 'DISCONNECT_VOICE' }
-  /** A particle SoA (`allocateParticleSoA`) owned by one main-thread system. */
-  | { type: 'PARTICLES_ALLOC'; poolId: number; capacity: number }
-  | {
-      type: 'PARTICLES_INIT_WATERFALL';
-      poolId: number;
-      active: number;
-      width: number;
-      height: number;
-      depthZ: number;
-      fanSpreadRad: number;
-      seed: number;
-    }
-  /**
-   * Waterfall state lives in the worker. `out` is transferred and comes back
-   * holding px | py | pz | scale, `count` floats each.
-   */
-  | {
-      type: 'PARTICLES_STEP_WATERFALL';
-      poolId: number;
-      seq: number;
-      active: number;
-      dt: number;
-      width: number;
-      height: number;
-      depthZ: number;
-      out: ArrayBuffer;
-    }
-  /**
-   * Splash state lives on the main thread (spawn stays TS): `planes` carries
-   * px | py | pz | vx | vy | vz | life | maxLife, `count` floats each, and comes
-   * back stepped in place.
-   */
-  | {
-      type: 'PARTICLES_STEP_SPLASH';
-      poolId: number;
-      seq: number;
-      count: number;
-      dt: number;
-      gravityY: number;
-      damp: number;
-      planes: ArrayBuffer;
-    }
-  | { type: 'PARTICLES_FREE'; poolId: number }
   /** Heightfield chore summary (gpuChores/heightfieldSummary.ts) of grid `gridId`'s live h. */
   | { type: 'CHORES'; seq: number; gridId: number; thumbWidth: number; thumbHeight: number }
   /** Build a segment's canyon / collision / wall / water meshes on the worker's terrain tile (#487 B). */
@@ -230,17 +187,6 @@ export type SimWorkerCommand =
    * a `?trace=1` page aligns the worker's clock from the start.
    */
   | { type: 'TRACE_CONNECT'; port: MessagePort };
-
-/** Planes per particle on the wire (SPLASH_WIRE_PLANES for splash, WATERFALL_WIRE_PLANES for waterfall). */
-export const SPLASH_WIRE_PLANES = 8;
-export const WATERFALL_WIRE_PLANES = 4;
-
-export interface SimParticleResult {
-  poolId: number;
-  seq: number;
-  count: number;
-  buffer: ArrayBuffer;
-}
 
 export interface SimTileResult {
   seq: number;
@@ -270,7 +216,6 @@ export type SimWorkerResponse =
   | { type: 'READY'; abi: number }
   | { type: 'FRAME'; frame: SimFrame }
   | ({ type: 'FORCES' } & SimForceResult)
-  | ({ type: 'PARTICLES' } & SimParticleResult)
   /** `summary` is null when `gridId` is not the live grid. */
   | { type: 'CHORES'; seq: number; summary: HeightfieldSummary | null }
   | ({ type: 'TILE' } & SimTileResult)

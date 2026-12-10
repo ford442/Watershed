@@ -1,12 +1,12 @@
 # Renderer — node materials on WebGPURenderer (WebGPU auto, WebGL2 fallback) with adaptive quality presets
 
-Since #609 Watershed's **production** renderer is three's `WebGPURenderer` with NodeMaterial/TSL materials (`?material=tsl` is the default). It runs on **native WebGPU** where `rendererApi.ts` finds a hardware adapter and the previous boot did not fail (`?renderer=auto`, the default), and on its **WebGL2 backend** otherwise or with `?renderer=webgl`. See [Material backends](#material-backends-256-path-a) and [Graphics API: WebGPU auto](#graphics-api-webgpu-auto-609).
+Since #609 Watershed's renderer is three's `WebGPURenderer` with NodeMaterial/TSL materials, and nothing else: there is no GLSL material, no `THREE.WebGLRenderer` and no second post chain (`?material=` is ignored). It runs on **native WebGPU** where `rendererApi.ts` finds a hardware adapter and the previous boot did not fail (`?renderer=auto`, the default), and on its **WebGL2 backend** otherwise or with `?renderer=webgl`. If neither starts, `createGameRenderer` throws `RendererUnavailableError`, which reaches the `ErrorBoundary` and is recorded by the boot-crash guard as `renderer-throw`. See [Materials](#materials-256-path-a) and [Graphics API: WebGPU auto](#graphics-api-webgpu-auto-609).
 
-The legacy path — GLSL `ShaderMaterial` / `onBeforeCompile` hosts on `THREE.WebGLRenderer` with the `setEffects` post chain — stays for **one release** as an escape hatch (`?material=glsl`, the debug panel) and as the last fallback rung, and every boot that lands on it is counted (`glslEscapeHatch.ts`).
+The one-release GLSL escape hatch (`?material=glsl`, the debug panel's Materials buttons, a stored preference, a device-local boot counter) was deleted without field counts: the counter lived only on each device, with no telemetry, so there was nothing to read before removing it. The failure that used to land on the GLSL rung is now `RendererUnavailableError`.
 
 Graphics quality presets (`low` / `medium` / `high` / `ultra` from `GameState.settings.quality`, synced via `SettingsSync` → `LODManager`) drive the most expensive WebGL context knobs: device pixel ratio, shadow mode, shadow map size, tone mapping, and output color space. Antialiasing is **not** a preset knob — it comes from `rendererContextOptions.antialias`, set once by the boot-negotiated `GraphicsEnvelope` (`probeGraphicsCapability.ts`) and frozen for the session so a quality change never remounts the Canvas.
 
-Most of that now applies **live**. The Canvas `key` carries only what genuinely needs a fresh WebGL context — renderer preference, material backend, the creation-only context attributes, and the context-loss epoch — so `medium` ↔ `high` ↔ `ultra` mid-run keeps Rapier, the 7-segment treadmill, the WASM SWE grids, audio, and the vehicle body alive. See [Live quality apply](#live-quality-apply).
+Most of that now applies **live**. The Canvas `key` carries only what genuinely needs a fresh WebGL context — renderer preference, the creation-only context attributes, and the context-loss epoch — so `medium` ↔ `high` ↔ `ultra` mid-run keeps Rapier, the 7-segment treadmill, the WASM SWE grids, audio, and the vehicle body alive. See [Live quality apply](#live-quality-apply).
 
 ## Quality → renderer context matrix
 
@@ -38,9 +38,9 @@ Antialias, `powerPreference`, and `failIfMajorPerformanceCaveat` are deliberatel
 
 All presets set `outputColorSpace = SRGBColorSpace`, `toneMapping = ACESFilmicToneMapping`, and `toneMappingExposure = 1.0` at renderer setup via `applyRendererContextOptions()`, and re-apply them on every preset change via `applyRendererQualityUpdate()`.
 
-**One output transform, at the end of either post chain (#466 Phase A).** three applies `toneMapping` / `outputColorSpace` only when a material renders to the screen and includes the tonemapping/colorspace chunks — never into a render target. So on a post-processed frame these settings reach the image only through the chain's last step: on GLSL that is three's own output blit (`renderer.setEffects` over the HalfFloat output buffer, #534 E — before it, the `EffectComposer`'s closing `OutputPass`), and the node `RenderPipeline` keeps `outputColorTransform` (its default). Every pass upstream — SSAO, god rays, bloom, hue/saturation, chromatic, vignette, rainbow — works on linear HDR. Before #466 the GLSL chain had no `OutputPass`, so it presented raw linear values: about 2.5× darker than the TSL path in mean luma, and `toneMappingExposure` did nothing there. `pnpm test:post-parity` (`verification/post_parity.mjs` → `src/debug/postParity.ts`) renders one deterministic frame through both drivers on SwiftShader and fails at a 2% mean-luma gap. Two corrections came with it:
+**One output transform, at the end of the post chain (#466 Phase A).** three applies `toneMapping` / `outputColorSpace` only when a material renders to the screen and includes the tonemapping/colorspace chunks — never into a render target. So on a post-processed frame these settings reach the image only through the chain's last step: the node `RenderPipeline`'s output transform (`renderOutput`, with `outputColorTransform` off while SMAA runs after it, so there is still exactly one). Every pass upstream — GTAO, god rays, bloom, hue/saturation, chromatic, vignette, rainbow — works on linear HDR. Two corrections keep the look the one tuned by eye:
 - The vignette's `darkness` is decoded to linear (`linearVignetteDarkness`), so the grey it mixes toward stays the one tuned by eye.
-- The node path scales bloom strength by `UNREAL_BLOOM_STRENGTH_SCALE` (3). `UnrealBloomPass` multiplies by 3.0 internally and `BloomNode` doesn't, so before this the TSL path bloomed at a third of the tuned strength.
+- The chain scales bloom strength by `UNREAL_BLOOM_STRENGTH_SCALE` (3). The strengths were tuned on `UnrealBloomPass`, which multiplies by 3.0 internally; `BloomNode` doesn't.
 
 ### Pinned context attributes
 
@@ -51,7 +51,7 @@ These do not vary by preset (`SHARED_CONTEXT_ATTRIBUTES`, in `src/rendering/cont
 | `alpha` | `false` | Opaque game view. THREE r185 (as r168 and r178) always *requests* the GL context with `alpha: true`, so this drives `WebGLBackground` — the drawing buffer is cleared fully opaque instead of letting the page show through. |
 | `premultipliedAlpha` | `true` | Not just compositing: `WebGLState.setBlending` picks premultiplied blend functions from this flag, so every transparent material in the game (splash, water, weather, VFX) is authored against `true`. Flipping it would change how all of them blend. |
 | `depth` | `true` | Required by every 3D pass and by SSAO. THREE default. |
-| `stencil` | `false` | THREE's default since r163. Neither post chain has a mask/outline pass, three's output targets are `stencilBuffer: false` (the renderer's `stencil` is false), and the node path asks `stencil: false` too; the default framebuffer only receives a fullscreen blit (#466 audit A). |
+| `stencil` | `false` | THREE's default since r163. The post chain has no mask/outline pass, its targets are `stencilBuffer: false`, and the renderer asks `stencil: false` too; the default framebuffer only receives a fullscreen blit (#466 audit A). |
 | `failIfMajorPerformanceCaveat` | boot-negotiated | Whatever the successful probe attempt asked for, replayed on the real context. `true` on a hardware machine (software GL must not silently boot and read as a shipped GPU), `false` on a degraded one and for the capture harness. Never preset-dependent. |
 | `antialias` / `powerPreference` | boot-negotiated | Frozen for the session by the probe. `antialias` is `false` on every game envelope (hardware, safe mode, capture): every frame is drawn into the post chain's targets and the backbuffer only receives the final blit, so backbuffer MSAA bought no edge AA (#466 audit A). AA lives in the post chain (`aaTierFor`). `powerPreference` is `high-performance` on hardware, `default` in safe mode. Only the Level Editor (no post chain) keeps backbuffer MSAA (`EDITOR_ENVELOPE`). |
 | `logarithmicDepthBuffer` | `false` (three's default; no longer set) | See *Depth precision* below. |
@@ -71,7 +71,7 @@ These do not vary by preset (`SHARED_CONTEXT_ATTRIBUTES`, in `src/rendering/cont
 
 **The probe asks exactly what the renderer will ask.** `rendererContextAttributesFor(envelope)` reproduces three r185's own attribute object (unchanged since r168) — `alpha: true` (three hardcodes it), `depth`, `stencil`, `antialias`, `premultipliedAlpha`, `preserveDrawingBuffer`, `powerPreference`, `failIfMajorPerformanceCaveat` — and asks for `webgl2` only. This is load-bearing: a probe that requests *less* than the renderer can pass and then let the real request throw out of the `gl` factory, which is the original bug with extra latency. A test in `createRenderer.test.ts` pins the two attribute sets together.
 
-On the node renderer's WebGL2 backend (the default whenever native WebGPU is not picked), three would build a smaller object of its own: r185 requests `antialias` (as `currentSamples > 0`, which is 0 whenever output needs its sRGB/tone-mapping frame-buffer target, i.e. always), `alpha: true`, `depth` and `stencil`, and drops `powerPreference`, `failIfMajorPerformanceCaveat` and `preserveDrawingBuffer` (r168 requested no attributes at all). So `createGameRenderer` does not let it ask: it calls `getContext('webgl2', webGLContextAttributesFor(params))` once, with the very object `THREE.WebGLRenderer` would build from the same parameters (`contextAttributes.ts`), and passes the result as `context`. Same antialias, stencil, power preference, caveat bit and capture-mode `preserveDrawingBuffer` as the probe and the GLSL path. If the node renderer then fails, the classic fallback is handed that same context (with `setClearAlpha(1)`, because THREE reads `alpha` back off an external context). Tests in `createRenderer.test.ts` pin the TSL request to `rendererContextAttributesFor` for the hardware, safe and capture envelopes.
+On the node renderer's WebGL2 backend (the default whenever native WebGPU is not picked), three would build a smaller object of its own: r185 requests `antialias` (as `currentSamples > 0`, which is 0 whenever output needs its sRGB/tone-mapping frame-buffer target, i.e. always), `alpha: true`, `depth` and `stencil`, and drops `powerPreference`, `failIfMajorPerformanceCaveat` and `preserveDrawingBuffer` (r168 requested no attributes at all). So `createGameRenderer` does not let it ask: it calls `getContext('webgl2', webGLContextAttributesFor(params))` once, with the very object `THREE.WebGLRenderer` would build from the same parameters (`contextAttributes.ts`), and passes the result as `context`. Same antialias, stencil, power preference, caveat bit and capture-mode `preserveDrawingBuffer` as the probe. If the node renderer then fails to start on that context, `createGameRenderer` throws `RendererUnavailableError` (there is no classic-renderer rung to hand the context to). Tests in `createRenderer.test.ts` pin the TSL request to `rendererContextAttributesFor` for the hardware, safe and capture envelopes.
 
 Native WebGPU (`auto` on a hardware adapter, or `?renderer=webgpu`) gets explicit parameters, `nativeWebGPURendererParameters()`, not WebGL attributes: `alpha: true` (WebGPUBackend's `alphaMode: 'premultiplied'`, the convention the materials are authored against; the clear is pinned opaque after `init()`), `powerPreference` for `requestAdapter` only (`'default'` → unspecified), `antialias` as renderer MSAA state, `stencil: false` (no node post pass uses it), no caveat flag, and `reversedDepthBuffer: true`. The renderer is the session's only `requestDevice()` caller; `gpuChores/noRequestDevice.test.ts` fails on any other call under `src/`. If WebGPU is unavailable, three's internal WebGL2 fallback builds its own context; that path is not probe-matched.
 
@@ -89,7 +89,7 @@ The obvious alternative ("catch the constructor throw, retry once at `low`") is 
 
 ### The preset no longer touches the context
 
-`antialias`, `powerPreference`, and `failIfMajorPerformanceCaveat` come from the frozen envelope, so `rendererContextCreationKey()` is **identical for all four presets** and a quality change cannot remount the Canvas. That is pinned by a test. The remount machinery stays for the cases that genuinely need it: a different envelope (capture harness / `?softwareGl=1`), a renderer-class or material-backend change, and the context-loss epoch.
+`antialias`, `powerPreference`, and `failIfMajorPerformanceCaveat` come from the frozen envelope, so `rendererContextCreationKey()` is **identical for all four presets** and a quality change cannot remount the Canvas. That is pinned by a test. The remount machinery stays for the cases that genuinely need it: a different envelope (capture harness / `?softwareGl=1`), a renderer-preference change, and the context-loss epoch.
 
 The visible trade: `low` no longer turns MSAA off, because MSAA cannot be toggled on a live context. `low` still drops DPR to 1.0 and the shadow map to 512, which is the larger share of its cost. The honest fix for MSAA cost on a weak machine is a render scale, not a context teardown.
 
@@ -119,7 +119,7 @@ The record carries *why*, and only ever from evidence:
 |--------|-----------|
 | `no-frame` | armed at boot; never cleared, so the previous session mounted the Canvas and never drew |
 | `context-lost` | `App`'s `webglcontextlost` handler |
-| `renderer-throw` | the `gl` factory's catch, around `createGameRenderer` |
+| `renderer-throw` | the `gl` factory's catch, around `createGameRenderer` (including `RendererUnavailableError`, when neither node backend starts) |
 
 A boot that starts with a record present skips the optimistic probe attempt, clamps quality to `low` after settings hydration (earlier and rehydration would put the persisted preset straight back), and the badge names the specific failure. Self-healing is tied to the record, not a timer: the next boot that draws a frame clears it. `sessionStorage`, not `localStorage`, because this is about the tab in front of the player; and no `beforeunload` clear, because a reload during a wedged boot is exactly the case it exists to catch.
 
@@ -145,7 +145,7 @@ Changing quality used to remount the Canvas, which tore down Rapier, the track t
 
 The knob adaptive quality *does* get to move freely is the render scale, because it trades sharpness rather than lighting. The preset ladder now defers to it: it steps down only once the valve is floored, and up only once the valve is back at its ceiling.
 
-`rendererContextCreationKey()` is the single place that decides this: it serializes exactly the creation-only attributes, and `buildCanvasIdentityKey()` composes the Canvas `key` from that plus renderer preference, material backend, and the context-loss epoch. The quality preset is deliberately absent from the key.
+`rendererContextCreationKey()` is the single place that decides this: it serializes exactly the creation-only attributes, and `buildCanvasIdentityKey()` composes the Canvas `key` from that plus renderer preference and the context-loss epoch. The quality preset is deliberately absent from the key.
 
 ### Why a scene walk on shadow changes
 
@@ -185,13 +185,13 @@ Not rAF time. On a vsync-capped 60 Hz display rAF sits at ≈16.7 ms however lig
 
 | Source | When | Valve reads |
 |--------|------|-------------|
-| `gpu` | a GPU timer exists ([`gpuTimer.ts`](../../src/rendering/gpuTimer.ts): `EXT_disjoint_timer_query_webgl2` on `WebGLRenderer`; three's `trackTimestamp` on the node renderer) | mean of `max(gpuMs, cpuWorkMs)` |
+| `gpu` | a GPU timer exists ([`gpuTimer.ts`](../../src/rendering/gpuTimer.ts): three's `trackTimestamp` on the node renderer — the WebGL2 backend resolves it through `EXT_disjoint_timer_query_webgl2`, native WebGPU needs `timestamp-query`) | mean of `max(gpuMs, cpuWorkMs)` |
 | `cpu` | no GPU timer (Safari, many Android GPUs) | mean CPU work: from R3F's `addEffect` to its `addAfterEffect`, so post is included and vsync idle is not |
 | `raf` | no GPU timer **and** rAF misses the slow line, or `FrameWorkTimer` not mounted | mean rAF interval, the pre-#466 behaviour. CPU work can't see a GPU-bound frame, but a missed vsync can |
 
 `FrameWorkTimer` is always mounted (`Experience.tsx`). The `?debug=1` panel shows both "CPU work / frame" and the GPU row, which is labelled with its source; without a timer it reads "CPU fallback — no GPU timer". FPS on the HUD and panel stays rAF-based, because that is what the player sees.
 
-**The valve shrinks the scene render, not just the blit.** three's output targets follow the drawing buffer: `setDpr` → `renderer.setPixelRatio` resizes them and calls every effect's `setSize` once (r185 `WebGLOutput.setSize`), so the scene pass, SSAO and bloom are CSS size × DPR. Since #534 E the driver's own `setSize` is a no-op; before it, `composer.setSize` followed by `setPixelRatio` resized twice (#519 item 7).
+**The valve shrinks the scene render, not just the blit.** `setDpr` → `renderer.setPixelRatio` resizes the drawing buffer, and the node post chain draws its scene pass into a viewport of `renderScale` of that target (`renderScaleViewport.ts`, `setRenderScale` on the pipeline), so GTAO, god rays and bloom read the shrunken region too.
 
 Resolution gives first because it is the cheap, reversible trade; the preset changes shadow filtering and map size, which is a change of *look* and should stay rare. Opening the valve is slower than closing it (3 ticks vs 2) — giving pixels back is what re-loads the GPU, so an eager open is how a valve starts oscillating. Between the two thresholds is a dead band where nothing moves.
 
@@ -226,10 +226,9 @@ What reversed-Z buys (shadow near/far retune, removing coplanar-surface offsets)
 
 | URL param | Actual backend | Use case |
 |-----------|----------------|----------|
-| (none) / `?material=tsl` / `?renderer=auto` | `WebGPURenderer`: native WebGPU on a hardware adapter, WebGL2 backend otherwise | Production path (#609) |
-| `?renderer=webgl` | `WebGPURenderer` (WebGL2 backend) | Force WebGL2 under node materials |
+| (none) / `?renderer=auto` | `WebGPURenderer`: native WebGPU on a hardware adapter, WebGL2 backend otherwise | Production path (#609) |
+| `?renderer=webgl` | `WebGPURenderer` (WebGL2 backend) | Force the WebGL2 backend |
 | `?renderer=webgpu` | `WebGPURenderer` (native WebGPU) | Skip the `auto` heuristics (crash guard, capture, fallback adapter); three still falls back to WebGL2 with no adapter |
-| `?material=glsl` | `THREE.WebGLRenderer` | The one-release GLSL escape hatch; counted. `?renderer=` is ignored here |
 | `?screenshot=1` or `?capture=1` | (any) | Enables `preserveDrawingBuffer` and allows software GL, for the visual-smoke harness only |
 | `?softwareGl=1` | (any) | Allows software GL (SwiftShader) without enabling capture mode |
 
@@ -245,42 +244,30 @@ http://localhost:3000/?screenshot=1
 
 `App.tsx` routes every renderer through [`gpuLossRecovery.ts`](../../src/rendering/gpuLossRecovery.ts) (`attachGpuLossHandlers`), and detaches the previous canvas's handlers when the next renderer comes up:
 
-- **WebGL2** (GLSL, and the node renderer's WebGL2 backend): `webglcontextlost` (with `preventDefault`) and `webglcontextrestored` on the canvas. On loss a minimal "Graphics paused — recovering…" toast appears and `bootCrashGuard` records `context-lost`. On restore the Canvas remounts via an epoch counter in its React `key`.
+- **WebGL2** (the node renderer's WebGL2 backend): `webglcontextlost` (with `preventDefault`) and `webglcontextrestored` on the canvas. On loss a minimal "Graphics paused — recovering…" toast appears and `bootCrashGuard` records `context-lost`. On restore the Canvas remounts via an epoch counter in its React `key`.
 - **Native WebGPU** (#466 Phase C): three's `renderer.onDeviceLost`. A lost `GPUDevice` never comes back, so `device-lost` is recorded and the epoch bumps at once; the new renderer requests a new device. three's default handler still runs and logs. three already ignores `reason: 'destroyed'`, which is its own disposal, so an intentional remount can't loop.
 
-Run state is Zustand outside the Canvas, so it survives either remount. **Simulate:** `?debugGpuLoss=1` exposes `window.__watershed.loseGpu()`. On WebGL it calls `WEBGL_lose_context` (restoring after 1 s). On WebGPU it calls `device.destroy()` and then reports the loss through the same hook, because three filters out a `destroyed` loss.
+Run state is Zustand outside the Canvas, so it survives either remount. **Simulate:** `?debugGpuLoss=1` exposes `window.__watershed.loseGpu()`. On WebGL it calls `WEBGL_lose_context` (restoring after 1 s). On WebGPU it calls `device.destroy()` and then reports the loss through the same hook, because three filters out a `destroyed` loss. `pnpm test:visual-smoke` runs both legs (`checkGpuLossRecovery` in `verification/visual_smoke.mjs`, #576 C.5): it forces a WebGL2 context loss and, when a hardware adapter exists, a native-WebGPU device loss, and requires a *new* canvas to draw frames again (`report.gpuLoss`). Without an adapter (SwiftShader) the device-loss leg is skipped; `VISUAL_REQUIRE_WEBGPU=1` turns that skip into a failure on a real-GPU machine.
 
-## In-chain anti-aliasing (#466 Phase C)
+## In-chain anti-aliasing (#466 Phase C, #576 C.1)
 
-The canvas's `antialias` is a boot-frozen envelope attribute (#463), and since #466 audit A it is `false`: with post on it would only multisample the final fullscreen quad. The scene renders into three's output target, single-sampled except on Ultra, so edge AA lives in the post chain, keyed off the post quality (`aaTierFor`) and switched live with no remount:
+The canvas's `antialias` is a boot-frozen envelope attribute (#463), and since #466 audit A it is `false`: with post on it would only multisample the final fullscreen quad. The scene renders into the post pipeline's own scene-pass target, so edge AA lives in the post chain, keyed off the post quality and switched live with no remount. There is one mapping, the same on native WebGPU and on the WebGL2 backend: `aaTierFor(quality)` gives the tier, `aaSceneSamples(tier)` the scene target's sample count (`postFrameParams.ts`).
 
-| Post quality | GLSL (`renderer.setEffects`) | Node (`RenderPipeline`) |
-|---|---|---|
-| low | none | none |
-| medium / high | `SMAAPass` after an in-chain display transform (`DisplayTransformPass`; three's blit is then the identity) | `smaa(renderOutput(color))`, with `outputColorTransform` off, so there is still one transform |
-| ultra | 4× MSAA ping-pong targets (`samples = 4`), SMAA off | SMAA. The scene pass stays single-sampled because GTAO and god rays sample its depth, and multisampled depth can't be sampled on native WebGPU |
+| Post quality | Tier | Scene pass | After the output transform |
+|---|---|---|---|
+| low | `none` | `samples: 0` | — |
+| medium / high | `smaa` | `samples: 0` | `smaa(renderOutput(color))`, with `outputColorTransform` off, so there is still one transform |
+| ultra | `msaa4` | `samples: 4` (`MSAA_SCENE_SAMPLES`) | — |
 
-SMAA runs on display-referred colour, after the output transform. The parity gate has a `grade+smaa` scenario: luma stays within 0.2% across drivers, and edge energy drops on both. The composer depth is now 24-bit (`UnsignedIntType`); 16-bit banded SSAO and god rays at canyon distances. **Per-tier GPU cost has not been measured yet.** It needs a real GPU: read the debug panel's GPU row (#466 Phase B) per tier. That number decides whether #463's envelope should keep requesting context MSAA.
+SMAA runs on display-referred colour, after the output transform. The node renderer's own output target stays single-sampled whatever the tier (`nodeRendererAntialias()` is false): it only ever receives the pipeline's final fullscreen quad.
 
-**Tier hysteresis (#466 audit A).** The GLSL driver commits a new AA tier only after it has been asked for `AA_TIER_HOLD_FRAMES` (90) frames in a row (`createAaTierLatch`, `postFrameParams.ts`). A `msaa4` ↔ `smaa` flip reallocates the scene target and its 24-bit depth texture (before #534 E it disposed both ping-pong targets), and the adaptive valve can wobble across the Ultra ↔ High boundary exactly when frame time is already bad.
+**`msaa4` on both backends, and GTAO / god-ray depth.** `msaa4` used to be mapped to SMAA on the node path, on the belief that GTAO and the god-ray march could not read a multisampled depth texture on native WebGPU. Reading three 0.185 says they can: `PassNode.setup` (three's `nodes/display/PassNode.js`) sets `renderTarget.samples` from the `samples` option. On the WebGL2 backend `WebGLBackend._resolveRenderTarget` blits colour *and* depth into sampleable textures (`resolveDepthBuffer` is true), so the depth the passes read is a plain resolved texture. On native WebGPU the depth texture stays multisampled and is read as `texture_depth_multisampled_2d` through `textureLoad` at sample 0 (`WebGPUUtils.getTextureSampleData`, the WGSL node builder), which is valid for GTAO and the god-ray march. **This is established by unit tests (`nodeDriver.test.ts`, `postFrameParams.test.ts`: tier → sample count, the rebuild on a 0 ↔ 4 change) and by that source reading; no GPU run has measured `msaa4` on either backend.** In particular its cost per tier and its look on a real adapter are unmeasured: read the debug panel's GPU row (#466 Phase B) per tier on a real GPU. That number also decides whether #463's envelope should keep requesting context MSAA.
 
-**Whole-frame `renderer.info`.** three resets `info.render` inside every `render()` while `info.autoReset` is true, and the composer renders 6–9 times a frame, so readers saw the last fullscreen quad. `FrameWorkTimer` now attaches `frameRenderInfo.ts`: `autoReset = false`, one `info.reset()` before any `useFrame`, a snapshot after the frame. The debug panel's calls / triangles read the snapshot. The Level Editor (no `FrameWorkTimer`) keeps three's per-render reset.
+**Tier hysteresis (#466 audit A).** The driver commits a new AA tier only after it has been asked for `AA_TIER_HOLD_FRAMES` (90) frames in a row (`createAaTierLatch`, `postFrameParams.ts`; unchanged). The sample count belongs to the scene pass's render target, so a change that crosses 0 ↔ 4 samples (`smaa` ↔ `msaa4`, or `none` ↔ `msaa4`) disposes the pipeline and builds a new one (`nodeDriver.ts`); `none` ↔ `smaa` only toggles structure. The adaptive valve can wobble across the Ultra ↔ High boundary exactly when frame time is already bad, which is what the latch is for.
+
+**Whole-frame `renderer.info`.** three resets `info.render` inside every `render()` while `info.autoReset` is true, and the post chain renders several passes a frame, so readers saw the last fullscreen quad. `FrameWorkTimer` attaches `frameRenderInfo.ts`: `autoReset = false`, one `info.reset()` before any `useFrame`, a snapshot after the frame. The debug panel's calls / triangles read the snapshot. The Level Editor (no `FrameWorkTimer`) keeps three's per-render reset.
 
 **Rock texture anisotropy.** `applyRockSampling` (`ktx2Textures.ts`) sets repeat, the 4×8 tiling and `min(gpuMax, 8)` anisotropy (4 on `low`) on both the JPG and KTX2 paths. It follows the settings preset, not the adaptive one: an anisotropy change re-uploads the texture.
-
-## GLSL post chain on `renderer.setEffects` (#534 E)
-
-The GLSL driver (`createComposerDriver`, `PostProcessingPipeline.tsx`) no longer owns an `EffectComposer`. `createGameRenderer` builds the `WebGLRenderer` with `outputBufferType: HalfFloatType`, which gives three r185's `WebGLOutput`: a HalfFloat scene target (24-bit depth texture) and a HalfFloat ping-pong partner, sized by the renderer itself, and one final blit that applies `toneMapping` / exposure / `outputColorSpace`. The driver hands it a list of JSM `Pass`es:
-
-`SceneRenderPass` → (`SSAOPass`) → `GodRaysPass` → `UnrealBloomPass` → hue/saturation → chromatic → vignette → rainbow → (`DisplayTransformPass` → `SMAAPass`)
-
-- **`SceneRenderPass` is first** (a `RenderPass`, so three skips its own scene render). It sets the scene target's `samples` from the latched AA tier — MSAA lives on that one target, every later target is single-sampled — does the frame's one shadow-map update, and publishes the depth texture. `GodRaysPass` samples that depth whichever buffer it reads colour from.
-- **No `OutputPass`.** three warns if one is in the list; the grade is its blit. With SMAA, whose edge detection wants display-referred input, the grade moves into the chain (`DisplayTransformPass` wraps an `OutputPass`) and the driver renders with `NoToneMapping` + linear output so three's blit is the identity; both are restored after the frame, even when a pass throws.
-- **One effect list per renderer, applied to every canvas render.** A driver installs its list when it renders and clears it on `detach()` / `dispose()`, so the menu-time warm-up's throwaway drivers never leak into the menu frame. With no list installed, a canvas render still goes scene → HalfFloat target → graded blit: the Level Editor and the no-post fallback grade the same way.
-- **Sizing is the renderer's.** `driver.setSize` is a no-op; `renderer.setSize` / `setPixelRatio` resize the targets and every effect once.
-- R3F's frame loop does not render: the pipeline keeps its priority-1 `useFrame`, which applies the frame's parameters and calls `gl.render`. Handing the render back to R3F would need the parameter `useFrame` to run after every camera `useFrame`, which a priority-0 callback cannot guarantee.
-
-`pnpm test:post-parity` is identical to four decimals before and after (grade 0.4509, bloom 0.5786, grade+smaa 0.5786, god rays 0.4682; scene under god rays 0.4509 → 0.4682). Entry chunk 746,342 → 742,987 B (the `EffectComposer` left it); total JS 3,744 → 3,741 kB.
 
 ### High → Medium drop: measured, then removed at the source (#574 E.2)
 
@@ -294,67 +281,58 @@ A prelink was tried and measured before being dropped: `compileAsync` of the liv
 
 While the menu is up, `experience/ShaderWarmup.tsx` compiles the programs the first seconds of a run need (code in the lazy `shaderWarmupRun` chunk):
 
-1. `compileAsync` of one object per material variant (`shaderWarmupRecipes.ts`: canyon floor / wall river extensions, river / rock / tree prop extensions, water with and without the SWE flow map, weather, splash bow wave, standard and basic shapes) against a warm target scene — the live scene's lights, cloned, and the run's linear fog. The menu has no scene fog, and fog is baked into every program that reads it.
-2. One warm frame through a throwaway post chain, drawn from a `useFrame` so R3F's own menu render overwrites it before it is presented: the post passes, the shadow pass's depth materials, and the post-target variants of the recipes and of the menu's own objects (cloned). On `WebGLRenderer` the chain is an effect list (detached from the renderer right after its draw, since a renderer holds one effect list for every canvas render); on the node renderer it is a node `RenderPipeline` from the same `createNodeDriver` the run uses (#576 A.3), released once the run's own pipeline has drawn (the 3 s window below closes) because its targets are canvas-sized.
+1. `compileAsync` of one object per material variant (`shaderWarmupRecipes.ts`: canyon floor / wall river surfaces, river / rock / tree surface graphs, water with and without the SWE flow map, weather, splash bow wave, standard and basic shapes) against a warm target scene — the live scene's lights, cloned, and the run's linear fog. The menu has no scene fog, and fog is baked into every program that reads it.
+2. One warm frame through a throwaway node `RenderPipeline` from the same `createNodeDriver` the run uses (#576 A.3), drawn from a `useFrame` so R3F's own menu render overwrites it before it is presented: the post passes, the shadow pass's depth materials, and the post-target variants of the recipes and of the menu's own objects (cloned). It is released once the run's own pipeline has drawn (the 3 s window below closes) because its targets are canvas-sized.
 
-Both run under a render target (three bakes `NoToneMapping` + linear output into anything drawn into a target, which is every scene draw on the post path) and once per shadow mode the preset can reach in one adaptive step (`warmupShadowModes`: one mode on every preset since #574 E.2, as every tier and its adaptive step down share `soft`). The warm objects and effect chains are held for the session — three refcounts programs per material, and dropping the last holder destroys the program. Off under scripted input unless `?warmup=1`.
+Both run under a render target (three bakes `NoToneMapping` + linear output into anything drawn into a target, which is every scene draw on the post path) and once per shadow mode the preset can reach in one adaptive step (`warmupShadowModes`: one mode on every preset since #574 E.2, as every tier and its adaptive step down share `soft`). The warm objects and the pipeline are held for the session — three refcounts programs per material, and dropping the last holder destroys the program. Off under scripted input unless `?warmup=1`.
 
-Measured on headless Chromium / SwiftShader, default map, High: the first 3 s after Start compiled **65 programs before, 19–20 after** (58 programs in the compile step, 57 more in the warm frame, ~180 ms in the menu). `?debug=1` logs the leftovers by name or key; they are the long tail of per-prop variants (rock / tree extension instancing variants, a few VFX `ShaderMaterial`s and their shadow-depth twins).
-
-**Both backends (#555 A.3).** The count goes through `rendering/programCount.ts`: `info.programs` on `WebGLRenderer`, the pipeline cache on the node renderer (three keeps no program list there; on the WebGL2 backend each render pipeline is exactly one `createProgram` + `linkProgram`, so the units match — `info.memory.programs` counts shader stages and is not used). The numbers land in the `shaderWarmup` debug tap (`window.__watershed.shaderWarmup` under `?screenshot` / `?debug`). `pnpm test:warmup-report` (`verification/shader_warmup_report.mjs`, in the `visual-smoke` CI job) boots the scripted meander run per backend with `?warmup=1` — scripted pages skip the warm-up otherwise, and under `frameloop="never"` the GLSL warm frame is drawn as soon as the compile lands — clicks Start, steps 3 s of sim time (a frame drawn every 6 sim frames), and fails only if a backend cannot be measured. First measurement (SwiftShader, meander, default quality):
+**Counting (#555 A.3).** Programs are counted through `rendering/programCount.ts`: the node renderer's pipeline cache (three keeps no program list there; on the WebGL2 backend each render pipeline is exactly one `createProgram` + `linkProgram`, so the unit is a link — `info.memory.programs` counts shader stages and is not used). The numbers land in the `shaderWarmup` debug tap (`window.__watershed.shaderWarmup` under `?screenshot` / `?debug`); `?debug=1` logs the leftovers by name or key, the long tail of per-prop variants. `pnpm test:warmup-report` (`verification/shader_warmup_report.mjs`; its own `warmup-report` CI job) boots the scripted meander run `WARMUP_RUNS` times (default 3) with `?warmup=1` — scripted pages skip the warm-up otherwise — clicks Start, steps 3 s of sim time (a frame drawn every 6 sim frames), and gates the **worst** run. First measurement (SwiftShader, meander, default quality), the cost Phase B moved onto every boot:
 
 | Backend | Warm objects | Warm programs | Warm ms | Warm frame | First 3 s |
 |---|---|---|---|---|---|
-| GLSL | 62 | 58 | 306 | 116 | **53** |
-| TSL (WebGL2) | 62 | 40 | 10,067 | — (node path has no warm frame) | **731** |
+| TSL (WebGL2) | 62 | 40 | 10,067 | — (node path had no warm frame) | **731** |
 
-The TSL number is the cost Phase B moves onto every boot: the node renderer builds a pipeline per material × render-state variant, its warm-up covers few of them, and its post pipeline is not warmed at all.
+The node renderer builds a pipeline per material × render-state variant, its warm-up covered few of them, and its post pipeline was not warmed at all. (For scale, the retired GLSL path linked 53 programs in the same window on that first run, and 19–20 after its own warm frame; that comparison is history, not a target.)
 
 ### Where the 731 came from (#576 A)
 
-Measured by recording every `linkProgram` (with its vertex and fragment source) and every new node pipeline (with its material, object and render target) on the same scripted meander, SwiftShader, `?material=tsl`. The first 3 s linked 743 programs: **730 distinct vertex shaders over 57 fragment shaders**.
+Measured by recording every `linkProgram` (with its vertex and fragment source) and every new node pipeline (with its material, object and render target) on the same scripted meander, SwiftShader. The first 3 s linked 743 programs: **730 distinct vertex shaders over 57 fragment shaders**.
 
 1. **One program per `InstancedMesh` (674 of them).** r185's `createInstanceMatrixNode` (`nodes/accessors/Instance.js`) puts an InstancedMesh's matrices in a uniform buffer whenever `count × 64 B` fits under `getUniformBufferLimit()` — every decoration layer here — and `GLSLNodeBuilder` names that block after the buffer node's id (`uniform NodeBuffer_120884 { mat4 buffer120884[49]; }`). Two meshes sharing one material emit different vertex source, so the node renderer, whose pipeline cache is keyed by source, compiled each mesh on its own. With the block name and size taken out of the source the 743 links are 58 distinct programs. Fix: `rendering/sharedInstancePrograms.ts` reports a limit of 0 on the node renderer, so every InstancedMesh takes three's other path, the matrices as four interleaved instanced `vec4` attributes named by index — what `THREE.WebGLRenderer` does for every InstancedMesh. In r185 the limit has three readers, all instancing size switches (`Instance.js` twice, `RangeNode.js`); `sharedInstancePrograms.test.ts` pins that against the real bundle. **731 → 57.**
 2. **No warm frame on the node renderer.** The post pipeline (GTAO, bloom high pass / blurs / composite, the RTT copies, SMAA's three passes, the output quad) and the shadow pass's depth materials were first built by the run. Fix: the node renderer draws the warm frame through a real `RenderPipeline` (step 2 above): +30 programs at the menu. **57 → 46.**
 
-What is left (46, against GLSL's 42 on the same run):
+What is left (46):
 
 - **Same material, different uniform layout.** Every one of the leftovers sampled (four) is a program for a material the warm-up did build, whose source differs only in uniform numbering and order: the run's declares an extra `vec3` uniform ahead of the matrices (`vec3 nodeUniform91` where the warm program has `mat4 nodeUniform30`), and the lights node's cache key differs between the warm target scene and the run (`LightsNode.getCacheKey()` 7704778411381008 vs 7749388727605348). The likely cause is the light set: the warm target clones the menu's lights, the run has the pooled scene lights (`sceneLightPool.tsx`) — the issue's second hypothesis. Matching the warm target's lights to the run's pool is the next step.
-- **Materials the recipes do not build** (critters, mist, foliage cards with their own attribute sets) — the same long tail GLSL has.
-- **One rebuild of the post chain** when the adaptive valve steps the preset down on SwiftShader. This one has no GLSL equivalent: `BloomNode` and `DenoiseNode` each carry `uniformArray`s, which compile to uniform blocks named by node id like the instance matrices, so a fresh pass node means fresh source for every pass downstream of it (about a dozen programs). A shared kernel per pass, or stable buffer names in the GLSL builder, would remove it.
+- **Materials the recipes do not build** (critters, mist, foliage cards with their own attribute sets) — the long tail.
+- **One rebuild of the post chain** when the adaptive valve steps the preset down on SwiftShader: `BloomNode` and `DenoiseNode` each carry `uniformArray`s, which compile to uniform blocks named by node id like the instance matrices, so a fresh pass node means fresh source for every pass downstream of it (about a dozen programs). A shared kernel per pass, or stable buffer names in the GLSL builder, would remove it.
 
-| Backend | Warm programs | Warm ms | Warm frame | First 3 s |
+| Run | Warm programs | Warm ms | Warm frame | First 3 s |
 |---|---|---|---|---|
-| GLSL | 29 | 78 | 61 | **42** |
 | TSL (WebGL2), before | 27 | 1,307–1,527 | — | **731** |
 | TSL (WebGL2), after | 27 | 1,151–1,408 | 30 | **46** |
 
-`test:warmup-report` now fails when either backend compiles more than 80 programs in the first 3 s, or when the node compile step takes over 5 s. **Warm ms is not comparable across the two rows.** Without `KHR_parallel_shader_compile` (SwiftShader has none), `WebGLRenderer` marks a program ready at once and pays the link on its first draw (`WebGLProgram.isReady`), while the node WebGL2 backend reads `LINK_STATUS` inside `compileAsync` (`WebGLBackend._completeCompile`). The TSL figure is the link time of its 27 programs; a CPU profile of the window puts the node builder's JS at a few hundred ms and the rest in the driver. The issue's < 1 s target is not met on SwiftShader; the 5 s ceiling is a regression guard against the 10 s this step used to take.
+`test:warmup-report` fails when the worst run compiles more than 80 programs in the first 3 s (`WARMUP_MAX_FIRST_RUN`), when the node compile step takes over 5 s (`WARMUP_MAX_WARM_MS`), or when a run cannot be measured. Without `KHR_parallel_shader_compile` (SwiftShader has none) the node WebGL2 backend reads `LINK_STATUS` inside `compileAsync` (`WebGLBackend._completeCompile`), so Warm ms is the link time of its 27 programs; a CPU profile of the window puts the node builder's JS at a few hundred ms and the rest in the driver. The issue's < 1 s target is not met on SwiftShader; the 5 s ceiling is a regression guard against the 10 s this step used to take.
 
 The harness also waits for Start to re-arm before clicking it: the node warm frame can start a load after the button first armed, and Start is gated on the loading manager (`bootReady`), so a click in that window was silently dropped (about half the runs on this box before the wait).
 
 `soft` shadows are `PCFShadowMap` now (`shadowMapTypeFor`): r185 deprecates `PCFSoftShadowMap` and rewrites it to PCF, with a warning, on every shadow pass that finds it — the image was already PCF. Asking for it also meant anything compiled outside `render()` saw a type no frame uses.
 
-`extendRiverMaterial` sets `customProgramCacheKey` from its flags. three's default key is `onBeforeCompile.toString()`, identical for every call, so a floor (no moss / triplanar) and a wall with the same maps shared one program — whichever compiled first.
-
 ## Real `three/webgpu` types, KTX2 rock textures (#466 Phase D)
 
-- **Typecheck.** `pnpm typecheck` resolves `three/webgpu` and `three/tsl` to three's real declarations (`@types/three`). The 266-line double in `src/rendering/__mocks__/threeWebgpu.ts` is now a vitest alias only (`vitest.config.ts`), and `tsconfig.typecheck.json` excludes `__mocks__`. Turning the real types on surfaced 231 errors, all of them typing: undimensioned uniforms, `attribute()` without a type argument, and Fn params typed `ReturnType<typeof vec2>`. They were fixed with the shared aliases in `src/materials/tsl/nodeTypes.ts` (`Vec2Node`, `FloatUniform`, …). No shader changed, and the post parity numbers are identical. A new TSL API you call has to exist in three, not just in the mock.
+- **Typecheck.** `pnpm typecheck` resolves `three/webgpu` and `three/tsl` to three's real declarations (`@types/three`). The 266-line double in `src/rendering/__mocks__/threeWebgpu.ts` is now a vitest alias only (`vitest.config.ts`), and `tsconfig.typecheck.json` excludes `__mocks__`. Turning the real types on surfaced 231 errors, all of them typing: undimensioned uniforms, `attribute()` without a type argument, and Fn params typed `ReturnType<typeof vec2>`. They were fixed with the shared aliases in `src/materials/tsl/nodeTypes.ts` (`Vec2Node`, `FloatUniform`, …). No shader changed. A new TSL API you call has to exist in three, not just in the mock.
 - **KTX2.** Rock031 ships as KTX2 too (`public/textures/`, encoded by `scripts/build-textures.mjs` with KTX-Software `ktx` ≥ 4.3; dev-only, outputs committed), with three's Basis transcoder taken from KTX2Loader's own `new URL('../libs/basis/…', import.meta.url)` — a hashed asset locked to the installed three (it used to be copied to an unhashed `public/basis/`, which also shipped the 527 kB wasm twice). `TrackManager` and `BootAssetPreloader` load KTX2 when `shouldUseKtx2(gl)` (`src/rendering/ktx2Textures.ts`) finds a compressed target format, and the JPGs otherwise. Desktop VRAM for the set goes from 28 MB to 7 MB; see `ALLOCATION_BASELINE.md`. Rows are stored bottom-first, so KTX2 (`flipY` false) and JPG (`flipY` true) sample identical texels at identical UVs. A headless check against the JPGs gave mean abs error 1–6/255 unflipped, against 10–24 flipped. Don't encode normals with `--normal-mode`: it repacks to RGB=X, A=Y.
 
-## Material backends (#256 path A)
+## Materials (#256 path A)
 
-The migration to WebGPU is split so the two risks land separately: **materials first, graphics API second.**
+Every material is a NodeMaterial built from TSL on `WebGPURenderer`; there is no second material language. `ShaderMaterial`, `RawShaderMaterial` and `onBeforeCompile` do not appear in non-test `src/` — `scripts/check-no-glsl.mjs` (in `pnpm typecheck`) fails on any, and its `ALLOWED` list is empty and meant to stay that way. The renderer class is the same in both graphics APIs:
 
-| Backend | Materials | Renderer | Graphics API |
-|---------|-----------|----------|--------------|
-| `tsl` (default, #609) + `auto` on a hardware adapter, or `?renderer=webgpu` | NodeMaterial / TSL graphs | `WebGPURenderer` | WebGPU (reversed-Z) |
-| `tsl` otherwise, or `?renderer=webgl` | NodeMaterial / TSL graphs | `WebGPURenderer({ forceWebGL: true })` | WebGL2 |
-| `glsl` (escape hatch, one release) | ShaderMaterial + `onBeforeCompile` | `THREE.WebGLRenderer` | WebGL2 |
+| Graphics API | Reached when | Renderer |
+|--------------|--------------|----------|
+| WebGPU (reversed-Z) | `auto` on a hardware adapter, or `?renderer=webgpu` | `WebGPURenderer` |
+| WebGL2 | `auto` otherwise, or `?renderer=webgl` | `WebGPURenderer({ forceWebGL: true })` |
 
-**TSL materials cannot run on `THREE.WebGLRenderer`** — it has no node pipeline. So `?material=tsl` necessarily changes the renderer *class*; `forceWebGL: true` keeps the *API* at WebGL2, which is what makes this an incremental step rather than the all-or-nothing flip that PRs #252/#253 had to revert.
-
-Resolution order (`src/rendering/materialBackend.ts`): renderer-fallback pin → `?material=` → stored debug-panel preference → default `tsl` (`default-tsl`). A `tsl` decision on a browser with no WebGL2 collapses to `glsl` (`unsupported`). Every GLSL game boot — `query-glsl`, `stored-glsl`, `unsupported`, `renderer-fallback` — is counted once per session in `src/rendering/glslEscapeHatch.ts` (stored under `watershed.material.glslEscapeHatch`; the debug panel's *GLSL boots (device)* row, `window.__watershed.glslEscapeHatch()`). The game has no remote telemetry, so the tally lives on the device.
+`createGameRenderer` (`src/rendering/createRenderer.ts`) is the one creation path and its ladder has two rungs: native WebGPU → `WebGPURenderer` on WebGL2 → `RendererUnavailableError`. `?material=` is not read anywhere. `surface: 'tool'` (the Workshop's Canvas, see below) leaves the game's renderer diagnostics and the session's shared GPU device as they are.
 
 ### Graphics API: WebGPU auto (#609)
 
@@ -364,122 +342,68 @@ Resolution order (`src/rendering/materialBackend.ts`): renderer-fallback pin →
 |---|---|
 | `webgl` | WebGL2 (`query-webgl`) |
 | `webgpu` | Native whenever `navigator.gpu` exists (`query-webgpu`); three still falls back to WebGL2 with no adapter |
-| `auto` (default) | WebGL2 if the native gate is closed (`gate-closed`), a device was lost earlier in the session (`auto-device-lost`), the previous boot of the tab failed in any way the boot-crash guard records (`auto-previous-failure`: no-frame, context-lost, device-lost, renderer-throw), or this is a capture run (`auto-capture`: the visual-smoke baselines are WebGL2 frames). Otherwise `navigator.gpu.requestAdapter()` with a 1.5 s timeout: a hardware adapter → native (`auto-webgpu`); a fallback adapter (SwiftShader / WARP, `info.isFallbackAdapter`), none, or a timeout → WebGL2 |
+| `auto` (default) | WebGL2 if a device was lost earlier in the session (`auto-device-lost`), the previous boot of the tab failed in any way the boot-crash guard records (`auto-previous-failure`: no-frame, context-lost, device-lost, renderer-throw), or this is a capture run (`auto-capture`: the visual-smoke baselines are WebGL2 frames). Otherwise `navigator.gpu.requestAdapter()` with a 1.5 s timeout: a hardware adapter → native (`auto-webgpu`); a fallback adapter (SwiftShader / WARP, `info.isFallbackAdapter`), none, or a timeout → WebGL2 |
 
-The probe asks for an adapter only; `WebGPURenderer` stays the session's only `requestDevice()` caller. A failed native start drops one rung to the WebGL2 backend, then to the GLSL escape hatch. A device lost mid-run pins the rest of the page to WebGL2 (`pinSessionRendererApiToWebGl2`), so the remount does not walk back into the device that died.
+The probe asks for an adapter only; `WebGPURenderer` stays the session's only `requestDevice()` caller. A failed native start drops one rung to the WebGL2 backend; if that fails too, boot throws `RendererUnavailableError`. A device lost mid-run pins the rest of the page to WebGL2 (`pinSessionRendererApiToWebGl2`), so the remount does not walk back into the device that died.
 
 Gameplay does not read the graphics API: the SWE solver is the WASM worker on every renderer (#594 D.2b, `sweBackend.ts`), so a run and its replay give the same splits and SWE checksums on WebGPU and on WebGL2.
 
-### Migrated so far
+### Surfaces
 
 | Surface | Host | TSL implementation |
 |---------|------|--------------------|
 | Water surface | `materials/water/createWaterMaterial.ts` | `materials/water/WaterNodeMaterial.ts` |
-| Canyon rock / river banks | `materials/river/createRiverSurfaceMaterial.ts` | `materials/RiverNodeMaterial.ts` |
+| Canyon rock / river banks | `materials/river/createRiverSurfaceMaterial.ts` | `materials/RiverNodeMaterial.ts` (`copyStandardPropsToRiverMaterial`: wetness, moss, caustics, triplanar, stratification) |
 | Slot-canyon walls | `materials/canyon/createCanyonSurfaceMaterial.ts` | `materials/CanyonNodeMaterial.ts` |
 | Sky (clouds / stars / moon / TSL dome) | `materials/sky/createSkyMaterials.ts` | `materials/sky/SkyNodeMaterial.ts` |
 | Weather particles (Reach) | `materials/weather/createWeatherParticleMaterial.ts` | `materials/weather/WeatherNodeMaterial.ts` |
-| VFX ShaderMaterials | `materials/vfx/createVfxMaterials.ts` + `vfxDualFactory.ts` | `materials/vfx/VfxNodeMaterials.ts` |
-| Tree / rock / vegetation inject | `materials/foliage/createFoliageSurfaceMaterial.ts` | `materials/foliage/FoliageNodeMaterials.ts` |
+| VFX sheets | `materials/vfx/createVfxMaterials.ts` + `vfxFactory.ts` | `materials/vfx/VfxNodeMaterials.ts` |
+| Tree / rock / vegetation surfaces | `materials/foliage/createFoliageSurfaceMaterial.ts` | `materials/foliage/FoliageNodeMaterials.ts` |
 | Fish / dragonflies | `materials/critters/createCritterMaterials.ts` | `materials/critters/CritterNodeMaterials.ts` |
 
-CI tracks leftover construction sites in [`scripts/glsl-hosts-allowlist.json`](../../scripts/glsl-hosts-allowlist.json) (`pnpm typecheck` runs `scripts/check-glsl-hosts.mjs`). **`dual`** entries are GLSL factories behind a backend switch — their GLSL branches stay only as long as the one-release escape hatch (#609). **`residual`** entries may **only shrink** (new live GLSL hosts fail CI unless listed). Scene-material migration is finished when every live host is `dual` or `dormant`; `PostProcessingPipeline.tsx` was the last `residual`; since epic #434 B2 it is `dual` (three's `setEffects` output chain on `WebGLRenderer` — the JSM `EffectComposer` until #534 E — node `RenderPipeline` on `WebGPURenderer`) and `maxResidual` is `0`. Native WebGPU (`forceWebGL: false`) is gated by [`src/rendering/nativeWebgpuGate.ts`](../../src/rendering/nativeWebgpuGate.ts): open while residual is empty **and** `POST_STACK_PORTED` holds. Listing a new residual host closes it again.
+Hosts have no `backend` argument. Each one calls `requireNodeMaterials()` (`src/materials/nodeMaterials.ts`), which throws if `loadNodeMaterials()` has not resolved; a TSL build error propagates to the caller, there is no fallback material. The renderer factory awaits `loadNodeMaterials()` before the scene builds, which is what makes the synchronous `require` safe.
 
-Every host takes the backend as its first argument, never throws, and reports the backend it actually produced — a TSL failure (module not loaded, TSL surface drift) degrades to GLSL instead of taking the Canvas down.
+`createGameRenderer` `import()`s `three/webgpu` and awaits `materials/nodeMaterials.ts` while building the node renderer, and that import is the only way in: `three.webgpu-*.js` (673 kB minified at r185) is a lazy chunk, not modulepreloaded, and every boot fetches it, so the node chunks are in the service worker's precache (`scripts/precache-plan.mjs`). `createVfxMaterials.ts` reads `VfxNodeMaterials.ts` from the lazy `nodeMaterials` cache rather than importing it (#485 A) — the static import that used to keep the node library in `index-*.js` is gone; checked again for #576 A.4 (the entry imports `three.webgpu` only through `import()`). Since r178 `three.webgpu.js` imports the same `three.core.js` as `three`, so the session carries one core, not two. The node post graph is its own chunk (`nodePostPipeline-*.js`), loaded only by the node renderer.
 
-`createGameRenderer` `import()`s `three/webgpu` and awaits `materials/nodeMaterials.ts` while building the node renderer, and that import is the only way in: `three.webgpu-*.js` (673 kB minified at r185) is a lazy chunk, not modulepreloaded, and an escape-hatch (GLSL) boot never fetches it. Since #609 the default boot does, so the node chunks are in the service worker's precache (`scripts/precache-plan.mjs`). `createVfxMaterials.ts` reads `VfxNodeMaterials.ts` from the lazy `nodeMaterials` cache rather than importing it (#485 A) — the static import that used to keep the node library in `index-*.js` is gone; checked again for #576 A.4 (the entry imports `three.webgpu` only through `import()`). Since r178 `three.webgpu.js` imports the same `three.core.js` as `three`, so a TSL session carries one core, not two. The node post graph is its own chunk (`nodePostPipeline-*.js`), loaded only by the node renderer.
+### Scene-wide notes
 
-### Known gaps on `?material=tsl`
-
-Water surface, vs the GLSL original — **closed in #399 phase A**:
-
-- ~~planar reflection texture sample~~ — ported. The sample UV comes from re-projecting the interpolated world position (`cameraProjectionMatrix * cameraViewMatrix`) rather than from `gl_FragCoord`, because framebuffer origin differs between the WebGL2 and native WebGPU backends and `viewportUV` would flip under phase C.
-- ~~canyon god rays~~ — ported. `if (godRayStrength > 0.001)` becomes a `step()` mask, same cutoff, no branch.
-- ~~flow-map driven flow bias~~ — ported as a **build-time variant** keyed on `init.flowMap`, mirroring the GLSL `USE_FLOWMAP` define. A boot with no flow map pays no sampler.
-- ~~per-fragment displacement re-evaluation~~ — the field, its 4-sample normal, wave, current, world position and view direction are now vertex-stage `varying()` nodes, the same set the GLSL vertex shader writes. This also removed two silent divergences: the fragment used to sample the field in WORLD XZ where GLSL uses LOCAL XZ, and `vWorldPos` used to be the displaced world position where GLSL publishes the undisplaced one.
-
-**Deferred, permanently:** per-biome dynamic fragment shaders loaded by `useShaderLoader`. That hook fetches GLSL *source text* from a backend and swaps it into the `ShaderMaterial`; a node graph has no "compile this string" equivalent. A biome that sets `shaderId` gets its custom fragment shader on `?material=glsl` only — this is a property of the mechanism, not an unfinished port.
-
-Scene-wide:
-
-- **Post-processing has one stack per renderer (epic [#434](https://github.com/ford442/Watershed/issues/434) B2).** `PostProcessingPipeline.tsx` picks by renderer class: on `THREE.WebGLRenderer` it drives three's own HDR output, `renderer.setEffects` with JSM `Pass`es (#534 E; the JSM `EffectComposer` before it — and not `@react-three/postprocessing`, which crashes on R3F v9, and not the standalone `postprocessing` package — neither is a dependency); on the node `WebGPURenderer` it drives three's node `RenderPipeline` (r183's name for `PostProcessing`), built in [`src/components/postProcessing/nodePostPipeline.ts`](../../src/components/postProcessing/nodePostPipeline.ts). Never both. The pass set is the same — SSAO (GTAO at half resolution on the node path, normals reconstructed from depth so no scene material needs MRT, then `denoise()` as the JSM pass blurs, and faded out over 40–80 m of view distance because depth-reconstructed normals band into stripes on the sky dome and far walls) → god rays → bloom → hue/saturation → chromatic aberration → vignette → waterfall rainbow — and both drivers read one per-frame parameter function, [`postFrameParams.ts`](../../src/components/postProcessing/postFrameParams.ts). On the node path, bloom / GTAO / the god-ray march / the chromatic-aberration render target are structural: a quality-preset toggle rebuilds the output node, so Low does not pay for them. The node module loads with the node renderer (`nodePostLoader.ts`), like the node materials.
-- Dormant GLSL modules (`CausticsMaterial.ts`, `EnhancedWaterMaterial.ts`) are unused and listed as `dormant` on the allowlist.
+- **One post stack (epic [#434](https://github.com/ford442/Watershed/issues/434) B2).** `PostProcessingPipeline.tsx` drives three's node `RenderPipeline` (r183's name for `PostProcessing`), built in [`src/components/postProcessing/nodePostPipeline.ts`](../../src/components/postProcessing/nodePostPipeline.ts) with its nodes behind the typed wrappers in `postNodes.ts` (no `as unknown as` casts), and not `@react-three/postprocessing`, which crashes on R3F v9, nor the standalone `postprocessing` package — neither is a dependency. The passes: SSAO (GTAO at half resolution, normals reconstructed from depth so no scene material needs MRT, then `denoise()`, and faded out over 40–80 m of view distance because depth-reconstructed normals band into stripes on the sky dome and far walls) → god rays → bloom → hue/saturation → chromatic aberration → vignette → waterfall rainbow → output transform → SMAA, all reading one per-frame parameter function, [`postFrameParams.ts`](../../src/components/postProcessing/postFrameParams.ts). Bloom / GTAO / the god-ray march / the chromatic-aberration render target are structural: a quality-preset toggle rebuilds the output node, so Low does not pay for them. The node module loads with the node renderer (`nodePostLoader.ts`), like the node materials.
 - Weather particles are Reach-mounted (`ReachManager`), not the default treadmill.
 - **`three` and `three/webgpu` share one core since r171** — both entries import `build/three.core.js`, so at the r178 pin `(await import('three/webgpu')).DirectionalLight === THREE.DirectionalLight`, and r168's `WARNING: Multiple instances of Three.js being imported` is gone from the console. Through r170 `three/webgpu` carried its own copy of the core (`resolve.dedupe` could not merge two entry files), and `NodeLibrary` indexed both its tables by something that did not survive that split. [`src/rendering/nodeLibraryBridge.ts`](../../src/rendering/nodeLibraryBridge.ts) re-registers `three`'s side after `renderer.init()`. **At r178 it bridges nothing** — `nodeLibraryBridge.test.ts` pins that against the real `three.webgpu.js` bundle, not the test double — and it stays as the guard for the next bump:
-  - **Lights** — `lightNodes` is a WeakMap keyed on the light class, so with two cores every light R3F built from `three` missed. r168's `LightsNode` then reached `new null( light )` and threw on the first lit material; `?material=tsl` rendered an empty canvas because of it. (r178 warns and skips the light instead.)
+  - **Lights** — `lightNodes` is a WeakMap keyed on the light class, so with two cores every light R3F built from `three` missed. r168's `LightsNode` then reached `new null( light )` and threw on the first lit material, rendering an empty canvas. (r178 warns and skips the light instead.)
   - **Materials** — r168 keyed `materialNodes` by `materialClass.name` while lookups use `material.type`. Those agree only until a minifier renames the class, so **production only**, a plain material logged `NodeMaterial: Material "…" is not compatible.` and was silently replaced by a blank `NodeMaterial`. r178's `StandardNodeLibrary` keys by the type strings itself, which is what the bridge used to add.
   - The library lives at `renderer.library` since r178 (r168: `renderer.nodes.library`), and `addMaterial()` takes the type string. Any future class-identity lookup needs the same treatment; `.isXxx` flag checks are unaffected.
-- **A zero-count `InstancedMesh` will not compile under a node material.** `InstanceNode.setup` builds the instance matrices as a UBO whenever `count <= 1000`, and the GLSL backend prints the array size as `bufferCount > 0 ? bufferCount : ''` — so `count === 0` emits `uniform NodeBuffer_N { mat4 bufferN[]; };`, an unsized array in an interface block, which GLSL ES 3.00 rejects. Every empty decoration layer killed its own program (~103 link failures on a boot). Verified in isolation on r168: count 0 fails, counts 5 and 1200 are clean; the classic `WebGLRenderer` never cared. r178's `InstanceNode` sizes that buffer as `Math.max( count, 1 )`, which removes the unsized array on paper — but the UBO still keeps whatever size the program was compiled at, and the render-object cache key only changes when `count` crosses 1, so the guards stay until a runtime re-measure says otherwise. Two guards cover it — **mount instanced geometry through them (or a decoration pool, which never builds at count 0: *Decoration pools*), never `<instancedMesh>` or drei's `<Instances>` directly**:
+- **A zero-count `InstancedMesh` will not compile under a node material.** `InstanceNode.setup` builds the instance matrices as a UBO whenever `count <= 1000`, and the GLSL backend prints the array size as `bufferCount > 0 ? bufferCount : ''` — so `count === 0` emits `uniform NodeBuffer_N { mat4 bufferN[]; };`, an unsized array in an interface block, which GLSL ES 3.00 rejects. Every empty decoration layer killed its own program (~103 link failures on a boot). Verified in isolation on r168: count 0 fails, counts 5 and 1200 are clean. r178's `InstanceNode` sizes that buffer as `Math.max( count, 1 )`, which removes the unsized array on paper — but the UBO still keeps whatever size the program was compiled at, and the render-object cache key only changes when `count` crosses 1, so the guards stay until a runtime re-measure says otherwise. Two guards cover it — **mount instanced geometry through them (or a decoration pool, which never builds at count 0: *Decoration pools*), never `<instancedMesh>` or drei's `<Instances>` directly**:
   - [`NonEmptyInstancedMesh`](../../src/rendering/instancing/NonEmptyInstancedMesh.tsx) for raw `<instancedMesh>` mounts, keyed on `args[2]`.
   - [`NonEmptyInstances`](../../src/components/NonEmptyInstances.tsx) for drei `<Instances>`, which mounts as `args={[null, null, 0]}` and only assigns `.count` from its subscribed children in `useFrame` — so an empty layer never leaves zero.
 
-`?renderer=webgpu` on the **GLSL** escape hatch is ignored (`WebGLRenderer`, and no longer persisted as `webgl`). On **TSL** native WebGPU is `rendererApi.ts`'s call (`auto`, or forced by `?renderer=webgpu`) while `canEnableNativeWebgpu()` is true (it is, since #434 B2). gpu-chores adopt the renderer's `GPUDevice` only when the backend is native — they never `requestDevice()`. r185's WebGPU backend does not `fetch()` its WGSL, so production CSP needs no `data:` in `connect-src` for it (the old `cspProbe.ts` is gone: both of its branches fell back to `WebGLRenderer` alike). The node scene pass is single-sampled (`samples: 0`, like the GLSL scene target below Ultra): a multisampled depth texture cannot be sampled by GTAO on native WebGPU. Known browser caveat: Chromium builds that expose Blink's experimental WebGPU features (e.g. `--enable-unsafe-webgpu` on Chromium 141) carry an older `GPUTextureViewDescriptor.swizzle` IDL and reject r185's `swizzle: 'rgba'`; headless checks should add `--disable-blink-features=WebGPUExperimentalFeatures`.
+On native WebGPU, gpu-chores adopt the renderer's `GPUDevice` and never `requestDevice()`. r185's WebGPU backend does not `fetch()` its WGSL, so production CSP needs no `data:` in `connect-src` for it. The scene pass is multisampled only on the Ultra (`msaa4`) tier; see [In-chain anti-aliasing](#in-chain-anti-aliasing-466-phase-c-576-c1) for why GTAO and the god-ray march can still read its depth. Known browser caveat: Chromium builds that expose Blink's experimental WebGPU features (e.g. `--enable-unsafe-webgpu` on Chromium 141) carry an older `GPUTextureViewDescriptor.swizzle` IDL and reject r185's `swizzle: 'rgba'`; headless checks should add `--disable-blink-features=WebGPUExperimentalFeatures`.
 
-### Visual smoke matrix
+### Visual smoke
 
 ```bash
 pnpm build && pnpm preview --port 4173
-pnpm test:visual-smoke            # default (TSL) baselines
-pnpm test:visual-smoke:glsl       # ?material=glsl escape hatch, baselines suffixed __material-glsl
-pnpm test:post-parity             # post chain (Δ mean luma < 2%) + one scene per dual host (own Vite server)
-pnpm test:warmup-report           # shader warm-up program counts, GLSL and TSL (needs the preview)
+pnpm test:visual-smoke            # TSL baselines, plus the GPU-loss gate
+pnpm test:warmup-report           # shader warm-up program counts (needs the preview)
 ```
 
-`VISUAL_EXTRA_QUERY` appends a query to every shot and namespaces the captures, so a TSL run can never overwrite GLSL baselines. All four run in the required `visual-smoke` CI job since #555 A; before it, the TSL path was opt-in and nothing stopped it regressing.
+There is one set of baselines (`verification/baselines/visual-smoke/`, [README](../../verification/baselines/visual-smoke/README.md)). Both run in CI as their own jobs on the same `build-without-emscripten` artifact: `visual-smoke` (pixel shots and the GPU-loss gate, [GPU loss recovery](#gpu-loss-recovery-webgl-context-webgpu-device)) and `warmup-report`.
 
-### Per-host parity (#555 A.2)
+**Point particles on the node renderer (#594 B.2).** A `THREE.Points` draws one pixel per particle on both node backends: WebGPU has no point size, and three's WebGL2 node backend pins `gl_PointSize = 1.0`. Every sized particle layer (rain, snow, splashes, stars, sun-shaft motes) is built through `src/materials/particles.ts`: one quad drawn `count` times (`InstancedBufferGeometry`, per-particle attributes under their own names, the centre as `particleCenter`) with a `PointsNodeMaterial` on its sprite path. `materials/tsl/pointSprites.ts` writes `sizeNode` in pixels (no three attenuation, divided by the DPR three multiplies in). Hosts update the per-particle centre through `particleCenters(geometry)`, never `attributes.position`.
 
-`pnpm test:post-parity` also renders one scene per dual host in `scripts/glsl-hosts-allowlist.json` (`src/debug/hostParity.ts`): the host's own factory, called with `'glsl'` on `THREE.WebGLRenderer` (HalfFloat output, as `createGameRenderer` builds it) and with `'tsl'` on `WebGPURenderer({ forceWebGL: true })`, both graded the same, at sim time 2 s. `verification/post_parity.mjs` pixelmatches the two frames (threshold 0.15) and fails a scene over its `maxMismatch`, or one whose TSL draw built a GLSL material (a twin that threw and fell back). `scripts/check-glsl-hosts.mjs` (in `pnpm typecheck`) fails when a dual host has no scene. `POST_PARITY_SHOTS=<dir>` writes both frames and the diff; `POST_PARITY_ONLY=hosts` skips the post half.
+**Fog.** A node material fogs unless `fog: false`. The sky, the VFX sheets, the weather layer and the slot-canyon wall set it off (without it the sky's stars at 150–280 m, past the run fog's far plane, drew nothing in a run); surface materials keep three's fog.
 
-The budgets are a ratchet set just above SwiftShader's measurement when the scenes landed — lower one when a twin is brought closer, never raise one to land a look change on one backend:
-
-| Scene | Host | Mismatch | Budget | What differs |
-|---|---|---|---|---|
-| canyon wall | `CanyonMaterial.ts` | 0.00% | 0.5% | — (mean \|Δ\| was 5.2/255: per-fragment normals, fbm heights and a 4-octave streak; stage-for-stage port, #555 A.2) |
-| canyon wall low | `CanyonMaterial.ts` | 0.00% | 0.5% | — (the waterline: wetness, moss band, high-water mark, caustics) |
-| river bank | `RiverShader.ts` | 0.00% | 0.5% | — (mean \|Δ\| was 1.6/255) |
-| river waterline | `RiverShader.ts` | 0.00% | 0.5% | — (moss, wet darkening and caustics across the water line) |
-| river debris | `RiverShader.ts` | 0.00% | 0.5% | — (instanced, untextured, instance colour, no moss) |
-| rocks | `RockShader.ts` | 0.00% | 0.5% | — (was 2.12%: wetness / streak / dust / rim terms, #555 A.2) |
-| trees | `TreeShader.ts` | 0.00% | 0.5% | — (was 0.72%: sway phase, card mask, SSS, wet sheen) |
-| vegetation | `VegetationShader.ts` | 0.00% | 0.5% | — (was 2.03%: blade sway phase from the instance origin) |
-| water | `createWaterMaterial.ts` | 0.00% | 0.5% | streak detail, under the pixel threshold |
-| sky | `createSkyMaterials.ts` | 0.00% | 0.5% | star sprite edges, max \|Δ\| 8/255 (was 1.55%: TSL stars drew no points, #594 B.2; 0.04%: 2-octave clouds, camera-lit moon) |
-| sky dusk | `createSkyMaterials.ts` | 0.00% | 0.5% | star sprite edges, max \|Δ\| 10/255 (was 1.46%: golden clouds, moon terminator) |
-| weather | `createWeatherParticleMaterial.ts` | 0.00% | 0.5% | — (was 61.06%: no visible rain / snow / splash, #594 B.2) |
-| critters | `createCritterMaterials.ts` | 0.00% | 0.5% | — (was 0.27% without wings in the scene: the flap never applied; the wings now have their own twin) |
-| vfx | `vfxDualFactory.ts` | 0.32% | 0.5% | sheet streak detail (was 7.91%: TSL mist drew nothing, the rainbow had no fresnel, #594 B.2) |
-| post chain | `PostProcessingPipeline.tsx` | Δ luma ≤ 0.19% | 2% | (the existing #466 scenarios) |
-
-**Point particles on the node renderer (#594 B.2).** A `THREE.Points` draws one pixel per particle on both node backends: WebGPU has no point size, and three's WebGL2 node backend pins `gl_PointSize = 1.0`. Every sized particle layer (rain, snow, splashes, stars, sun-shaft motes) is built through `src/materials/particles.ts`: `THREE.Points` on GLSL, and on TSL one quad drawn `count` times (`InstancedBufferGeometry`, per-particle attributes under their GLSL names, the centre as `particleCenter`) with a `PointsNodeMaterial` on its sprite path. `materials/tsl/pointSprites.ts` writes `gl_PointSize` as `sizeNode` with the same meaning (no three attenuation, divided by the DPR three multiplies in). Hosts update the per-particle centre through `particleCenters(geometry)`, never `attributes.position`.
-
-**Fog (#594 B.2).** Every scene is drawn under a linear fog in its background colour (`Fog(bg, 4, 40)`, the run's `Fog(color, 20, 150)` scaled to the scenes), so the numbers above are with fog. A GLSL `ShaderMaterial` never fogs; a node material does unless `fog: false`. Without scene fog the harness could not see that: the node sky (stars at 150–280 m, past the run fog's far plane) measured clean and drew no stars in a run. Every node twin of a `ShaderMaterial` host sets `fog: false` (the VFX factory does it for all of them); twins of built-in materials (`onBeforeCompile` hosts) keep three's fog on both sides.
-
-The weather, sky and VFX gaps closed in #594 B.2 (the rock albedo in #580). #555 A.2 closed the rest bar the VFX sheet: the twins now port their GLSL hosts stage for stage. pixelmatch at 0.15 hides a mean |Δ| of about 5/255, so the residue was also read at thresholds 0.05 / 0.02; every scene but vfx, water and weather is now within 1/255 except star sprite edges.
-
-**Stage hooks (`materials/tsl/stageHooks.ts`).** Two GLSL edits have no node-material slot. A vertex edit to `transformed` runs in mesh space *before* `instanceMatrix`, while r185's `positionNode` runs after instancing: `setPreInstancePosition(material, node)` re-implements `instance()` so the node lands first, and exposes the instance origin (`instanceMatrix[3].xyz`) as `instanceOrigin` for per-instance phases (foliage, critter flap / swim). A `color_fragment` edit sees colour × map × vertex / instance colour, which `colorNode` does not: `setDiffuseColorPost(material, rgb)` rewrites `diffuseColor` after it resolves (rocks, river). `stageHooks.test.ts` pins the r185 bundle statements these mirror, so a three upgrade that moves them fails a test. The harness's node renderer calls `shareInstancePrograms` as the game does, so instance matrices arrive as instanced attributes on both sides.
-
-## Why the GLSL escape hatch never sees WebGPURenderer
-
-The legacy GLSL materials crash inside `WebGPURenderer`'s `NodeMaterial` / TSL pipeline if they are routed there (emergency PRs #252 and #253):
-
-- GLSL factories (`RiverShader.ts` inject, `CanyonMaterial.ts`, `FlowingWater` via `createWaterMaterial`) stay on `THREE.WebGLRenderer`.
-- Post-processing — the `setEffects` / `UnrealBloomPass` driver is WebGLRenderer-only (the node driver serves the default).
-
-So on `?material=glsl` `createGameRenderer()` returns `THREE.WebGLRenderer` whatever `?renderer=` says. The material backend decides the renderer class, never the reverse.
-
-**Deleting the escape hatch (#609 item 6) is a follow-up, not part of the flip.** Its checklist: the 11 hosts on `scripts/glsl-hosts-allowlist.json` and `src/utils/*Shader.ts`; the `setEffects` post stack (`composerDriver.ts`, `composerPasses.ts`); `hostParity.ts` / `parityFrame.ts` (nothing left to compare); `check-glsl-hosts.mjs` replaced by an ESLint "no `onBeforeCompile`" rule; the `glsl` backend and its reasons; and the one non-game GLSL Canvas, the Workshop, whose drei `<Grid>` is a `ShaderMaterial` and needs a node-material grid first. Before deleting, read the device counter on a few real machines and the `visual-smoke-glsl` job's history.
+**Stage hooks (`materials/tsl/stageHooks.ts`).** Two stages a surface host edits have no node-material slot. A vertex edit in mesh space runs *before* `instanceMatrix`, while r185's `positionNode` runs after instancing: `setPreInstancePosition(material, node)` re-implements `instance()` so the node lands first, and exposes the instance origin (`instanceMatrix[3].xyz`) as `instanceOrigin` for per-instance phases (foliage, critter flap / swim). An edit to the resolved diffuse colour sees colour × map × vertex / instance colour, which `colorNode` does not: `setDiffuseColorPost(material, rgb)` rewrites `diffuseColor` after it resolves (rocks, river). `stageHooks.test.ts` pins the r185 bundle statements these mirror, so a three upgrade that moves them fails a test.
 
 ## Non-gameplay Canvases
 
-The Level Editor Canvas consumes the same contract (`deriveEditorContextOptions()` → `createGameRenderer()`), not a raw `gl={{ antialias: true }}`. It pins the `high` preset — an authoring tool wants the default look, not whatever the player last picked for performance — and pins `EDITOR_ENVELOPE` (`CAPTURE_ENVELOPE` with backbuffer MSAA back on — the editor has no post chain, so the context's `antialias` is the only AA it gets), which keeps the caveat check off, because a slow editor beats an editor that will not boot. It does not run boot negotiation; it is not the game. Any future offscreen or debug Canvas should do the same: one derive function, one apply function, so a change to the contract cannot silently skip a surface.
+The Level Editor Canvas consumes the same contract (`deriveEditorContextOptions()` → `createGameRenderer()`), not a raw `gl={{ antialias: true }}`. It pins the `high` preset — an authoring tool wants the default look, not whatever the player last picked for performance — and pins `EDITOR_ENVELOPE` (`CAPTURE_ENVELOPE` with backbuffer MSAA back on — the editor has no post chain, so the context's `antialias` is the only AA it gets), which keeps the caveat check off, because a slow editor beats an editor that will not boot. It does not run boot negotiation; it is not the game. The Workshop's Canvas (`src/workshop/Workshop.tsx`) asks `createGameRenderer` for `preference: 'webgl'` and `surface: 'tool'`, so it runs on the same node renderer (its WebGL2 backend) without touching the game's renderer diagnostics or the session's shared GPU device; its grid is two plain `<gridHelper>`s, because drei's `<Grid>` was a `ShaderMaterial`. Any future offscreen or debug Canvas should do the same: one derive function, one apply function, so a change to the contract cannot silently skip a surface.
 
 ## Debug UI
 
 Enable the debug panel with `?debug=1`:
 
 - **Renderer buttons** — `Auto` / `WebGPU` / `WebGL2` (remounts the Canvas). The panel shows the renderer produced and why `auto` chose it (`rendererApiReason`).
-- **Material buttons** — `TSL` / `GLSL` (remounts the Canvas). The panel shows the backend actually produced plus why, so a silent fallback to GLSL is visible, and **GLSL boots (device)**: the escape-hatch counter.
 - **Wireframe overlay (G)** — scene-wide geometry wireframe.
 - **Physics colliders (F)** — Rapier debug wireframes + HUD snapshot (P to log).
 
@@ -487,17 +411,16 @@ Enable the debug panel with `?debug=1`:
 
 ```
 App.tsx
-  └─ Canvas (key = buildCanvasIdentityKey: renderer preference + material backend
+  └─ Canvas (key = buildCanvasIdentityKey: renderer preference
      +          + creation-only context attributes + recovery epoch — NOT quality)
        ├─ dpr / shadows / gl context attributes from deriveRendererContextOptions()
        ├─ RendererQualitySync → applyRendererQualityUpdate() on preset change
        └─ createGameRenderer()  ← async gl factory
-            ├─ material=tsl (default) → decideRendererApi()  (rendererApi.ts)
-            │     ├─ webgpu → WebGPURenderer, native, reversed-Z
-            │     └─ webgl2 → WebGPURenderer({ forceWebGL, context: probed })
-            │   + await loadNodeMaterials() / loadNodePost()
-            │   ladder: native → WebGL2 backend → GLSL WebGLRenderer (pinned, counted)
-            └─ material=glsl (escape hatch, Workshop) → THREE.WebGLRenderer
+            └─ decideRendererApi()  (rendererApi.ts)
+                  ├─ webgpu → WebGPURenderer, native, reversed-Z
+                  └─ webgl2 → WebGPURenderer({ forceWebGL, context: probed })
+                + await loadNodeMaterials() / loadNodePost()
+                ladder: native → WebGL2 backend → RendererUnavailableError
        └─ Experience (shared scene graph)
             ├─ RendererDiagnosticsMonitor → rendererState store
             └─ WireframeDebug / PhysicsDebugOverlay
@@ -505,7 +428,7 @@ App.tsx
 
 Module-level stores cross the Canvas boundary:
 
-- `src/rendering/rendererState.ts` — active backend name + active material backend (read by DebugPanel)
+- `src/rendering/rendererState.ts` — active backend name and the reason `auto` chose it (read by DebugPanel)
 - `src/debug/perfMetrics.ts` — draw calls, FPS, heap
 - `src/rendering/gpuChores/statsStore.ts` — SWE height min/mean/max + chore backend (read by DebugPanel)
 
@@ -516,34 +439,33 @@ These are three separate GPU/compute stories. Do not treat them as one “WebGPU
 | Layer | What it is | Device |
 |-------|------------|--------|
 | **Domain hydrology** | WASM SWE visual heightfield | CPU WASM. The only live heightfield stepper. |
-| **TSL path** | NodeMaterial shading (the default) | `WebGPURenderer`: native WebGPU on `auto`, or WebGL2 on the wire. **Not a sim.** |
+| **TSL path** | NodeMaterial shading (the only material language) | `WebGPURenderer`: native WebGPU on `auto`, or WebGL2 on the wire. **Not a sim.** |
 | **Chores** | `grid-reduce` / `luma-histogram` / `downsample-2d` / blur for HUD thumbs | Adopt that session device; else WASM → JS. See [`GPU_CHORES.md`](./GPU_CHORES.md). |
-
 | **GPU particles** | Visual particle fields as TSL compute (#595 A) | The node renderer's own device, either backend. **Never read by the sim.** See *GPU particles* below. |
 
 One sim backend per heightfield. Missing WebGPU does not change production water (node materials on WebGL2 + WASM SWE). `?no_gpu_compute` closes chores compute only.
 
 ## GPU particles (#595 A, #576 F)
 
-On a node renderer (`?material=tsl`, either backend) the visual particle systems live and die on the GPU. One TSL compute kernel (`src/rendering/compute/particleCompute.ts`) steps a **field**: four `instancedArray` vec4 planes per slot (`posAge`, `velLife`, `look`, `phys`; layout in `particleBursts.ts`), one thread per slot.
+On the node renderer (either backend) the visual particle systems live and die on the GPU, and there is no other path: the CPU / WASM integrate, `?particles=cpu` and the sim worker's `PARTICLES_*` commands are gone. One TSL compute kernel (`src/rendering/compute/particleCompute.ts`) steps a **field**: four `instancedArray` vec4 planes per slot (`posAge`, `velLife`, `look`, `phys`; layout in `particleBursts.ts`), one thread per slot.
 
 - **Emit.** The CPU never writes the planes. A host describes a spawn as a **burst**: origin, an offset box, a ring, an angle range (random, or spaced evenly for an arc), radial / up / base velocity, and ranges for life, size, rotation and spin, plus gravity, a drag rate, a drawn bob and `collide`. Up to 16 bursts a step ride a 160-vec4 uniform array. Each burst owns a run of ring slots (`ParticleRing`, newest wins when full), and a thread in that run draws its particle from PCG keyed on (burst seed, index in burst). Further bursts wait for the next step.
 - **Integrate, collide, die.** Euler, then gravity and `v ·= exp(−drag·dt)` (the CPU's `0.98` per 60 Hz frame is `dragFromPerFrameDamp(0.98)`). A `collide` particle dies falling through the field's water plane. A waterfall **chute** re-enters a particle that left its bottom at a fresh x / z, keeping its velocity (`particles.cpp`'s recycle). Age past `maxLife` kills.
 - **Both backends, one kernel.** Every thread reads and writes only its own slot and writes all four planes. That is what three's WebGL2 node backend needs: compute runs there as transform feedback, one output per plane, and four is the ES 3.0 minimum for separate attributes. Don't add a fifth plane.
 - **Draw.** `particleDraw.ts` reads the planes as instanced attributes (`toAttribute()`): a base mesh repeated `capacity` times, dead slots at size 0, so a field is one dispatch plus one draw. The materials keep the CPU looks: splash / foam cubes pop in then shrink, the mist crown half-fades, the waterfall's lit planes tumble about x, pillar dust shrinks, and the rain splash is the weather layer's point sprite.
 
-| Host | CPU path (GLSL, `?particles=cpu`) | GPU path |
-|---|---|---|
-| `WaterfallParticles` | native SoA (`initWaterfallParticles` / `stepWaterfallParticles`) or JS pool, then one `setMatrixAt` per particle | `WaterfallParticlesCompute` → `createWaterfallSpray`: a 4 096-slot field filled once, chute recycle, `instanceCount` = the eased count |
-| `SplashSystem` | `ParticlePool` + `stepSplashParticles`, matrices per particle | `createSplashGpu`: splash + foam field, mist field |
-| `WeatherSystem` rain splash | spawn-time attributes written per spawn | `createRainSplashGpu`: one box burst per frame at the water plane |
-| `PillarDustVFX` | `ParticlePool`, JS integrate | `createDustGpu`: one burst per `pillarBreak` |
+| Host | Draw |
+|---|---|
+| `WaterfallParticles` | `WaterfallParticlesCompute` → `createWaterfallSpray`: a 4 096-slot field filled once, chute recycle, `instanceCount` = the eased count |
+| `SplashSystem` | `createSplashGpu`: splash + foam field, mist field |
+| `WeatherSystem` rain splash | `createRainSplashGpu`: one box burst per frame at the water plane |
+| `PillarDustVFX` | `createDustGpu`: one burst per `pillarBreak` |
 
-The GPU column's builders are in `particleRecipes.ts`: each host's fields, draws and burst shapes (the CPU spawn ranges they match are named per burst).
+The builders are in `particleRecipes.ts`: each host's fields, draws and burst shapes (the spawn ranges of the former CPU path that they were matched to are named per burst).
 
-**Gate** (`particleComputeGate.ts`, three-free): the scene builds node materials, the renderer has `compute` (never `THREE.WebGLRenderer`), the lazy compute modules are loaded (`particleRecipes` rides the node-material cache, `materials/nodeMaterials.ts`), and `?particles=cpu` is not set. Otherwise the host keeps the CPU / native integrate (#390), which is the documented fallback.
+**Gate** (`particleComputeGate.ts`, three-free): the renderer is three's node renderer with `compute`, and the lazy compute modules are loaded (`particleRecipes` rides the node-material cache, `materials/nodeMaterials.ts`). Every production session satisfies both. A host that gets null from `resolveParticleGpu` (a test double with no renderer, or a scene that mounts before the chunk lands) draws nothing or keeps its own plain-JS fallback (`SplashSystem`'s `ParticlePool`s); there is no CPU / WASM integrate any more.
 
-**Off the boot path.** A GLSL session never downloads the kernel, the draws or the burst packer: the hosts reach them only as `ParticleGpu.recipes`, and pass a seed as a unit draw from their own stream (`burstSeed` runs in the recipe). A host that imported `particleBursts.ts` directly would hoist the ring, the queue and the packer into the entry chunk, because the lazy chunk imports them too. The entry carries the gate, `useParticleGpu` and each host's branch (+1.8 kB, `build-budget.json`).
+**Off the entry chunk.** The hosts reach the kernel, the draws and the burst packer only as `ParticleGpu.recipes`, and pass a seed as a unit draw from their own stream (`burstSeed` runs in the recipe). A host that imported `particleBursts.ts` directly would hoist the ring, the queue and the packer into the entry chunk, because the lazy chunk imports them too. The entry carries the gate, `useParticleGpu` and each host's branch (+1.8 kB, `build-budget.json`).
 
 **Gameplay is untouched.** Which frames splash, the SWE disturbances and the foam gate's two draws from the run's stream are decided in `SplashSystem` before either path runs. Burst seeds come from each host's own visual `createRng` stream. Replays, ghosts and `test:campaign` cannot see which path drew the particles.
 
@@ -552,12 +474,12 @@ The GPU column's builders are in `particleRecipes.ts`: each host's fields, draws
 **Deliberate look changes on the GPU path:**
 
 - Splash droplets die on re-entering the water instead of falling through it until they age out.
-- Foam bobs by 5 cm. The CPU path sums a per-frame sine, which lifts foam up to ~0.8 m at 60 Hz.
-- Waterfall droplets tumble at a steady per-droplet rate. On the CPU path a shared dummy's rotation advanced 0.05 rad per particle per frame, which re-randomised every droplet every frame.
+- Foam bobs by 5 cm. The former CPU path summed a per-frame sine, which lifted foam up to ~0.8 m at 60 Hz.
+- Waterfall droplets tumble at a steady per-droplet rate. On the former CPU path a shared dummy's rotation advanced 0.05 rad per particle per frame, which re-randomised every droplet every frame.
 
-**Counts (A.3, provisional).** The GPU waterfall multiplies the CPU count by tier: Low ×1, Medium ×2, High ×3, Ultra ×4, capped at 4 096 (`waterfallFlow.ts`). On High, segment 14 goes from 400 cruise / 500 fast to 1 200 / 1 800. The spray light stays as bright as the CPU path's. These multipliers are not measured: the perf-trace gate only reports render spans on SwiftShader, so it can't confirm them until it runs on a GPU (#592).
+**Counts (A.3, provisional).** The GPU waterfall multiplies the base count by tier: Low ×1, Medium ×2, High ×3, Ultra ×4, capped at 4 096 (`waterfallFlow.ts`). On High, segment 14 goes from the former CPU path's 400 cruise / 500 fast to 1 200 / 1 800. The spray light stays as bright as that path's. These multipliers are not measured: the perf-trace gate only reports render spans on SwiftShader, so it can't confirm them until it runs on a GPU (#592).
 
-**`particles.cpp` inventory (A.2).** Its only consumers are visual: `systems/pools/nativeParticles.ts` (main thread) and the sim worker's `PARTICLES_*` commands (`sim/simParticles.ts`, `sim/simWorkerCore.ts`), both on behalf of `WaterfallParticles` and `SplashSystem`. The headless harness reproduces SplashSystem's gameplay half "and nothing of its particles" (`sim/headless/headlessWater.ts`), and no sim system, force or ghost reads particle state. The ABI entries (`allocateParticleSoA`, `freeParticleSoA`, `initWaterfallParticles`, `stepWaterfallParticles`, `stepSplashParticles`) stay while GLSL is the default renderer path, because GLSL can't run compute and uses them. They are retired with an `abi.def` bump when #594 E deletes that path. Until then the JS integrate (#390) is the fallback.
+**`particles.cpp` is dead code on the JS side.** Its consumers were `systems/pools/nativeParticles.ts` and the sim worker's `PARTICLES_*` commands; both are gone, so nothing in `src/` calls `allocateParticleSoA`, `freeParticleSoA`, `initWaterfallParticles`, `stepWaterfallParticles` or `stepSplashParticles`. The C++ source and its ABI entries (`abi.def`) are still there, still built and fuzzed, until an ABI bump retires them. The headless harness never reproduced SplashSystem's particles (`sim/headless/headlessWater.ts`), and no sim system, force or ghost reads particle state.
 
 ## Decoration pools (#595 B)
 
@@ -568,7 +490,7 @@ Every TrackSegment used to mount its own instanced mesh per decoration kind (gra
 - **Layout.** Blocks are contiguous, in camera order: the segment the camera is in, the segments ahead nearest first, then the ones behind. The focus moves with 2 m hysteresis; a move rewrites the pool once (a few hundred matrices, one ranged upload).
 - **Cull (B.2, WebGL2 and the node renderer alike).** Each camera that renders a pool (scene, every shadow camera, the reflection camera; `onBeforeRender` / `onBeforeShadow`) draws a *prefix*: up to the last block in its frustum and within the fog's far end of the player's eye (`Fog.far`, or where `FogExp2` reaches 99.9 %). Looking downstream that drops every block behind and every one past the fog. A block whose anchor chain is hidden (pond / rim-tree draw distances) keeps its slot with zeroed matrices. A kind whose shader grows the instance past its geometry (the mist billboards, sized by `instanceScale` in the vertex stage) gives its pool geometry a `boundingSphere` that covers the largest, so a block is never culled while a sprite reaches into view.
 - **Node renderer.** `mesh.count` stays at the capacity and the drawn count goes through `InstancedBufferGeometry.instanceCount`: the node builder sizes the matrix buffer from `mesh.count` at its first build (see the zero-count note above). Growing past the capacity builds a new mesh. A pool empty for 600 frames is disposed.
-- **Not `BatchedMesh`.** r185's WebGPU backend draws a `BatchedMesh` with one `drawIndexed` per instance (no multi-draw-indirect in WebGPU), and every flora shader (`VegetationShader` / `TreeShader` / `RockShader` and the TSL twins) reads `instanceMatrix`. Instanced pools keep both.
+- **Not `BatchedMesh`.** r185's WebGPU backend draws a `BatchedMesh` with one `drawIndexed` per instance (no multi-draw-indirect in WebGPU), and every flora material (the foliage node materials, `materials/foliage/`) reads `instanceMatrix`. Instanced pools keep both.
 - **Not yet.** WebGPU compute + indirect culling and per-instance LOD selection (the rest of B.2) are a follow-up. The CPU block cull already takes most of what per-instance culling would.
 
 | Kind (pool `spec.id`) | Variant (part of the key) | Per-frame (`spec.frame`) |
@@ -591,9 +513,7 @@ Every TrackSegment used to mount its own instanced mesh per decoration kind (gra
 | `dragonfly-body` / `-wing` (`instancePhase`), `dragonfly-trail` | — | flap time / — |
 | `fish-body` (`instancePhase`, `instanceFreq`), `fish-ring` (`ringAlpha`) | — | swim time / — |
 
-The Foliage layer used to sway by rotating its whole mesh about the segment origin, which moved instances metres away from it; it now uses the vegetation wind material (a deliberate look fix). Fern and reed clump shapes are built once per pool from a fixed seed, not once per segment. Hanging growth (canyon walls) sways with the same wind material instead of its own per-segment `useFrame`. The transparent kinds keep their old draw order through `spec.renderOrder` (rock foam, rapids and fish rings 0.5, mist / fireflies / sun shafts / dragonfly wings and trails 1, shaft dust 2; the shaft motes stay a per-segment `Points` at 3). Two fixes rode along: the sun shafts read the frame time from `clock.elapsedTime` (they called `clock.getDelta()`, which resets R3F's shared clock mid-frame), and hanging growth and the fish have the white vertex-colour attribute their `vertexColors` materials read (GLSL read whatever the GL context last left in that slot; the node material ignored it). The dragonfly mesh had two material groups (body, wings); a pool draws one material, so they are two pools over the same vertices.
-
-**Shadows once a frame (found by the B.3 census).** On the GLSL path three's `render()` draws the shadow maps *before* it hands the scene to the effect chain's render pass (r185 `WebGLRenderer.render`: `shadowMap.render`, then `skipSceneRender` when the output has a render pass). `SceneRenderPass` switched `shadowMap.autoUpdate` off only after its own draw, so every shadow caster was drawn twice a frame from identical inputs; it now switches it off before (`PostProcessingPipeline.tsx`), and the driver's `render()` restores it. The image is unchanged; on the meander that is ~25 draws a frame and a whole shadow pass of GPU work.
+The Foliage layer used to sway by rotating its whole mesh about the segment origin, which moved instances metres away from it; it now uses the vegetation wind material (a deliberate look fix). Fern and reed clump shapes are built once per pool from a fixed seed, not once per segment. Hanging growth (canyon walls) sways with the same wind material instead of its own per-segment `useFrame`. The transparent kinds keep their old draw order through `spec.renderOrder` (rock foam, rapids and fish rings 0.5, mist / fireflies / sun shafts / dragonfly wings and trails 1, shaft dust 2; the shaft motes stay a per-segment `Points` at 3). Two fixes rode along: the sun shafts read the frame time from `clock.elapsedTime` (they called `clock.getDelta()`, which resets R3F's shared clock mid-frame), and hanging growth and the fish have the white vertex-colour attribute their `vertexColors` materials read (a missing attribute reads whatever the GL context last left in that slot, and the node material ignored it). The dragonfly mesh had two material groups (body, wings); a pool draws one material, so they are two pools over the same vertices.
 
 **Gate (B.3).** `FrameWorkTimer` writes the frame's draw calls (every pass) as the trace counter `renderer draw calls`. `pnpm test:perf-trace` gates `main/renderer draw calls` as a raw count (`"unit": "count"` in `perf-baselines/tolerance.json`: not calibration-normalised, +10 % and 25 calls). Scripted frames that stub out the render are not sampled. The debug API's `__watershed.renderInfo` reads the same numbers.
 
@@ -607,12 +527,11 @@ Besides the η height texture, `WaterForceSystem` uploads a second RGBA half-flo
 
 - **Default (`?renderer=auto`)**: node materials on native WebGPU where the adapter probe passes, WebGL2 elsewhere (#609).
 - **`?renderer=webgl`** keeps the node renderer on its WebGL2 backend (`forceWebGL: true`).
-- **`?material=glsl`** is the escape hatch: `THREE.WebGLRenderer`, legacy GLSL hosts, the `setEffects` chain.
 
 ## Scene light count is fixed (#487 Phase B)
 
 three.js bakes the number of lights of each kind (`NUM_POINT_LIGHTS`, `NUM_HEMI_LIGHTS`, …) into
-every lit program, GLSL and node materials alike. A light that mounts with a treadmill segment
+every lit program. A light that mounts with a treadmill segment
 therefore recompiles every lit material in the scene on each append — ~37 program links per
 append on the meander before this was fixed (`pnpm profile:spawn`). Segment content borrows
 instead from `src/rendering/sceneLightPool.tsx`, mounted once by `SceneLighting`:
@@ -643,9 +562,9 @@ components may mount a light (`sceneLightPool.test.ts` scans `src/`).
 | `src/components/SafeGraphicsBadge.tsx` | Persistent degraded-session badge |
 | `src/rendering/applyRendererContextOptions.ts` | Apply derived options at setup + `applyRendererQualityUpdate()` for live changes |
 | `src/rendering/RendererQualitySync.tsx` | In-Canvas live quality apply (no remount) |
-| `src/rendering/createRenderer.ts` | Async renderer factory |
-| `src/rendering/nativeWebgpuGate.ts` | Native WebGPU (`forceWebGL: false`) gate — open while no residual GLSL host remains and post is ported |
-| `scripts/glsl-hosts-allowlist.json` | Residual / dual / dormant GLSL construction sites |
+| `src/rendering/createRenderer.ts` | Async renderer factory: native WebGPU → WebGL2 backend → `RendererUnavailableError` |
+| `src/materials/nodeMaterials.ts` | `loadNodeMaterials()` / `requireNodeMaterials()` |
+| `scripts/check-no-glsl.mjs` | Typecheck guard: no `ShaderMaterial` / `onBeforeCompile` in non-test `src/` |
 | `src/rendering/rendererConfig.ts` | URL param + saved-preference (device store) parsing, capture-mode and software-GL gates |
 | `src/workshop/Workshop.tsx` | River Workshop Canvas on the shared contract |
 | `src/rendering/rendererState.ts` | Active backend diagnostics |

@@ -5,11 +5,9 @@ import { useBiomeStore, type BiomeStore } from '../../systems/biome/BiomeSystem'
 import { SUN_DISTANCE, useSunPosition } from '../../systems/lighting/SunPositionSystem';
 
 import type { BiomeDecorationTransform, WeatherAwareDecorationProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
-import type { MaterialBackend } from '../../rendering/materialBackend';
 import { createParticleGeometry, createParticleObject } from '../../materials/particles';
 import { createSunShaftMaterial, createSunShaftMoteMaterial } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
@@ -26,8 +24,8 @@ const MAX_DUST_SHAFTS = 24;
 
 // Build a static GPU-driven dust mote field scattered through each shaft's
 // cylindrical volume. Motion (rise + drift + twinkle) is computed entirely in
-// the vertex shader from per-vertex attributes, so no per-frame CPU work.
-const buildDustMotes = (backend: MaterialBackend, transforms: BiomeDecorationTransform[]): THREE.BufferGeometry => {
+// the vertex stage from per-particle attributes, so no per-frame CPU work.
+const buildDustMotes = (transforms: BiomeDecorationTransform[]): THREE.BufferGeometry => {
   const shaftCount = Math.min(transforms.length, MAX_DUST_SHAFTS);
   const total = shaftCount * MOTES_PER_SHAFT;
 
@@ -71,7 +69,7 @@ const buildDustMotes = (backend: MaterialBackend, transforms: BiomeDecorationTra
     }
   }
 
-  return createParticleGeometry(backend, {
+  return createParticleGeometry({
     position: new THREE.BufferAttribute(basePositions, 3),
     aHeight: new THREE.BufferAttribute(heights, 1),
     aRadius: new THREE.BufferAttribute(radii, 1),
@@ -130,7 +128,7 @@ const shaftSources = new WeakMap<THREE.Material, ShaftSources>();
 const buildShaftGeometry = () => new THREE.CylinderGeometry(2, 6, 30, 8, 1, true);
 
 function createShaftMaterial(sources: ShaftSources): THREE.Material {
-  const material = createSunShaftMaterial(resolveMaterialBackend().backend, {
+  const material = createSunShaftMaterial({
     flowSpeed: sources.flowSpeed,
     shaftOpacity: sources.shaftOpacity,
     colorBase: new THREE.Color('#fff6d8'),
@@ -213,21 +211,20 @@ export default function SunShafts({
     return { shafts: shaftItems, dust: dustItems };
   }, [transforms]);
 
-  const materialBackend = useMemo(() => resolveMaterialBackend().backend, []);
   const moteGeometry = useMemo(
-    () => (transforms ? buildDustMotes(materialBackend, transforms) : null),
-    [materialBackend, transforms],
+    () => (transforms ? buildDustMotes(transforms) : null),
+    [transforms],
   );
   const moteMaterial = useMemo(
     () =>
-      createSunShaftMoteMaterial(materialBackend, {
+      createSunShaftMoteMaterial({
         colorBase: new THREE.Color('#fff6d8'),
         opacity: isSlotCanyon ? 0.55 : 0.35,
         flowSpeed,
       }),
-    [flowSpeed, isSlotCanyon, materialBackend],
+    [flowSpeed, isSlotCanyon],
   );
-  // Points on GLSL, instanced point sprites on TSL (materials/particles.ts).
+  // Instanced point sprites (materials/particles.ts).
   const moteObject = useMemo(() => {
     if (!moteGeometry) return null;
     const object = createParticleObject(moteGeometry, moteMaterial);
@@ -235,7 +232,7 @@ export default function SunShafts({
     return object;
   }, [moteGeometry, moteMaterial]);
 
-  // The motes stay per segment (a Points field built from this segment's shafts).
+  // The motes stay per segment (a particle field built from this segment's shafts).
   useFrame((state) => {
     const overcastBlend = overcastBlendFor(weatherType);
     const moteU = materialUniformBag(moteMaterial);

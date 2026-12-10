@@ -2,9 +2,8 @@ import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { WaterfallSheetProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createWaterfallSheetMaterial } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 
 interface SheetColors {
   waterColor: THREE.Color;
@@ -19,7 +18,7 @@ function makeSheetMaterial(
   opacity: number,
   offset: number,
 ) {
-  return createWaterfallSheetMaterial(resolveMaterialBackend().backend, {
+  return createWaterfallSheetMaterial({
     flowSpeed: flowSpeed * layerSpeed,
     baseOpacity: opacity,
     layerOffset: offset,

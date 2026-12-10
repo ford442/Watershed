@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { createRockSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { PebblesProps } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
@@ -28,7 +27,7 @@ function createPebbleMaterial(source: THREE.Material | undefined): THREE.Materia
   const base = source
     ? source.clone()
     : new THREE.MeshStandardMaterial({ color: '#666660', roughness: 0.85, metalness: 0.0 });
-  return createRockSurfaceMaterial(resolveMaterialBackend().backend, base, {
+  return createRockSurfaceMaterial(base, {
     mossStrength: 0.45,
     streakStrength: 0.25,
     bandStrength: 0.0,

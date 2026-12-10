@@ -5,18 +5,16 @@
  * Starts once per renderer when the loader is idle and the world is not yet
  * mounted (the menu): `compileAsync` of the recipes against the live scene's
  * (cloned) pooled lights and the run's fog, then one warm frame through a
- * throwaway post chain on the next `useFrame` (`shaderWarmupRun.ts`): three's
- * effect list on GLSL, a node `RenderPipeline` on the node renderer (#576 A.3). Off under
+ * throwaway node `RenderPipeline` on the next `useFrame` (`shaderWarmupRun.ts`, #576 A.3). Off under
  * scripted input (`?input=script:` / `?replay=`): the deterministic smokes run
  * with `frameloop="never"` and must not gain a compile pass.
  *
  * It also measures what it is for: the number of programs the first 3 s of
  * sim time after Start still had to compile, logged once per run start (and,
- * with `?debug=1`, which ones — the list a new recipe is written from). Both
- * backends count (`liveProgramCount`: GLSL programs, node pipelines), and the
- * numbers land in the `shaderWarmup` debug tap, which
- * `verification/shader_warmup_report.mjs` reads for each backend under
- * `?warmup=1` (the one way to run the warm-up under scripted input).
+ * with `?debug=1`, which ones — the list a new recipe is written from). Node
+ * pipelines are what it counts (`liveProgramCount`), and the numbers land in the
+ * `shaderWarmup` debug tap, which `verification/shader_warmup_report.mjs` reads
+ * under `?warmup=1` (the one way to run the warm-up under scripted input).
  */
 import { useEffect, useRef } from 'react';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
@@ -25,7 +23,6 @@ import { useProgress } from '@react-three/drei';
 import { isScriptedInputMode } from '../input/scriptedRun';
 import { queryFlags } from '../config/queryFlags';
 import { setDebugTap, type ShaderWarmupTap } from '../debug/debugTaps';
-import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { liveProgramCount, liveProgramLabel, liveProgramList } from '../rendering/programCount';
 import type * as THREE from 'three';
 import type { WarmupRenderer } from '../rendering/shaderWarmup';
@@ -72,7 +69,7 @@ function drawWarmFrame(
 
 /** The tap is a reference: harness reads see each field as it lands. */
 function warmupTap(): ShaderWarmupTap {
-  const tap: ShaderWarmupTap = { backend: resolveMaterialBackend().backend, warm: null, warmFrame: null, firstRun: null };
+  const tap: ShaderWarmupTap = { warm: null, warmFrame: null, firstRun: null };
   setDebugTap('shaderWarmup', tap);
   return tap;
 }
@@ -125,9 +122,8 @@ export function ShaderWarmup({ worldEnabled }: { worldEnabled: boolean }) {
     const traced = traceStart();
     void warmupModule
       .load()
-      .then(async ({ runShaderWarmup, preloadWarmPasses }) => {
+      .then(async ({ runShaderWarmup }) => {
         const session = await runShaderWarmup(renderer, warmScene, warmCamera, warmQuality);
-        await preloadWarmPasses(warmQuality);
         traceEnd(WARMUP_SPAN, traced);
         return session;
       })
@@ -195,7 +191,7 @@ export function ShaderWarmup({ worldEnabled }: { worldEnabled: boolean }) {
       tap.current = runTap;
       runTap.firstRun = compiled;
       console.info(
-        `[ShaderWarmup] first ${RUN_PROGRAM_WINDOW_S} s of the run compiled ${compiled} programs (${runTap.backend})` +
+        `[ShaderWarmup] first ${RUN_PROGRAM_WINDOW_S} s of the run compiled ${compiled} programs` +
           (result.current ? '' : ' (no warm-up ran)'),
       );
       // `?debug=1`: name them, so a missing warm-up recipe is one log line away.

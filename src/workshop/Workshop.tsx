@@ -18,7 +18,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { Grid } from '@react-three/drei';
 import { WorkshopOrbitControls } from './viewportPrimitives';
 import { SegmentInspector } from './SegmentInspector';
 import { BiomeSelector } from './BiomeSelector';
@@ -417,29 +416,15 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
                 createGameRenderer(props, {
                   preference: 'webgl',
                   contextOptions: EDITOR_CONTEXT_OPTIONS,
-                  // drei's <Grid> is a ShaderMaterial, which the node renderer
-                  // cannot draw: the Workshop stays on WebGLRenderer until it
-                  // has a node grid (the GLSL deletion's last non-game Canvas).
-                  materialBackend: 'glsl',
                   surface: 'tool',
                 })
               }
             >
               <ambientLight intensity={0.5} />
               <directionalLight position={[10, 20, 10]} intensity={1} />
-              <Grid
-                position={[0, -5, 0]}
-                args={[200, 200]}
-                cellSize={10}
-                cellThickness={0.5}
-                cellColor="#333"
-                sectionSize={50}
-                sectionThickness={1}
-                sectionColor="#444"
-                fadeDistance={400}
-                fadeStrength={1}
-                infiniteGrid
-              />
+              {/* Plain line grids: the node renderer draws LineBasicMaterial, not drei's shader grid. */}
+              <gridHelper args={[2000, 200, '#333', '#333']} position={[0, -5, 0]} />
+              <gridHelper args={[2000, 40, '#444', '#444']} position={[0, -5, 0]} />
               <PathVisualizer
                 waypoints={waypoints}
                 segments={segments}

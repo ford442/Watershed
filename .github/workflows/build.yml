@@ -112,7 +112,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      - name: Chunk guard (no node stack in the GLSL entry)
+      - name: Chunk guard (no node stack in the entry chunk)
         run: node scripts/check-build-manifest.mjs --chunks --build-log build.log
 
       # Prints the chunk table and fails on a ceiling in build-budget.json (#485 D).
@@ -193,15 +193,15 @@ jobs:
       - name: Perf budgets
         run: pnpm test:perf
 
-  # Headless WebGL visual smoke (SwiftShader), default boot: node materials
-  # (TSL) on WebGPURenderer's WebGL2 backend (#609). Required: a
+  # Headless WebGL visual smoke (SwiftShader): node materials (TSL) on
+  # WebGPURenderer's WebGL2 backend (#609), plus a forced context / device loss
+  # mid-run that must end with frames again (#576 C.5). Required: a
   # best-effort shot's pixel diff is informational (SwiftShader in-run frames
   # vary), but the harness fails on the required start-menu shot, a missing
   # baseline, a native module fetched twice, or hard page errors (#518 C).
-  # The TSL pass, a11y and the parity / warm-up reports used to run after it
-  # in this job (~24 min); each is its own job now, on the same artifact.
+  # a11y and the warm-up report run as their own jobs, on the same artifact.
   visual-smoke:
-    name: Visual smoke (TSL default)
+    name: Visual smoke
     needs: build-without-emscripten
     runs-on: ubuntu-latest
     env:
@@ -225,38 +225,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: visual-smoke-output
-          path: verification/output/visual-smoke/
-          if-no-files-found: warn
-          retention-days: 14
-
-  # #609: the one-release GLSL escape hatch, gated like the default until it
-  # is deleted. Same shots against the `__material-glsl` baselines committed
-  # beside the default ones (verification/baselines/visual-smoke/README.md).
-  visual-smoke-glsl:
-    name: Visual smoke (?material=glsl escape hatch)
-    needs: build-without-emscripten
-    runs-on: ubuntu-latest
-    env:
-      CI: true
-      WATERSHED_URL: http://127.0.0.1:4173
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Browser suite setup
-        uses: ./.github/actions/browser-suite
-
-      - name: Run visual smoke harness (?material=glsl)
-        env:
-          VISUAL_BOOT_RETRIES: "2"
-        run: pnpm test:visual-smoke:glsl
-        timeout-minutes: 25
-
-      - name: Upload visual-smoke artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: visual-smoke-glsl-output
           path: verification/output/visual-smoke/
           if-no-files-found: warn
           retention-days: 14
@@ -303,13 +271,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # #466 A / #555 A.2: the post chain and one scene per dual material host,
-  # GLSL vs TSL on SwiftShader (its own Vite dev server); then #555 A.3, the
-  # boot shader warm-up on both backends against the preview — programs the
-  # warm-up compiled and the first 3 s of the run still had to. The warm-up
-  # fails only when a backend cannot be measured; the counts are a report.
-  render-parity:
-    name: GLSL vs TSL parity + warm-up report
+  # #555 A.3: the boot shader warm-up against the preview — programs the
+  # warm-up compiled and the first 3 s of the run still had to. It fails only
+  # when the warm-up cannot be measured, or the warm-up over its time ceiling
+  # (verification/shader_warmup_report.mjs).
+  warmup-report:
+    name: Shader warm-up report
     needs: build-without-emscripten
     runs-on: ubuntu-latest
     env:
@@ -322,25 +289,16 @@ jobs:
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
-      - name: GLSL vs TSL parity (post chain + every dual host)
-        env:
-          POST_PARITY_SHOTS: verification/output/post-parity
-        run: pnpm test:post-parity
-        timeout-minutes: 10
-
-      - name: Shader warm-up report (GLSL + TSL)
-        if: success() || failure()
+      - name: Shader warm-up report
         run: pnpm test:warmup-report
         timeout-minutes: 15
 
-      - name: Upload parity + warm-up output
+      - name: Upload warm-up output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: render-parity-output
-          path: |
-            verification/output/post-parity/
-            verification/output/shader-warmup/
+          name: warmup-report-output
+          path: verification/output/shader-warmup/
           if-no-files-found: warn
           retention-days: 14
 

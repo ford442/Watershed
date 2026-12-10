@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeScopedDecorationProps } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
@@ -86,7 +85,7 @@ function createGrassMaterial(): THREE.Material {
     side: THREE.DoubleSide,
     vertexColors: true,
   });
-  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 1.0, windStrength: 0.07, windSpeed: 1.6 });
+  return createVegetationSurfaceMaterial(mat, { plantHeight: 1.0, windStrength: 0.07, windSpeed: 1.6 });
 }
 
 export default function Grass({ transforms, biome = 'canyonSummer' }: BiomeScopedDecorationProps) {

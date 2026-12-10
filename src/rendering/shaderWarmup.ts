@@ -11,12 +11,8 @@
  * scene: `experience/shaderWarmupRecipes.ts`); the target is the live scene, so
  * the light state is the pooled one (`sceneLightPool.tsx`) the run will have.
  *
- * Two details decide whether a warmed program is the one the run uses:
+ * One detail decides whether a warmed program is the one the run uses:
  *
- * - **Render target.** three bakes tone mapping and the output colour space
- *   into each program, and uses `NoToneMapping` + linear output whenever it
- *   renders into a target. Every scene draw goes through the post chain's
- *   targets, so the GLSL compile runs with a throwaway target bound.
  * - **Shadow map type.** Baked in as `SHADOWMAP_TYPE_*`. Every preset uses the
  *   same type since #574 E.2 (a High → Medium drop used to flip `soft` →
  *   `basic` and recompile every lit program on the frame the valve moved), so
@@ -44,13 +40,10 @@ export interface ShaderWarmupRecipe {
   build(): THREE.Object3D | THREE.Object3D[] | null;
 }
 
-/** The slice of a renderer the warm-up drives (WebGLRenderer or the node renderer). */
+/** The slice of the node renderer the warm-up drives. */
 export interface WarmupRenderer {
   compileAsync(scene: THREE.Object3D, camera: THREE.Camera, targetScene?: THREE.Scene | null): Promise<unknown>;
   shadowMap: { enabled: boolean; type: THREE.ShadowMapType };
-  getRenderTarget?(): THREE.WebGLRenderTarget | null;
-  setRenderTarget?(target: THREE.WebGLRenderTarget | null): void;
-  info?: { programs?: readonly unknown[] | null };
   isWebGPURenderer?: boolean;
 }
 
@@ -69,8 +62,8 @@ export interface ShaderWarmupResult {
   /** Recipes that threw while building (skipped, not fatal). */
   failed: string[];
   /**
-   * Live programs before / after (`liveProgramCount`: GLSL `info.programs`, node
-   * pipelines); null where the renderer does not list them.
+   * Live node pipelines before / after (`liveProgramCount`); null where the
+   * renderer does not list them.
    */
   programsBefore: number | null;
   programsAfter: number | null;
@@ -155,13 +148,6 @@ export async function warmShaderPrograms(
   let objects = 0;
   const pending: Promise<unknown>[] = [];
 
-  const isNode = renderer.isWebGPURenderer === true;
-  const previousTarget = renderer.getRenderTarget?.() ?? null;
-  // GLSL: compile as the post chain draws — into a target (see the header).
-  const target = !isNode && renderer.setRenderTarget
-    ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true })
-    : null;
-
   try {
     for (const mode of new Set(options.shadowModes)) {
       const group = new THREE.Group();
@@ -182,25 +168,18 @@ export async function warmShaderPrograms(
       variants.push({ mode, root: group });
 
       withShadowMode(renderer, mode, () => {
-        if (target) renderer.setRenderTarget?.(target);
-        try {
-          // compile() runs synchronously inside compileAsync, under the state
-          // set above; only the readiness poll is asynchronous.
-          pending.push(
-            renderer.compileAsync(group, options.camera, options.targetScene).catch((error: unknown) => {
-              console.warn(`[ShaderWarmup] compile (${mode} shadows) failed`, error);
-            }),
-          );
-        } finally {
-          if (target) renderer.setRenderTarget?.(previousTarget);
-        }
+        // compile() runs synchronously inside compileAsync, under the state
+        // set above; only the readiness poll is asynchronous.
+        pending.push(
+          renderer.compileAsync(group, options.camera, options.targetScene).catch((error: unknown) => {
+            console.warn(`[ShaderWarmup] compile (${mode} shadows) failed`, error);
+          }),
+        );
       });
     }
     await Promise.all(pending);
   } catch (error) {
     console.warn('[ShaderWarmup] warm-up aborted', error);
-  } finally {
-    target?.dispose();
   }
 
   let disposed = false;

@@ -609,7 +609,6 @@ and vitest use the stock package.
 |---|---|---|
 | `vendor-rapier` 167 kB | `@dimforge/rapier3d-compat` glue + `@react-three/rapier` | static import, so `index.html` modulepreloads it next to the wasm; counted in boot JS |
 | `GLTFLoader` 44 kB | glTF loader | first `ReachStreamer.preloadModel` (a manifest that lists models) |
-| `SSAOPass` 12 kB / `SMAAPass` 61 kB | the preset-gated JSM passes | `composerPassModules.ts`; `PostProcessingPipeline` fetches them at mount when the preset needs them, `createComposerDriver.apply()` adds the pass on the first frame that wants it |
 | `KTX2Loader` 60 kB | KTX2 loader + zstddec + ktx-parse | `ktx2Textures.ts`; never fetched on a GPU with no compressed format (`rendererMayUseKtx2`) |
 | `RaftVehicle` 23 kB | the raft, its controls and physics runtime | `raftVehicleChunk.ts`; prefetched at idle in a runner session and at once for a raft-first map |
 | `WgslSweSim` 22 kB | WGSL SWE stepper + `swe.wgsl` | `?swe=wgsl` on a native-WebGPU boot only |

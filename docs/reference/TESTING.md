@@ -251,7 +251,7 @@ Puppeteer is the one browser-automation stack (the Python Playwright scripts wer
 ```bash
 pnpm build
 pnpm preview --host 127.0.0.1 --port 4173 &
-WATERSHED_URL=http://127.0.0.1:4173 pnpm test:visual-smoke        # default (TSL); + :glsl for the ?material=glsl escape hatch
+WATERSHED_URL=http://127.0.0.1:4173 pnpm test:visual-smoke        # TSL (WebGPURenderer, WebGL2 backend), plus the GPU-loss gate
 UPDATE_BASELINES=1 WATERSHED_URL=http://127.0.0.1:4173 pnpm test:visual-smoke:update   # refresh baselines on purpose
 ```
 
@@ -473,7 +473,6 @@ audit confirmed them and surfaced two minor follow-ups. None block the live test
 | Nit | Status | Evidence |
 |-----|--------|----------|
 | Hide debug overlays for clean runs / screenshots | **Done already** | `?cleanTest=1` / `?clean-test=true` / `?screenshot=1` set clean mode (`utils/cleanTestMode.ts`). `App.tsx` gates `DebugPanel` on `!cleanTest`, disables the **G**/**F** toggles, and offers an in-panel **"Enable clean test"** button + a **"Show debug"** toggle-back. `Experience.tsx` also gates `ForecastHUD` + `AudioDiagnosticsOverlay` on `!cleanTest`. The CLAUDE.md "green debug overlay" no longer exists in `App.tsx`. |
-| FlowingWater / `onBeforeCompile` shader-fallback spam | **No spam** | Runtime console capture during a clean boot (`verification/diag_console.mjs`) shows **zero** FlowingWater/shader warnings in normal play. Both fallback warnings use module-level once-guards (`warnedInvalidWaterShader`, `warnedWaterShaderCompile`) and live in `useMemo`, not `useFrame`. |
 | 404s for optional sounds stay non-fatal | **Non-fatal** | The "missing" SFX (`jump`, `land_soft`, `footstep_rock`, `collide_rock`) actually **exist** in `public/sounds/` and serve 200 via curl; the in-browser 404s are a dev-server early-init timing artifact (THREE.AudioLoader firing during boot), not missing assets. `AudioManager.loadSound` warns once per name, marks `failedSounds`, returns `null` — graceful, no gameplay block. Revises **F-5** (assets are present). |
 | `PLAYER_SPAWN` too high / bad initial penetration | **Already tuned** | `PLAYER_SPAWN.position = [0, -6, -10]` (constants/game.ts) with a comment noting it was lowered to reduce drop. Healthy boots settle smoothly to Y ≈ −12 with no penetration. Left unchanged — spawn-time penetration is more likely a facet of F-8 (the startup NaN race), which is the separate fix track. |
 | Journey reset not stuck in end-of-map (audio/weather/biome) | **Code-correct; e2e unverifiable headless** | `resetDefaultMapRun` (`Experience.tsx`) resets biome (`snapBiomeContext` + store `resetGameState`), forecast, score, and **remounts** `<TrackManager key={defaultMapRunKey}>` (resets segment audio + journey detection). **ReactiveAudio/WeatherSystem are only mounted inside `ReachManager` (reach levels), not on the default map**, so they cannot get stuck on the first map; default-map weather is always `fallbackWeather: 'clear'`. End-to-end reset *from delta* couldn't be confirmed headlessly because teleport-to-38 does not raise the Journey Complete overlay or the biome transition in this build (harness limitation, see F-2/F-9) — needs a real-hardware traversal. |
@@ -516,11 +515,10 @@ PR CI runs a headless capture path (no manual steps) in `.github/workflows/build
 1. `pnpm build` (Emscripten **not** required — `vite build` alone, shipping the committed WASM pair; `pnpm build:full` recompiles it first)
 2. `vite preview` on `127.0.0.1:4173`
 3. `pnpm test:visual-smoke` → `verification/visual_smoke.mjs`
-4. `pnpm test:visual-smoke:glsl` — the same shots on the one-release `?material=glsl` escape hatch, against the `__material-glsl` baselines (#609; until #609 the default was GLSL and this step ran `?material=tsl`)
-5. `pnpm test:post-parity` — GLSL vs TSL: the post chain, and one scene per dual material host with its own pixelmatch budget (#555 A.2; [`RENDERER.md`](./RENDERER.md#per-host-parity-555-a2))
-6. `pnpm test:warmup-report` — the boot shader warm-up's program counts on both backends; fails only when a backend cannot be measured (#555 A.3)
 
-Steps 4–6 run even when an earlier one failed, so one red step does not hide the others. The artifact carries `verification/output/{visual-smoke,post-parity,shader-warmup}/`.
+The harness also runs a **GPU-loss gate** (#576 C.5, `checkGpuLossRecovery`): it boots with `?debugGpuLoss=1`, forces a WebGL2 context loss through `window.__watershed.loseGpu()`, and requires a *new* canvas to draw frames again; when a hardware adapter exists it does the same with a native-WebGPU device loss. Without an adapter (SwiftShader, CI) the device-loss leg is skipped and recorded as such; `VISUAL_REQUIRE_WEBGPU=1` (a real-GPU machine) turns that skip into a failure. The legs land in `report.gpuLoss`.
+
+Two more checks run as their own CI jobs on the same build artifact: `pnpm test:warmup-report` (`warmup-report` job) — the boot shader warm-up's program counts on the node renderer, `WARMUP_RUNS` boots (default 3), gating the worst run on the first-3-s program count and the compile step's time (`WARMUP_MAX_FIRST_RUN`, `WARMUP_MAX_WARM_MS`; #555 A.3, [`RENDERER.md`](./RENDERER.md#shader-warm-up-466-audit-b)); and `pnpm test:a11y`. The artifact carries `verification/output/visual-smoke/` (and `shader-warmup/` for the warm-up job).
 
 The harness opens Chromium with SwiftShader, hits `?cleanTest=1&renderer=webgl&screenshot=1`, and captures:
 

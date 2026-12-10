@@ -1,16 +1,13 @@
 /**
  * WaterfallParticlesCompute — a waterfall's spray as a GPU particle field (#595 A.1).
  *
- * The chute `particles.cpp` steps on the WASM heap (and `WaterfallParticles`
- * copies into instance matrices every frame) runs here as the one particle
- * kernel: every slot is filled once, falls, and re-enters at the top when it
- * leaves the bottom (`chute`). The CPU writes a handful of uniforms per frame;
- * there is no per-particle work and no instance-matrix upload, so the counts
- * are the GPU's (`waterfallFlow.ts`).
+ * The chute runs as the one particle kernel: every slot is filled once, falls,
+ * and re-enters at the top when it leaves the bottom (`chute`). The CPU writes
+ * a handful of uniforms per frame; there is no per-particle work and no
+ * instance-matrix upload, so the counts are the GPU's (`waterfallFlow.ts`).
  *
- * Same frame as the CPU host: the group sits at −height/2, the chute spans
- * y ∈ [0, height] inside it. The droplets tumble about x, as the CPU path's
- * shared dummy rotation did, but each at its own steady rate.
+ * Frame: the group sits at −height/2, the chute spans y ∈ [0, height] inside
+ * it. The droplets tumble about x, each at its own steady rate.
  */
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -55,7 +52,7 @@ export default function WaterfallParticlesCompute({
   const flowRef = useRef<WaterfallFlowState>({ count: baseCount, fade: 1.0 });
 
   const targetCounts = useMemo(
-    () => waterfallTargetCounts(particleDensity, lodConfig?.maxParticles ?? 500, 'gpu'),
+    () => waterfallTargetCounts(particleDensity, lodConfig?.maxParticles ?? 500),
     [particleDensity, lodConfig],
   );
 
@@ -77,7 +74,7 @@ export default function WaterfallParticlesCompute({
     const group = groupRef.current;
     if (sprayLight && group) {
       group.getWorldPosition(sprayLight.position);
-      // As bright as the CPU path's spray at this tier: its count / 300, not the GPU's denser one.
+      // Brightness follows the base count / 300 at this tier, not the GPU's denser one.
       const intensityScale = count / gpuWaterfallDensity(lodConfig?.maxParticles ?? 500) / 300;
       sprayLight.intensity = (2 + Math.sin(state.clock.elapsedTime * 10) * 0.5) * intensityScale * flow.fade;
     }

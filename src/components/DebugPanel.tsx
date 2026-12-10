@@ -11,11 +11,9 @@ import React, { useState, useSyncExternalStore } from 'react';
 import type { DebugStageController } from '../debug/debugStages';
 import { getPerfMetrics, subscribePerfMetrics } from '../debug/perfMetrics';
 import type { RendererPreference } from '../rendering/types';
-import type { MaterialBackend } from '../rendering/materialBackend';
 import { Divider } from './debugPanel/primitives';
 import { GpuSection } from './debugPanel/GpuSection';
 import { PhysicsWorkerSection } from './debugPanel/PhysicsWorkerSection';
-import { MaterialsSection } from './debugPanel/MaterialsSection';
 import { RendererSection } from './debugPanel/RendererSection';
 import { PhysicsDebugSection } from './debugPanel/PhysicsDebugSection';
 import { PhysicsStepSection } from './debugPanel/PhysicsStepSection';
@@ -31,9 +29,6 @@ export interface DebugPanelProps {
   onTogglePhysicsDebug?: (val: boolean) => void;
   rendererPreference?: RendererPreference;
   onRendererPreferenceChange?: (preference: RendererPreference) => void;
-  /** #256 path A — which material implementation the scene builds. */
-  materialBackend?: MaterialBackend;
-  onMaterialBackendChange?: (backend: MaterialBackend) => void;
   wireframeDebug?: boolean;
   onToggleWireframeDebug?: (val: boolean) => void;
   /** Hide panel + debug overlays for screenshots / live test runs */
@@ -48,8 +43,6 @@ export function DebugPanel({
   onTogglePhysicsDebug,
   rendererPreference = 'webgl',
   onRendererPreferenceChange,
-  materialBackend = 'glsl',
-  onMaterialBackendChange,
   wireframeDebug = false,
   onToggleWireframeDebug,
   onEnableCleanTest,
@@ -133,8 +126,6 @@ export function DebugPanel({
           <GpuSection metrics={metrics} />
           <Divider />
           <PhysicsWorkerSection />
-          <Divider />
-          <MaterialsSection materialBackend={materialBackend} onMaterialBackendChange={onMaterialBackendChange} />
           <Divider />
           <RendererSection
             rendererPreference={rendererPreference}

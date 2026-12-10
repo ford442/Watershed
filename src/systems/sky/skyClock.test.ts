@@ -58,8 +58,8 @@ describe('the run sky clock', () => {
         sunDir: { value: new THREE.Vector3() },
         timeOfDay: { value: -1 },
       };
-      const mat = Object.assign(new THREE.ShaderMaterial(), { uniforms });
-      updateFlowingWaterUniforms(mat as never, {
+      const mat = Object.assign(new THREE.Material(), { uniforms });
+      updateFlowingWaterUniforms(mat, {
         elapsedTime: 0, delta: 0, cameraY: 0, biome: 'glacialMelt', isNight: false, flowMap: null,
         vehiclePos: null, vehicleVelocity: null, weatherRipple: 0, wetness: 0, slushiness: 0,
         sunWorldPosition: null, sunDirection: getSkyClock().sun, nightFactor: getSkyClock().factors.night,

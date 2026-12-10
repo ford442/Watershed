@@ -57,22 +57,14 @@ const BOOT_RETRIES = Math.max(1, Number(process.env.VISUAL_BOOT_RETRIES ?? '3'))
 /** The node boot is slower on SwiftShader; a TSL baseline capture may need longer than CI waits. */
 const SCREENSHOT_TIMEOUT_MS = Math.max(1_000, Number(process.env.VISUAL_SCREENSHOT_TIMEOUT_MS ?? '15000'));
 const TELEPORT_TIMEOUT_MS = Math.max(1_000, Number(process.env.VISUAL_TELEPORT_TIMEOUT_MS ?? '30000'));
-/**
- * Extra query appended to every shot, e.g. VISUAL_EXTRA_QUERY='material=glsl' for
- * the GLSL escape hatch (#609; the default boot is TSL). Capture/baseline names get
- * a suffix so an escape-hatch run never overwrites the default baselines.
- */
-const EXTRA_QUERY = (process.env.VISUAL_EXTRA_QUERY ?? '').replace(/^[?&]/, '');
-const LABEL_SUFFIX = process.env.VISUAL_LABEL_SUFFIX ?? (EXTRA_QUERY ? `__${EXTRA_QUERY.replace(/[^a-z0-9]+/gi, '-')}` : '');
-
-/** Full query string for a shot, including any matrix-wide extra. */
+/** Full query string for a shot. */
 function shotQuery(shot) {
-  return EXTRA_QUERY ? `${shot.query}&${EXTRA_QUERY}` : shot.query;
+  return shot.query;
 }
 
-/** Capture/baseline label for a shot, namespaced per matrix variant. */
+/** Capture/baseline label for a shot. */
 function shotLabel(shot) {
-  return `${shot.label}${LABEL_SUFFIX}`;
+  return shot.label;
 }
 const VIEWPORT = { width: 1280, height: 720 };
 const MIN_GOOD_BYTES = 50_000;
@@ -684,8 +676,8 @@ const capturedPaths = new Map();
  * difference. Returns true when the gate passes or is legitimately skipped.
  */
 function runContrast(contrast, report) {
-  const a = capturedPaths.get(`${contrast.a}${LABEL_SUFFIX}`);
-  const b = capturedPaths.get(`${contrast.b}${LABEL_SUFFIX}`);
+  const a = capturedPaths.get(contrast.a);
+  const b = capturedPaths.get(contrast.b);
 
   if (!a || !b) {
     report.contrasts.push({
@@ -732,7 +724,7 @@ function runContrast(contrast, report) {
   });
   const total = img1.width * img1.height;
   const ratio = mismatched / total;
-  const diffPath = path.join(OUT_DIR, `${contrast.label}${LABEL_SUFFIX}.contrast.png`);
+  const diffPath = path.join(OUT_DIR, `${contrast.label}.contrast.png`);
   fs.writeFileSync(diffPath, PNG.sync.write(diff));
 
   const ok = ratio >= contrast.minRatio;
@@ -866,7 +858,7 @@ async function checkNativeFetchedOnce(report) {
       const hit = /\[Watershed WASM\] (ready|failed|timed-out|provenance-mismatch)/.exec(m.text());
       if (hit && result.outcome === 'pending') result.outcome = hit[1];
     });
-    await page.goto(`${BASE_URL}/?renderer=webgl&wasmInitTimeout=${NATIVE_DEADLINE_MS}${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}`, {
+    await page.goto(`${BASE_URL}/?renderer=webgl&wasmInitTimeout=${NATIVE_DEADLINE_MS}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -891,6 +883,93 @@ async function checkNativeFetchedOnce(report) {
   return !result.status.startsWith('fail');
 }
 
+/**
+ * #576 C.5: lose the GPU mid-run and assert the frame comes back.
+ *
+ * `?debugGpuLoss=1` arms `window.__watershed.loseGpu()`, which loses the WebGL2
+ * context (WEBGL_lose_context, restored after a second) or, on native WebGPU,
+ * destroys the device. Recovery is the Canvas remount `useRendererBoot` does
+ * on restore: a new canvas element, a new renderer, `renderInfo.frame` counting
+ * from zero again. The leg passes when all three hold after the loss.
+ *
+ * The device-loss leg needs a hardware adapter. On a runner without one the
+ * page boots on the WebGL2 backend and the leg is recorded as skipped, unless
+ * VISUAL_REQUIRE_WEBGPU=1 (a real-GPU machine) turns that into a failure.
+ */
+async function attemptGpuLoss(leg) {
+  const pageErrors = [];
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage();
+    await page.setViewport(VIEWPORT);
+    page.on('pageerror', (e) => pageErrors.push(e.message || String(e)));
+    await page.goto(`${BASE_URL}/?${leg.query}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await page.waitForSelector('canvas', { timeout: 45_000 });
+    await page.waitForFunction(
+      () => typeof window.__watershed?.loseGpu === 'function' && (window.__watershed.renderInfo?.frame ?? 0) > 2,
+      { timeout: 60_000, polling: 250 },
+    );
+    const before = await page.evaluate(() => {
+      document.querySelector('canvas').dataset.gpuLossProbe = 'before';
+      return window.__watershed.renderer.activeBackend;
+    });
+    if (leg.backend !== before) {
+      return { status: 'skipped', why: `booted on ${before}, not ${leg.backend} (no hardware adapter on this runner)`, pageErrors };
+    }
+    const kind = await page.evaluate(() => window.__watershed.loseGpu());
+    if (kind !== leg.kind) return { status: 'failed', why: `loseGpu() returned ${kind}, wanted ${leg.kind}`, pageErrors };
+    // The restored renderer is a new Canvas: new element, frames counting again.
+    await page.waitForFunction(
+      () => {
+        const canvas = document.querySelector('canvas');
+        // The new canvas element exists before its renderer does; the recovery toast
+        // clears when the new renderer attaches, and only then do frames count from zero.
+        const recovering = !!document.querySelector('[role="status"]')?.textContent?.includes('recovering');
+        return !!canvas && canvas.dataset.gpuLossProbe !== 'before' && !recovering && (window.__watershed?.renderInfo?.frame ?? 0) >= 3;
+      },
+      { timeout: 60_000, polling: 250 },
+    );
+    const after = await page.evaluate(() => ({
+      backend: window.__watershed.renderer.activeBackend,
+      frame: window.__watershed.renderInfo.frame,
+    }));
+    return { status: 'passed', before, after, pageErrors };
+  } catch (err) {
+    return { status: 'failed', why: String(err.message || err), pageErrors };
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
+async function checkGpuLossRecovery(report) {
+  const requireWebgpu = process.env.VISUAL_REQUIRE_WEBGPU === '1';
+  const legs = [
+    { id: 'context-lost', kind: 'context-lost', backend: 'webgl2-fallback', query: 'cleanTest=1&renderer=webgl&screenshot=1&debugGpuLoss=1' },
+    { id: 'device-lost', kind: 'device-lost', backend: 'webgpu', query: 'cleanTest=1&renderer=webgpu&debugGpuLoss=1' },
+  ];
+  report.gpuLoss = [];
+  let ok = true;
+  console.log('\n[gpu-loss] forced context / device loss mid-run');
+  for (const leg of legs) {
+    let result = null;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      result = await attemptGpuLoss(leg);
+      if (result.status !== 'failed') break;
+      console.log(`  ${leg.id} attempt ${attempt} failed: ${result.why}`);
+    }
+    const skippedOk = result.status === 'skipped' && !(requireWebgpu && leg.kind === 'device-lost');
+    report.gpuLoss.push({ leg: leg.id, status: result.status, why: result.why ?? null, after: result.after ?? null });
+    report.pageErrors.push(...result.pageErrors);
+    if (result.status === 'passed') console.log(`  ✓ ${leg.id}: frame back (${result.after.backend}, frame ${result.after.frame})`);
+    else if (skippedOk) console.log(`  · ${leg.id} skipped: ${result.why}`);
+    else {
+      console.error(`  ✗ ${leg.id}: ${result.why}`);
+      ok = false;
+    }
+  }
+  return ok;
+}
+
 async function run() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.mkdirSync(BASELINE_DIR, { recursive: true });
@@ -912,7 +991,8 @@ async function run() {
       'First-person post-start SwiftShader frames are sky-only — never gate on them.',
       'Force ?renderer=webgl; WebGPU errors under SwiftShader (lightNodeClass).',
       'Refresh baselines: UPDATE_BASELINES=1 pnpm test:visual-smoke:update (prefer a machine that can boot topdown).',
-      'Material matrix: the default boot is TSL (#609); pnpm test:visual-smoke:glsl captures the ?material=glsl escape hatch into __material-glsl baselines.',
+      'One material language: every shot is the TSL node renderer on its WebGL2 backend (#609); there is no GLSL set.',
+      'GPU loss gate (#576 C.5): a forced WebGL2 context loss and a forced native-WebGPU device loss mid-run must each end with a fresh canvas drawing frames again (report.gpuLoss). The device-loss leg needs a hardware adapter: skipped on SwiftShader unless VISUAL_REQUIRE_WEBGPU=1.',
       'Contrast gates (#400): lumber trestle hour 6 vs 14, glacial ice tube vs open melt-out. Advisory — report.contrasts records the ratio and any skip reason, but they never fail the run, because SwiftShader in-run frames are mostly sky/HUD (F-1). The mechanics are gated by trestleSpan.test.ts and geometryBuilders.test.ts.',
     ],
   };
@@ -925,6 +1005,7 @@ async function run() {
   const only = (process.env.VISUAL_ONLY ?? '').split(',').map((l) => l.trim()).filter(Boolean);
   if (only.length) report.nativeFetch = { status: 'skipped-by-filter' };
   const nativeOnce = only.length ? true : await checkNativeFetchedOnce(report);
+  const gpuLossOk = only.length ? true : await checkGpuLossRecovery(report);
   for (const shot of SHOTS.filter((sh) => only.length === 0 || only.includes(sh.label))) {
     await captureShot(shot, report);
   }
@@ -969,6 +1050,7 @@ async function run() {
   report.passed =
     report.requiredPassed &&
     nativeOnce &&
+    gpuLossOk &&
     report.missingBaselines.length === 0 &&
     report.requiredDiffFailures.length === 0 &&
     report.requiredHardPageErrors.length === 0;
@@ -984,6 +1066,7 @@ async function run() {
   console.log(`Required with hard page errors: ${report.requiredHardPageErrors.join(', ') || 'none'}`);
   console.log(`Best-effort over threshold (informational): ${report.informationalDiffFailures.join(', ') || 'none'}`);
   console.log(`Native fetched once: ${report.nativeFetch.status}`);
+  console.log(`GPU loss recovery: ${gpuLossOk ? 'ok' : 'FAILED'} (${(report.gpuLoss ?? []).map((l) => `${l.leg}=${l.status}`).join(', ') || 'skipped by filter'})`);
   console.log(`Hard page errors: ${hard.length}`);
   console.log(`Soft F-8 errors: ${soft.length}`);
   console.log(

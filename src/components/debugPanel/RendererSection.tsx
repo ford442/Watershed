@@ -25,7 +25,6 @@ const RENDERER_API_REASON_LABELS: Record<RendererApiReason, string> = {
   'auto-previous-failure': 'auto: the previous boot failed — WebGL2 this time',
   'auto-device-lost': 'auto: WebGPU device lost earlier this session',
   'auto-capture': 'auto: capture run keeps the WebGL2 baselines',
-  'gate-closed': 'native WebGPU gate closed (residual GLSL host)',
 };
 
 export function RendererSection({
@@ -93,7 +92,7 @@ export function RendererSection({
       </div>
       <div style={{ color: '#888', fontSize: 10, marginBottom: 4 }}>
         URL: <code>?renderer=auto</code> (default), <code>?renderer=webgpu</code> or{' '}
-        <code>?renderer=webgl</code> (node materials only; GLSL is always WebGL2)
+        <code>?renderer=webgl</code> (the node renderer's WebGL2 backend)
       </div>
     </>
   );

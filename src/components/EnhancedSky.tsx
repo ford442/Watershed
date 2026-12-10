@@ -1,14 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Sky } from '@react-three/drei';
 import * as THREE from 'three';
 import { useBiomeId, useBiomeStore } from '../systems/biome/BiomeSystem';
 import { SUN_DISTANCE, useSunPosition } from '../systems/lighting/SunPositionSystem';
 import { getSkyClock } from '../systems/sky/skyClock';
 import { BiomePalettes } from '../configs/BiomePalettes';
 import { useGameStore } from '../systems/GameState';
-import type { BiomeId } from '../configs/biomes';
-import { resolveMaterialBackend, type MaterialBackend } from '../rendering/materialBackend';
 import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import {
   createCloudMaterial,
@@ -16,80 +13,10 @@ import {
   createSkyDomeMaterial,
   createStarMaterial,
 } from '../materials/sky/createSkyMaterials';
-import { materialUniformBag } from '../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../materials/materialUniformBag';
 import { sinHash } from '../math/hash';
 import { SKY_VARIANTS } from '../systems/journey/skyVariants';
 import { getEquippedCosmetic } from '../systems/journey/cosmeticsRuntime';
-
-interface SkyProfile {
-  turbidity: number;
-  rayleigh: number;
-  mieCoefficient: number;
-  mieDirectionalG: number;
-}
-
-const SKY_OVERRIDES: Partial<Record<BiomeId | 'pond' | 'slotCanyon', SkyProfile>> = {
-    alpineSpring: {
-        turbidity: 5.8,
-        rayleigh: 3.7,
-        mieCoefficient: 0.0035,
-        mieDirectionalG: 0.8,
-    },
-    canyonSummer: {
-        turbidity: 6.4,
-        rayleigh: 3.8,
-        mieCoefficient: 0.004,
-        mieDirectionalG: 0.82,
-    },
-    canyonAutumn: {
-        turbidity: 9.5,
-        rayleigh: 2.5,
-        mieCoefficient: 0.007,
-        mieDirectionalG: 0.86,
-    },
-    cavern: {
-        turbidity: 12.0,
-        rayleigh: 0.8,
-        mieCoefficient: 0.012,
-        mieDirectionalG: 0.9,
-    },
-    delta: {
-        turbidity: 7.2,
-        rayleigh: 3.3,
-        mieCoefficient: 0.005,
-        mieDirectionalG: 0.83,
-    },
-    midnightMist: {
-        turbidity: 11.0,
-        rayleigh: 1.2,
-        mieCoefficient: 0.01,
-        mieDirectionalG: 0.88,
-    },
-    pond: {
-        turbidity: 6.8,
-        rayleigh: 3.1,
-        mieCoefficient: 0.0048,
-        mieDirectionalG: 0.82,
-    },
-    slotCanyon: {
-        turbidity: 10.8,
-        rayleigh: 2.0,
-        mieCoefficient: 0.009,
-        mieDirectionalG: 0.88,
-    },
-    glacialMelt: {
-        turbidity: 4.2,
-        rayleigh: 4.8,
-        mieCoefficient: 0.0025,
-        mieDirectionalG: 0.76,
-    },
-    glacier: {
-        turbidity: 4.5,
-        rayleigh: 4.6,
-        mieCoefficient: 0.0028,
-        mieDirectionalG: 0.78,
-    },
-};
 
 interface StarFieldOptions {
   radiusMin: number;
@@ -100,7 +27,6 @@ interface StarFieldOptions {
 
 // Builds a star field as a particle layer (materials/particles.ts).
 const buildStarField = (
-    backend: MaterialBackend,
     count: number,
     { radiusMin, radiusMax, band = false, seedOffset = 0 }: StarFieldOptions,
 ) => {
@@ -156,7 +82,7 @@ const buildStarField = (
         speeds[i] = 0.6 + hash(i * 11.3 + 6.6) * 2.4;
     }
 
-    return createParticleGeometry(backend, {
+    return createParticleGeometry({
         position: new THREE.BufferAttribute(positions, 3),
         color: new THREE.BufferAttribute(colors, 3),
         aSize: new THREE.BufferAttribute(sizes, 1),
@@ -167,7 +93,7 @@ const buildStarField = (
 
 // --- Moon -------------------------------------------------------------------
 // A simple low-poly moon with a soft crater normal-bump and a phase
-// terminator (a darkened crescent edge) baked in via onBeforeCompile.
+// terminator (a darkened crescent edge) in the node material.
 const MOON_PHASE = 0.32; // 0 = new, 0.5 = full, 1 = new again (waxing gibbous)
 
 const buildMoonGeometry = () => {
@@ -184,13 +110,6 @@ const buildMoonGeometry = () => {
     }
     geo.computeVertexNormals();
     return geo;
-};
-
-const getSkyProfile = (biomeId: string, isSlotCanyon: boolean): SkyProfile => {
-    if (isSlotCanyon && SKY_OVERRIDES.slotCanyon) {
-        return SKY_OVERRIDES.slotCanyon;
-    }
-    return SKY_OVERRIDES[biomeId as keyof typeof SKY_OVERRIDES] || SKY_OVERRIDES.canyonSummer!;
 };
 
 // Sky-at-infinity distances from the camera (the old fixed sun / moon points sat this far from the origin).
@@ -229,7 +148,6 @@ export default function EnhancedSky() {
     const currentSegmentIndex = useGameStore((s) => s.currentSegmentIndex);
     const isSlotCanyon = currentSegmentIndex >= 20 && currentSegmentIndex <= 22;
     const weatherType = useGameStore((s) => s.weather.type);
-    const materialBackend = useMemo(() => resolveMaterialBackend().backend, []);
 
     const fogObjRef = useRef<THREE.Fog | null>(null);
     const cloudMatNearRef = useRef<THREE.Material | null>(null);
@@ -237,7 +155,6 @@ export default function EnhancedSky() {
     const starsMatRef = useRef<THREE.Material | null>(null);
     const milkyMatRef = useRef<THREE.Material | null>(null);
     const skyDomeMatRef = useRef<THREE.Material | null>(null);
-    const skyRef = useRef<React.ComponentRef<typeof Sky> | null>(null);
     /** Sun glow, stars, moon: things at infinity, carried with the camera. */
     const celestialRef = useRef<THREE.Group | null>(null);
     const moonGroupRef = useRef<THREE.Group | null>(null);
@@ -249,13 +166,8 @@ export default function EnhancedSky() {
         far: 220,
     });
 
-    const skyProfile = useMemo(
-        () => getSkyProfile(biomeId, isSlotCanyon),
-        [biomeId, isSlotCanyon]
-    );
-
     const cloudOpacity = isSlotCanyon ? 0.3 : biomeId === 'delta' ? 0.5 : 0.42;
-    // The sun at mount (the drei Sky's first uniform); every frame after comes from the sky clock.
+    // The sun glow's position at mount; every frame after comes from the sky clock.
     const initialSunPosition = useMemo((): [number, number, number] => {
         const { sun } = getSkyClock();
         return [sun.x * SUN_DISTANCE, sun.y * SUN_DISTANCE, sun.z * SUN_DISTANCE];
@@ -280,22 +192,22 @@ export default function EnhancedSky() {
     }, []);
 
     const starGeometry = useMemo(
-        () => buildStarField(materialBackend, 1100, { radiusMin: 150, radiusMax: 280, seedOffset: 0 }),
-        [materialBackend]
+        () => buildStarField(1100, { radiusMin: 150, radiusMax: 280, seedOffset: 0 }),
+        []
     );
     const milkyWayGeometry = useMemo(
-        () => buildStarField(materialBackend, 900, { radiusMin: 160, radiusMax: 260, band: true, seedOffset: 31.7 }),
-        [materialBackend]
+        () => buildStarField(900, { radiusMin: 160, radiusMax: 260, band: true, seedOffset: 31.7 }),
+        []
     );
     const moonGeometry = useMemo(() => buildMoonGeometry(), []);
 
     const moonMaterial = useMemo(
-        () => createMoonMaterial(materialBackend, MOON_PHASE),
-        [materialBackend],
+        () => createMoonMaterial(MOON_PHASE),
+        [],
     );
 
     const cloudMatNear = useMemo(() => {
-        const mat = createCloudMaterial(materialBackend, {
+        const mat = createCloudMaterial({
             opacity: 0.42,
             sunsetBlend: 0,
             overcastBlend: 0,
@@ -305,10 +217,10 @@ export default function EnhancedSky() {
         });
         cloudMatNearRef.current = mat;
         return mat;
-    }, [materialBackend]);
+    }, []);
 
     const cloudMatFar = useMemo(() => {
-        const mat = createCloudMaterial(materialBackend, {
+        const mat = createCloudMaterial({
             time: 23,
             opacity: 0.34,
             sunsetBlend: 0,
@@ -319,20 +231,20 @@ export default function EnhancedSky() {
         });
         cloudMatFarRef.current = mat;
         return mat;
-    }, [materialBackend]);
+    }, []);
 
     const starsMat = useMemo(() => {
-        const mat = createStarMaterial(materialBackend, { uOpacity: 0 });
+        const mat = createStarMaterial({ uOpacity: 0 });
         starsMatRef.current = mat;
         return mat;
-    }, [materialBackend]);
+    }, []);
 
     const milkyMat = useMemo(() => {
-        const mat = createStarMaterial(materialBackend, { uOpacity: 0 });
+        const mat = createStarMaterial({ uOpacity: 0 });
         milkyMatRef.current = mat;
         return mat;
-    }, [materialBackend]);
-    // Points on GLSL, instanced point sprites on TSL (materials/particles.ts).
+    }, []);
+    // Instanced point sprites (materials/particles.ts).
     const starsObject = useMemo(() => createParticleObject(starGeometry, starsMat), [starGeometry, starsMat]);
     const milkyWayObject = useMemo(
         () => createParticleObject(milkyWayGeometry, milkyMat),
@@ -340,7 +252,7 @@ export default function EnhancedSky() {
     );
 
     const skyDomeMat = useMemo(() => {
-        const mat = createSkyDomeMaterial(materialBackend, {
+        const mat = createSkyDomeMaterial({
             zenithColor: new THREE.Color('#4a7ab5'),
             horizonColor: new THREE.Color('#c8d8e8'),
             sunColor: new THREE.Color('#fff4d2'),
@@ -348,7 +260,7 @@ export default function EnhancedSky() {
         });
         skyDomeMatRef.current = mat;
         return mat;
-    }, [materialBackend]);
+    }, []);
 
 
     useEffect(() => {
@@ -406,14 +318,6 @@ export default function EnhancedSky() {
         }
 
         state.scene.userData['skyOwnsFog'] = true;
-
-        // Scattering sky: the clock's sun, hazier toward the horizon.
-        const skyUniforms = skyRef.current?.material.uniforms;
-        if (skyUniforms) {
-            skyUniforms['sunPosition']?.value.copy(sunDirection).multiplyScalar(SUN_DISTANCE);
-            if (skyUniforms['turbidity']) skyUniforms['turbidity'].value = skyProfile.turbidity * (1 + 0.35 * golden);
-            if (skyUniforms['rayleigh']) skyUniforms['rayleigh'].value = skyProfile.rayleigh * (1 + 0.4 * (1 - elevation01));
-        }
 
         // Sun glow, stars and the moon sit at infinity: they travel with the camera.
         celestialRef.current?.position.copy(state.camera.position);
@@ -477,22 +381,10 @@ export default function EnhancedSky() {
 
     return (
         <group>
-            {materialBackend === 'tsl' ? (
-                <mesh frustumCulled={false} renderOrder={-10}>
-                    <sphereGeometry args={[400, 24, 16]} />
-                    <primitive object={skyDomeMat} attach="material" />
-                </mesh>
-            ) : (
-                <Sky
-                    ref={skyRef}
-                    distance={450000}
-                    sunPosition={initialSunPosition}
-                    turbidity={skyProfile.turbidity}
-                    rayleigh={skyProfile.rayleigh}
-                    mieCoefficient={skyProfile.mieCoefficient}
-                    mieDirectionalG={skyProfile.mieDirectionalG}
-                />
-            )}
+            <mesh frustumCulled={false} renderOrder={-10}>
+                <sphereGeometry args={[400, 24, 16]} />
+                <primitive object={skyDomeMat} attach="material" />
+            </mesh>
 
             <group ref={celestialRef}>
                 <sprite ref={sunGlowRef} position={initialSunPosition} scale={[40, 40, 1]}>

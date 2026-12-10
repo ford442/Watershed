@@ -42,7 +42,7 @@ describe('probeWebGpuAdapter', () => {
 });
 
 describe('decideRendererApi', () => {
-  const base = { nativeAllowed: true, gpu: HARDWARE } as const;
+  const base = { gpu: HARDWARE } as const;
 
   it('goes native on auto with a hardware adapter', async () => {
     expect(await decideRendererApi({ ...base, preference: 'auto' })).toEqual({
@@ -66,15 +66,6 @@ describe('decideRendererApi', () => {
       api: 'webgl2',
       reason: 'query-webgpu-no-gpu',
     });
-  });
-
-  it('keeps every preference on WebGL2 while the native gate is closed', async () => {
-    for (const preference of ['auto', 'webgpu'] as const) {
-      expect(await decideRendererApi({ ...base, nativeAllowed: false, preference })).toEqual({
-        api: 'webgl2',
-        reason: 'gate-closed',
-      });
-    }
   });
 
   it.each(['no-frame', 'context-lost', 'device-lost', 'renderer-throw'] as const)(
@@ -106,7 +97,7 @@ describe('decideRendererApi', () => {
       [gpuWith({ info: { isFallbackAdapter: true } }), 'auto-fallback-adapter'],
     ];
     for (const [gpu, reason] of cases) {
-      expect(await decideRendererApi({ nativeAllowed: true, gpu, preference: 'auto' })).toEqual({
+      expect(await decideRendererApi({ gpu, preference: 'auto' })).toEqual({
         api: 'webgl2',
         reason,
       });

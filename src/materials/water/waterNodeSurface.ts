@@ -2,7 +2,6 @@
  * waterNodeSurface — the vertex-stage surface solve of the TSL water material
  * (WaterNodeMaterial split): displacement field, SWE sampler and window mask,
  * flow bias, and the varyings the fragment stage reads (#399 phase A).
- * Line-for-line ports of the GLSL in flowingWaterGlsl.ts.
  */
 
 import {
@@ -120,8 +119,7 @@ function buildSweSampler(u: WaterUniformNodes) {
     const gridSpan = sweGridSize.mul(sweCellSize);
     const local = worldXZ.sub(sweOrigin).div(gridSpan);
 
-    // GLSL early-returns outside [0,1]; here the same test becomes a 0/1 mask so
-    // the fragment stays branchless.
+    // Outside [0,1] the test becomes a 0/1 mask, so the fragment stays branchless.
     const inside = step(float(0), local.x)
       .mul(step(local.x, float(1)))
       .mul(step(float(0), local.y))
@@ -162,7 +160,7 @@ export function buildSweWindowMask(u: WaterUniformNodes) {
 }
 
 /**
- * Flow bias — the GLSL `USE_FLOWMAP` define as a build-time variant.
+ * Flow bias — a build-time variant keyed on whether a flow map was supplied.
  * Without a flow map both stages fall back to the same `vec2(sin(time*0.1), -1)`.
  */
 export function buildFlowBias(u: WaterUniformNodes, useFlowMap: boolean) {
@@ -183,7 +181,7 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
   const time = nd(u.time);
   const flowSpeed = nd(u.flowSpeed);
 
-  // GLSL takes displacement in LOCAL XZ and the SWE field in WORLD XZ, both from
+  // Displacement is taken in LOCAL XZ and the SWE field in WORLD XZ, both from
   // the undisplaced vertex — `positionGeometry`, not the already-assigned
   // `positionLocal`, so the sample sites cannot drift with the displacement.
   const localXZ = positionGeometry.xz;
@@ -202,7 +200,7 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
       .mul(analyticScale)
       .add(sweSample(worldXZVertex.add(offset)));
 
-  // --- surface normal from the displacement gradient (GLSL 4-sample cross) ---
+  // --- surface normal from the displacement gradient (4-sample cross) ---
   const h = float(0.08);
   const dCenter = sampleAt(vec2(0, 0));
   const dL = sampleAt(vec2(h.negate(), float(0)));
@@ -213,7 +211,7 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
   const tangentZ = normalize(vec3(float(0), dU.sub(dD), h.mul(2)));
   const surfaceNormal = normalize(cross(tangentZ, tangentX));
 
-  // vCurrent — swell magnitude, mirrors the GLSL vertex stage (local XZ).
+  // vCurrent — swell magnitude, in local XZ.
   const scale = float(WATER_SHADER.DISPLACEMENT_STRENGTH).mul(
     float(0.6).add(flowSpeed.mul(0.4)),
   );
@@ -229,7 +227,7 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
     vNormal: varying(surfaceNormal, 'vWaterNormal'),
     vWave: varying(clamp(dCenter.mul(2).add(0.5), float(0), float(1)), 'vWaterWave'),
     vCurrent: varying(current, 'vWaterCurrent'),
-    /** Undisplaced world position, exactly like the GLSL `vWorldPos`. */
+    /** Undisplaced world position, (`vWorldPos`). */
     vWorldPos: varying(worldPosVertex, 'vWaterWorldPos'),
     vViewDir: varying(normalize(cameraPosition.sub(worldPosVertex)), 'vWaterViewDir'),
   };

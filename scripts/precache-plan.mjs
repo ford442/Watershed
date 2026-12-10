@@ -45,7 +45,7 @@ export const PRECACHE_GLOBS = [
  *
  * The node renderer (`three.webgpu`, `*NodeMaterial(s)`, `nodePostPipeline`) and the
  * native-WebGPU chores left this list with #609: they are the default boot now, and
- * an offline first run that could not fetch them would fall back to GLSL.
+ * an offline first run that could not fetch them could not start a renderer.
  */
 export const PRECACHE_OPT_IN = [
   /^WgslSweSim-/, // ?swe=wgsl on native WebGPU

@@ -7,24 +7,15 @@ This guide provides recommendations to prevent the startup and rendering issues 
 
 ## 🎯 Golden Rules
 
-### 1. **Always Validate Shader Compilation**
-Every shader modification MUST be wrapped in try-catch:
+### 1. **Materials are NodeMaterials, built by their host**
+Every material is a TSL `NodeMaterial` created through a host under `src/materials/` (which calls `requireNodeMaterials()`). Never add a `ShaderMaterial` or patch a material with `onBeforeCompile`: `scripts/check-no-glsl.mjs` (part of `pnpm typecheck`) fails on both. A TSL build error propagates to the caller on purpose; read it rather than wrapping it in a fallback.
 
 ```javascript
-// ✅ GOOD
-material.onBeforeCompile = (shader) => {
-    try {
-        // Shader modifications here
-        material.userData.shader = shader;
-    } catch (error) {
-        console.error('[ComponentName] Shader error:', error);
-    }
-};
+// ✅ GOOD: a host returns a node material, or throws
+const material = createRiverSurfaceMaterial(source, options);
 
-// ❌ BAD
-material.onBeforeCompile = (shader) => {
-    // Modifications without error handling
-};
+// ❌ BAD: string-patched GLSL (fails `pnpm typecheck`)
+material.onBeforeCompile = (shader) => { /* ... */ };
 ```
 
 ### 2. **Validate Geometry Inputs**
@@ -63,7 +54,7 @@ Before committing changes, verify:
 - [ ] Canvas renders (not blank)
 - [ ] `pnpm build` succeeds
 - [ ] Dev server starts without warnings
-- [ ] All shaders compile successfully
+- [ ] All materials build (no node-material errors in the console)
 
 ---
 
@@ -82,17 +73,6 @@ const material = useMemo(() => {
         map: texture1,
         normalMap: texture2
     });
-    
-    // Only add shader if material created successfully
-    if (mat) {
-        mat.onBeforeCompile = (shader) => {
-            try {
-                // Safe modifications
-            } catch (e) {
-                console.error('Shader failed:', e);
-            }
-        };
-    }
     
     return mat;
 }, [texture1, texture2]);
@@ -157,26 +137,15 @@ const Component = ({ data, material, geometry }) => {
 
 **Symptoms:**
 - UI displays but no 3D scene
-- Console shows WebGL errors
-- "program not valid" warnings
+- Console shows renderer or node-material errors
+- A `RendererUnavailableError` on the error screen
 
 **Solution:**
 ```javascript
-// Check shader compilation in browser console
-// Look for THREE.WebGLProgram: Shader Error messages
-
-// Add debug logging to onBeforeCompile:
-mat.onBeforeCompile = (shader) => {
-    console.log('[Material] Compiling shader...');
-    try {
-        // modifications
-        console.log('[Material] Shader compiled successfully');
-    } catch (error) {
-        console.error('[Material] Compilation failed:', error);
-        // Log partial shader source
-        console.log('Vertex shader start:', shader.vertexShader.substring(0, 200));
-    }
-};
+// Read the first error in the browser console: a node-material build error
+// (TSL) names the node that failed, and a renderer boot failure is a
+// RendererUnavailableError (docs/reference/STARTUP_DIAGNOSTICS.md).
+// ?debug=1 shows which renderer was produced and why.
 ```
 
 ### Issue 2: NaN in Buffer Geometry
@@ -204,32 +173,14 @@ const calculateHeight = (distance) => {
 positions.setY(i, validateNumber(yHeight, 0));
 ```
 
-### Issue 3: Shader Injection Fails
+### Issue 3: A Material Host Throws
 
 **Symptoms:**
-- Original material renders instead of custom
-- Uniforms not updating
-- Visual effects missing
+- `A material host ran before loadNodeMaterials() resolved`
+- A scene object is missing or the Canvas shows the error boundary
 
 **Solution:**
-```javascript
-// Verify injection points exist
-shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <map_fragment>',
-    (match) => {
-        console.log('[Shader] Found injection point:', match);
-        return `
-            ${match}
-            // Your custom code
-        `;
-    }
-);
-
-// Check if replacement occurred
-if (!shader.fragmentShader.includes('Your custom code')) {
-    console.warn('[Shader] Injection point not found!');
-}
-```
+The renderer factory awaits `loadNodeMaterials()` before the scene builds, so a host only throws when something builds a material outside that order (a test that never loaded the node modules, or code that runs at import time). There is no fallback material: load the modules first (`await loadNodeMaterials()` in tests) or build the material inside the component.
 
 ---
 
@@ -273,12 +224,8 @@ describe('Material Creation', () => {
         expect(material).toBeNull();
     });
     
-    it('should validate shader compilation', () => {
-        const consoleSpy = jest.spyOn(console, 'error');
-        const material = createBrokenShaderMaterial();
-        expect(consoleSpy).toHaveBeenCalledWith(
-            expect.stringContaining('Shader')
-        );
+    it('should refuse to build before the node modules load', () => {
+        expect(() => createRiverSurfaceMaterial(source)).toThrow(/loadNodeMaterials/);
     });
 });
 ```
@@ -369,16 +316,14 @@ App.tsx
 
 Watch for these patterns that indicate problems:
 
-### 🚩 Shader Code Smells
+### 🚩 Material Code Smells
 ```javascript
-// BAD: No error handling
+// BAD: GLSL in a node-material codebase (fails `pnpm typecheck`)
+const mat = new THREE.ShaderMaterial({ /* ... */ });
 mat.onBeforeCompile = (shader) => { /* ... */ };
 
-// BAD: Complex nested string replacement
-shader.fragmentShader.replace().replace().replace();
-
-// BAD: No validation of injection success
-shader.vertexShader = shader.vertexShader.replace(...);
+// BAD: swallowing a TSL build error with a fallback material
+try { return createWaterMaterial(init); } catch { return new THREE.MeshBasicMaterial(); }
 ```
 
 ### 🚩 Geometry Code Smells
@@ -414,8 +359,7 @@ const material = useMemo(() => {
 
 ### Essential Three.js Docs
 - [BufferGeometry](https://threejs.org/docs/#api/en/core/BufferGeometry)
-- [Material onBeforeCompile](https://threejs.org/docs/#api/en/materials/Material.onBeforeCompile)
-- [Shader Chunks](https://github.com/mrdoob/three.js/tree/dev/src/renderers/shaders/ShaderChunk)
+- [Three.js Shading Language (TSL)](https://threejs.org/docs/TSL.html)
 
 ### React Three Fiber
 - [API Reference](https://docs.pmnd.rs/react-three-fiber/api/hooks)
@@ -430,12 +374,12 @@ const material = useMemo(() => {
 
 ## 🎓 Key Learnings
 
-### 1. Shader Compilation is Fragile
-Custom shaders can break with Three.js updates. Always:
-- Wrap in try-catch
-- Log compilation status
-- Have fallback materials
-- Test in multiple browsers
+### 1. Node Graphs Track the Three.js Version
+TSL and the node renderer move with every three release. Always:
+- Pin the version you tested against in the comment next to the call (`r185`)
+- Cover the three.js statement you rely on with a test (`stageHooks.test.ts`, `nodeLibraryBridge.test.ts`)
+- Let build errors propagate; do not hide them behind fallbacks
+- Test on both graphics APIs (native WebGPU and `?renderer=webgl`)
 
 ### 2. Geometry Requires Validation
 Buffer geometries will crash if given NaN values. Always:
@@ -471,17 +415,17 @@ Frame-hot hosts and registry load validation are the highest-priority typed surf
 ## 🔄 Update Procedures
 
 ### When Updating Three.js
-1. Check shader compatibility
-2. Test all materials
+1. Re-run the tests that pin three.js bundle statements (`stageHooks`, `nodeLibraryBridge`, `sharedInstancePrograms`)
+2. Test all materials on both graphics APIs
 3. Verify buffer attribute API
-4. Check shader chunk changes
-5. Update error handling if needed
+4. Check the node-class names the post pipeline imports
+5. Update the version comments
 
 ### When Adding New Effects
 1. Start with basic material
-2. Add shader incrementally
+2. Add node-graph stages incrementally
 3. Test after each addition
-4. Add error logging
+4. Keep build errors visible
 5. Document expected behavior
 
 ### When Refactoring

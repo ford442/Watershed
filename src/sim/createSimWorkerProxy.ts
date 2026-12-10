@@ -20,7 +20,6 @@ import type { HeightfieldSummary } from '../rendering/gpuChores/heightfieldSumma
 import type { SegmentMeshSpec } from '../terrain/segmentMeshBuild';
 import type {
   SimForceResult,
-  SimParticleResult,
   SimTileResult,
   SimWorkerCommand,
   SimWorkerLike,
@@ -34,18 +33,15 @@ const HANDSHAKE_SLACK_MS = 2000;
 
 type FrameListener = (frame: SimFrame) => void;
 type ForceListener = (result: SimForceResult) => void;
-type ParticleListener = (result: SimParticleResult) => void;
 
 export class SimWorkerProxy {
   private readonly worker: SimWorkerLike;
   private readonly frameListeners = new Map<number, FrameListener>();
   private readonly fatalListeners = new Set<(error: string) => void>();
   private forceListener: ForceListener | null = null;
-  private readonly particleListeners = new Map<number, ParticleListener>();
   private readonly choreRequests = new Map<number, (summary: HeightfieldSummary | null) => void>();
   private readonly tileRequests = new Map<number, (result: SimTileResult | null) => void>();
   private nextGrid = 1;
-  private nextPool = 1;
   private nextForceSeq = 1;
   private nextChoreSeq = 1;
   private nextTileSeq = 1;
@@ -75,12 +71,6 @@ export class SimWorkerProxy {
       case 'FORCES': {
         const { type: _type, ...result } = response;
         this.forceListener?.(result);
-        return;
-      }
-      case 'PARTICLES': {
-        // Unowned (a disposed system's last step): the buffer is simply dropped.
-        const { type: _type, ...result } = response;
-        this.particleListeners.get(result.poolId)?.(result);
         return;
       }
       case 'CHORES': {
@@ -212,18 +202,6 @@ export class SimWorkerProxy {
     };
   }
 
-  allocatePoolId(): number {
-    return this.nextPool++;
-  }
-
-  /** The one consumer of pool `poolId`'s PARTICLES results (simParticles.ts). */
-  onParticles(poolId: number, listener: ParticleListener): () => void {
-    this.particleListeners.set(poolId, listener);
-    return () => {
-      if (this.particleListeners.get(poolId) === listener) this.particleListeners.delete(poolId);
-    };
-  }
-
   /**
    * The heightfield chore summary of grid `gridId`'s live field, computed on
    * the worker's module. Resolves null when that grid is not live or the
@@ -285,7 +263,6 @@ export class SimWorkerProxy {
     this.frameListeners.clear();
     this.fatalListeners.clear();
     this.forceListener = null;
-    this.particleListeners.clear();
     this.settlePending();
     this.untrace();
     this.worker.terminate?.();

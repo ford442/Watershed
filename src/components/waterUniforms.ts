@@ -1,16 +1,13 @@
-// Per-frame water uniform updates shared by GLSL and TSL backends.
+// Per-frame water uniform updates for the TSL water material.
 
 import * as THREE from 'three';
 import { getSWEHeightFieldSnapshot } from '../systems/water/SWEHeightField';
 import { useWaterReflectionStore } from '../systems/water/waterReflectionStore';
-import { updateRendererDiagnostics } from '../rendering/rendererState';
 import { useGameStore } from '../systems/GameState';
-import type { MaterialBackend } from '../rendering/materialBackend';
 
 /**
- * Either backend's water material, seen through the shared uniform contract.
- * The TSL material is a NodeMaterial, so this is deliberately widened from
- * ShaderMaterial to Material — everything below only touches `uniforms`/`userData`.
+ * The water material seen through its uniform contract — everything below only
+ * touches `uniforms`/`userData`.
  */
 export type WaterMaterial = THREE.Material & {
   uniforms: Record<string, THREE.IUniform>;
@@ -27,8 +24,6 @@ export type WaterMaterial = THREE.Material & {
 };
 
 let blackReflectionFallback: THREE.DataTexture | null = null;
-let warnedInvalidWaterShader = false;
-let warnedWaterShaderCompile = false;
 
 export function getBlackReflectionFallback(): THREE.DataTexture {
   if (!blackReflectionFallback) {
@@ -37,59 +32,6 @@ export function getBlackReflectionFallback(): THREE.DataTexture {
     blackReflectionFallback.needsUpdate = true;
   }
   return blackReflectionFallback;
-}
-
-export function isWaterShaderMaterial(
-  mat: WaterMaterial | THREE.MeshBasicMaterial | null,
-): mat is WaterMaterial {
-  return !!mat && 'uniforms' in mat;
-}
-
-/** Publish which water backend built so DebugPanel can show it. */
-export function publishWaterMaterialBackend(backend: MaterialBackend, fallbackReason?: string): void {
-  updateRendererDiagnostics({ materialBackend: backend });
-  if (fallbackReason) {
-    console.warn('[FlowingWater] TSL water material unavailable:', fallbackReason);
-  }
-}
-
-export function isUsableFragmentShader(source: string | null | undefined): boolean {
-  if (typeof source !== 'string' || source.trim().length === 0) {
-    return false;
-  }
-  return source.includes('void main') && source.includes('gl_FragColor');
-}
-
-export function resolveWaterFragmentShader(
-  dynamicShaderCode: string | null,
-  builtinFragmentShader: string,
-): string {
-  const candidateShader = dynamicShaderCode || builtinFragmentShader;
-  if (isUsableFragmentShader(candidateShader)) {
-    return candidateShader;
-  }
-  if (!warnedInvalidWaterShader) {
-    warnedInvalidWaterShader = true;
-    console.warn('[FlowingWater] Invalid fragment shader, using built-in fallback');
-  }
-  return builtinFragmentShader;
-}
-
-export function createWaterBasicFallback(color: THREE.ColorRepresentation): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({
-    color: new THREE.Color(color),
-    transparent: true,
-    opacity: 0.8,
-    side: THREE.DoubleSide,
-  });
-}
-
-export function warnWaterShaderCompileOnce(error: unknown): void {
-  if (!warnedWaterShaderCompile) {
-    warnedWaterShaderCompile = true;
-    const message = error instanceof Error ? error.message : String(error);
-    console.warn('[FlowingWater] Shader compile failed, using basic material:', message);
-  }
 }
 
 export interface FlowingWaterUniformFrameInput {
@@ -115,12 +57,12 @@ export interface FlowingWaterUniformFrameInput {
   vortexIntensity: number;
 }
 
-/** Write all frame-driven water uniforms. No-op for MeshBasicMaterial fallbacks. */
+/** Write all frame-driven water uniforms. No-op without a material. */
 export function updateFlowingWaterUniforms(
-  mat: WaterMaterial | THREE.MeshBasicMaterial | null,
+  mat: WaterMaterial | null,
   input: FlowingWaterUniformFrameInput,
 ): void {
-  if (!isWaterShaderMaterial(mat) || !mat.uniforms?.['time']) return;
+  if (!mat?.uniforms?.['time']) return;
 
   const {
     elapsedTime,
@@ -164,9 +106,8 @@ export function updateFlowingWaterUniforms(
   if (mat.uniforms['slushiness']) {
     mat.uniforms['slushiness'].value = slushiness;
   }
-  // Texture uniforms never go null: on `?material=tsl` they are TextureNodes,
-  // which throw at compile without a texture (a GLSL sampler tolerated it).
-  // Black is what an unbound GLSL sampler read anyway.
+  // Texture uniforms never go null: they are TextureNodes, which throw at
+  // compile without a texture. Black reads as "nothing bound".
   if (mat.uniforms['flowMap']) {
     mat.uniforms['flowMap'].value = flowMap || getBlackReflectionFallback();
   }

@@ -60,4 +60,4 @@ IndexedDB store and installable offline shell (#597 E), the headless raft and ru
 | `noImplicitOverride`, `noPropertyAccessFromIndexSignature` | global, `tsconfig.json` | — |
 | Module size | no `src` module over 550 lines (tests excluded) | `scripts/check-systems-layout.mjs` |
 | Native build tree / compile DB | `pnpm typecheck:native`: no `emscripten/build*` older than the emcc pin; DB flags match `CMakeLists.txt` | [`WASM.md`](../../WASM.md) |
-| GLSL vs TSL per-host mismatch | `maxMismatch` per scene in `src/debug/hostParity.ts` (lower only) | [`RENDERER.md`](./RENDERER.md#per-host-parity-555-a2) |
+| No GLSL materials | `scripts/check-no-glsl.mjs` in `pnpm typecheck`: no `ShaderMaterial` / `onBeforeCompile` in non-test `src/`, empty `ALLOWED` | [`RENDERER.md`](./RENDERER.md#materials-256-path-a) |

@@ -41,8 +41,7 @@ export type RendererApiReason =
   | 'auto-probe-timeout'
   | 'auto-previous-failure'
   | 'auto-device-lost'
-  | 'auto-capture'
-  | 'gate-closed';
+  | 'auto-capture';
 
 export interface RendererApiDecision {
   api: RendererApi;
@@ -116,8 +115,6 @@ export function resetSessionRendererApi(): void {
 
 export interface RendererApiInput {
   preference: RendererPreference;
-  /** Native WebGPU allowed at all (`nativeWebgpuGate.ts`). */
-  nativeAllowed: boolean;
   /** How the previous boot of this tab failed, or null. */
   previousFailure?: BootFailureReason | null;
   /** `?screenshot=1` / `?capture=1`. */
@@ -132,7 +129,6 @@ export interface RendererApiInput {
 export async function decideRendererApi(input: RendererApiInput): Promise<RendererApiDecision> {
   const gpu = input.gpu !== undefined ? input.gpu : navigatorGpu();
   if (input.preference === 'webgl') return { api: 'webgl2', reason: 'query-webgl' };
-  if (!input.nativeAllowed) return { api: 'webgl2', reason: 'gate-closed' };
   if (input.preference === 'webgpu') {
     return gpu
       ? { api: 'webgpu', reason: 'query-webgpu' }

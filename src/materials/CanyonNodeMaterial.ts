@@ -1,9 +1,10 @@
 /**
- * LIVE under the `?material=tsl` backend (#256 path A) — no longer dormant.
+ * The slot-canyon wall node material (#256 path A): 5-layer geological strata,
+ * weathering streaks, moss, high-water staining and parallax on a
+ * MeshBasicNodeMaterial, with biome-aware colour adaptation.
  *
- * Reached through the material hosts (src/materials/{river,canyon}/…), which are
- * what the scene calls; nothing constructs this directly. The default `glsl`
- * backend never loads this module. See docs/reference/RENDERER_CONTRACT.md.
+ * Reached through the material host (src/materials/canyon/createCanyonSurfaceMaterial.ts),
+ * which is what the scene calls; nothing constructs this directly.
  */
 
 import * as THREE from 'three';
@@ -107,7 +108,7 @@ const mod289v2 = (x: Vec2Node) => x.sub(floor(x.mul(1 / 289)).mul(289));
 const mod289v3 = (x: Vec3Node) => x.sub(floor(x.mul(1 / 289)).mul(289));
 const permute = (x: Vec3Node) => mod289v3(x.mul(34).add(1).mul(x));
 
-/** CanyonMaterial's vertex `snoise`: 2D simplex noise (Ashima / McEwan), line for line. */
+/** The vertex `snoise`: 2D simplex noise (Ashima / McEwan). */
 const snoise = Fn(([v]: [Vec2Node]) => {
   const C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
   const i0 = floor(v.add(dot(v, C.yy)));
@@ -149,7 +150,7 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
     soilColor,
   } = uniforms;
 
-  // The GLSL vertex stage, varying for varying: world position, the VIEW-space
+  // The varyings: world position, the VIEW-space
   // normal (normalMatrix * normal, normalised per vertex, not per fragment), the
   // view direction normalised per vertex, and the wall height with its simplex
   // surface noise.
@@ -243,7 +244,7 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
   const weatheringStreaks = streaks.mul(streakBand).mul(weatheringIntensity);
   color = mix(color, color.mul(0.7), weatheringStreaks);
 
-  // seepStreaks: single-octave value noise, as the GLSL `noise`.
+  // seepStreaks: single-octave value noise.
   const crackSeed = valueNoise(vec2(worldPos.x.mul(0.08).add(worldPos.z.mul(0.04)), worldPos.z.mul(0.09)));
   const anchor = smoothstep(float(0.62), float(0.92), crackSeed);
   const verticalRun = smoothstep(float(0.2), float(0.95), float(1).sub(h));
@@ -266,7 +267,7 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
   const detailNoise = fbm4(sampleUv.mul(8)).mul(0.1).sub(0.05);
   color = color.add(detailNoise);
 
-  // GLSL: the view-space vNormal against the world-space view direction, as written.
+  // The view-space normal against the world-space view direction, as written.
   const rim = float(1).sub(dot(vNormal, normalize(vViewDir)));
   const rimFactor = smoothstep(float(0.4), float(0.8), rim);
   const rimColor = vec3(0.3, 0.25, 0.2).mul(rimFactor).mul(0.3);
@@ -280,6 +281,7 @@ function buildCanyonColorNode(uniforms: CanyonUniformRefs) {
   return color;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createCanyonNodeMaterial(options: CanyonMaterialOptions = {}): MeshBasicNodeMaterial {
   const {
     biome = 'canyonSummer',
@@ -311,8 +313,7 @@ export function createCanyonNodeMaterial(options: CanyonMaterialOptions = {}): M
     soilColor: uniform(new THREE.Color(biomeAdapt.soilColor)),
   };
 
-  // The GLSL canyon (CanyonMaterial.ts) is a ShaderMaterial, which never fogs;
-  // node materials do by default (#594 B.2).
+  // The canyon wall never fogs (node materials do by default, #594 B.2).
   const material = new MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
   material.lights = false;
   material.colorNode = buildCanyonColorNode(uniforms);
@@ -321,6 +322,7 @@ export function createCanyonNodeMaterial(options: CanyonMaterialOptions = {}): M
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function updateCanyonNodeMaterial(
   material: MeshBasicNodeMaterial,
   deltaTime: { flowSpeed?: number; mossCoverage?: number; highWaterMark?: number; highWaterIntensity?: number } | number,

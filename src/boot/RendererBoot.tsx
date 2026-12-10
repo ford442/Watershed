@@ -6,7 +6,7 @@ import React from 'react';
 import { Canvas } from '@react-three/fiber';
 import BootHealthSentinel from '../rendering/BootHealthSentinel';
 import { canvasDprRange, shadowModeToCanvasProp } from '../rendering/deriveRendererContextOptions';
-import { createGameRenderer, MaterialBackendFallbackError } from '../rendering/createRenderer';
+import { createGameRenderer } from '../rendering/createRenderer';
 import { isVisualCaptureMode } from '../rendering/rendererConfig';
 import { recordBootFailure } from '../rendering/bootCrashGuard';
 import RendererQualitySync from '../rendering/RendererQualitySync';
@@ -24,7 +24,7 @@ interface RendererBootProps {
 }
 
 export function RendererBoot({ boot, onCreated, idle = false, children }: RendererBootProps) {
-  const { contextOptions, rendererPreference, materialBackend } = boot;
+  const { contextOptions, rendererPreference } = boot;
   return (
     <Canvas
       key={boot.canvasKey}
@@ -45,19 +45,11 @@ export function RendererBoot({ boot, onCreated, idle = false, children }: Render
               antialias: contextOptions.antialias,
               powerPreference: contextOptions.powerPreference,
               contextOptions,
-              materialBackend,
               previousBootFailure: boot.previousFailure?.reason ?? null,
               captureMode: isVisualCaptureMode(),
             }
           );
         } catch (error) {
-          // Not a GPU failure: TSL hosts were built before the node renderer
-          // gave up. The session is pinned to glsl; changing the backend
-          // changes the Canvas key, so the remount comes up GLSL end to end.
-          if (error instanceof MaterialBackendFallbackError) {
-            boot.setMaterialBackend('glsl');
-            throw error;
-          }
           recordBootFailure('renderer-throw');
           throw error;
         }

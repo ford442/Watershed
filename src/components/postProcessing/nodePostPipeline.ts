@@ -1,21 +1,22 @@
 /**
- * nodePostPipeline — the TSL twin of the JSM post stack (epic #434 B2).
- *
- * Three's node `RenderPipeline` (r183's name for `PostProcessing`) driving the
- * same pass set `PostProcessingPipeline` builds on the GLSL path:
+ * nodePostPipeline — the post stack (epic #434 B2): three's node `RenderPipeline`
+ * (three 0.185's name for `PostProcessing`) driving one TSL graph:
  *
  *   scene → GTAO (+ denoise) → god rays (additive) → bloom (additive) → hue/saturation
  *         → chromatic aberration → vignette → waterfall rainbow
- *         → output transform → SMAA (when the AA tier asks for it)
+ *         → output transform → SMAA (when the AA tier is `smaa`)
  *
- * Only ever constructed for a node renderer (`?material=tsl`); the GLSL path
- * runs three's `renderer.setEffects` chain. Never both in one session — the host picks one.
+ * Cheap effects are always in the graph and go inert via their uniforms. The
+ * expensive ones — GTAO, bloom, the god-ray march, and the chromatic-aberration
+ * render-to-texture — are *structural*: `setStructure` rebuilds the output node
+ * when the quality preset toggles them, so Low never pays for passes it has
+ * switched off.
  *
- * Cheap effects are always in the graph and go inert via their uniforms (the
- * JSM path's `pass.enabled`). The expensive ones — GTAO, bloom, the god-ray
- * march, and the chromatic-aberration render-to-texture — are *structural*:
- * `setStructure` rebuilds the output node when the quality preset toggles
- * them, so Low never pays for passes it has switched off.
+ * Anti-aliasing is one mapping, the same on native WebGPU and its WebGL2 backend
+ * (`PostAaTier`, `aaSceneSamples`): `msaa4` renders the scene pass into a 4-sample
+ * target, `smaa` runs SMAA after the output transform, `none` neither. The sample
+ * count belongs to the scene pass's render target, so it is fixed per pipeline;
+ * the driver builds a new pipeline when the tier crosses it.
  *
  * `three/webgpu` is ~800 kB, so this module is only reached through
  * `loadNodePost()` (see nodePostLoader.ts), which the node renderer awaits.
@@ -52,13 +53,11 @@ import {
   vec4,
 } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
-import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
-import { denoise } from 'three/examples/jsm/tsl/display/DenoiseNode.js';
 import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
-import type { PostFrameParams } from './postFrameParams';
+import { aaSceneSamples, type PostAaTier, type PostFrameParams } from './postFrameParams';
+import { aoFromDepth, asVec4, denoiseFromDepth } from './postNodes';
 import type { FloatNode, Vec2Node, Vec4Node } from '../../materials/tsl/nodeTypes';
 import { renderScaleViewport } from '../../rendering/renderScaleViewport';
-
 
 /** Which expensive passes are in the graph. Changing it rebuilds the output node. */
 export interface NodePostStructure {
@@ -66,17 +65,25 @@ export interface NodePostStructure {
   ssao: boolean;
   godRays: boolean;
   chromatic: boolean;
-  /** In-chain AA. `msaa4` is not offered here — see `PostAaTier`. */
-  aa: 'none' | 'smaa';
+  /** Anti-aliasing tier; `msaa4` is the scene pass's sample count, so it is fixed per pipeline. */
+  aa: PostAaTier;
 }
 
+const AA_KEY: Record<PostAaTier, string> = { none: '-', smaa: 'S', msaa4: 'M' };
+
 export function nodePostStructureKey(s: NodePostStructure): string {
-  return `${+s.bloom}${+s.ssao}${+s.godRays}${+s.chromatic}${s.aa === 'smaa' ? 'S' : '-'}`;
+  return `${+s.bloom}${+s.ssao}${+s.godRays}${+s.chromatic}${AA_KEY[s.aa]}`;
 }
 
 export interface NodePostPipeline {
   readonly pipeline: RenderPipeline;
-  /** Rebuild the output node if the structure changed. Returns true when it did. */
+  /** Samples of the scene pass's render target (`aaSceneSamples` of the tier it was built with). */
+  readonly samples: number;
+  /**
+   * Rebuild the output node if the structure changed. Returns true when it did.
+   * Throws when `structure.aa` would change the scene pass's sample count: that
+   * needs a new pipeline.
+   */
   setStructure(structure: NodePostStructure): boolean;
   /** Push one frame's parameters into the graph's uniforms. */
   update(params: PostFrameParams): void;
@@ -85,11 +92,7 @@ export interface NodePostPipeline {
   dispose(): void;
 }
 
-interface Disposable {
-  dispose(): void;
-}
-
-/** GTAO runs at half resolution — the JSM SSAOPass's cost class, not full-res. */
+/** GTAO runs at half resolution, not full-res. */
 const AO_RESOLUTION_SCALE = 0.5;
 /** View distance (m) over which AO fades to none. */
 const AO_FADE_START = 40;
@@ -97,7 +100,7 @@ const AO_FADE_END = 80;
 /**
  * UnrealBloomPass's composite multiplies by 3.0 "for backwards compatibility
  * with previous alpha-based intensity"; BloomNode's doesn't. `PostFrameParams`
- * strengths were tuned on the JSM pass, so scale here to get the same glow
+ * strengths were tuned on UnrealBloomPass, so scale here to get the same glow
  * (the post parity gate measured a 14% luma gap without it — #466 Phase A).
  */
 export const UNREAL_BLOOM_STRENGTH_SCALE = 3;
@@ -112,6 +115,7 @@ export function createNodePostPipeline(
   initial: NodePostStructure,
 ): NodePostPipeline {
   const pipeline = new RenderPipeline(renderer);
+  const samples = aaSceneSamples(initial.aa);
 
   // ── Uniforms (one set, shared across structure rebuilds) ─────────────────
   const u = {
@@ -146,10 +150,12 @@ export function createNodePostPipeline(
     ssaoEnabled: uniform(1),
   };
 
-  // The scene pass is structure-independent: build it once. Single-sampled,
-  // like the JSM composer's targets: GTAO and the god-ray march sample its
-  // depth, and a multisampled depth texture cannot be sampled on native WebGPU.
-  const scenePass = pass(scene, camera, { samples: 0 });
+  // The scene pass is structure-independent: build it once. Its target is
+  // multisampled for the `msaa4` tier only. GTAO and the god-ray march read its
+  // depth either way: the WebGL2 backend resolves the depth renderbuffer into the
+  // depth texture, and native WebGPU samples the multisampled depth texture
+  // through `textureLoad` (sample 0) — see `aaSceneSamples`.
+  const scenePass = pass(scene, camera, { samples });
   const sceneColorTexture = scenePass.getTextureNode('output');
   const sceneDepthTexture = scenePass.getTextureNode('depth');
   let renderScale = 1;
@@ -175,7 +181,7 @@ export function createNodePostPipeline(
   };
   setSceneViewport(renderScale);
 
-  // ── God rays — port of GOD_RAYS_FRAGMENT_SHADER (VolumetricGodRays.tsx) ──
+  // ── God rays: radial march toward the sun, gated by depth edges and mist noise ──
   // Control flow stays uniform (loop bound + break come from uniforms; the
   // off-screen early-out is a mask, not a break) so WGSL accepts the texture
   // samples inside the loop.
@@ -238,15 +244,15 @@ export function createNodePostPipeline(
 
       const lit = clamp(illumination.mul(u.exposure.div(samplesF)), 0.0, 1.0);
       const sunFade = smoothstep(1.0, 0.15, dist);
-      // The JSM pass blends `vec4(rayColor, a)` additively (src + dst), so the
-      // composite contribution is rayColor itself.
+      // The rays blend additively (src + dst), so the composite
+      // contribution is rayColor itself.
       result.assign(u.sunColor.mul(lit).mul(u.godRaysIntensity).mul(sunFade).mul(step(0.0005, dist)));
     });
     return result;
   });
 
   // ── Per-pixel grading (always in the graph; inert at neutral uniforms) ────
-  // HueSaturationShader with hue = 0 (the only value the stack uses).
+  // Hue / saturation with hue = 0 (the only value the stack uses).
   const hueSaturation = Fn(([color]: [Vec4Node]) => {
     const rgb = color.rgb.toVar();
     const average = rgb.r.add(rgb.g).add(rgb.b).div(3.0);
@@ -259,7 +265,7 @@ export function createNodePostPipeline(
     return vec4(rgb, color.a);
   });
 
-  // CHROMATIC_ABERRATION_SHADER: radial RGB split, strongest at the centre.
+  // Chromatic aberration: radial RGB split, strongest at the centre.
   const chromatic = Fn(([tex]: [ReturnType<typeof convertToTexture>]) => {
     const uv = screenUV;
     const delta = uv.sub(u.chromaticCenter);
@@ -272,14 +278,14 @@ export function createNodePostPipeline(
     return vec4(r, g, b, 1.0);
   });
 
-  // VignetteShader.
+  // Vignette.
   const vignette = Fn(([color]: [Vec4Node]) => {
     const v = screenUV.sub(0.5).mul(u.vignetteOffset);
     const graded = mix(color.rgb, vec3(float(1.0).sub(u.vignetteDarkness)), dot(v, v));
     return vec4(mix(color.rgb, graded, u.vignetteEnabled), color.a);
   });
 
-  // RAINBOW_SHADER: waterfall-mist prismatic arc.
+  // Waterfall-mist prismatic arc.
   const hue2rgb = Fn(([hIn]: [FloatNode]) => {
     const h = fract(hIn);
     const r = abs(h.mul(6.0).sub(3.0)).sub(1.0);
@@ -290,7 +296,7 @@ export function createNodePostPipeline(
   const rainbow = Fn(([color]: [Vec4Node]) => {
     const out = vec4(color).toVar();
     If(u.rainbowIntensity.greaterThanEqual(0.005), () => {
-      // RAINBOW_SHADER works in bottom-left vUv; screenUV is top-left.
+      // The arc is authored in bottom-left UV; screenUV is top-left.
       const uv = vec2(screenUV.x, float(1.0).sub(screenUV.y));
       const delta = uv.sub(vec2(0.5, 0.52)).mul(vec2(u.aspectRatio, 1.0));
       const dist = length(delta);
@@ -308,7 +314,7 @@ export function createNodePostPipeline(
   });
 
   // ── Structure ────────────────────────────────────────────────────────────
-  let owned: Disposable[] = [];
+  let owned: Node[] = [];
   let structureKey = '';
 
   const build = (s: NodePostStructure) => {
@@ -317,20 +323,17 @@ export function createNodePostPipeline(
 
     let color: Vec4Node = sceneColorTexture.sample(
       clamp(screenUV.mul(u.renderScale), u.depthTexel.mul(0.5), u.depthUvMax),
-    ) as Vec4Node;
+    );
 
     if (s.ssao) {
       // Normals are reconstructed from depth (no MRT), so every scene material
       // — including the project's custom node materials — works unchanged.
-      // GTAONode / DenoiseNode accept a null normal node (reconstruct from depth);
-      // their declared signatures don't, hence the casts.
-      const aoPass = ao(sceneDepthTexture, null as unknown as Node, camera);
+      const aoPass = aoFromDepth(sceneDepthTexture, camera);
       aoPass.resolutionScale = AO_RESOLUTION_SCALE;
-      owned.push(aoPass as unknown as Disposable);
-      // Raw GTAO carries its per-pixel noise pattern; the JSM SSAOPass blurs
-      // its output too.
-      const aoDenoised = denoise(aoPass.getTextureNode(), sceneDepthTexture, null as unknown as Node, camera);
-      owned.push(aoDenoised as unknown as Disposable);
+      owned.push(aoPass);
+      // Raw GTAO carries its per-pixel noise pattern, so blur it.
+      const aoDenoised = asVec4(denoiseFromDepth(aoPass.getTextureNode(), sceneDepthTexture, camera));
+      owned.push(aoDenoised);
       // Depth-reconstructed normals fall apart at range — the sky dome and
       // far walls band into stripes, and GTAO leaves far-plane pixels
       // unwritten — so AO fades out with view distance. It is for contact
@@ -339,7 +342,7 @@ export function createNodePostPipeline(
       const fade = smoothstep(AO_FADE_START, AO_FADE_END, viewDistance);
       const occlusion = mix(
         float(1),
-        mix((aoDenoised as unknown as Vec4Node).r, float(1), fade),
+        mix(aoDenoised.r, float(1), fade),
         u.ssaoEnabled,
       );
       color = vec4(color.rgb.mul(occlusion), color.a);
@@ -353,7 +356,7 @@ export function createNodePostPipeline(
       // BloomNode adopts node arguments as-is, so the long-lived uniforms keep
       // their per-frame writes across structure rebuilds.
       const bloomPass = bloom(color, u.bloomStrength, u.bloomRadius, u.bloomThreshold);
-      owned.push(bloomPass as unknown as Disposable);
+      owned.push(bloomPass);
       color = vec4(color.rgb.add(bloomPass.rgb), color.a);
     }
 
@@ -372,9 +375,9 @@ export function createNodePostPipeline(
       // inside the graph (renderOutput reads the renderer's tone mapping and
       // colour space) and the pipeline's own one is switched off — still
       // exactly one tone-map and one sRGB encode per frame.
-      const aaPass = smaa(renderOutput(color));
-      owned.push(aaPass as unknown as Disposable);
-      color = aaPass as unknown as Vec4Node;
+      const aaPass = asVec4(smaa(renderOutput(color)));
+      owned.push(aaPass);
+      color = aaPass;
       pipeline.outputColorTransform = false;
     } else {
       pipeline.outputColorTransform = true;
@@ -385,6 +388,9 @@ export function createNodePostPipeline(
   };
 
   const setStructure = (s: NodePostStructure) => {
+    if (aaSceneSamples(s.aa) !== samples) {
+      throw new Error(`[Post] AA tier ${s.aa} needs a new pipeline: the scene pass has ${samples} samples.`);
+    }
     const key = nodePostStructureKey(s);
     if (key === structureKey) return false;
     structureKey = key;
@@ -396,6 +402,7 @@ export function createNodePostPipeline(
 
   return {
     pipeline,
+    samples,
     setStructure,
     update(params) {
       u.bloomStrength.value = params.bloom.strength * UNREAL_BLOOM_STRENGTH_SCALE;

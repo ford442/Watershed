@@ -20,7 +20,6 @@ import {
 } from './PersistenceSystem';
 import { rehydrateSettings, useSettingsStore } from '../settings/useSettingsStore';
 import { listUserLevels } from '../map/userLevelStore';
-import { readStoredMaterialBackend } from '../../rendering/materialBackend';
 import { parseRendererPreference } from '../../rendering/rendererConfig';
 import { readSafeGraphicsAck } from '../../components/SafeGraphicsBadge';
 import { useDebugStages } from '../../debug/debugStages';
@@ -50,7 +49,6 @@ function seedOldProfile(): void {
     STORE_KEYS.userLevels,
     JSON.stringify([{ id: 'my-river', savedAt: 1, level: glacialLevel }]),
   );
-  ls.setItem(STORE_KEYS.materialBackend, 'tsl');
   ls.setItem(STORE_KEYS.rendererPreference, 'webgpu');
   ls.setItem(STORE_KEYS.safeGraphicsAck, '1');
   ls.setItem(STORE_KEYS.debugStages, JSON.stringify({ audio: false }));
@@ -76,7 +74,7 @@ describe('an old localStorage profile after the move to IndexedDB', () => {
     seedOldProfile();
     const report = await bootStore();
     expect(report.mode).toBe('indexeddb');
-    expect(report.migrated).toHaveLength(7);
+    expect(report.migrated).toHaveLength(6);
     window.localStorage.clear(); // from here on, only IndexedDB holds the profile
 
     // PersistenceSystem: bests, PB ghost, campaign progress, launch hour.
@@ -95,8 +93,7 @@ describe('an old localStorage profile after the move to IndexedDB', () => {
     // The Workshop's saved rivers.
     expect(listUserLevels().map((e) => e.id)).toEqual(['my-river']);
 
-    // Renderer / material preferences and the safe-graphics badge.
-    expect(readStoredMaterialBackend()).toBe('tsl');
+    // Renderer preference and the safe-graphics badge.
     expect(parseRendererPreference('')).toBe('webgpu');
     expect(readSafeGraphicsAck()).toBe(true);
 

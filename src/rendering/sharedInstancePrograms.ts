@@ -9,15 +9,15 @@
  * backend names that block after the buffer node's id (`NodeBuffer_<id>`,
  * `buffer<id>[<count>]`, GLSLNodeBuilder), so two meshes that share a material
  * still emit different vertex source, and the node renderer builds one program
- * per mesh. Measured on the scripted meander (SwiftShader, `?material=tsl`):
+ * per mesh. Measured on the scripted meander (SwiftShader):
  * 743 links in the first 3 s, 730 distinct vertex shaders over 57 fragment
  * shaders, and 58 distinct programs once the block name and size are taken
  * out of the source.
  *
  * Above the limit three already takes the other path: the matrices as four
  * interleaved instanced `vec4` attributes, named by attribute index, so the
- * source is the same for every mesh with the same material — which is also
- * what `THREE.WebGLRenderer` does for every InstancedMesh. Reporting a limit of
+ * source is the same for every mesh with the same material — which is the
+ * shape three's classic renderer always used for InstancedMesh. Reporting a limit of
  * 0 sends every InstancedMesh down that path. In r185 the limit has exactly two
  * readers, both instancing (`Instance.js`, `RangeNode.js`);
  * `sharedInstancePrograms.test.ts` pins that against the real bundle, so a three

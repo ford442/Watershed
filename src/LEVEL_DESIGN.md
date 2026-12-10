@@ -214,7 +214,7 @@ import { GLACIER_START_INDEX } from '../maps/meander_to_waterfall';
 | Biome profile | `src/configs/TrackBiomes.ts` (`slotCanyon`) | Width 24, wallHeight 26, wallTightness 0.78 |
 | Segment progression | `src/maps/meander_to_waterfall.ts` (indices 20–22) | Also in `meander_to_waterfall.json` as `canyon-sunset` |
 | Wall geometry | `src/components/TrackSegment/` | `isSlotCanyon` path: higher walls (22+), power 1.8 curve |
-| Wall material | `src/materials/CanyonMaterial.ts` | Triplanar mapping, geological layering shader |
+| Wall material | `src/materials/CanyonNodeMaterial.ts` (host: `materials/canyon/createCanyonSurfaceMaterial.ts`) | Triplanar mapping, geological layering (TSL) |
 | Biome mapping | `src/systems/reach/ReachNormalizer.ts` | `canyon-sunset` → `slotCanyon` |
 | God rays | `src/systems/volumetric/VolumetricGodRays.tsx` | Screen-space ray marching |
 | Sun shafts | `src/components/TrackSegment/` (placement) | Narrow vertical beams from above |

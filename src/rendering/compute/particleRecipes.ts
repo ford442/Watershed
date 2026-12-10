@@ -18,8 +18,8 @@
  * *GPU particles*. Seeds arrive as a draw from the host's own visual stream.
  *
  * Lazy: this module (and with it the kernel, the draws and three/webgpu) is in
- * the node-material chunk (`materials/nodeMaterials.ts`), which a GLSL session
- * never downloads. Hosts reach it through `particleComputeGate.ts`.
+ * the node-material chunk (`materials/nodeMaterials.ts`), which the renderer factory
+ * awaits before the scene builds. Hosts reach it through `particleComputeGate.ts`.
  */
 import * as THREE from 'three';
 import { createParticleField, type ComputeCapableRenderer, type ParticleField } from './particleCompute';

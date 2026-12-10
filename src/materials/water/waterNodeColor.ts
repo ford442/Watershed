@@ -1,8 +1,7 @@
 /**
  * waterNodeColor — the fragment graph of the TSL water material
  * (WaterNodeMaterial split): foam, depth tint, fresnel, caustics, planar
- * reflection, specular, god rays and alpha, line-for-line with the GLSL
- * fragment in flowingWaterGlsl.ts.
+ * reflection, specular, god rays and alpha, all from the WATER_SHADER constants.
  */
 
 import {
@@ -52,7 +51,7 @@ export function buildColorNode(
   const worldPos = surface.vWorldPos;
   const worldXZ = worldPos.xz;
 
-  // --- simulated surface field (GLSL: sweFlowMap block in main()) ---
+  // --- simulated surface field (the sweFlowMap block) ---
   // RGBA = (u, w, depth, div). Cell (i, j) is centred at origin + (i, j) * cellSize, hence
   // the half-texel shift. Sampled unconditionally and gated by sweMask.
   const sweWindowMask = buildSweWindowMask(u);
@@ -235,10 +234,9 @@ export function buildColorNode(
   let col = mix(litWater, foamColor, foam);
 
   // --- planar reflection from the WaterReflection RT ---
-  // GLSL derives the sample UV from `vReflectionUv` (the clip position of the
-  // displaced vertex). Re-projecting the interpolated world position lands on the
-  // same fragment and avoids depending on framebuffer-origin conventions, which
-  // differ between the WebGL2 and native WebGPU backends.
+  // The sample UV comes from re-projecting the interpolated world position, which
+  // avoids depending on framebuffer-origin conventions that differ between the
+  // WebGL2 and native WebGPU backends.
   const reflectionTexture = nd(u.reflectionTexture);
   const reflectionScale = nd(u.reflectionScale);
   const reflectionStrength = nd(u.reflectionStrength);
@@ -253,8 +251,7 @@ export function buildColorNode(
       vec2(max(float(0.001), reflectionScale.sub(0.001))),
     ),
   ).rgb;
-  // GLSL guards with `if (reflectionStrength > 0.001)`; the mask keeps the same
-  // cutoff without a branch (strength already scales the mix).
+  // Strength already scales the mix, so no branch is needed.
   const reflectionMix = fresnel
     .mul(reflectionStrength)
     .mul(float(1).sub(foam.mul(0.55)))

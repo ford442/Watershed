@@ -35,6 +35,7 @@ export interface CloudUniformInit {
   sunDir2D: THREE.Vector3;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createCloudNodeMaterial(init: CloudUniformInit): MeshBasicNodeMaterial {
   const time = uniform(init.time ?? 0);
   const opacity = uniform(init.opacity);
@@ -64,7 +65,7 @@ export function createCloudNodeMaterial(init: CloudUniformInit): MeshBasicNodeMa
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    // CLOUD_FRAGMENT is a ShaderMaterial: no fog (node materials default to it).
+    // Sky layers sit past the fog's far plane and carry their own falloff: no fog.
     fog: false,
   });
   material.colorNode = colorNode;
@@ -77,10 +78,10 @@ export function createCloudNodeMaterial(init: CloudUniformInit): MeshBasicNodeMa
     cloudColorB,
     sunDir2D,
   };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createStarNodeMaterial(init: { uTime?: number; uOpacity: number }): PointsNodeMaterial {
   const uTime = uniform(init.uTime ?? 0);
   const uOpacity = uniform(init.uOpacity);
@@ -95,12 +96,12 @@ export function createStarNodeMaterial(init: { uTime?: number; uOpacity: number 
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexColors: true,
-    // STAR_FRAGMENT is a ShaderMaterial: no fog. The stars sit at 150–280 m,
-    // past the run fog's far plane — fogged, the node path drew none.
+    // No fog: the stars sit at 150–280 m, past the run fog's far plane —
+    // fogged, none would draw.
     fog: false,
   });
-  // STAR_VERTEX: gl_PointSize = aSize * twinkle * (300 / -mvPosition.z), drawn
-  // as point sprites on the instanced quad (materials/particles.ts).
+  // Point size = aSize * twinkle * (300 / view depth), drawn as point sprites
+  // on the instanced quad (materials/particles.ts).
   const center = particleCenter();
   placePointSprite(material, center, aSize.mul(twinkle).mul(float(300).div(viewDepth(center))));
   material.colorNode = Fn(() => {
@@ -110,10 +111,10 @@ export function createStarNodeMaterial(init: { uTime?: number; uOpacity: number 
     return vec4(vertexColor, core.mul(twinkle).mul(uOpacity));
   })();
   material.userData['uniforms'] = { uTime, uOpacity };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createMoonNodeMaterial(phase: number): MeshStandardNodeMaterial {
   const uPhase = uniform(phase);
   const material = new MeshStandardNodeMaterial({
@@ -125,13 +126,12 @@ export function createMoonNodeMaterial(phase: number): MeshStandardNodeMaterial 
     transparent: true,
     opacity: 0,
   });
-  // The GLSL host scales the final fragment (lit, fogged; linear on the HDR
-  // output buffer) by a terminator on the view-space normal's x, just before
-  // dithering — so the twin scales `output`, not the albedo.
+  // The terminator on the view-space normal's x scales the final fragment (lit,
+  // fogged; linear on the HDR output buffer) just before dithering — so it
+  // scales `output`, not the albedo.
   const terminator = smoothstep(float(-0.15), float(0.15), normalViewGeometry.x.sub(uPhase.sub(0.5).mul(2.0)));
   material.outputNode = vec4(output.rgb.mul(mix(float(0.18), float(1.0), terminator)), output.a);
   material.userData['uniforms'] = { uPhase };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
@@ -142,13 +142,14 @@ export interface SkyDomeInit {
   sunDir: THREE.Vector3;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createSkyDomeNodeMaterial(init: SkyDomeInit): MeshBasicNodeMaterial {
   const zenithColor = uniform(init.zenithColor.clone());
   const horizonColor = uniform(init.horizonColor.clone());
   const sunColor = uniform(init.sunColor.clone());
   const sunDir = uniform(init.sunDir.clone());
 
-  // SKY_DOME_FRAGMENT is a ShaderMaterial: no fog.
+  // The dome is the backdrop: no fog.
   const material = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   material.colorNode = Fn(() => {
     const dir = normalize(positionWorld);
@@ -158,6 +159,5 @@ export function createSkyDomeNodeMaterial(init: SkyDomeInit): MeshBasicNodeMater
     return col.add(sunColor.mul(sun).mul(0.65));
   })();
   material.userData['uniforms'] = { zenithColor, horizonColor, sunColor, sunDir };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }

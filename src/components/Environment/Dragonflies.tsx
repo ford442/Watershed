@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BiomeDecorationProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import {
   createDragonflyBodyMaterial,
   createDragonflyWingMaterial,
@@ -133,32 +132,26 @@ const buildWingsGeometry = (): THREE.BufferGeometry => {
 };
 
 const createBodyMaterial = (): THREE.Material =>
-  createDragonflyBodyMaterial(
-    resolveMaterialBackend().backend,
-    new THREE.MeshStandardMaterial({
-      color: '#dddddd',
-      roughness: 0.35,
-      metalness: 0.45,
-      vertexColors: false,
-    }),
-  );
+  createDragonflyBodyMaterial(new THREE.MeshStandardMaterial({
+    color: '#dddddd',
+    roughness: 0.35,
+    metalness: 0.45,
+    vertexColors: false,
+  }));
 
 const createWingMaterial = (): THREE.Material =>
-  createDragonflyWingMaterial(
-    resolveMaterialBackend().backend,
-    new THREE.MeshPhysicalMaterial({
-      color: '#cdeeff',
-      transparent: true,
-      opacity: 0.32,
-      roughness: 0.15,
-      metalness: 0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      iridescence: 1.0,
-      iridescenceIOR: 1.3,
-      iridescenceThicknessRange: [100, 420],
-    }),
-  );
+  createDragonflyWingMaterial(new THREE.MeshPhysicalMaterial({
+    color: '#cdeeff',
+    transparent: true,
+    opacity: 0.32,
+    roughness: 0.15,
+    metalness: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    iridescence: 1.0,
+    iridescenceIOR: 1.3,
+    iridescenceThicknessRange: [100, 420],
+  }));
 
 /** The flap shader's clock, once per pool material. */
 const advanceFlap = (material: THREE.Material, state: { clock: THREE.Clock }) =>

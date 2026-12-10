@@ -1,16 +1,16 @@
 /**
- * LIVE under the `?material=tsl` backend (#256 path A) — no longer dormant.
+ * The river-aware surface node graph: wetness, moss / lichen, caustic shimmer,
+ * triplanar + parallax albedo, cracks, stratification and height tint on a
+ * MeshStandardNodeMaterial (#256 path A, #555 A.2).
  *
- * Reached through the material hosts (src/materials/{river,canyon}/…), which are
- * what the scene calls; nothing constructs this directly. The default `glsl`
- * backend never loads this module. See docs/reference/RENDERER_CONTRACT.md.
+ * Reached through the material host (src/materials/river/createRiverSurfaceMaterial.ts),
+ * which is what the scene calls; nothing constructs this directly.
+ * `copyStandardPropsToRiverMaterial` is the one owner of the graph.
  *
- * The node twin of `extendRiverMaterial` (utils/RiverShader.ts), term for term
- * and stage for stage (#555 A.2): the `map_fragment` replacement is the
- * `colorNode` (colour × parallax / triplanar texel), the `color_fragment`
- * additions run on the resolved diffuse colour (`setDiffuseColorPost`, so the
- * vertex and instance colour sit under them as in GLSL), and the varyings are
- * RiverShader's own (raw attributes through `modelMatrix`).
+ * Stage for stage: the albedo replacement is the `colorNode` (colour × parallax /
+ * triplanar texel), the colour additions run on the resolved diffuse colour
+ * (`setDiffuseColorPost`, so the vertex and instance colour sit under them), and
+ * the varyings come from the raw attributes through `modelMatrix`.
  */
 
 import * as THREE from 'three';
@@ -74,10 +74,10 @@ export interface RiverUniformRefs {
 }
 
 /**
- * RiverShader's vertex varyings, as it computes them: from the raw `position` /
+ * The vertex varyings: from the raw `position` /
  * `normal` attributes through `modelMatrix` only — no instance matrix, no
  * displacement (an instanced debris pool shades every instance at its mesh-space
- * position, as the GLSL does) — and the view direction normalised per vertex.
+ * position) — and the view direction normalised per vertex.
  */
 function riverVaryings() {
   const vertexWorldPos = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz;
@@ -90,7 +90,7 @@ function riverVaryings() {
   return { worldPos, worldNormal, viewDir };
 }
 
-/** `map.matrix` (GLSL `mapTransform`), refreshed per object as WebGLMaterials refreshes it. */
+/** `map.matrix`, refreshed per object. */
 function textureTransform(map: THREE.Texture) {
   return uniform(map.matrix).onObjectUpdate(() => {
     if (map.matrixAutoUpdate) map.updateMatrix();
@@ -99,11 +99,11 @@ function textureTransform(map: THREE.Texture) {
 }
 
 /**
- * The `map_fragment` replacement: the albedo sampled with a cheap parallax
+ * The albedo sampled with a cheap parallax
  * offset off the displacement map, blended toward a raw-`uv2` projection on
- * high and steep faces. Only with a map (USE_MAP); the triplanar half only
- * without a light / AO map (they claim `uv2` in GLSL). Returns colour × texel
- * — what `diffuseColor` holds after `map_fragment` — and the parallax offset,
+ * high and steep faces. Only with a map; the triplanar half only
+ * without a light / AO map (they claim `uv2`). Returns colour × texel
+ * — what `diffuseColor` holds after the albedo — and the parallax offset,
  * which the crack noise reads (zero without a map).
  */
 function buildRiverAlbedo(
@@ -137,7 +137,7 @@ function buildRiverAlbedo(
   return { albedo: vec4(color.mul(texel.rgb), texel.a) as unknown as Vec4Node, parallaxOffset };
 }
 
-/** The `color_fragment` additions, on the resolved diffuse colour (vertex / instance colour included). */
+/** The colour additions, on the resolved diffuse colour (vertex / instance colour included). */
 function buildRiverColorTerms(
   options: Required<RiverMaterialOptions>,
   uniforms: RiverUniformRefs,
@@ -218,7 +218,7 @@ function buildRiverColorTerms(
       dot(normalize(worldNormal), vec3(0, 1, 0))
     );
     const mossIntensity = intensity.mul(mossHeightFade).mul(normalFactor);
-    // GLSL: `if (max(vMossMask, vHighWaterMask) > 0.08)`.
+    // Moss only where the larger of the two masks exceeds 0.08.
     diffuse = select(maskMax.greaterThan(0.08), mix(diffuse, growthColor, mossIntensity), diffuse);
   }
 
@@ -230,7 +230,7 @@ function buildRiverColorTerms(
       float(1).sub(smoothstep(float(0), wetRange.mul(1.5), heightAboveWater))
     );
     const combinedWetness = clamp(baseWetness.add(weatherWetnessFactor), float(0), float(1));
-    // RiverShader bakes `(1 - WETNESS_DARKEN).toFixed(2)` into its source.
+    // The darkening factor is quantised to two decimals.
     const wetDarken = float(1).sub(combinedWetness.mul(Number((1 - ROCK_SHADER.WETNESS_DARKEN).toFixed(2))));
     diffuse = diffuse.mul(wetDarken);
   }
@@ -259,7 +259,7 @@ function buildRiverColorTerms(
   return diffuse;
 }
 
-/** The `roughnessmap_fragment` addition — injected whatever `enableWetness` says, as in GLSL. */
+/** The wet-roughness reduction — applied whatever `enableWetness` says. */
 function buildRiverRoughnessNode(heightAboveWater: FloatNode, uWetnessRange: FloatUniform, uWeatherWetness: FloatUniform) {
   const baseWetnessR = float(1).sub(smoothstep(float(0), uWetnessRange, heightAboveWater));
   const weatherWetnessR = uWeatherWetness.mul(
@@ -269,7 +269,7 @@ function buildRiverRoughnessNode(heightAboveWater: FloatNode, uWetnessRange: Flo
   return materialRoughness.mul(float(1).sub(combinedWetnessR.mul(0.35)));
 }
 
-/** Give a standard node material RiverShader's graph (`extendRiverMaterial`, term for term). */
+/** Give a standard node material the river graph. */
 function applyRiverGraph(material: MeshStandardNodeMaterial, options: RiverMaterialOptions): MeshStandardNodeMaterial {
   const {
     enableWetness = true,
@@ -308,6 +308,7 @@ function applyRiverGraph(material: MeshStandardNodeMaterial, options: RiverMater
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createRiverNodeMaterial(
   parameters: THREE.MeshStandardMaterialParameters = {},
   options: RiverMaterialOptions = {}
@@ -315,7 +316,7 @@ export function createRiverNodeMaterial(
   return applyRiverGraph(new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.1, ...parameters }), options);
 }
 
-/** The node twin of `extendRiverMaterial(source)`: every property of the source, plus the graph. */
+/** Every property of the source, plus the river graph. @public */
 export function copyStandardPropsToRiverMaterial(
   source: THREE.MeshStandardMaterial,
   options: RiverMaterialOptions = {}
@@ -323,6 +324,7 @@ export function copyStandardPropsToRiverMaterial(
   return applyRiverGraph(copyStandard(source), options);
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function updateRiverNodeMaterial(
   material: MeshStandardNodeMaterial,
   time: number,

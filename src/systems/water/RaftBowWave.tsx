@@ -5,7 +5,6 @@
 
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createSplashBowWaveMaterial } from '../../materials/vfx/createVfxMaterials';
 
 /** Raft bow-wave plane with CPU + shader deformation. */
@@ -23,10 +22,7 @@ export function RaftBowWave({
     return geo;
   }, []);
 
-  const material = useMemo(
-    () => createSplashBowWaveMaterial(resolveMaterialBackend().backend),
-    [],
-  );
+  const material = useMemo(() => createSplashBowWaveMaterial(), []);
 
   return (
     <mesh
