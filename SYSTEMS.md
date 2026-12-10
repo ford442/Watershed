@@ -785,6 +785,12 @@ model, so the four read alike in the log and the ghost and differ in the world.
 | `iceBridge` | none | an ice **chunk** overlapping the body as it lands | cracking | `glacial_source.json` |
 | `flashFlood` | a hard, quick `release` that peaks then recedes | the surge, as the dam's | thunder | `meander_to_waterfall.json` |
 
+**Authoring a surge (#610):** a `release` enters the router at the *top* of the hazard's segment, and its front
+travels downstream at about a running pilot's pace, so a pilot who runs the reach can stay ahead of a short
+surge. Author `radius` as the marked reach a player is meant to stay *outside* (the cautious pilot holds at
+`radius` + 14 m, and a river carries a held body a few metres further in), and `activeSeconds` long enough
+for the front to overtake a runner (`meander-flash-flood`: 55 m, 16 s). The campaign test pins both sides.
+
 **Debris (#610):** a `logJam` and an `iceBridge` carry `debris` (`HazardDebris`: count, size, spread,
 speed; defaults per kind in `hazardTypes.ts`). The plan — which lane each piece takes and when it lets
 go — is drawn **once, when the hazard arms**, from one draw of the run's stream (`ctx.rng`) mixed with
