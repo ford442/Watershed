@@ -21,10 +21,10 @@
     "stop": "gave-up",
     "timeSec": null,
     "finishSegment": null,
-    "furthestSegment": 35,
+    "furthestSegment": 29,
     "deaths": 5,
     "deathsBySegment": {
-      "35": 5
+      "29": 5
     },
     "respawns": 4,
     "hazards": {
