@@ -246,6 +246,17 @@ const SHOTS = [
     segment: 2,
     settleMs: 2_500,
   },
+  // The same frame as 14 with the visual water field off (`?waterField=0`):
+  // no baseline, it feeds the advisory `meander_water_field` contrast.
+  {
+    label: '16_meander_field_off',
+    mode: 'topdown',
+    required: false,
+    baseline: false,
+    query: 'map=meander&hour=14&waterField=0&cleanTest=1&renderer=webgl&screenshot=1&no-pointer-lock=1',
+    segment: 2,
+    settleMs: 2_500,
+  },
 ];
 
 /**
@@ -297,6 +308,13 @@ const CONTRASTS = [
     b: '14_meander_hour14',
     minRatio: 0.0005,
     why: 'a 06:00 and a 14:00 launch must not be lit by the same sun',
+  },
+  {
+    label: 'meander_water_field',
+    a: '14_meander_hour14',
+    b: '16_meander_field_off',
+    minRatio: 0.0005,
+    why: 'the visual water field (#595 C) must change the river it covers: ripples in the normal, advected foam',
   },
 ];
 
