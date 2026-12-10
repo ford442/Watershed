@@ -157,7 +157,7 @@
     {
       "index": 7,
       "difficulty": 0.75,
-      "safeZone": { "yMin": -12, "yMax": 150, "respawnAt": 3 },
+      "safeZone": { "yMin": -12, "yMax": 150, "respawnAt": 7 },
       "biomeOverride": "glacialMelt",
       "width": 23,
       "waterWidth": 6,
@@ -171,7 +171,7 @@
     {
       "index": 8,
       "difficulty": 0.78,
-      "safeZone": { "yMin": -12, "yMax": 150, "respawnAt": 3 },
+      "safeZone": { "yMin": -12, "yMax": 150, "respawnAt": 7 },
       "biomeOverride": "glacialMelt",
       "width": 22,
       "waterWidth": 5,
@@ -185,7 +185,7 @@
     {
       "index": 9,
       "difficulty": 0.8,
-      "safeZone": { "yMin": -12, "yMax": 150, "respawnAt": 3 },
+      "safeZone": { "yMin": -12, "yMax": 150, "respawnAt": 7 },
       "biomeOverride": "glacialMelt",
       "width": 22,
       "waterWidth": 5,
@@ -390,6 +390,7 @@
     },
     "checkpoints": [
       { "segment": 3, "position": [0, -8, -120], "radius": 25 },
+      { "segment": 7, "position": [0, -14, -210], "radius": 25 },
       { "segment": 10, "position": [0, -18, -280], "radius": 25 },
       { "segment": 13, "position": [0, -26, -400], "radius": 30 }
     ]

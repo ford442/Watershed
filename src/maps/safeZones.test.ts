@@ -42,6 +42,8 @@ const HEADROOM = 20;
 const SPAWN_RISE = 1.5;
 /** Float slack: a margin authored exactly at the minimum must pass. */
 const EPS = 1e-6;
+/** Segments behind the player a checkpoint may sit and still be live on the treadmill (#610). */
+const RESPAWN_MAX_BEHIND = 3;
 /** A body standing on the floor sits at least this far above it (runner capsule). */
 const BODY_CLEARANCE = 0.5;
 
@@ -214,6 +216,14 @@ describe.each(mapRegistryIds())('%s safeZones against the generated path', (mapI
         if (respawnAt === undefined) return;
         expect(Number.isInteger(respawnAt)).toBe(true);
         expect(respawnAt).toBeLessThanOrEqual(index);
+        // …still on the treadmill when the player falls here (#610): it keeps
+        // MAX_ACTIVE_SEGMENTS live with ~3–4 generated ahead, so ~3 behind. A
+        // checkpoint further back puts the body over a segment whose frame is gone,
+        // the envelope resolves against the nearest live frame by z, and the
+        // respawn wipes out again on its first step (glacial 8 → 3 did, five times).
+        expect(index - respawnAt, `${mapId} seg ${index} respawns off the treadmill`).toBeLessThanOrEqual(
+          RESPAWN_MAX_BEHIND,
+        );
         const respawnFrame = frames.find((f) => f.index === respawnAt);
         expect(respawnFrame, `${mapId} respawn seg ${respawnAt} has a spawn point`).toBeDefined();
 
