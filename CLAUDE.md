@@ -19,7 +19,7 @@ pnpm typecheck:native # emscripten/build tree + compile DB match the pinned emcc
 pnpm typecheck:test  # tsc over the tests too (tsconfig.test.json; tsconfig.json has no vitest globals)
 pnpm build         # production build → build/ (hidden sourcemaps → build-sourcemaps/); no emcc needed — ships the committed WASM pair
 pnpm build:full    # build:wasm, then build — the deploy path (build_and_patch.py); needs the pinned emcc
-pnpm build:wasm    # rebuild public/watershed_native.* — needs emcc 4.0.23 (`bash scripts/emsdk-pinned.sh`)
+pnpm build:wasm    # rebuild public/watershed_native.* + the river voice (src/systems/audio/riverVoice/watershed_voice.wasm) — needs emcc 4.0.23 (`bash scripts/emsdk-pinned.sh`)
 pnpm build:assets  # assets/src/<pack>/*.glb → public/packs/<pack>/ (meshopt + baked LODs + manifest); `pnpm build` runs it first
 pnpm build:icons   # assets/icons/icon.svg → public/icons/*.png (the install icons; committed)
 pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src/ builds to
@@ -117,6 +117,7 @@ src/
 │   ├── water/riverRouter.ts     # Launch-hour discharge routed down the campaign chain → SWE upstream-edge stage
 │   ├── map/routingReach.ts      # Campaign chain as (length, slope, width) per segment for the routing
 │   ├── audio/AudioSystem.ts     # AudioManager facade over soundLibrary / sfxVoices / ambientBed / audioMix / acousticRouting / synthBuffers
+│   ├── audio/riverVoice/        # The river's voice (#613): watershed_voice.wasm (C++, emscripten/river_voice.cpp) on an AudioWorklet, fed VoiceFrames by the sim worker
 │   ├── audio/wetnessMuffle.ts / water/wasmLoader.ts (+ wasmAbi.ts)
 │   ├── vehicle/VehicleSystem.ts # Friction table, impact tracker, raft steer (the old class hierarchy is gone)
 │   └── …
@@ -406,6 +407,7 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/utils/lazyModule.ts` / `lazyComponent.ts` | Entry-chunk budget tools: a dynamic import with a sync `get()`, and `React.lazy` + `preload()`; `build-budget.json` gates entry and boot JS |
 | `src/assets/AssetRegistry.ts` / `scripts/build-assets.mjs` | Authored meshes: prop id → pack, primitive fallback until it lands; sources in `assets/src/`, output in `public/packs/` (`docs/reference/ASSET_PACKS.md`) |
 | `src/rendering/compute/particleCompute.ts` | GPU particle field (#595 A): one TSL compute kernel; bursts / ring slots / CPU reference in `particleBursts.ts`, each host's fields + burst shapes in `particleRecipes.ts` (lazy, node-material cache), gate in `particleComputeGate.ts` (`?particles=cpu` keeps the CPU path) |
+| `emscripten/river_voice.cpp` / `src/systems/audio/riverVoice/` | River voice (#613): the DSP core (own `voice_abi.def`, standalone wasm, no imports, fixed heap), the worklet loader, mix + caption duck; `src/sim/riverVoiceFrame.ts` builds the 64-float VoiceFrame on the sim worker (WASM.md, *watershed_voice*) |
 | `src/utils/RiverShader.ts` | Wetness/moss/caustics injection |
 | `src/components/EnhancedSky.tsx` | Sky, fog biome transitions via the biome store (`useBiomeStore` / `useBiomeId`) |
 | `src/vehicles/RunnerVehicle/` | Movement, camera, jump (default vehicle) |

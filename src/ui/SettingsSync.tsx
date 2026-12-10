@@ -49,6 +49,7 @@ export const SettingsSync: React.FC = () => {
   const masterVolume = useSettingsStore((s) => s.masterVolume);
   const musicVolume = useSettingsStore((s) => s.musicVolume);
   const sfxVolume = useSettingsStore((s) => s.sfxVolume);
+  const riverVolume = useSettingsStore((s) => s.riverVolume);
   const quality = useSettingsStore((s) => s.quality);
   const locale = useSettingsStore((s) => s.locale);
   const uiScale = useSettingsStore((s) => s.uiScale);
@@ -75,13 +76,14 @@ export const SettingsSync: React.FC = () => {
         am.setMasterVolume(masterVolume);
         am.setMusicVolume(musicVolume);
         am.setSfxVolume(sfxVolume);
+        am.setRiverVolume(riverVolume);
         return;
       }
       if (tries++ < 600) raf = requestAnimationFrame(apply);
     };
     apply();
     return () => cancelAnimationFrame(raf);
-  }, [hasHydrated, masterVolume, musicVolume, sfxVolume]);
+  }, [hasHydrated, masterVolume, musicVolume, sfxVolume, riverVolume]);
 
   // Apply graphics quality via the existing GameState plumbing.
   useEffect(() => {

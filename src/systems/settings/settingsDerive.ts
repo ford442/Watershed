@@ -18,7 +18,8 @@ import type { QualityPreset } from '../GameState';
 // Types
 // ---------------------------------------------------------------------------
 
-export type VolumeChannel = 'master' | 'music' | 'sfx';
+/** `river`: the river voice (systems/audio/riverVoice), its own channel beside the SFX. */
+export type VolumeChannel = 'master' | 'music' | 'sfx' | 'river';
 
 /** Quality preset owned by the settings panel. Kept separate from the renderer's
  *  QualityLevel ('low'|'medium'|'high'|'ultra') and mapped via settingsQualityToLOD. */

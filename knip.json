@@ -33,6 +33,9 @@
     ],
     "src/systems/water/wasmAbi.generated.ts": [
       "exports"
+    ],
+    "src/systems/audio/riverVoice/voiceAbi.generated.ts": [
+      "exports"
     ]
   }
 }

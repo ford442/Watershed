@@ -9,6 +9,7 @@ beforeEach(() => {
     masterVolume: DEFAULT_SETTINGS.masterVolume,
     musicVolume: DEFAULT_SETTINGS.musicVolume,
     sfxVolume: DEFAULT_SETTINGS.sfxVolume,
+    riverVolume: DEFAULT_SETTINGS.riverVolume,
     mouseSensitivity: DEFAULT_SETTINGS.mouseSensitivity,
     invertY: DEFAULT_SETTINGS.invertY,
     quality: DEFAULT_SETTINGS.quality,
@@ -47,6 +48,9 @@ describe('SettingsPanel', () => {
     const music = screen.getByLabelText('Music Volume') as HTMLInputElement;
     fireEvent.change(music, { target: { value: '0.3' } });
     expect(useSettingsStore.getState().musicVolume).toBeCloseTo(0.3);
+    const river = screen.getByLabelText('River Volume') as HTMLInputElement;
+    fireEvent.change(river, { target: { value: '0.25' } });
+    expect(useSettingsStore.getState().riverVolume).toBeCloseTo(0.25);
   });
 
   it('toggles invert-Y', () => {

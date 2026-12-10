@@ -27,7 +27,9 @@ import { SWE_MEAN_DEPTH, consumeSWEDisturbances, updateSWEHeightFieldSnapshot } 
 import { sweStepInterval, type SWEBudget } from './sweQuality';
 import { SWE_REST_INFLOW, advanceSweWindow, type SweWindow } from './sweScroll';
 import { getRoutingReach } from '../map/routingReach';
-import { getRegisteredBathymetrySource } from './bathymetrySampler';
+import { getRegisteredBathymetrySource, sampleWaterSheetY } from './bathymetrySampler';
+import { readVoiceListener } from '../audio/riverVoice/voiceListener';
+import type { SimVoiceListener } from '../../sim/simWorkerProtocol';
 import { setSweChecksumGrid } from './sweChecksum';
 import { setSweStageWindow } from './sweStageProbe';
 import { runHeightfieldChores } from '../../rendering/gpuChores';
@@ -240,6 +242,28 @@ export function disposeSweHostRouters(state: SweHostState): void {
  * consumer reads this frame (never the raw anchor) and whether SWE is live.
  * `wasm` is the main-thread module (null on sim-worker / WGSL boots).
  */
+/** Height over the water assumed where no segment's sheet covers the listener (m): far above it. */
+const VOICE_UNCOVERED_HEIGHT = 20;
+
+/**
+ * The river voice's listener for this STEP (riverVoiceFrame.ts), or null while no
+ * voice is connected. The worker cannot see the sheet, so its height is taken here.
+ */
+function voiceListenerForStep(): SimVoiceListener | null {
+  const pose = readVoiceListener();
+  if (!pose.active) return null;
+  const sheet = sampleWaterSheetY(pose.x, pose.z);
+  return {
+    x: pose.x,
+    z: pose.z,
+    fx: pose.fx,
+    fz: pose.fz,
+    vx: pose.vx,
+    vz: pose.vz,
+    heightAboveSheet: sheet === null ? VOICE_UNCOVERED_HEIGHT : pose.y - sheet,
+  };
+}
+
 export function sweHostFrame(
   state: SweHostState,
   budget: SWEBudget,
@@ -382,7 +406,7 @@ export function sweHostFrame(
           weather,
           ...(release ? { release } : {}),
           ...(clockDt === stepDt ? {} : { advance: clockDt }),
-        });
+        }, voiceListenerForStep());
       } else {
         // On this thread (wasm-main / wgsl): its own span; a worker's is the sim worker's STEP (#559 D).
         const traced = traceStart();

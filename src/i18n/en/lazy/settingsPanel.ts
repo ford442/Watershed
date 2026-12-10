@@ -26,6 +26,7 @@ export const settingsPanel = {
   'settings.audio.master': 'Master',
   'settings.audio.music': 'Music',
   'settings.audio.sfx': 'SFX',
+  'settings.audio.river': 'River',
   'settings.audio.volume': '{channel} Volume',
 
   'settings.controls.section': 'Controls',

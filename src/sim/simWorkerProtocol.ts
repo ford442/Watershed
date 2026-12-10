@@ -65,6 +65,23 @@ export interface SimRoute {
   advance?: number;
 }
 
+/**
+ * Where the river voice listens from, on a STEP (riverVoiceFrame.ts): the camera's
+ * XZ, heading and velocity, and its height over the still-water sheet (the main
+ * thread knows the sheet; the worker subtracts η). Present only while a voice is
+ * connected (CONNECT_VOICE); the worker then posts a VoiceFrame on that port after
+ * the step.
+ */
+export interface SimVoiceListener {
+  x: number;
+  z: number;
+  fx: number;
+  fz: number;
+  vx: number;
+  vz: number;
+  heightAboveSheet: number;
+}
+
 /** What cells entering on a SCROLL take. */
 export type SimScrollFill =
   | { kind: 'inflow'; inflow: SweInflow }
@@ -111,7 +128,14 @@ export type SimWorkerCommand =
       fill: SimScrollFill;
       origin?: { x: number; z: number };
     }
-  | { type: 'STEP'; gridId: number; surface: SurfaceOps; input: SimStepPayload; route?: SimRoute }
+  | {
+      type: 'STEP';
+      gridId: number;
+      surface: SurfaceOps;
+      input: SimStepPayload;
+      route?: SimRoute;
+      listener?: SimVoiceListener;
+    }
   | { type: 'RETURN_FRAME'; buffer: ArrayBuffer }
   | { type: 'DISPOSE_GRID'; gridId: number }
   /**
@@ -145,6 +169,14 @@ export type SimWorkerCommand =
     }
   /** One end of the Rapier worker's hull link (hullLinkProtocol.ts). */
   | { type: 'CONNECT_PHYSICS'; port: MessagePort }
+  /**
+   * One end of the river voice's frame channel; the other is the AudioWorklet's
+   * (riverVoiceWorklet.ts). After each STEP that carries a listener the worker
+   * posts a VoiceFrame (VOICE_FRAME_FLOATS floats) on it — straight to the audio
+   * thread, never through the page. A second CONNECT_VOICE replaces the first.
+   */
+  | { type: 'CONNECT_VOICE'; port: MessagePort }
+  | { type: 'DISCONNECT_VOICE' }
   /** A particle SoA (`allocateParticleSoA`) owned by one main-thread system. */
   | { type: 'PARTICLES_ALLOC'; poolId: number; capacity: number }
   | {

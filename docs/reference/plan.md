@@ -206,6 +206,7 @@ Prototype Todo: ~~Implement a minimal `FlowForecast` simulation…~~ → v1 comp
 - [x] Distinct foley payloads — 23 unique synthesized files replace the 6 sine stubs (`public/sounds/README.md`)
 - [x] Speed-wind + close gurgle on an AudioWorklet (`systems/audio/speedWindDsp.ts`), buffer loop fallback
 - [x] Canyon acoustics from biome wall tightness — early-reflection send on the rapids stem (`systems/audio/canyonAcoustics.ts`)
+- [x] The river's voice from the SWE field (#613): C++ granular / modal water synth in its own wasm on an AudioWorklet, fed by the sim worker (`systems/audio/riverVoice/`, WASM.md)
 - [x] SFX preload deferred to the first gesture (`systems/audio/audioUnlock.ts`) — no decode during boot
 
 ---

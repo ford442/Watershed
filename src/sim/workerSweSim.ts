@@ -29,7 +29,7 @@ import type { SweSim, SweStepInput } from '../systems/water/sweSim';
 import { SWE_REST_INFLOW, scrollField, scrollTexels, type SweInflow } from '../systems/water/sweScroll';
 import { SIM_FRAME_SURFACE_CHANNELS, viewSimFrame } from './SimFrame';
 import type { SimWorkerProxy } from './createSimWorkerProxy';
-import type { SimRoute, SimScrollFill } from './simWorkerProtocol';
+import type { SimRoute, SimScrollFill, SimVoiceListener } from './simWorkerProtocol';
 import { sanitizeBed } from '../systems/water/sweBedGuard';
 import type { Cells, Metres } from '../systems/water/wasmUnits';
 
@@ -52,7 +52,7 @@ export interface WorkerSweSim extends SweSim {
     originZ: number,
   ): void;
   /** `step()` with `edgeEta` from the worker's router, which then advances by `input.dt`. */
-  stepRouted(input: SweStepInput, route: SimRoute): void;
+  stepRouted(input: SweStepInput, route: SimRoute, listener?: SimVoiceListener | null): void;
   /** Tell the worker where cell (0, 0) is; posts only on change. */
   setOrigin(originX: number, originZ: number): void;
 }
@@ -210,7 +210,7 @@ export function createWorkerSweSim(
         input: { ...input, events: input.events.slice() },
       });
     },
-    stepRouted(input: SweStepInput, route: SimRoute) {
+    stepRouted(input: SweStepInput, route: SimRoute, listener?: SimVoiceListener | null) {
       if (disposed) return;
       const { edgeEta: _ignored, ...rest } = input;
       proxy.post({
@@ -227,6 +227,8 @@ export function createWorkerSweSim(
           ...(route.release ? { release: route.release } : {}),
           ...(route.advance !== undefined ? { advance: route.advance } : {}),
         },
+        // The river voice's listener (riverVoiceFrame.ts), while a voice is connected.
+        ...(listener ? { listener } : {}),
       });
     },
     dispose() {

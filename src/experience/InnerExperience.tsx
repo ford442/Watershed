@@ -6,6 +6,7 @@ import FlowForecast from '../components/FlowForecast';
 import { PostProcessingPipeline } from '../components/PostProcessingPipeline';
 import TrackManager from '../components/TrackManager';
 import SpeedWindAudio from '../components/SpeedWindAudio';
+import RiverVoiceAudio from '../components/RiverVoiceAudio';
 import { useLOD } from '../systems/lod/LODManager';
 import { PHYSICS } from '../constants/game';
 import { DAM_RELEASE_SCHEDULE, NOOP_DEBUG } from './constants';
@@ -225,6 +226,8 @@ export default function InnerExperience({
                 />
                 {/* Speed wind for default (non-Reach) maps — Reach path gets it via ReactiveAudio. */}
                 <SpeedWindAudio targetRef={state.vehicleRef} />
+                {/* The river's own voice, from the SWE field (riverVoice.ts) — same split as the wind. */}
+                <RiverVoiceAudio targetRef={state.vehicleRef} />
                 {/* The run's weather on the campaign maps (#464). An all-clear script
                     mounts nothing, so a clear run's lighting and fog are untouched. */}
                 {scriptHasWeather && <WeatherSystem targetRef={state.vehicleRef} />}

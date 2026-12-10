@@ -12,6 +12,7 @@ const VOLUME_CHANNELS = [
   { channel: 'master', label: 'settings.audio.master' },
   { channel: 'music', label: 'settings.audio.music' },
   { channel: 'sfx', label: 'settings.audio.sfx' },
+  { channel: 'river', label: 'settings.audio.river' },
 ] as const satisfies readonly { channel: VolumeChannel; label: MessageKey }[];
 
 export const AudioSection: React.FC = () => {
@@ -19,12 +20,14 @@ export const AudioSection: React.FC = () => {
   const masterVolume = useSettingsStore((s) => s.masterVolume);
   const musicVolume = useSettingsStore((s) => s.musicVolume);
   const sfxVolume = useSettingsStore((s) => s.sfxVolume);
+  const riverVolume = useSettingsStore((s) => s.riverVolume);
   const setVolume = useSettingsStore((s) => s.setVolume);
 
   const volumeByChannel: Record<VolumeChannel, number> = {
     master: masterVolume,
     music: musicVolume,
     sfx: sfxVolume,
+    river: riverVolume,
   };
 
   return (
