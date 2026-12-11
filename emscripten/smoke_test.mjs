@@ -94,11 +94,12 @@ wasm.freeGrid(forceOut);
 const version = wasm.getVersion();
 // ABI 12 is the plain C ABI (#467), 13 adds the terrain tile (#487), 14
 // lateral routing inflow + the surge event, 15 drops the single-body force
-// exports and 16 the terrain tile (TS-only since), 18 is finite or refused;
+// exports and 16 the terrain tile (TS-only since), 18 is finite or refused,
+// 19 adds the tide;
 // the TypeScript binding
 // table requires every export, so this floor is what catches a stale pair.
-if (!Number.isInteger(version) || version < 18) {
-  throw new Error(`Unexpected getVersion(): ${version} (need ABI >= 18)`);
+if (!Number.isInteger(version) || version < 19) {
+  throw new Error(`Unexpected getVersion(): ${version} (need ABI >= 19)`);
 }
 for (const gone of ['calculateBuoyancyAndDrag', 'calculateWaterForce', 'computeBuoyancy', 'computeDragForce', 'computeFlowForce',
   'buildTerrainTile', 'buildWallShell']) {
@@ -682,6 +683,37 @@ if (version >= 14) {
   }
   if (h[0] !== 0 || h[(H - 1) * W] !== 0) throw new Error('surge painted outside its band');
   for (const ptr of [hP, uP, wP, bP]) wasm.freeGrid(ptr);
+}
+
+// --- ABI 19: the tide at the mouth + the tidal downstream edge -------------
+// Same contract as host_smoke.cpp §8j: no tide is exactly 0, high water at the
+// phase hour, and a high tide raises the estuary row and slows the river.
+if (version >= 19) {
+  for (const name of ['routingDownstreamStage', 'stepShallowWaterTidal']) {
+    if (typeof wasm[name] !== 'function') throw new Error(`ABI 19 must export ${name}`);
+  }
+  if (wasm.routingDownstreamStage(7, 0, 12.5, 3) !== 0) throw new Error('a zero-amplitude tide is not exactly 0');
+  const highWater = wasm.routingDownstreamStage(3, 0.8, 12.5, 3);
+  if (Math.abs(highWater - 0.8) > 1e-6) throw new Error(`tide at the phase hour is ${highWater}, not the amplitude`);
+  const W = 16;
+  const Hh = 24;
+  const N = W * Hh;
+  const view = (ptr) => wasm.HEAPF32.subarray(ptr >> 2, (ptr >> 2) + N);
+  const run = (downEta) => {
+    const planes = [0, 1, 2].map(() => wasm.allocateGrid(N));
+    for (const p of planes) view(p).fill(0);
+    for (let t = 0; t < 600; t += 1) {
+      wasm.stepShallowWaterTidal(planes[0], planes[1], planes[2], 0, W, Hh, 1 / 60, 9.80665, 0.75, 1, 0.2, downEta);
+    }
+    const h0 = view(planes[0]).slice(0, W).reduce((a, v) => a + v, 0) / W;
+    const wq = view(planes[2]).slice((Hh / 4) * W, (Hh / 4 + 1) * W).reduce((a, v) => a + v, 0) / W;
+    for (const p of planes) wasm.freeGrid(p);
+    return { h0, wq };
+  };
+  const high = run(0.3);
+  const low = run(-0.3);
+  if (!(high.h0 > low.h0 + 0.2)) throw new Error(`high tide did not raise the estuary row (${low.h0} → ${high.h0})`);
+  if (!(high.wq > low.wq)) throw new Error(`high tide did not slow the river (w ${low.wq} → ${high.wq})`);
 }
 
 console.log(`watershed_native smoke ok (buoyancy=${buoyancy.toFixed(2)} abi=${version})`);

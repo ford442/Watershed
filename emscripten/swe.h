@@ -75,6 +75,30 @@
                                            int height, float dt, float g, float dx, float H, float edgeEta);
 
 /**
+ * stepShallowWaterInflow with the downstream edge held at a tide stage (ABI 19,
+ * additive — the other two steps are unchanged).
+ *
+ * Downstream is −Z, so the downstream edge is the face below row 0: where the
+ * river leaves the window into the estuary. Its ghost is a level boundary
+ * (downstreamGhost in swe.cpp): the column the stage `downEta` (same datum as
+ * `h`) stands at, with the invariant that leaves the window taken from the
+ * interior. A high tide slows the outflow and can push the estuary back up the
+ * window; a low tide drains it. The upstream edge takes `edgeEta` exactly as
+ * stepShallowWaterInflow; the lateral edges stay transmissive.
+ *
+ * `downEta == 0` over a still interior is exactly the rest state. A held edge
+ * is not a transmissive one, so a caller with no tide calls
+ * stepShallowWaterInflow (riverRouter.ts does: a map without a tide, or a
+ * segment off the tidal reach, never reaches this). `downEta` is clamped to
+ * [−0.9 H, 2 H]; non-finite stages are 0.
+ *
+ * Returns the time integrated, as stepShallowWater.
+ */
+[[nodiscard]] float stepShallowWaterTidal(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintptr_t bPtr, int width,
+                                          int height, float dt, float g, float dx, float H, float edgeEta,
+                                          float downEta);
+
+/**
  * Authored hydro event source term (ABI 8, additive).
  *
  * kind: 0 inflowPulse (raises η), 1 vortex (lowers η + swirl), 2 braid (raises b),

@@ -33,7 +33,7 @@ describe('WatershedWasm — module exports', () => {
   it('describes ABI 18: finite or refused, one ABI source (#575)', () => {
     // The loader requires exactly this version (no floor since #533); both the
     // C++ and the TS number are generated from abi.def (wasmAbi.generated.test.ts).
-    expect(WASM_ABI_VERSION).toBe(18);
+    expect(WASM_ABI_VERSION).toBe(19);
   });
 
   it('mirrors C++ PARTICLE_SOA_PLANES (px…scale)', () => {

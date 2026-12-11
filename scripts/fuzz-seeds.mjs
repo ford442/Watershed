@@ -61,6 +61,36 @@ function sweHugeRadius() {
 }
 
 /**
+ * swe_fuzz: a 12 x 10 grid, one stepShallowWaterTidal (ABI 19) whose tide
+ * stage is `down` — [range draw, orSpecial draw(s)].
+ */
+function sweTide(down) {
+  const words = [11, 9, at(0.4), at(0.2), 1, 0x2545f491, at(0.2), 0]; // w, h, H, dx, bed, state, dryShare, ops=1
+  words.push(5); // op: tidal step
+  words.push(1); // coin: dt up to 0.1 s
+  words.push(at(0.5), 1); // dt: scalar, not special
+  words.push(1, 1, 1); // g, dx, H: not special
+  words.push(at(0.5), 1); // edgeEta: scalar, not special
+  words.push(...down);
+  return bytes(words);
+}
+
+/**
+ * routing_fuzz: one segment of raw input, then a tide whose hour and phase are
+ * ±3e38: their difference overflows to inf, which must be no tide (ABI 19).
+ */
+function routingTideOverflow() {
+  const words = [3, 0, 2]; // nSeg: default branch, pick(1, 40) -> 1; kind: raw
+  words.push(f32(100), f32(0.01), f32(10)); // length, slope, width
+  words.push(f32(40)); // steady q
+  words.push(0); // lateral coin: none
+  words.push(0, 1, f32(40), f32(1)); // steps: 1; coin: routeReach(q, dt)
+  words.push(f32(40), f32(40), f32(1), f32(9.80665)); // routedEdgeState
+  words.push(f32(1), f32(3e38), f32(12.5), f32(-3e38)); // amplitude, hour, period, phase
+  return bytes(words);
+}
+
+/**
  * river_voice_fuzz: one voice at 48 kHz, `steps` frames of `kind` (0 physical: one
  * range draw per float; 2 raw: one bit pattern per float), each followed by no
  * reset and a render of `render` = [case, pick] draws (renderCount).
@@ -87,6 +117,12 @@ export const SEEDS = {
   },
   swe: {
     'event-huge-radius': sweHugeRadius(),
+    // A NaN tide stage is no tide; one past 2 H is clamped (ABI 19).
+    'tide-nan-stage': sweTide([at(0.5), 0, 0]),
+    'tide-past-clamp': sweTide([at(1), 1]),
+  },
+  routing: {
+    'tide-overflow-hours': routingTideOverflow(),
   },
   voice: {
     // A NaN dt and an infinite Froude number are WS_REJECTED, a finite dt past

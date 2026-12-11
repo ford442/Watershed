@@ -162,6 +162,54 @@ int routeReachTravelTime(uintptr_t lengthsPtr, uintptr_t slopesPtr, uintptr_t wi
     return WS_OK;
 }
 
+namespace {
+
+/**
+ * cos(2π · turns) for turns in [0, 1), from the even Taylor series of cos on
+ * [0, π/2] (error < 5e-7 there) folded by symmetry. Plain float + and ×, in
+ * a fixed order, so every compiler without contraction gives the same bits
+ * (host smoke: -ffp-contract=off; wasm32 has no fused multiply-add).
+ */
+float tideCos(float turns) {
+    // cos(2π t) = cos(2π (1 − t)): fold to [0, 0.5].
+    float t = turns > 0.5f ? 1.f - turns : turns;
+    // cos(2π t) = −cos(2π (0.5 − t)): fold to [0, 0.25].
+    float sign = 1.f;
+    if (t > 0.25f) {
+        t = 0.5f - t;
+        sign = -1.f;
+    }
+    const float x = 6.28318530717958647692f * t;
+    const float x2 = x * x;
+    // 1 − x²/2! + x⁴/4! − x⁶/6! + x⁸/8! − x¹⁰/10!, Horner in x².
+    float p = -1.f / 3628800.f;
+    p = p * x2 + 1.f / 40320.f;
+    p = p * x2 - 1.f / 720.f;
+    p = p * x2 + 1.f / 24.f;
+    p = p * x2 - 0.5f;
+    p = p * x2 + 1.f;
+    return sign * p;
+}
+
+}  // namespace
+
+float routingDownstreamStage(float hourOfDay, float amplitude, float periodHours, float phaseHour) {
+    if (!std::isfinite(hourOfDay) || !std::isfinite(amplitude) || !std::isfinite(periodHours) ||
+        !std::isfinite(phaseHour)) {
+        return 0.f;
+    }
+    if (!(amplitude > 0.f) || !(periodHours >= ROUTING_TIDE_MIN_PERIOD_HOURS)) return 0.f;
+    const float a = std::min(amplitude, ROUTING_TIDE_MAX_AMPLITUDE);
+    // fmod is exact (IEEE), so the phase is the same everywhere; the difference
+    // of two huge finite hours can still overflow to inf, which is no tide.
+    float turns = std::fmod(hourOfDay - phaseHour, periodHours) / periodHours;
+    if (!std::isfinite(turns)) return 0.f;
+    if (turns < 0.f) turns += 1.f;
+    if (!(turns < 1.f)) turns = 0.f;  // −tiny + 1 rounds to 1: the same instant as 0
+    // |p| ≤ 1 + 5e-7 before the clamp, which keeps |eta| ≤ amplitude exactly.
+    return a * std::clamp(tideCos(turns), -1.f, 1.f);
+}
+
 RoutedEdge routedEdgeState(float Q, float Qref, float H, float g) {
     if (!(Qref > 0.f) || !(H > 0.f) || !(g > 0.f)) return RoutedEdge{0.f, 0.f};
     if (!std::isfinite(Q) || !std::isfinite(Qref) || !std::isfinite(H) || !std::isfinite(g))

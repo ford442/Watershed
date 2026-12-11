@@ -1038,6 +1038,99 @@ int main() {
         }
     }
 
+    // 8j. The tide (ABI 19): the mouth stage is a bounded cosine, exactly 0
+    //     without a tide; the tidal step at a zero stage over still water is
+    //     the inflow step bit for bit; a high tide backs the river up and slows
+    //     it, a low tide speeds it.
+    {
+        // Stage: zero tides, the cycle's shape, the bounds, non-finite input.
+        bool zero = true, bounded = true, symmetric = true;
+        for (int k = -96; k <= 96; ++k) {
+            const float hour = 0.25f * static_cast<float>(k);
+            zero = zero && routingDownstreamStage(hour, 0.f, 12.5f, 3.f) == 0.f &&
+                   routingDownstreamStage(hour, -1.f, 12.5f, 3.f) == 0.f &&
+                   routingDownstreamStage(hour, 1.f, 0.5f, 3.f) == 0.f;
+            const float eta = routingDownstreamStage(hour, 0.8f, 12.5f, 3.f);
+            bounded = bounded && std::abs(eta) <= 0.8f;
+            // cos is even about high water.
+            const float mirror = routingDownstreamStage(6.f - hour, 0.8f, 12.5f, 3.f);
+            symmetric = symmetric && std::abs(eta - mirror) < 1e-5f;
+        }
+        check(zero, "tide: amplitude <= 0 or a period under the minimum is exactly 0");
+        check(bounded, "tide: |stage| <= amplitude");
+        check(symmetric, "tide: the cycle is even about high water");
+        checkClose(routingDownstreamStage(3.f, 0.8f, 12.5f, 3.f), 0.8f, 1e-6f, "tide: high water at the phase hour");
+        checkClose(routingDownstreamStage(9.25f, 0.8f, 12.5f, 3.f), -0.8f, 1e-6f, "tide: low water half a period on");
+        checkClose(routingDownstreamStage(3.f + 12.5f * 3.f, 0.8f, 12.5f, 3.f), 0.8f, 1e-5f,
+                   "tide: periodic over days");
+        check(std::abs(routingDownstreamStage(6.125f, 0.8f, 12.5f, 3.f)) < 1e-6f, "tide: mean level a quarter on");
+        checkClose(routingDownstreamStage(3.f, 99.f, 12.5f, 3.f), ROUTING_TIDE_MAX_AMPLITUDE, 1e-6f,
+                   "tide: amplitude clamped to ROUTING_TIDE_MAX_AMPLITUDE");
+        const float kNaNf = std::numeric_limits<float>::quiet_NaN();
+        const float kInff = std::numeric_limits<float>::infinity();
+        check(routingDownstreamStage(kNaNf, 1.f, 12.5f, 3.f) == 0.f && routingDownstreamStage(1.f, kInff, 12.5f, 3.f) == 0.f &&
+                  routingDownstreamStage(1.f, 1.f, kNaNf, 3.f) == 0.f && routingDownstreamStage(3e38f, 1.f, 12.5f, -3e38f) == 0.f,
+              "tide: non-finite input is no tide");
+
+        auto P3 = [](std::vector<float>& v) { return reinterpret_cast<uintptr_t>(v.data()); };
+        // Lake at rest, stage 0 at both edges: the tidal step is the inflow step, bit for bit.
+        {
+            std::vector<float> h(n, 0.f), u(n, 0.f), w(n, 0.f), b(n, 0.f);
+            for (std::size_t z = 0; z < kHeight; ++z)
+                for (std::size_t x = 0; x < kWidth; ++x)
+                    b[z * kWidth + x] = x < 3 ? 1.6f : 0.25f * static_cast<float>((x + 2 * z) % 3);
+            for (std::size_t i = 0; i < n; ++i)
+                if (b[i] > kH) h[i] = b[i] - kH;
+            std::vector<float> hI = h, uI = u, wI = w;
+            for (int t = 0; t < 300; ++t) {
+                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), P3(b), kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f, 0.f);
+                (void)stepShallowWaterInflow(P3(hI), P3(uI), P3(wI), P3(b), kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f);
+            }
+            bool same = true;
+            for (std::size_t i = 0; i < n; ++i) same = same && h[i] == hI[i] && u[i] == uI[i] && w[i] == wI[i];
+            check(same, "tide: stage 0 over still water is the inflow step bit for bit");
+        }
+        // A river runs through the window (routed stage at the top); the sea at the bottom.
+        const auto run = [&](float downEta, std::vector<float>& h, std::vector<float>& w) {
+            std::vector<float> u(n, 0.f);
+            h.assign(n, 0.f);
+            w.assign(n, 0.f);
+            for (int t = 0; t < 900; ++t)
+                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), 0, kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.2f,
+                                            downEta);
+        };
+        std::vector<float> hHigh, wHigh, hLow, wLow, hMid, wMid;
+        run(0.3f, hHigh, wHigh);
+        run(-0.3f, hLow, wLow);
+        run(0.f, hMid, wMid);
+        const int mid = kWidth / 2;
+        const auto meanRow = [&](const std::vector<float>& v, std::size_t z) {
+            float s = 0.f;
+            for (std::size_t x = 0; x < kWidth; ++x) s += v[z * kWidth + x];
+            return s / static_cast<float>(kWidth);
+        };
+        check(meanRow(hHigh, 0) > meanRow(hMid, 0) + 0.1f, "tide: high water raises the estuary row");
+        check(meanRow(hLow, 0) < meanRow(hMid, 0) - 0.1f, "tide: low water lowers it");
+        // Downstream is −Z: a slower river is a w closer to (or above) zero.
+        const float wH = meanRow(wHigh, kHeight / 4), wM = meanRow(wMid, kHeight / 4), wL = meanRow(wLow, kHeight / 4);
+        check(wH > wM && wM > wL, "tide: high water slows the river, low water speeds it");
+        check(wL < 0.f, "tide: at low water the river runs downstream (−Z)");
+        bool finite = true;
+        for (std::size_t i = 0; i < n; ++i)
+            finite = finite && std::isfinite(hHigh[i]) && std::isfinite(wHigh[i]) && std::isfinite(hLow[i]);
+        check(finite, "tide: the field stays finite");
+        check(std::abs(hHigh[mid]) < 1.f, "tide: no runaway at the held edge");
+        // A stage past the clamp is held at 2 H, never more.
+        {
+            std::vector<float> h(n, 0.f), u(n, 0.f), w(n, 0.f);
+            for (int t = 0; t < 600; ++t)
+                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), 0, kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f, 50.f);
+            float hi = -1e9f;
+            for (float v : h) hi = std::max(hi, v);
+            check(std::isfinite(hi) && hi <= 2.f * kH + 0.5f, "tide: the stage clamp holds a surge to 2 H");
+        }
+    }
+
     // 8i. Surge front (applySWEEvent kind 4, ABI 14): a band across the whole
     //     window takes the stage step and the bore's downstream speed; it only
     //     raises, and cells off the band are untouched.
@@ -1638,11 +1731,13 @@ int main() {
     {
         const uint32_t swe = native_digest::sweDigest();
         const uint32_t routing = native_digest::routingDigest();
+        const uint32_t tide = native_digest::tideDigest();
         std::vector<float> voiceL, voiceR;
         const uint32_t voice = voice_digest::render(voiceL, voiceR);
         if (std::getenv("WATERSHED_PRINT_DIGESTS") != nullptr) {
             std::printf("inline constexpr uint32_t kSweDigest = 0x%08xu;\n", swe);
             std::printf("inline constexpr uint32_t kRoutingDigest = 0x%08xu;\n", routing);
+            std::printf("inline constexpr uint32_t kTideDigest = 0x%08xu;\n", tide);
             std::printf("inline constexpr uint32_t kVoiceDigest = 0x%08xu;  // voice_digest.h\n", voice);
         }
         const auto digest = [](uint32_t got, uint32_t want, const char* what) {
@@ -1655,6 +1750,8 @@ int main() {
         // glibc's, which agrees with the wasm's musl on this scenario.
         // Elsewhere (macOS libm) only SWE is libm-free.
         digest(swe, native_digest::kSweDigest, "swe");
+        // The tide stage is a polynomial and the step is the SWE's own: libm-free.
+        digest(tide, native_digest::kTideDigest, "tide");
         // The voice is libm-free (river_voice.h): checked on every host.
         digest(voice, voice_digest::kVoiceDigest, "voice (voice_digest.h)");
 #if defined(__GLIBC__)
