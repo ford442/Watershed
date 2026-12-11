@@ -279,3 +279,18 @@ minutes. Every meander, hydro and delta run finishes. On
 glacial, 73 of 120 finish: novice seeds 1 and 2 die five times at segment 8 at almost every hour
 (seed 0 gets past it), and the cautious pilot fails at 05:00. That is the glacial balance finding
 the sweep was built to surface.
+
+## Bundled racer rivals (B.1)
+
+With no personal best and no rival of the player's own, the racer pilot's ghost is the rival
+(amber body). Regenerate after a gameplay change that moves the racer's line:
+
+```bash
+pnpm campaign --map all --vehicle all --pilot racer --hour 6 --out /tmp/rivals --ghosts
+node scripts/pack-rivals.mjs /tmp/rivals     # → public/rivals/<map>-<vehicle>.wsghost.z (deflate, precached)
+```
+
+`bundledRival.ts` loads it per map × vehicle; `judgeStoredRival` judges it like any ghost, so a
+different launch hour, hydro set, conditions or assists withholds it with the usual banner (the
+files are recorded unassisted at hour 6). The ghost recorder keeps 5 minutes, so the delta raft
+run (518 s) has no bundled rival; `pack-rivals` skips any run that long.

@@ -33,6 +33,7 @@ export const PRECACHE_GLOBS = [
   'assets/*.{js,css,wasm}',
   'watershed_native.{js,wasm}',
   'packs/core/*',
+  'rivals/*', // the bundled racer ghosts (B.1): the rival offline, too
 ];
 
 /**

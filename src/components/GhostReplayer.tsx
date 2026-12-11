@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../systems/GameState';
 import { getRunGhostData } from '../systems/persistence/PersistenceSystem';
 import { getActiveMapId, getActiveRunKey } from '../utils/runContext';
+import { ensureBundledRival, bundledRivalVersion, subscribeBundledRival } from '../systems/ghost/bundledRival';
 import { judgeStoredPB, judgeStoredRival } from '../systems/ghost/raceFairness';
 import {
   getGhostDurationSec,
@@ -107,6 +108,12 @@ export default function GhostReplayer({ runKey }: GhostReplayerProps) {
   // the moment the player resumes, without needing a remount.
   const isPaused = useGameStore((s) => s.isPaused);
   const mapId = getActiveMapId();
+  const vehicle = useGameStore((s) => s.vehicleType);
+  // The bundled racer ghost loads once per map × vehicle, then re-judges here.
+  useSyncExternalStore(subscribeBundledRival, bundledRivalVersion);
+  useEffect(() => {
+    void ensureBundledRival(mapId, vehicle);
+  }, [mapId, vehicle]);
   const effectiveRunKey = runKey ?? getActiveRunKey(mapId);
   const pbRefused = judgeStoredPB(mapId)?.kind === 'refused';
   const pbPayload = pbRefused ? undefined : getRunGhostData(effectiveRunKey);

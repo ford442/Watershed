@@ -51,6 +51,7 @@
   "src/sim/workerWasm.ts",
   "src/systems/ghost/GhostRecorder.ts",
   "src/systems/ghost/SplitRecorder.ts",
+  "src/systems/ghost/bundledRival.ts",
   "src/systems/ghost/ghostCodec.ts",
   "src/systems/ghost/ghostExport.ts",
   "src/systems/ghost/ghostPlayback.ts",
