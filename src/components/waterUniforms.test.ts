@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   getBlackReflectionFallback,
+  nearSurfaceTurbulenceGain,
   updateFlowingWaterUniforms,
   type FlowingWaterUniformFrameInput,
   type WaterMaterial,
@@ -22,7 +23,7 @@ function makeWaterMaterial(): WaterMaterial {
 const frame: FlowingWaterUniformFrameInput = {
   elapsedTime: 1,
   delta: 1 / 60,
-  cameraY: 5,
+  reducedMotion: false,
   biome: 'canyon',
   isNight: false,
   flowMap: null,
@@ -55,5 +56,18 @@ describe('updateFlowingWaterUniforms texture slots', () => {
     const flowMap = new THREE.DataTexture(new Uint8Array(4), 1, 1);
     updateFlowingWaterUniforms(material, { ...frame, flowMap });
     expect(material.uniforms['flowMap'].value).toBe(flowMap);
+  });
+});
+
+describe('camera-height turbulence (visual brief C.1)', () => {
+  it('is off under reduced motion', () => {
+    expect(nearSurfaceTurbulenceGain(true)).toBe(0);
+    expect(nearSurfaceTurbulenceGain(false)).toBe(1);
+    const material = makeWaterMaterial();
+    material.uniforms['nearSurfaceTurbulence'] = { value: 1 };
+    updateFlowingWaterUniforms(material, { ...frame, reducedMotion: true });
+    expect(material.uniforms['nearSurfaceTurbulence'].value).toBe(0);
+    updateFlowingWaterUniforms(material, { ...frame, reducedMotion: false });
+    expect(material.uniforms['nearSurfaceTurbulence'].value).toBe(1);
   });
 });

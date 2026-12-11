@@ -33,6 +33,8 @@ export const slotCanyon: BiomePalette = {
   // Canyon — warm sandstone
   rockBaseColor: '#A65F3A',
   rockMossColor: '#4D2315',
+  wallWaterlineTint: '#5a3020',
+  wallRimColor: '#e0b48a',
   weatheringIntensity: 0.85,
 
   // Vegetation — sparse dry snags and drought plants

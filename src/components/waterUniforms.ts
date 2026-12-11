@@ -38,7 +38,8 @@ export function getBlackReflectionFallback(): THREE.DataTexture {
 export interface FlowingWaterUniformFrameInput {
   elapsedTime: number;
   delta: number;
-  cameraY: number;
+  /** Comfort: reduced motion turns the camera-height turbulence off. */
+  reducedMotion: boolean;
   biome: string;
   isNight: boolean;
   flowMap: THREE.Texture | null;
@@ -58,6 +59,11 @@ export interface FlowingWaterUniformFrameInput {
   vortexIntensity: number;
 }
 
+/** The camera-height turbulence gain: off under reduced motion, else full. */
+export function nearSurfaceTurbulenceGain(reducedMotion: boolean): number {
+  return reducedMotion ? 0 : 1;
+}
+
 /** Write all frame-driven water uniforms. No-op without a material. */
 export function updateFlowingWaterUniforms(
   mat: WaterMaterial | null,
@@ -68,7 +74,7 @@ export function updateFlowingWaterUniforms(
   const {
     elapsedTime,
     delta,
-    cameraY,
+    reducedMotion,
     biome,
     isNight,
     flowMap,
@@ -120,8 +126,8 @@ export function updateFlowingWaterUniforms(
   if (mat.uniforms['timeOfDay']) {
     mat.uniforms['timeOfDay'].value = isNight ? 1.0 : nightFactor;
   }
-  if (mat.uniforms['cameraHeight']) {
-    mat.uniforms['cameraHeight'].value = cameraY;
+  if (mat.uniforms['nearSurfaceTurbulence']) {
+    mat.uniforms['nearSurfaceTurbulence'].value = nearSurfaceTurbulenceGain(reducedMotion);
   }
   // God rays: slot canyon biome gets shafts; other biomes fade out over ~1s
   if (mat.uniforms['godRayStrength']) {

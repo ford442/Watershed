@@ -241,7 +241,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
     });
   }, []);
 
-  const { rockMaterial, normalMap } = useTrackRockMaterial(reachId);
+  const { rockMaterial, floorMaterial, normalMap } = useTrackRockMaterial(reachId);
 
   // Forecast updates — ChunkManager.applyLiveForecast remounts only when segment
   // states actually change (via onPoolChange). Do not force a full pool remount here.
@@ -462,6 +462,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
             active={active}
             segmentId={segment?.id ?? SPARE_SLOT_SEGMENT_ID}
             rockMaterial={rockMaterial}
+            floorMaterial={floorMaterial}
             rockNormalMap={normalMap}
             raftRef={raftRef}
             {...(segment || {})}

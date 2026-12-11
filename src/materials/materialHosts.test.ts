@@ -17,6 +17,9 @@ import {
   updateCanyonSurfaceMaterial,
 } from './canyon/createCanyonSurfaceMaterial';
 import { loadNodeMaterials, resetNodeMaterialsCache } from './nodeMaterials';
+import { FLOOR_SURFACE_OPTIONS, wallSurfaceOptions } from './river/surfaceRecipes';
+import { getBiomePalette } from '../configs/BiomePalettes';
+import { ROCK_SHADER } from '../constants/game';
 
 const standardSource = () =>
   new THREE.MeshStandardMaterial({ color: '#8B7355', roughness: 0.85 });
@@ -73,6 +76,43 @@ describe('createRiverSurfaceMaterial', () => {
 
   it('tolerates a null material in the update path', () => {
     expect(() => updateRiverSurfaceMaterial(null, 1)).not.toThrow();
+  });
+});
+
+describe('segment-relative river surfaces (floor / wall)', () => {
+  it('grades the wall in its biome\'s stops and moss colour', () => {
+    const material = createRiverSurfaceMaterial(standardSource(), wallSurfaceOptions('slotCanyon', false));
+    const refs = material.userData['riverUniforms'] as {
+      uMossColor: { value: THREE.Color };
+      grade: { uWaterlineTint: { value: THREE.Color }; uRimColor: { value: THREE.Color } } | null;
+    };
+    const palette = getBiomePalette('slotCanyon');
+    expect(refs.grade).not.toBeNull();
+    expect(refs.grade!.uWaterlineTint.value.getHexString()).toBe(new THREE.Color(palette.wallWaterlineTint).getHexString());
+    expect(refs.grade!.uRimColor.value.getHexString()).toBe(new THREE.Color(palette.wallRimColor).getHexString());
+    expect(refs.uMossColor.value.getHexString()).toBe(new THREE.Color(palette.rockMossColor).getHexString());
+    expect((material.userData['riverShader'] as { heightAttribute: string }).heightAttribute).toBe('waterlineHeight');
+  });
+
+  it('draws no grade on the floor (its vertex colours grade it) nor on a world-Y surface', () => {
+    const floor = createRiverSurfaceMaterial(standardSource(), FLOOR_SURFACE_OPTIONS);
+    const rock = createRiverSurfaceMaterial(standardSource(), {
+      grade: { waterlineTint: '#000000', rimColor: '#ffffff' },
+    });
+    expect((floor.userData['riverUniforms'] as { grade: unknown }).grade).toBeNull();
+    // A grade needs the segment-relative height: on world Y it would sit at the wrong place.
+    expect((rock.userData['riverUniforms'] as { grade: unknown }).grade).toBeNull();
+  });
+
+  it('lifts the wet band by the SWE stage, clamped to STAGE_RISE_MAX', () => {
+    const material = createRiverSurfaceMaterial(standardSource(), FLOOR_SURFACE_OPTIONS);
+    const refs = material.userData['riverUniforms'] as { uStageRise: { value: number } };
+    updateRiverSurfaceMaterial(material, 1, { stageRise: 0.8 });
+    expect(refs.uStageRise.value).toBeCloseTo(0.8);
+    updateRiverSurfaceMaterial(material, 2, { stageRise: 99 });
+    expect(refs.uStageRise.value).toBe(ROCK_SHADER.STAGE_RISE_MAX);
+    updateRiverSurfaceMaterial(material, 3, { stageRise: -4 });
+    expect(refs.uStageRise.value).toBe(0);
   });
 });
 

@@ -1,11 +1,12 @@
 import { useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { WALL_WATERLINE_Y } from '../../../constants/game';
 import {
     createRiverSurfaceMaterial,
     updateRiverSurfaceMaterial,
 } from '../../../materials/river/createRiverSurfaceMaterial';
+import { wallSurfaceOptions } from '../../../materials/river/surfaceRecipes';
+import { sweStageRise } from './sweStageRise';
 import {
     createCanyonSurfaceMaterial,
     updateCanyonSurfaceMaterial,
@@ -19,6 +20,8 @@ interface WallMaterialInput {
     flowSpeed: number;
     type: string;
     weatherWetnessRef: { current: number } | null | undefined;
+    /** Picks the wall's grade stops and moss colour (BiomePalette). */
+    biome: string;
 }
 
 /** The segment's wall-shell material (river or slot-canyon surface) and its per-frame uniform updates. Split from TrackSegmentMeshes. */
@@ -30,6 +33,7 @@ export function useWallMaterial({
     flowSpeed,
     type,
     weatherWetnessRef,
+    biome,
 }: WallMaterialInput) {
     // Clone material for wall to apply the river surface effects
     const wallMaterialRef = useRef<THREE.Material | null>(null);
@@ -64,14 +68,12 @@ export function useWallMaterial({
             });
         }
 
-        return createRiverSurfaceMaterial(rockMaterial.clone(), {
-            enableWetness: true,
-            enableMoss: true,
-            enableTriplanar: true,
-            waterLevel: WALL_WATERLINE_Y,
-            wetnessRange: type === 'waterfall' || type === 'splash' ? 7.5 : 4.0
-        });
-    }, [wallHeight, flowSpeed, highWaterIntensity, highWaterMark, isSlotCanyon, rockMaterial, type]);
+        // Shaded by its segment-relative `waterlineHeight`, graded waterline → rim in the biome's stops.
+        return createRiverSurfaceMaterial(
+            rockMaterial.clone(),
+            wallSurfaceOptions(biome, type === 'waterfall' || type === 'splash'),
+        );
+    }, [wallHeight, flowSpeed, highWaterIntensity, highWaterMark, isSlotCanyon, rockMaterial, type, biome]);
 
     wallMaterialRef.current = wallMaterial;
 
@@ -88,8 +90,9 @@ export function useWallMaterial({
             }, state.clock.elapsedTime);
         } else if (wallMaterialRef.current) {
             updateRiverSurfaceMaterial(wallMaterialRef.current, state.clock.elapsedTime, {
-                waterLevel: WALL_WATERLINE_Y,
                 weatherWetness: weatherWetnessRef?.current || 0,
+                // The SWE window's stage lifts the wet band: a dam release wets the walls.
+                stageRise: sweStageRise(state.clock.elapsedTime),
             });
         }
     });

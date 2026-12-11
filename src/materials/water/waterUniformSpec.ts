@@ -28,7 +28,7 @@ export const WATER_UNIFORM_NAMES = [
   'vehiclePos',
   'vehicleVelocity',
   'flowMap',
-  'cameraHeight',
+  'nearSurfaceTurbulence',
   'sunDir',
   'godRayStrength',
   'sunWorldPos',
@@ -113,7 +113,8 @@ export function createWaterUniformValues(init: WaterUniformInit): Record<WaterUn
       ? new THREE.Vector3().copy(init.vehicleVelocity)
       : new THREE.Vector3(),
     flowMap: init.flowMap ?? null,
-    cameraHeight: 0,
+    // Gain of the camera-height turbulence: 1, or 0 under reduced motion (waterUniforms.ts).
+    nearSurfaceTurbulence: 1,
     sunDir: new THREE.Vector3(0.3, 1.0, -0.4).normalize(),
     godRayStrength: 0,
     sunWorldPos: init.sunWorldPosition

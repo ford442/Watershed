@@ -28,6 +28,7 @@ import {
 import {
   CatmullRomPath,
   computeVertexNormals,
+  flipTriangleWinding,
   copyRgb,
   lerpRgb,
   planeGrid,
@@ -253,6 +254,7 @@ export function buildCanyonBuffers(ctx: GeometryBuildContext): GeometryBuffers |
   const grid = planeGrid(canyonWidth, len, segmentsX, segmentsZ);
   const { positions, count } = grid;
   const colors = new Float32Array(count * 3);
+  const waterlineHeight = new Float32Array(count);
   const color: Rgb = { r: 1, g: 1, b: 1 };
   const palette = floorPalette(biome, isSlotCanyon, isGlacier);
 
@@ -285,10 +287,14 @@ export function buildCanyonBuffers(ctx: GeometryBuildContext): GeometryBuffers |
     colors[i * 3] = color.r;
     colors[i * 3 + 1] = color.g;
     colors[i * 3 + 2] = color.b;
+    // Height above this row's water surface: the river descends hundreds of metres,
+    // so the surface graph shades by this, never by world Y.
+    waterlineHeight[i] = yHeight - WATER_LEVEL;
 
     setTileVertex(positions, i, rowPoints[row]!, tile.x[i]!, yHeight);
   }
 
+  flipTriangleWinding(grid.index);
   if (!sanitizePositions(positions)) computeVertexNormals(positions, grid.index, grid.normals);
   return {
     attributes: {
@@ -296,6 +302,7 @@ export function buildCanyonBuffers(ctx: GeometryBuildContext): GeometryBuffers |
       normal: { array: grid.normals, itemSize: 3 },
       uv: { array: grid.uvs, itemSize: 2 },
       color: { array: colors, itemSize: 3 },
+      waterlineHeight: { array: waterlineHeight, itemSize: 1 },
     },
     index: grid.index,
   };

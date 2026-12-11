@@ -43,6 +43,7 @@
     "test:watch": "vitest --project unit",
     "test:visual-smoke": "node verification/visual_smoke.mjs",
     "test:visual-smoke:update": "UPDATE_BASELINES=1 node verification/visual_smoke.mjs",
+    "test:visual-smoke:biomes": "VISUAL_BIOME_POSES=1 VISUAL_ONLY=20_biome_glacier,20_biome_glacialMelt,20_biome_lumberFlume,20_biome_hydroDam,20_biome_delta node verification/visual_smoke.mjs",
     "test:input-smoke": "node verification/input_script_smoke.mjs",
     "test:input-smoke:gamepad": "INPUT_SCRIPT=/verification/fixtures/input/meander_run_gamepad.json node verification/input_script_smoke.mjs",
     "test:replay-smoke": "node verification/replay_smoke.mjs",

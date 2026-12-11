@@ -189,6 +189,13 @@ function offsetY(buffers: GeometryBuffers, offsetOf: (vertex: number) => number)
     ...buffers.attributes,
     position: { array: positions, itemSize: 3 },
   };
+  // The segment-relative height the surface graph shades by moves with the vertex.
+  const waterline = buffers.attributes['waterlineHeight'];
+  if (waterline) {
+    const heights = waterline.array.slice();
+    for (let i = 0; i < count; i += 1) heights[i]! += offsetOf(i);
+    attributes['waterlineHeight'] = { array: heights, itemSize: 1 };
+  }
   const normal = buffers.attributes['normal'];
   if (normal && buffers.index) {
     const normals = new Float32Array(normal.array.length);

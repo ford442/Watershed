@@ -9,6 +9,7 @@ import { DEFAULT_BIOME_ID, getWaterProfile, type BiomeId } from '../configs/biom
 import { createWaterMaterial } from '../materials/water/createWaterMaterial';
 import { WATER_SURFACE_LAYER } from '../rendering/renderLayers';
 import { getSkyClock } from '../systems/sky/skyClock';
+import { getComfort } from '../systems/settings/comfortRuntime';
 import {
   getBlackReflectionFallback,
   updateFlowingWaterUniforms,
@@ -144,7 +145,7 @@ export default function FlowingWater({
     updateFlowingWaterUniforms(materialRef.current, {
       elapsedTime: state.clock.elapsedTime,
       delta,
-      cameraY: camera.position.y,
+      reducedMotion: getComfort().reducedMotion,
       biome,
       isNight,
       flowMap,

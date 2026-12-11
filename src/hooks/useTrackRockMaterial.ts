@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
   applyRockSampling,
   readRockTextures,
@@ -8,7 +8,9 @@ import {
   rockAnisotropyFor,
   tagRockColorSpaces,
 } from '../rendering/ktx2Textures';
-import { createRiverSurfaceMaterial } from '../materials/river/createRiverSurfaceMaterial';
+import { createRiverSurfaceMaterial, updateRiverSurfaceMaterial } from '../materials/river/createRiverSurfaceMaterial';
+import { sweStageRise } from '../components/TrackSegment/hooks/sweStageRise';
+import { FLOOR_SURFACE_OPTIONS } from '../materials/river/surfaceRecipes';
 import { WATER_LEVEL, REACH_API_BASE } from '../constants/game';
 import { AssetCache } from '../systems/reach/reachAssetCache';
 import { useGameStore } from '../systems/GameState';
@@ -59,7 +61,7 @@ export function useTrackRockMaterial(reachId: string | null) {
   }, [colorMap, normalMap, roughnessMap, aoMap, displacementMap, gl, settingsQuality]);
 
   // Rock material
-  const rockMaterial = useMemo(() => {
+  const { rockMaterial, floorMaterial } = useMemo(() => {
     let effectiveColorMap = colorMap || fallbackTextures.colorMap;
     let effectiveNormalMap = normalMap || fallbackTextures.normalMap;
     let effectiveRoughnessMap = roughnessMap || fallbackTextures.roughnessMap;
@@ -108,16 +110,29 @@ export function useTrackRockMaterial(reachId: string | null) {
     material.displacementMap = effectiveDisplacementMap as THREE.Texture;
 
     try {
-      return createRiverSurfaceMaterial(material, {
-        waterLevel: WATER_LEVEL,
-        enableMoss: false,
-        enableTriplanar: false,
-      });
+      return {
+        // Rocks, pebbles and pooled obstacles: no waterline attribute, so world Y.
+        rockMaterial: createRiverSurfaceMaterial(material, {
+          waterLevel: WATER_LEVEL,
+          enableMoss: false,
+          enableTriplanar: false,
+        }),
+        // The canyon floor: shaded by its segment-relative `waterlineHeight`, so the wet
+        // band and the splash-zone moss sit at the water on every segment, not only
+        // the ones near world Y 0.
+        floorMaterial: createRiverSurfaceMaterial(material, FLOOR_SURFACE_OPTIONS),
+      };
     } catch (err) {
       console.warn('[TrackManager] Failed to extend river material:', err);
-      return material;
+      return { rockMaterial: material, floorMaterial: material };
     }
   }, [aoMap, colorMap, displacementMap, fallbackTextures, normalMap, reachId, roughnessMap]);
 
-  return { rockMaterial, normalMap };
+  // The floor's wet band rides the SWE stage, like the wall's.
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    updateRiverSurfaceMaterial(floorMaterial, t, { stageRise: sweStageRise(t) });
+  });
+
+  return { rockMaterial, floorMaterial, normalMap };
 }

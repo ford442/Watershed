@@ -33,6 +33,8 @@ export const alpineSpring: BiomePalette = {
   // Canyon
   rockBaseColor: '#808080',
   rockMossColor: '#4a5a50',
+  wallWaterlineTint: '#4e6450',
+  wallRimColor: '#c8c2b0',
   weatheringIntensity: 0.6,
 
   // Vegetation - Fresh spring greens

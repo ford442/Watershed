@@ -270,17 +270,27 @@ Maps (authored segment sequences) require a stable visual baseline to test again
 ### Step 1 — Debug baseline
 Debug artifacts listed above are resolved. If a regression is spotted, fix it before writing maps.
 
-### Step 2 — Terrain visual quality (2–4 hours)
-The canyon walls currently use a U-shaped extrusion + Rock031 PBR textures. The texture tiling is uniform (4×8 repeat). To get closer to the concept art:
-- Add **vertex color variation** to the upper canyon walls (darker, more saturated at the waterline; lighter/tan at the rim)
-- Introduce **secondary UV channel** or triplanar projection to break up tiling
-- Add **moss/lichen vertex color bands** at the waterline (already supported by the river surface graph, `RiverNodeMaterial.ts`)
-- The `RiverNodeMaterial.ts` moss effect needs the terrain mesh to pass correct world normals — verify this is wired correctly in `TrackSegment/`
+### Step 2 — Terrain visual quality ✅ (mostly; owner sign-off pending)
+The floor and wall shade by **segment-relative height**: both builders write a `waterlineHeight`
+attribute (floor: height above the row's water surface; wall: its `relY` convention), and the river
+surface graph reads it (`heightAttribute`, option sets in `src/materials/river/surfaceRecipes.ts`). The
+river descends hundreds of metres, so the old world-Y waterline only lined up on the first segments.
+- **Waterline → rim grade** — ✅ the floor's vertex palette, plus a TSL grade on the wall against per-biome stops
+  (`wallWaterlineTint` / `wallRimColor` in `BiomePalette`; strengths in `ROCK_SHADER.GRADE_*`)
+- **Triplanar / secondary UV** — ✅ `uv2` + triplanar blend in `RiverNodeMaterial.ts`
+- **Moss / lichen** — ✅ the wall's `mossMask` bands, plus a splash-zone band on floor and wall (normal · up × height band × noise, biome `rockMossColor`)
+- **World normals** — ✅ fixed: the treadmill mirrors `planeGrid` along Z, so every floor / wall normal pointed down and away;
+  both builders now flip the winding (`flipTriangleWinding`), and `geometryBuilders.test.ts` pins up / inward normals
+- **Wet band** — ✅ darker, glossier (`WET_ROUGHNESS_DROP`) just above the waterline, lifted by the SWE window's stage
+  (`components/TrackSegment/hooks/sweStageRise.ts`: wets fast, dries slowly), so a dam release wets the walls
 
-### Step 3 — Water visual quality (1–2 hours)
-The water shader is solid. Two tweaks to match the concept:
-- Increase foam density near canyon walls (the mesh-edge foam is `edgeFoam` / `EDGE_FOAM_WIDTH` in `FlowingWater.tsx`; inside the SWE window it cross-fades to the solver's wet/dry contour — see `sweFlowMap` in `docs/reference/RENDERER.md`)
-- Add a very slight camera-height turbulence (wave amplitude scales with camera proximity to water surface)
+### Step 3 — Water visual quality ✅ (owner sign-off pending)
+- **Edge foam** — ✅ denser and clumped (`EDGE_FOAM_DENSITY`, `EDGE_FOAM_CLUMP_*` in `WATER_SHADER`), on the mesh edge and the SWE wet/dry contour alike
+- **Camera-height turbulence** — ✅ per vertex in `waterNodeSurface.ts`: amplitude and foam grow with 1 / (camera height above that vertex's surface),
+  clamped (`NEAR_TURB_*`), faded with horizontal distance; the `nearSurfaceTurbulence` gain is 0 under reduced motion
+
+**Reference board:** `concepts/concepts.md` maps each biome to a mood frame and a `20_biome_*` pose in
+`verification/visual_smoke.mjs` (`pnpm test:visual-smoke:biomes`, opt-in; a pose gates once the owner commits its PNG).
 
 ### Step 4 — Post-processing / atmosphere ✅ (mostly)
 Shipped in `PostProcessingPipeline.tsx`, but **not** via `@react-three/postprocessing`: the one chain is three's node `RenderPipeline`

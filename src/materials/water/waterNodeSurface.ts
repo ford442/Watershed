@@ -14,6 +14,7 @@ import {
   dot,
   float,
   length,
+  max,
   min,
   mix,
   modelWorldMatrix,
@@ -28,7 +29,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { WATER_LEVEL, WATER_SHADER } from '../../constants/game';
+import { WATER_SHADER } from '../../constants/game';
 import { waterFbm3 as fbm3 } from '../tsl/waterNoise';
 import type { Vec2Node } from '../tsl/nodeTypes';
 import { nd, type WaterUniformNodes } from './waterNodeUniforms';
@@ -42,7 +43,6 @@ function buildDisplacement(u: WaterUniformNodes) {
   const flowSpeed = nd(u.flowSpeed);
   const isPond = nd(u.isPond);
   const weatherRipple = nd(u.weatherRipple);
-  const cameraHeight = nd(u.cameraHeight);
   const vehiclePos = nd(u.vehiclePos);
   const vehicleVelocity = nd(u.vehicleVelocity);
 
@@ -81,10 +81,6 @@ function buildDisplacement(u: WaterUniformNodes) {
       .mul(0.04)
       .mul(isPond);
 
-    const heightDiff = abs(cameraHeight.sub(WATER_LEVEL));
-    const heightProx = float(1).sub(smoothstep(float(0), float(6), heightDiff));
-    const proximityScale = float(1).add(heightProx.mul(0.35));
-
     const distToVehicle = length(p.sub(vehiclePos.xz));
     const vehicleProx = float(1).sub(smoothstep(float(0), float(9), distToVehicle));
     const velLen = length(vehicleVelocity);
@@ -100,7 +96,6 @@ function buildDisplacement(u: WaterUniformNodes) {
       .add(ripple)
       .add(pondRipple)
       .mul(scale)
-      .mul(proximityScale)
       .add(vehicleTurb);
   });
 }
@@ -171,6 +166,24 @@ export function buildFlowBias(u: WaterUniformNodes, useFlowMap: boolean) {
 }
 
 /**
+ * Camera-height turbulence (visual brief C.1): 0–1, as 1 / (camera height above
+ * this vertex's undisplaced surface), clamped at NEAR_TURB_HEIGHT, faded with
+ * horizontal distance from the camera and scaled by the `nearSurfaceTurbulence`
+ * gain (0 under reduced motion). Per vertex and segment-relative: the river
+ * descends hundreds of metres, so no world-Y water level is involved.
+ */
+function nearSurfaceTurbulence(u: WaterUniformNodes, worldPosVertex: ReturnType<typeof vec3>) {
+  const gain = nd(u.nearSurfaceTurbulence);
+  const above = max(cameraPosition.y.sub(worldPosVertex.y), float(0.05));
+  const nearness = clamp(float(WATER_SHADER.NEAR_TURB_HEIGHT).div(above), float(0), float(1));
+  const horizontal = length(cameraPosition.xz.sub(worldPosVertex.xz));
+  const reach = float(1).sub(
+    smoothstep(float(WATER_SHADER.NEAR_TURB_REACH_IN), float(WATER_SHADER.NEAR_TURB_REACH_OUT), horizontal),
+  );
+  return nearness.mul(reach).mul(gain);
+}
+
+/**
  * Vertex-stage surface solve. Everything here is evaluated once per vertex and
  * interpolated — the fragment stage reads the varyings, never the field.
  */
@@ -190,11 +203,12 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
 
   // Inside the SWE window the solver owns the large wave; analytic chop stays as fine detail
   // on top, scaled down (center and all four normal taps, so slopes stay consistent).
+  const turbulence = nearSurfaceTurbulence(u, worldPosVertex as unknown as ReturnType<typeof vec3>);
   const analyticScale = mix(
     float(1),
     float(WATER_SHADER.SWE_ANALYTIC_SCALE),
     sweWindowMask(worldXZVertex),
-  );
+  ).mul(float(1).add(turbulence.mul(WATER_SHADER.NEAR_TURB_AMPLITUDE)));
   const sampleAt = (offset: Vec2Node) =>
     displacement(localXZ.add(offset), flowBias)
       .mul(analyticScale)
@@ -227,6 +241,8 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
     vNormal: varying(surfaceNormal, 'vWaterNormal'),
     vWave: varying(clamp(dCenter.mul(2).add(0.5), float(0), float(1)), 'vWaterWave'),
     vCurrent: varying(current, 'vWaterCurrent'),
+    /** Camera-height turbulence 0–1 — the foam reads it. */
+    vTurbulence: varying(turbulence, 'vWaterTurbulence'),
     /** Undisplaced world position, (`vWorldPos`). */
     vWorldPos: varying(worldPosVertex, 'vWaterWorldPos'),
     vViewDir: varying(normalize(cameraPosition.sub(worldPosVertex)), 'vWaterViewDir'),

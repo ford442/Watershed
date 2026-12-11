@@ -18,12 +18,22 @@ export interface RiverSurfaceOptions {
   enableTriplanar?: boolean;
   waterLevel?: number;
   wetnessRange?: number;
+  /** Shade by this segment-relative height attribute, not world Y (see RiverMaterialOptions). */
+  heightAttribute?: string | null;
+  /** Waterline → rim grade stops (needs `heightAttribute`). */
+  grade?: { waterlineTint: THREE.ColorRepresentation; rimColor: THREE.ColorRepresentation } | null;
+  mossColor?: THREE.ColorRepresentation | null;
 }
 
 export interface RiverSurfaceUpdate {
   waterLevel?: number;
   weatherWetness?: number;
+  /** Metres the wet band rides up (the SWE stage); `heightAttribute` surfaces only. */
+  stageRise?: number;
 }
+
+/** The vertex attribute the treadmill floor and wall carry: height above the row's water surface. */
+export const WATERLINE_HEIGHT_ATTRIBUTE = 'waterlineHeight';
 
 /** True when the material carries the TSL river uniform bag. */
 export function isRiverNodeSurface(material: THREE.Material | null | undefined): boolean {

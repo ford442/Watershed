@@ -157,7 +157,23 @@ export function buildColorNode(
   // --- edge foam ---
   const edgeDist = abs(uv().x.sub(0.5));
   const normalSteep = float(1).sub(abs(dot(normalN, vec3(0, 1, 0))));
+  // Clumped (visual brief C.2): a slow, low-frequency mask gathers the bank foam
+  // into rafts and lanes instead of an even band.
+  const edgeClump = smoothstep(
+    float(0.3),
+    float(0.7),
+    fbm2(
+      worldXZ
+        .mul(WATER_SHADER.EDGE_FOAM_CLUMP_SCALE)
+        .add(vec2(time.mul(flowSpeed).mul(0.02), time.mul(flowSpeed).mul(-0.06))),
+    ),
+  );
+  const edgeClumpGain = float(1 - WATER_SHADER.EDGE_FOAM_CLUMP_CONTRAST * 0.5).add(
+    edgeClump.mul(WATER_SHADER.EDGE_FOAM_CLUMP_CONTRAST),
+  );
   const meshEdgeFoam = smoothstep(float(WATER_SHADER.EDGE_FOAM_WIDTH), float(0), edgeDist)
+    .mul(WATER_SHADER.EDGE_FOAM_DENSITY)
+    .mul(edgeClumpGain)
     .mul(float(0.6).add(streakNoise.mul(0.4)))
     .mul(float(1).add(normalSteep.mul(3.5)))
     .mul(float(1).add(rapidsBoost.sub(1).mul(0.5)));
@@ -165,6 +181,8 @@ export function buildColorNode(
   // stays as the far-field fallback (sweMask = 0 outside / on low).
   const sweBank = float(1).sub(smoothstep(float(0), float(WATER_SHADER.SWE_WET_BAND), sweFlow.z));
   const sweBankFoam = sweBank
+    .mul(WATER_SHADER.EDGE_FOAM_DENSITY)
+    .mul(edgeClumpGain)
     .mul(float(0.6).add(streakNoise.mul(0.4)))
     .mul(WATER_SHADER.FOAM_INTENSITY)
     .mul(float(1).add(rapidsBoost.sub(1).mul(0.5)));
@@ -234,8 +252,10 @@ export function buildColorNode(
     .mul(pondCalm);
   const bodyFoam = mix(foamStreak.add(eddyFoam).add(bubbleLines).add(jumpFoam), fieldFoam, fieldMask);
 
+  // Camera-height turbulence (C.1): the water right under a low camera churns whiter.
+  const turbulenceFoam = float(1).add(surface.vTurbulence.mul(WATER_SHADER.NEAR_TURB_FOAM).mul(pondCalm));
   const foam = clamp(
-    clamp(bodyFoam.add(foamVortex).add(edgeFoam).add(wakeFoam), float(0), float(1)).mul(
+    clamp(bodyFoam.add(foamVortex).add(edgeFoam).add(wakeFoam).mul(turbulenceFoam), float(0), float(1)).mul(
       float(1).add(slushiness.mul(0.85)),
     ),
     float(0),
