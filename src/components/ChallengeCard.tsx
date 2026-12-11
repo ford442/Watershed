@@ -26,6 +26,7 @@ import {
   type Challenge,
   type ChallengeErrorCode,
 } from '../systems/challenge/challengeShare';
+import { readFileText } from '../utils/readFileText';
 import { createUserRiver, type UserRiver } from '../systems/map/userRiverSession';
 
 registerEnglish(history);
@@ -43,7 +44,7 @@ const ERROR_KEYS = {
   'ghost-unverified': 'challenge.error.ghostUnverified',
 } as const satisfies Record<ChallengeErrorCode, MessageKey>;
 
-type ErrorKey = (typeof ERROR_KEYS)[ChallengeErrorCode] | 'challenge.error.read';
+type ErrorKey = (typeof ERROR_KEYS)[ChallengeErrorCode];
 
 /** The challenge's river as a playable one, id-ed by its content so its bests are its own. */
 export function riverOfChallenge(c: Challenge): UserRiver | undefined {
@@ -74,7 +75,8 @@ export default function ChallengeCard({ bootReady, onRace, onRival }: ChallengeC
 
   const fail = (err: unknown) => {
     setChallenge(null);
-    setError(err instanceof ChallengeError ? ERROR_KEYS[err.code] : 'challenge.error.read');
+    // A payload that does not even decode is a plain Error from the codec: the same words as a damaged file.
+    setError(err instanceof ChallengeError ? ERROR_KEYS[err.code] : 'challenge.error.malformed');
   };
 
   // The page's own `#challenge=` (at load, and when a link is pasted into the same tab).
@@ -107,7 +109,7 @@ export default function ChallengeCard({ bootReady, onRace, onRival }: ChallengeC
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      setChallenge(parseChallengeFile(await file.text()));
+      setChallenge(parseChallengeFile(await readFileText(file)));
       setError(null);
     } catch (err) {
       fail(err);

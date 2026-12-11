@@ -64,7 +64,6 @@ export const esHistory = {
   "challenge.error.ghostVehicle": "El fantasma de ese reto usó otro vehículo del que indica, así que no puede competir con justicia.",
   "challenge.error.ghostAssisted": "El fantasma de ese reto usó asistencias, y un recorrido asistido nunca compite.",
   "challenge.error.ghostUnverified": "El fantasma de ese reto no tiene claves de equidad (es de una versión anterior), así que no puede competir con justicia.",
-  "challenge.error.read": "No se pudo leer ese archivo.",
   "profile.section": "Datos guardados",
   "profile.note": "Un perfil es un archivo .wsprofile con tus ajustes, mejores marcas y fantasmas, historial y ríos. Sin cuenta ni servidor: no va a ninguna parte salvo que envíes el archivo.",
   "profile.export": "Exportar perfil",

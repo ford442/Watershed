@@ -62,7 +62,6 @@ export const history = {
   'challenge.error.ghostVehicle': 'The ghost in that challenge used a different vehicle than it says, so it cannot be raced fairly.',
   'challenge.error.ghostAssisted': 'The ghost in that challenge used assists, and an assisted run is never raced.',
   'challenge.error.ghostUnverified': 'The ghost in that challenge has no fairness keys (it is from an older version), so it cannot be raced fairly.',
-  'challenge.error.read': 'That file could not be read.',
 
   // --- Options → Saved data ---
   'profile.section': 'Saved data',

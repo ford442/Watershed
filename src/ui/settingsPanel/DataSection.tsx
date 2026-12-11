@@ -12,6 +12,7 @@ import { history } from '../../i18n/en/lazy/history';
 import { useT } from '../../i18n/useT';
 import { formatNumber } from '../../i18n/format';
 import { wallClockEpochMs } from '../../utils/wallClock';
+import { readFileText } from '../../utils/readFileText';
 import type { ImportMode, ProfilePlan, ProfileRead, ProfileSection } from '../../systems/profile/profile';
 
 registerEnglish(history);
@@ -72,7 +73,7 @@ export const DataSection: React.FC = () => {
     setError(null);
     try {
       const { readProfile } = await import('../../systems/profile/profile');
-      const read = readProfile(await file.text());
+      const read = readProfile(await readFileText(file));
       const next: Pending = { read, mode: 'merge' };
       setPending(next);
       await replan(read, next.mode);

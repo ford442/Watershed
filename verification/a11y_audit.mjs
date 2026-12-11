@@ -221,6 +221,12 @@ async function menuScreens(browser, scale) {
   await sleep(150);
   await audit(page, `${tag}_journey`);
   await page.evaluate(() => document.querySelector('.journey-close-btn').click());
+  // The History screen (#578 C.2): charts with text alternatives, the heat strip, the hour table; Back returns.
+  await page.waitForSelector('.start-menu-history-btn', { timeout: 20_000 });
+  await page.evaluate(() => document.querySelector('.start-menu-history-btn').click());
+  await page.waitForSelector('.history-panel', { timeout: 20_000 });
+  await audit(page, `${tag}_history`);
+  await page.evaluate(() => document.querySelector('.history-panel .journey-close-btn').click());
   await page.waitForSelector('.start-menu-start-btn', { timeout: 10_000 });
   // The last of the start menu's secondary buttons is Options (the Workshop's comes
   // first, INSTALL after it).

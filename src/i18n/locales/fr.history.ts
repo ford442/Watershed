@@ -64,7 +64,6 @@ export const frHistory = {
   "challenge.error.ghostVehicle": "Le fantôme de ce défi a utilisé un autre véhicule que celui indiqué : il ne peut pas être affronté équitablement.",
   "challenge.error.ghostAssisted": "Le fantôme de ce défi a utilisé des assistances, et une descente assistée n'est jamais affrontée.",
   "challenge.error.ghostUnverified": "Le fantôme de ce défi n'a pas de clés d'équité (il vient d'une version antérieure) : il ne peut pas être affronté équitablement.",
-  "challenge.error.read": "Ce fichier n'a pas pu être lu.",
   "profile.section": "Données enregistrées",
   "profile.note": "Un profil est un fichier .wsprofile avec vos réglages, vos meilleurs temps et fantômes, votre historique et vos rivières. Ni compte ni serveur : il ne va nulle part sauf si vous envoyez le fichier.",
   "profile.export": "Exporter le profil",
