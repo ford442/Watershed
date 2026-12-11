@@ -29,7 +29,8 @@ import {
 import type { MapRegistryId } from '../maps/registry';
 import type { LoadoutId } from '../systems/survival';
 import { setRivalGhost } from '../systems/persistence/PersistenceSystem';
-import type { StartOptions } from '../ui/useGamePhase';
+import type { VehicleType } from '../experience/types';
+import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { currentSearch } from '../config/queryFlags';
 import { readFileText } from '../utils/readFileText';
 import { createUserRiver, type UserRiver } from '../systems/map/userRiverSession';
@@ -61,7 +62,18 @@ export function riverOfChallenge(c: Challenge): UserRiver | undefined {
 export interface ChallengeCardProps {
   bootReady: boolean;
   /** The StartMenu's run start (the Daily River's path): the challenge's map, hour, weather, vehicle and river. */
-  onStart: (mapId: MapRegistryId, options: StartOptions) => void;
+  onStart: (
+    mapId: MapRegistryId,
+    options: {
+      launchHour: number;
+      placedCacheIds: string[];
+      loadoutId: LoadoutId;
+      journeyMode: 'single' | 'journey';
+      vehicle?: VehicleType | null;
+      conditions?: Partial<RunConditions>;
+      userRiver?: UserRiver;
+    },
+  ) => void;
   /** The menu's gear pick, which a challenge does not set. */
   loadoutId: LoadoutId;
 }

@@ -61,12 +61,12 @@ describe('parseHistory', () => {
       v: 1,
       maps: { meander: [entry(), { at: 'x' }, entry({ at: 2 }), { ...entry(), splits: 'no' }, null] },
     });
-    expect(parsed.ok && parsed.file.maps.meander?.map((e) => e.at)).toEqual([1000, 2]);
+    expect(parsed.ok && parsed.file.maps['meander']?.map((e) => e.at)).toEqual([1000, 2]);
   });
 
   it('clamps an entry’s launch hour and drops a bad daily key', () => {
     const parsed = migrateHistory({ v: 1, maps: { m: [{ ...entry(), launchHour: 99, daily: 'tomorrow' }] } });
-    const e = parsed.file.maps.m![0]!;
+    const e = parsed.file.maps['m']![0]!;
     expect(e.launchHour).toBe(23);
     expect(e.daily).toBeUndefined();
   });
@@ -76,7 +76,7 @@ describe('addHistoryEntry', () => {
   it('keeps the last N runs per map, newest last', () => {
     let file = emptyHistory();
     for (let i = 0; i < HISTORY_MAX_PER_MAP + 5; i += 1) file = addHistoryEntry(file, 'meander', entry({ at: i }));
-    const list = file.maps.meander!;
+    const list = file.maps['meander']!;
     expect(list).toHaveLength(HISTORY_MAX_PER_MAP);
     expect(list[0]!.at).toBe(5);
     expect(list[list.length - 1]!.at).toBe(HISTORY_MAX_PER_MAP + 4);
@@ -86,14 +86,14 @@ describe('addHistoryEntry', () => {
     let file = emptyHistory();
     for (let i = 0; i < HISTORY_MAX_MAPS + 3; i += 1) file = addHistoryEntry(file, `m${i}`, entry({ at: i }));
     expect(Object.keys(file.maps)).toHaveLength(HISTORY_MAX_MAPS);
-    expect(file.maps.m0).toBeUndefined();
+    expect(file.maps['m0']).toBeUndefined();
     expect(file.maps[`m${HISTORY_MAX_MAPS + 2}`]).toBeDefined();
   });
 
   it('does not mutate the file it was given', () => {
     const base = addHistoryEntry(emptyHistory(), 'meander', entry());
     addHistoryEntry(base, 'meander', entry({ at: 5 }));
-    expect(base.maps.meander).toHaveLength(1);
+    expect(base.maps['meander']).toHaveLength(1);
   });
 });
 
@@ -102,8 +102,8 @@ describe('mergeHistory', () => {
     const a = addHistoryEntry(addHistoryEntry(emptyHistory(), 'meander', entry({ at: 1 })), 'meander', entry({ at: 2 }));
     const b = addHistoryEntry(addHistoryEntry(emptyHistory(), 'meander', entry({ at: 2 })), 'glacial', entry({ at: 3 }));
     const merged = mergeHistory(a, b);
-    expect(merged.maps.meander!.map((e) => e.at)).toEqual([1, 2]);
-    expect(merged.maps.glacial).toHaveLength(1);
+    expect(merged.maps['meander']!.map((e) => e.at)).toEqual([1, 2]);
+    expect(merged.maps['glacial']).toHaveLength(1);
   });
 });
 

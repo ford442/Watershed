@@ -18,7 +18,7 @@ import {
   type Challenge,
 } from '../systems/challenge/challengeShare';
 
-const conditions = { ...DEFAULT_RUN_CONDITIONS, weatherScript: constantWeatherScript({ type: 'rain', intensity: 0.6, transition: 1, rippleStrength: 0 }) };
+const conditions = { ...DEFAULT_RUN_CONDITIONS, weatherScript: constantWeatherScript({ type: 'rain', intensity: 0.6 }) };
 const ghost = JSON.parse(
   exportGhostToJson('meander', 83_210, 'AAECAw', [{ segmentIndex: 0, tMs: 9_000, speed: 12 }], { launchHour: 14, hydroEventHash: 'abc123' }, { vehicle: 'runner', conditions }),
 ) as WsGhostFile;

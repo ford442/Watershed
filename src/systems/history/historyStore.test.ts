@@ -32,7 +32,7 @@ describe('history store', () => {
     resetStoreForTests();
     resetHistoryStoreForTests();
     await bootStore();
-    expect(getHistory().maps.meander).toEqual([entry()]);
+    expect(getHistory().maps['meander']).toEqual([entry()]);
   });
 
   it('tells subscribers when a run lands', async () => {
@@ -89,6 +89,6 @@ describe('history across the store’s previous version', () => {
     const report = await bootStore();
     expect(report.migrated).toContain(STORE_KEYS.history);
     window.localStorage.clear();
-    expect(getHistory().maps.meander).toEqual([entry()]);
+    expect(getHistory().maps['meander']).toEqual([entry()]);
   });
 });

@@ -37,7 +37,7 @@ describe('history tally', () => {
     queueFinishHistory('meander', 91_234, [{ segmentIndex: 0, tMs: 9_000, speed: 10 }]);
     await settle();
     await settle();
-    const [e] = getHistory().maps.meander ?? [];
+    const [e] = getHistory().maps['meander'] ?? [];
     expect(e).toMatchObject({
       outcome: 'finish', timeMs: 91_234, launchHour: 14, deaths: [[3, 2], [5, 1]],
       hazardHits: 1, hazardsSurvived: 1, splits: [[0, 9_000]],
@@ -46,7 +46,7 @@ describe('history tally', () => {
     queueFinishHistory('meander', 80_000, []);
     await settle();
     await settle();
-    expect(getHistory().maps.meander![1]!.deaths).toEqual([]);
+    expect(getHistory().maps['meander']![1]!.deaths).toEqual([]);
   });
 
   it('a run that ends without a finish is saved as a DNF when the next run starts', async () => {
@@ -55,7 +55,7 @@ describe('history tally', () => {
     gameEvents.emit('watershed-run-reset', {});
     await settle();
     await settle();
-    expect(getHistory().maps.meander).toMatchObject([{ outcome: 'dnf', timeMs: 0, deaths: [[4, 1]] }]);
+    expect(getHistory().maps['meander']).toMatchObject([{ outcome: 'dnf', timeMs: 0, deaths: [[4, 1]] }]);
   });
 
   it('a run with nothing in it leaves no entry', async () => {
@@ -73,7 +73,7 @@ describe('history tally', () => {
     queueFinishHistory('meander', 70_000, []);
     await settle();
     await settle();
-    expect(getHistory().maps.meander![0]!.deaths).toEqual([[2, 1]]);
+    expect(getHistory().maps['meander']![0]!.deaths).toEqual([[2, 1]]);
   });
 
   it('records nothing for a replay', async () => {

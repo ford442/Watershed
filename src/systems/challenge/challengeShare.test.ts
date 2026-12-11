@@ -20,7 +20,7 @@ import {
   type Challenge,
 } from './challengeShare';
 
-const conditions: RunConditions = { ...DEFAULT_RUN_CONDITIONS, weatherScript: constantWeatherScript({ type: 'rain', intensity: 0.6, transition: 1, rippleStrength: 0 }) };
+const conditions: RunConditions = { ...DEFAULT_RUN_CONDITIONS, weatherScript: constantWeatherScript({ type: 'rain', intensity: 0.6 }) };
 
 const ghostOf = (over: Partial<WsGhostFile> = {}, runConditions: RunConditions = conditions): WsGhostFile => ({
   ...(JSON.parse(
