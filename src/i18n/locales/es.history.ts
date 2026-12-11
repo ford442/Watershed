@@ -8,7 +8,6 @@
 
 export const esHistory = {
   "menu.history": "HISTORIAL",
-  "menu.history.aria": "Abrir el Historial: tus últimos recorridos, dónde caes y tus mejores tiempos",
   "results.challenge": "RETO",
   "results.challengeTitle": "Copia un enlace que reta a un amigo: este río, hora y clima, con tu fantasma por superar",
   "results.challengeCopied": "ENLACE COPIADO",

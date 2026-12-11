@@ -25,7 +25,7 @@ import { currentRunFairness } from './raceFairness';
 import { gameEvents } from '../events/GameEvents';
 import { defineRunState } from '../../sim/core/runScope';
 import { queueFinishStones } from '../journey/finishStones';
-import { queueFinishHistory } from '../history/historyTally';
+import { queueFinishHistory } from '../history/historyBoot';
 
 export interface RunFinishSummary {
   runKey: string;

@@ -86,7 +86,6 @@ export const menu = {
   'menu.journey': 'JOURNEY',
   'menu.journey.aria': 'Open the Journey: River Stones and unlocks',
   'menu.history': 'HISTORY',
-  'menu.history.aria': 'Open History: your recent runs, where you fall and your best times',
   'menu.options': 'OPTIONS',
   'menu.options.aria': 'Open Options',
   'menu.hint.moveKeys': 'WASD / ↑←↓→',

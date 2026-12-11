@@ -8,7 +8,6 @@
 
 export const frHistory = {
   "menu.history": "HISTORIQUE",
-  "menu.history.aria": "Ouvrir l'Historique : vos dernières descentes, où vous tombez et vos meilleurs temps",
   "results.challenge": "DÉFI",
   "results.challengeTitle": "Copier un lien qui défie un ami : cette rivière, cette heure et cette météo, avec votre fantôme à battre",
   "results.challengeCopied": "LIEN COPIÉ",

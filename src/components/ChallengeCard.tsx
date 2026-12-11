@@ -26,6 +26,11 @@ import {
   type Challenge,
   type ChallengeErrorCode,
 } from '../systems/challenge/challengeShare';
+import type { MapRegistryId } from '../maps/registry';
+import type { LoadoutId } from '../systems/survival';
+import { setRivalGhost } from '../systems/persistence/PersistenceSystem';
+import type { StartOptions } from '../ui/useGamePhase';
+import { currentSearch } from '../config/queryFlags';
 import { readFileText } from '../utils/readFileText';
 import { createUserRiver, type UserRiver } from '../systems/map/userRiverSession';
 
@@ -55,10 +60,10 @@ export function riverOfChallenge(c: Challenge): UserRiver | undefined {
 
 export interface ChallengeCardProps {
   bootReady: boolean;
-  /** Start the run: the card has already made the ghost this map's rival. */
-  onRace: (challenge: Challenge, river: UserRiver | undefined) => void;
-  /** Make the ghost the rival for its map (the save's rival slot). */
-  onRival: (mapId: string, ghost: NonNullable<Challenge['ghost']>) => void;
+  /** The StartMenu's run start (the Daily River's path): the challenge's map, hour, weather, vehicle and river. */
+  onStart: (mapId: MapRegistryId, options: StartOptions) => void;
+  /** The menu's gear pick, which a challenge does not set. */
+  loadoutId: LoadoutId;
 }
 
 /** A weather step's label key, or null for a type the catalog does not name. */
@@ -67,7 +72,7 @@ const weatherKey = (weather: string): 'weather.clear' | 'weather.rain' | 'weathe
     ? `weather.${weather}`
     : null;
 
-export default function ChallengeCard({ bootReady, onRace, onRival }: ChallengeCardProps) {
+export default function ChallengeCard({ bootReady, onStart, loadoutId }: ChallengeCardProps) {
   const t = useT();
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [error, setError] = useState<ErrorKey | null>(null);
@@ -97,7 +102,7 @@ export default function ChallengeCard({ bootReady, onRace, onRival }: ChallengeC
   }, []);
 
   const clearFragment = () => {
-    if (challengeFragment()) window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+    if (challengeFragment()) window.history.replaceState({}, '', `${window.location.pathname}${currentSearch()}`);
   };
 
   const dismiss = () => {
@@ -118,9 +123,19 @@ export default function ChallengeCard({ bootReady, onRace, onRival }: ChallengeC
 
   const race = () => {
     if (!challenge) return;
-    if (challenge.ghost) onRival(challenge.map, challenge.ghost);
+    // Their ghost becomes this map's rival (the save's rival slot); judgeStoredRival still checks it against the live run.
+    if (challenge.ghost) setRivalGhost(challenge.map, challenge.ghost);
     clearFragment();
-    onRace(challenge, riverOfChallenge(challenge));
+    const userRiver = riverOfChallenge(challenge);
+    onStart(challenge.map as MapRegistryId, {
+      launchHour: challenge.launchHour,
+      placedCacheIds: [],
+      loadoutId,
+      journeyMode: 'single',
+      conditions: challenge.conditions,
+      vehicle: challenge.vehicle,
+      ...(userRiver ? { userRiver } : {}),
+    });
   };
 
   const mapName = challenge ? (isMapRegistryId(challenge.map) ? mapLabel(challenge.map) : challenge.map) : '';

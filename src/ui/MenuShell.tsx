@@ -109,11 +109,9 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
       )}
       {/* History — recent runs, charted (#578), in the start menu's place */}
       {historyShown && (
-        <div className="settings-panel-overlay journey-overlay">
-          <React.Suspense fallback={null}>
-            <HistoryPanel onClose={() => setHistoryOpen(false)} />
-          </React.Suspense>
-        </div>
+        <React.Suspense fallback={null}>
+          <HistoryPanel onClose={() => setHistoryOpen(false)} />
+        </React.Suspense>
       )}
       {/* River Workshop — over the idle menu scene, on its own Canvas */}
       {workshopOpen && (

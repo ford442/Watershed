@@ -23,7 +23,6 @@ import {
   getLaunchWeather,
   setLaunchHour,
   setLaunchWeather,
-  setRivalGhost,
 } from '../systems/persistence/PersistenceSystem';
 import { DAM_RELEASE_SCHEDULE } from '../experience/constants';
 import LaunchHourPicker from './LaunchHourPicker';
@@ -226,21 +225,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             </Suspense>
 
             <Suspense fallback={null}>
-              <ChallengeChunk.Component
-                bootReady={bootReady}
-                onRival={setRivalGhost}
-                onRace={(c, userRiver) =>
-                  onStart(c.map as MapRegistryId, {
-                    launchHour: c.launchHour,
-                    placedCacheIds: [],
-                    loadoutId,
-                    journeyMode: 'single',
-                    conditions: c.conditions,
-                    vehicle: c.vehicle,
-                    ...(userRiver ? { userRiver } : {}),
-                  })
-                }
-              />
+              <ChallengeChunk.Component bootReady={bootReady} onStart={onStart} loadoutId={loadoutId} />
             </Suspense>
 
             <div className="start-menu-mode-select" role="radiogroup" aria-label={t('menu.playMode.aria')}>
@@ -444,7 +429,6 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                 onClick={onOpenHistory}
                 onPointerEnter={onPreloadHistory}
                 onFocus={onPreloadHistory}
-                aria-label={t('menu.history.aria')}
               >
                 {t('menu.history')}
               </button>

@@ -15,7 +15,7 @@ import { initLaunchRewardListener } from './systems/score/launchRewards';
 import { initSplitRecordingListener } from './systems/ghost/SplitRecorder';
 import { initRunFinishListener } from './systems/ghost/runFinish';
 import { initStoneTallyListener } from './systems/journey/finishStones';
-import { initHistoryTally } from './systems/history/historyTally';
+import { initHistoryTally } from './systems/history/historyBoot';
 import { loadRivalGhostFromUrl } from './systems/ghost/rivalGhostUrl';
 import { getActiveMapId } from './utils/runContext';
 import { useSettingsStore } from './systems/settings/useSettingsStore';

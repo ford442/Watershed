@@ -161,63 +161,65 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
   );
   const [picked, setPicked] = useState<string | null>(null);
   const mapId = picked && file.maps[picked] ? picked : mapIds[0] ?? null;
-  const entries = mapId ? file.maps[mapId]! : [];
+  const entries = useMemo(() => (mapId ? file.maps[mapId] ?? [] : []), [file, mapId]);
   const trend = useMemo(() => timeTrend(entries), [entries]);
   const finishes = trend.length;
   const deaths = useMemo(() => deathsBySegment(entries).total, [entries]);
 
   return (
-    <div className="journey-panel history-panel" role="dialog" aria-labelledby="history-title" ref={panelRef}>
-      <div className="journey-head">
-        <h2 id="history-title" className="journey-title">{t('history.title')}</h2>
-        {mapId && (
-          <p className="journey-lifetime">
-            {t('history.count.runs', { count: entries.length })} · {t('history.count.finishes', { count: finishes })} ·{' '}
-            {t('history.count.deaths', { count: deaths })}
-          </p>
+    <div className="settings-panel-overlay journey-overlay">
+      <div className="journey-panel history-panel" role="dialog" aria-labelledby="history-title" ref={panelRef}>
+        <div className="journey-head">
+          <h2 id="history-title" className="journey-title">{t('history.title')}</h2>
+          {mapId && (
+            <p className="journey-lifetime">
+              {t('history.count.runs', { count: entries.length })} · {t('history.count.finishes', { count: finishes })} ·{' '}
+              {t('history.count.deaths', { count: deaths })}
+            </p>
+          )}
+        </div>
+
+        {!mapId ? (
+          <p className="journey-note">{t('history.empty')}</p>
+        ) : (
+          <>
+            <div className="history-maps" role="radiogroup" aria-label={t('history.map.aria')}>
+              {mapIds.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={id === mapId}
+                  className={`start-menu-mode-option${id === mapId ? ' active' : ''}`}
+                  onClick={() => setPicked(id)}
+                >
+                  {label(id)}
+                </button>
+              ))}
+            </div>
+
+            <section className="journey-section" aria-labelledby="history-trend">
+              <h3 id="history-trend" className="journey-section-title">{t('history.trend.title')}</h3>
+              {trend.length === 0 ? <p className="history-note">{t('history.trend.empty')}</p> : <TrendChart points={trend} />}
+            </section>
+
+            <section className="journey-section" aria-labelledby="history-deaths">
+              <h3 id="history-deaths" className="journey-section-title">{t('history.deaths.title')}</h3>
+              <DeathStrip entries={entries} />
+            </section>
+
+            <section className="journey-section" aria-labelledby="history-hours">
+              <h3 id="history-hours" className="journey-section-title">{t('history.hours.title')}</h3>
+              <HourTable entries={entries} />
+            </section>
+          </>
         )}
-      </div>
 
-      {!mapId ? (
-        <p className="journey-note">{t('history.empty')}</p>
-      ) : (
-        <>
-          <div className="history-maps" role="radiogroup" aria-label={t('history.map.aria')}>
-            {mapIds.map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={id === mapId}
-                className={`start-menu-mode-option${id === mapId ? ' active' : ''}`}
-                onClick={() => setPicked(id)}
-              >
-                {label(id)}
-              </button>
-            ))}
-          </div>
-
-          <section className="journey-section" aria-labelledby="history-trend">
-            <h3 id="history-trend" className="journey-section-title">{t('history.trend.title')}</h3>
-            {trend.length === 0 ? <p className="history-note">{t('history.trend.empty')}</p> : <TrendChart points={trend} />}
-          </section>
-
-          <section className="journey-section" aria-labelledby="history-deaths">
-            <h3 id="history-deaths" className="journey-section-title">{t('history.deaths.title')}</h3>
-            <DeathStrip entries={entries} />
-          </section>
-
-          <section className="journey-section" aria-labelledby="history-hours">
-            <h3 id="history-hours" className="journey-section-title">{t('history.hours.title')}</h3>
-            <HourTable entries={entries} />
-          </section>
-        </>
-      )}
-
-      <div className="journey-footer">
-        <button type="button" className="settings-panel-close-btn journey-close-btn" onClick={onClose}>
-          {t('history.back')}
-        </button>
+        <div className="journey-footer">
+          <button type="button" className="settings-panel-close-btn journey-close-btn" onClick={onClose}>
+            {t('history.back')}
+          </button>
+        </div>
       </div>
     </div>
   );
