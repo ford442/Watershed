@@ -43,9 +43,9 @@ describe('PhotoPanel', () => {
 
   it('asks for one capture at a time, ×1 and ×2', () => {
     render(<PhotoPanel onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save a PNG at twice the screen’s size' }));
+    fireEvent.click(screen.getByRole('button', { name: /SAVE PNG ×2/ }));
     expect(usePhotoStore.getState().request?.scale).toBe(2);
-    expect((screen.getByRole('button', { name: 'Save a PNG at the screen’s size' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /SAVE PNG ×1/ }) as HTMLButtonElement).disabled).toBe(true);
     act(() => usePhotoStore.getState().finishShot({ ok: true, name: 'a.png', width: 2000, height: 1000 }));
     expect(screen.getByRole('status').textContent).toContain('a.png');
     expect(usePhotoStore.getState().request).toBeNull();
@@ -54,7 +54,7 @@ describe('PhotoPanel', () => {
   it('Escape and DONE leave; H hides the panel and the button brings it back', () => {
     const onClose = vi.fn();
     render(<PhotoPanel onClose={onClose} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Leave photo mode and go back to the pause menu' }));
+    fireEvent.click(screen.getByRole('button', { name: /DONE/ }));
     fireEvent.keyDown(window, { code: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
     fireEvent.keyDown(window, { code: 'KeyH' });

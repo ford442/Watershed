@@ -255,16 +255,16 @@ export default function PhotoPanel({ onClose }: PhotoPanelProps) {
           </div>
 
           <div className="photo-actions">
-            <button type="button" className="photo-capture" disabled={busy} onClick={() => s.capture(1)} aria-label={t('photo.capture1Label')}>
+            <button type="button" className="photo-capture" disabled={busy} onClick={() => s.capture(1)} aria-label={`${t('photo.capture1')} — ${t('photo.capture1Label')}`}>
               {t('photo.capture1')}
             </button>
-            <button type="button" className="photo-capture" disabled={busy} onClick={() => s.capture(2)} aria-label={t('photo.capture2Label')}>
+            <button type="button" className="photo-capture" disabled={busy} onClick={() => s.capture(2)} aria-label={`${t('photo.capture2')} — ${t('photo.capture2Label')}`}>
               {t('photo.capture2')}
             </button>
             <button type="button" className="photo-toggle" onClick={() => setHidden(true)}>
               {t('photo.hidePanel')}
             </button>
-            <button type="button" className="photo-done" onClick={onClose} aria-label={t('photo.doneLabel')}>
+            <button type="button" className="photo-done" onClick={onClose} aria-label={`${t('photo.done')} — ${t('photo.doneLabel')}`}>
               {t('photo.done')}
             </button>
           </div>

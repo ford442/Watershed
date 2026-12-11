@@ -211,7 +211,6 @@ export default function ChallengeCard({ bootReady, onStart, loadoutId }: Challen
         <button
           type="button"
           className="start-menu-settings-btn"
-          aria-label={t('challenge.load.aria')}
           onClick={() => fileRef.current?.click()}
         >
           {t('challenge.load')}

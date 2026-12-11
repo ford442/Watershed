@@ -36,7 +36,7 @@ beforeEach(() => {
 describe('ChallengeCard', () => {
   it('offers only a file picker when there is no link', () => {
     render(<ChallengeCard bootReady onStart={() => {}} loadoutId={DEFAULT_LOADOUT_ID} />);
-    expect(screen.getByRole('button', { name: 'Open a .wschallenge file' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'OPEN CHALLENGE…' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'RACE THIS CHALLENGE' })).toBeNull();
   });
 
