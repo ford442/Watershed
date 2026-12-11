@@ -7,8 +7,18 @@ gate and by how much. Everything not listed there is reported only.
 | File | Suite | Produced by | Recorded on |
 |---|---|---|---|
 | `meander.json` | scripted meander under `?trace=1` | `pnpm test:perf-trace` | CI `perf-trace` job (ubuntu-latest) |
+| `glacial.json`, `lumber.json`, `hydro.json`, `delta.json` | the same, per map (#620 A.1) | `PERF_TRACE_MAPS=<map> pnpm test:perf-trace` | not yet committed: CI's `perf-trace-maps` job reports them and uploads `perf-trace-<map>/<map>.candidate.json` |
 | `swe.json` | SWE step bench (Node, shipped wasm) | `pnpm profile:swe` | see its `note` |
 | `spawn.json` | treadmill appends, Medium / High | `pnpm profile:spawn` | dev box: reported only, nothing gates |
+
+## Maps without a baseline (#620 A.1)
+
+`tolerance.json` already carries a suite per map with the meander's gates, but
+`perf_trace_smoke.mjs` reports a map whose `<map>.json` is missing and fails
+nothing. To start gating one, copy `<map>.candidate.json` from the CI
+`perf-trace-<map>` artifact to `perf-baselines/<map>.json` (two green runs on an
+unchanged tree first, as below for the meander). Locally recorded numbers are
+not committed.
 
 ## Record baselines where they are checked
 

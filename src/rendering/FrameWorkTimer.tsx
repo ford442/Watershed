@@ -15,6 +15,8 @@ import { updatePerfMetrics } from '../debug/perfMetrics';
 import { attachFrameRenderInfo, getFrameRenderInfo, type RendererInfoLike } from './frameRenderInfo';
 import { traceCounter, traceName, traceRecording, traceSpanAt } from '../debug/trace/traceProbe';
 import { installRenderTargetTrace, sampleRenderTargetTrace } from './traceRenderTargets';
+import { noteMountFrame } from '../terrain/spawnTiming';
+import { setSceneRenderer } from './sceneRendererSlot';
 
 /** The whole frame's CPU work, and the GPU frame time as a counter track (#559 D). */
 const FRAME_SPAN = traceName('frame');
@@ -32,6 +34,7 @@ export default function FrameWorkTimer() {
 
   useEffect(() => {
     attachGpuTimer(createGpuTimer(gl));
+    setSceneRenderer(gl);
     const detachRenderTargetTrace = traceRecording() ? installRenderTargetTrace(gl) : () => {};
     // One `info.reset()` per frame instead of one per render(): the post chain
     // renders 6–9 times a frame and only the last pass used to be counted.
@@ -50,6 +53,7 @@ export default function FrameWorkTimer() {
       const s = getFrameWork();
       if (traceRecording()) {
         traceSpanAt(FRAME_SPAN, frameStart, end);
+        noteMountFrame(frameStart, end);
         // Resolved 2–4 frames late (gpuTimer.ts): the counter lags its frame by that much.
         if (s.gpuMs !== null) traceCounter(GPU_COUNTER, s.gpuMs);
         const textures = (gl.info as { memory?: { textures?: number } }).memory?.textures;
@@ -79,6 +83,7 @@ export default function FrameWorkTimer() {
       detachRenderInfo();
       detachRenderTargetTrace();
       attachGpuTimer(null);
+      setSceneRenderer(null);
     };
   }, [gl]);
 

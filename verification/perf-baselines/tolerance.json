@@ -6,6 +6,7 @@
   },
   "suites": {
     "meander": {
+      "$comment": "#620 C.1 presetMaxCompiles: the programs perf_trace_smoke.mjs's second walk through the quality presets may compile, a ratchet at today's count plus one (single local SwiftShader runs per map: meander 18 and 19, glacial 18, lumber 19, hydro 18, delta 30; the count moves by one with what the appends left drawn). Each change releases the previous preset's post / shadow / scene pipelines and the way back compiles them again; the target is 0. Lower it as that goes; never raise it without a reason here.",
       "gated": {
         "main/sim-step": {
           "floorMs": 0.15
@@ -23,7 +24,96 @@
           "maxRegression": 0.1,
           "floor": 25
         }
-      }
+      },
+      "presetMaxCompiles": 19
+    },
+    "glacial": {
+      "$comment": "#620 A.1: the meander's gates on this map's scripted run. Nothing gates until perf-baselines/glacial.json is committed from CI's perf-trace-maps artifact (glacial.candidate.json); until then perf_trace_smoke.mjs reports it.",
+      "gated": {
+        "main/sim-step": {
+          "floorMs": 0.15
+        },
+        "main: segments/segment-build": {
+          "floorMs": 0.5
+        },
+        "main: segments/segment-mount": {
+          "maxRegression": 0.3,
+          "floorMs": 2
+        },
+        "main/renderer draw calls": {
+          "$comment": "#595 B.3: the whole frame's draw calls (shadow, reflection, scene, post) on the rendered frame of each scripted second. A count: not calibration-normalised; deterministic up to which frame a worker-built segment mounts on.",
+          "unit": "count",
+          "maxRegression": 0.1,
+          "floor": 25
+        }
+      },
+      "presetMaxCompiles": 19
+    },
+    "lumber": {
+      "$comment": "#620 A.1: the meander's gates on this map's scripted run. Nothing gates until perf-baselines/lumber.json is committed from CI's perf-trace-maps artifact (lumber.candidate.json); until then perf_trace_smoke.mjs reports it.",
+      "gated": {
+        "main/sim-step": {
+          "floorMs": 0.15
+        },
+        "main: segments/segment-build": {
+          "floorMs": 0.5
+        },
+        "main: segments/segment-mount": {
+          "maxRegression": 0.3,
+          "floorMs": 2
+        },
+        "main/renderer draw calls": {
+          "$comment": "#595 B.3: the whole frame's draw calls (shadow, reflection, scene, post) on the rendered frame of each scripted second. A count: not calibration-normalised; deterministic up to which frame a worker-built segment mounts on.",
+          "unit": "count",
+          "maxRegression": 0.1,
+          "floor": 25
+        }
+      },
+      "presetMaxCompiles": 20
+    },
+    "hydro": {
+      "$comment": "#620 A.1: the meander's gates on this map's scripted run. Nothing gates until perf-baselines/hydro.json is committed from CI's perf-trace-maps artifact (hydro.candidate.json); until then perf_trace_smoke.mjs reports it.",
+      "gated": {
+        "main/sim-step": {
+          "floorMs": 0.15
+        },
+        "main: segments/segment-build": {
+          "floorMs": 0.5
+        },
+        "main: segments/segment-mount": {
+          "maxRegression": 0.3,
+          "floorMs": 2
+        },
+        "main/renderer draw calls": {
+          "$comment": "#595 B.3: the whole frame's draw calls (shadow, reflection, scene, post) on the rendered frame of each scripted second. A count: not calibration-normalised; deterministic up to which frame a worker-built segment mounts on.",
+          "unit": "count",
+          "maxRegression": 0.1,
+          "floor": 25
+        }
+      },
+      "presetMaxCompiles": 19
+    },
+    "delta": {
+      "$comment": "#620 A.1: the meander's gates on this map's scripted run. Nothing gates until perf-baselines/delta.json is committed from CI's perf-trace-maps artifact (delta.candidate.json); until then perf_trace_smoke.mjs reports it.",
+      "gated": {
+        "main/sim-step": {
+          "floorMs": 0.15
+        },
+        "main: segments/segment-build": {
+          "floorMs": 0.5
+        },
+        "main: segments/segment-mount": {
+          "maxRegression": 0.3,
+          "floorMs": 2
+        },
+        "main/renderer draw calls": {
+          "$comment": "#595 B.3: the whole frame's draw calls (shadow, reflection, scene, post) on the rendered frame of each scripted second. A count: not calibration-normalised; deterministic up to which frame a worker-built segment mounts on.",
+          "unit": "count",
+          "maxRegression": 0.1,
+          "floor": 25
+        }
+      },
+      "presetMaxCompiles": 31
     },
     "swe": {
       "$comment": "Node wasm bench: two back-to-back runs moved the 128x80 p95 by 40 %, so only a large regression on the Ultra grid fails; the small grids are reported.",

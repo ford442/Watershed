@@ -95,3 +95,71 @@ describe('spawnTiming — enabled (?spawnProfile=1)', () => {
     expect(measureNames(measure)).toEqual(['segment-build', 'segment-mount', 'segment-build', 'segment-mount']);
   });
 });
+
+describe('spawnTiming — mount phases while tracing (#620 B.1)', () => {
+  async function traced() {
+    const timing = await loadWithQuery('');
+    const probe = await import('../debug/trace/traceProbe');
+    const spans: { name: string; start: number; end: number }[] = [];
+    probe.installTraceSink({
+      span: (id: number, start: number, end: number) => void spans.push({ name: probe.traceNameTable().names[id], start, end }),
+      instant: () => {},
+      counter: () => {},
+    });
+    let clock = 100;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    return {
+      timing,
+      spans,
+      at: (ms: number) => void (clock = ms),
+      done: () => probe.installTraceSink(null),
+    };
+  }
+
+  it('splits the mount into render / commit / gap / effects and finds its first frame', async () => {
+    const { timing, spans, at, done } = await traced();
+    try {
+      const key = {};
+      at(100);
+      const start = timing.spawnTimingStart();
+      at(110);
+      timing.noteSegmentBuilt(key, start, DETAIL);
+      at(130);
+      timing.noteSegmentCommitStart(key);
+      at(140);
+      timing.noteSegmentCommitted(key);
+      timing.noteMountFrame(120, 125); // began before the commit: not its first frame
+      timing.noteMountFrame(150, 170);
+      timing.noteMountFrame(180, 190); // only the first one counts
+      at(175);
+      timing.noteSegmentEffectsStart(key);
+      at(185);
+      timing.noteSegmentMounted(key);
+    } finally {
+      done();
+    }
+    const byName = Object.fromEntries(spans.map((s) => [s.name, [s.start, s.end]]));
+    expect(byName).toEqual({
+      'segment-build': [100, 110],
+      'mount-render': [100, 130],
+      'mount-commit': [130, 140],
+      'mount-first-frame': [150, 170],
+      'mount-gap': [140, 175],
+      'mount-effects': [175, 185],
+      'segment-mount': [100, 185],
+    });
+  });
+
+  it('writes no phase when the probe never saw the commit', async () => {
+    const { timing, spans, done } = await traced();
+    try {
+      const key = {};
+      timing.noteSegmentBuilt(key, timing.spawnTimingStart(), DETAIL);
+      timing.noteSegmentCommitted(key); // no commit start: skipped
+      timing.noteSegmentMounted(key);
+    } finally {
+      done();
+    }
+    expect(spans.map((s) => s.name)).toEqual(['segment-build', 'segment-mount']);
+  });
+});

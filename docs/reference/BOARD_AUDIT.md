@@ -74,7 +74,7 @@ Verified against main @ bafe5ed (2026-12-09). "Open re-cut" = #608–#613. None 
 | Acceptance: three consecutive green runs on main | MISSING | The last 8 main runs are all `failure`. The latest fails on Payload budget and Board check, and 6 browser jobs are skipped. | NOT covered |
 | Acceptance: PR run under 12 min | UNVERIFIABLE | Needs CI wall-time measurement | n/a |
 | Acceptance: placement/mesh goldens, input/replay smokes, campaign identical | UNVERIFIABLE | Needs a browser or CI run; the smokes are skipped on main right now | n/a |
-| Acceptance: RT-counter in F3 panel; preset change compiles 0 programs | PARTIAL | RT/texture counters go to the trace (`src/rendering/FrameWorkTimer.tsx`, "renderer textures") and are gated in `verification/perf_trace_smoke.mjs`. Not found in the F3 panel (`src/components/debugPanel/RendererSection.tsx`); the 0-program preset-change check was not found either. | NOT covered |
+| Acceptance: RT-counter in F3 panel; preset change compiles 0 programs | PARTIAL | RT/texture counters go to the trace (`src/rendering/FrameWorkTimer.tsx`, "renderer textures") and are gated in `verification/perf_trace_smoke.mjs`. Not found in the F3 panel (`src/components/debugPanel/RendererSection.tsx`); the 0-program preset-change check was not found either. **Update (#620):** F3's Renderer section lists programs, textures, render targets and geometries live (A.3); `pnpm test:perf-trace` walks the presets twice and lists what the second walk compiles — not 0 yet (18 on the meander), gated as a per-map ratchet (C.1). | #620 |
 | Acceptance: entry/boot JS under ceilings | MISSING (currently failing) | See A.1: the Payload budget step fails on main | NOT covered |
 
 ## #575 Native ABI

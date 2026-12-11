@@ -128,6 +128,7 @@ export function DebugPanel({
           <PhysicsWorkerSection />
           <Divider />
           <RendererSection
+            metrics={metrics}
             rendererPreference={rendererPreference}
             onRendererPreferenceChange={onRendererPreferenceChange}
           />
