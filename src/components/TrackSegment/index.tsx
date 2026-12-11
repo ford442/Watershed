@@ -38,6 +38,7 @@ export default function TrackSegment({
   waterWidth: waterWidthOverride,
   active = true,
   rockMaterial,
+  floorMaterial,
   biome = 'canyonSummer',
   waterMaterial,
   flowSpeed = 1.0,
@@ -145,6 +146,7 @@ export default function TrackSegment({
         waterWidth={waterWidth}
         active={active}
         rockMaterial={rockMaterial}
+        floorMaterial={floorMaterial}
         biome={biomeId}
         waterMaterial={waterMaterial}
         flowSpeed={flowSpeed}

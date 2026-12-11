@@ -33,6 +33,8 @@ export const cavern: BiomePalette = {
   // Canyon
   rockBaseColor: '#2a2a2a',
   rockMossColor: '#1a3020',
+  wallWaterlineTint: '#2a3238',
+  wallRimColor: '#6a747c',
   weatheringIntensity: 0.5,
 
   // Vegetation - Dark mossy greens

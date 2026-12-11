@@ -33,6 +33,8 @@ export const glacier: BiomePalette = {
   // Canyon — ice-scoured grey-blue granite
   rockBaseColor: '#B0C8D8',
   rockMossColor: '#3A5060',
+  wallWaterlineTint: '#3a6478',
+  wallRimColor: '#eef6fa',
   weatheringIntensity: 0.55,
 
   // Vegetation — almost none, dead greys

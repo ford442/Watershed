@@ -33,6 +33,8 @@ export const glacialMelt: BiomePalette = {
   // Canyon — white-grey ice-scoured rock, no moss
   rockBaseColor: '#C8D8E8',
   rockMossColor: '#4A6878',
+  wallWaterlineTint: '#3e6a80',
+  wallRimColor: '#e6f2f8',
   weatheringIntensity: 0.45,
 
   // Vegetation — nearly absent at the source

@@ -15,8 +15,9 @@
  * exactly as before. One that matches nothing costs a program that sits idle.
  */
 import * as THREE from 'three';
-import { WATER_LEVEL, WALL_WATERLINE_Y } from '../constants/game';
+import { WATER_LEVEL } from '../constants/game';
 import { createRiverSurfaceMaterial } from '../materials/river/createRiverSurfaceMaterial';
+import { FLOOR_SURFACE_OPTIONS, wallSurfaceOptions } from '../materials/river/surfaceRecipes';
 import { createWaterMaterial } from '../materials/water/createWaterMaterial';
 import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
@@ -35,6 +36,7 @@ function canyonGeometry(): THREE.BufferGeometry {
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9).fill(1), 3));
   geometry.setAttribute('mossMask', new THREE.BufferAttribute(new Float32Array(3), 1));
   geometry.setAttribute('highWaterMask', new THREE.BufferAttribute(new Float32Array(3), 1));
+  geometry.setAttribute('waterlineHeight', new THREE.BufferAttribute(new Float32Array(3), 1));
   return geometry;
 }
 
@@ -123,27 +125,14 @@ function water(): THREE.Mesh {
 export function shaderWarmupRecipes(): ShaderWarmupRecipe[] {
   return [
     {
+      // The floor reads its segment-relative `waterlineHeight` (surfaceRecipes.ts).
       id: 'canyon-floor',
-      build: () =>
-        quad(
-          createRiverSurfaceMaterial(rockSource(), {
-            waterLevel: WATER_LEVEL,
-            enableMoss: false,
-            enableTriplanar: false,
-          }),
-        ),
+      build: () => quad(createRiverSurfaceMaterial(rockSource(), FLOOR_SURFACE_OPTIONS)),
     },
     {
+      // Grade stops and moss colour are uniforms: any biome compiles the same program.
       id: 'canyon-wall',
-      build: () =>
-        quad(
-          createRiverSurfaceMaterial(rockSource(), {
-            enableWetness: true,
-            enableMoss: true,
-            enableTriplanar: true,
-            waterLevel: WALL_WATERLINE_Y,
-          }),
-        ),
+      build: () => quad(createRiverSurfaceMaterial(rockSource(), wallSurfaceOptions('canyonSummer', false))),
     },
     {
       // Driftwood / pinecone: the river extension without moss, on instances.

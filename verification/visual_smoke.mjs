@@ -21,6 +21,7 @@
  *   VISUAL_TELEPORT_TIMEOUT_MS  How long a top-down shot waits for its teleport to land (default 30000)
  *   VISUAL_SCREENSHOT_TIMEOUT_MS  How long one capture may take (default 15000)
  *   VISUAL_ONLY            Comma-separated shot labels to run (e.g. 10_touch_layout)
+ *   VISUAL_BIOME_POSES=1   Also capture the per-biome reference poses (20_biome_*; `pnpm test:visual-smoke:biomes`)
  *   PUPPETEER_EXECUTABLE_PATH  Optional Chrome binary override
  *
  * SwiftShader notes (F-1 / F-8):
@@ -258,6 +259,42 @@ const SHOTS = [
     settleMs: 2_500,
   },
 ];
+
+/**
+ * Per-biome reference poses (visual brief A): one fixed pose per biome — map,
+ * launch hour (so the sun is fixed too) and the runner's default look on the
+ * map's start segment — each the still that sits next to its mood frame in
+ * concepts/concepts.md.
+ *
+ * No teleport: a `teleportToSegment` to the start segment ends the run (no spawn
+ * point is recorded for it) and one deep into a map ends in an OOB wipeout, so a
+ * pose is a map whose opening segment is the biome. Autumn and slot canyon sit
+ * mid-meander and have no pose until the harness can start a run at a segment.
+ *
+ * `blessing: 'owner'`: until the owner blesses a capture (commits its PNG with
+ * `UPDATE_BASELINES=1 VISUAL_BIOME_POSES=1 VISUAL_ONLY=20_biome_<id>`), the shot
+ * is captured and reported as awaiting blessing, not failed; once the PNG is in
+ * verification/baselines/visual-smoke/ it gates like any other best-effort shot.
+ * Opt-in (VISUAL_BIOME_POSES=1) so CI's run time is unchanged until then.
+ */
+const TOPDOWN = 'cleanTest=1&renderer=webgl&screenshot=1&no-pointer-lock=1';
+const BIOME_POSES = [
+  { biome: 'glacier', map: 'meander', hour: 10 },
+  { biome: 'glacialMelt', map: 'glacial', hour: 10 },
+  { biome: 'lumberFlume', map: 'lumber', hour: 9 },
+  { biome: 'hydroDam', map: 'hydro', hour: 13 },
+  { biome: 'delta', map: 'delta', hour: 18, vehicle: 'raft' },
+];
+const BIOME_SHOTS = BIOME_POSES.map((pose) => ({
+  label: `20_biome_${pose.biome}`,
+  mode: 'topdown',
+  required: false,
+  blessing: 'owner',
+  query: `map=${pose.map}&hour=${pose.hour}${pose.vehicle ? `&vehicle=${pose.vehicle}` : ''}&${TOPDOWN}`,
+  // SwiftShader often hands back a blank frame a few seconds in; 8 s did not.
+  settleMs: 8_000,
+}));
+if (process.env.VISUAL_BIOME_POSES === '1' || process.env.VISUAL_BIOME_POSES === 'true') SHOTS.push(...BIOME_SHOTS);
 
 /**
  * Cross-shot gates: pairs that must *not* look alike.
@@ -840,6 +877,18 @@ async function captureShot(shot, report) {
   if (shot.baseline === false) {
     report.comparisons.push({ label: shotLabel(shot), status: 'contrast-only' });
     console.log(`  · ${shot.label} captured (contrast-only, no pixel baseline)`);
+    return true;
+  }
+
+  // A reference pose the owner has not blessed yet: no PNG to diff against, and
+  // that is not a failure — the capture in output/ is what they judge.
+  if (
+    shot.blessing === 'owner' &&
+    !UPDATE_BASELINES &&
+    !fs.existsSync(path.join(BASELINE_DIR, `${shotLabel(shot)}.png`))
+  ) {
+    report.comparisons.push({ label: shotLabel(shot), status: 'awaiting-blessing', actual: last.outPath });
+    console.log(`  · ${shot.label} captured — awaiting the owner's blessing (no baseline yet)`);
     return true;
   }
 

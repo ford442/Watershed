@@ -154,6 +154,25 @@ export const ROCK_SHADER = {
     WARM_COLOR: '#8f4f3d',
     COOL_COLOR: '#788088',
     MAX_NOISE_OPS: 6,
+    // Segment-relative surfaces (the floor and wall read a `waterlineHeight` attribute):
+    // the waterline → rim grade against the biome's wall stops (BiomePalette).
+    GRADE_WATERLINE_STRENGTH: 0.45,
+    /** Metres above the waterline over which the dark, saturated band fades out. */
+    GRADE_WATERLINE_SPAN: 3.5,
+    GRADE_SATURATION: 1.35,
+    GRADE_RIM_STRENGTH: 0.4,
+    /** Metres above the waterline where the rim colour starts / is full. */
+    GRADE_RIM_LOW: 8,
+    GRADE_RIM_HIGH: 20,
+    /** The splash-zone moss band (metres above the waterline): in from LOW, out by HIGH. */
+    SPLASH_MOSS_LOW: -0.2,
+    SPLASH_MOSS_PEAK: 0.6,
+    SPLASH_MOSS_HIGH: 2.4,
+    SPLASH_MOSS_STRENGTH: 0.55,
+    /** Roughness removed at full wetness on a segment-relative surface (wet rock reads glossy). */
+    WET_ROUGHNESS_DROP: 0.55,
+    /** The most the SWE stage can lift the wet band (metres). */
+    STAGE_RISE_MAX: 3,
 } as const;
 
 export const WATER_SHADER = {
@@ -164,7 +183,21 @@ export const WATER_SHADER = {
     CAUSTICS_BRIGHTNESS: 0.5,
     WAKE_WIDTH: 1.2,
     WAKE_LENGTH: 4.0,
-    EDGE_FOAM_WIDTH: 0.28,
+    EDGE_FOAM_WIDTH: 0.32,
+    /** Edge foam gain and its clumping (visual brief C.2): low-frequency noise gathers it into rafts. */
+    EDGE_FOAM_DENSITY: 1.25,
+    EDGE_FOAM_CLUMP_SCALE: 0.16,
+    EDGE_FOAM_CLUMP_CONTRAST: 0.9,
+    /**
+     * Near-surface turbulence (visual brief C.1): wave amplitude and foam grow as
+     * 1 / (camera height above this water vertex), full at NEAR_HEIGHT or closer,
+     * fading out past NEAR_REACH_* metres of horizontal distance from the camera.
+     */
+    NEAR_TURB_HEIGHT: 1.4,
+    NEAR_TURB_REACH_IN: 6,
+    NEAR_TURB_REACH_OUT: 26,
+    NEAR_TURB_AMPLITUDE: 0.6,
+    NEAR_TURB_FOAM: 0.45,
     WETNESS_DARKEN: 0.25,
     WETNESS_REFLECT_BOOST: 0.3,
     // Rapids foam scrolls faster once flowSpeed pushes past this multiplier threshold

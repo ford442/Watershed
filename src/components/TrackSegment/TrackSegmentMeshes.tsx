@@ -55,6 +55,7 @@ export function TrackSegmentMeshes({
     wallShellGeometry,
     waterGeometry,
     rockMaterial,
+    floorMaterial,
     waterLevel,
     flowSpeed,
     type,
@@ -306,7 +307,7 @@ export function TrackSegmentMeshes({
 
     const { wallMaterial } = useWallMaterial({
         segmentState, rockMaterial, isSlotCanyon, wallHeight: biomeProfile.wallHeight,
-        flowSpeed, type, weatherWetnessRef,
+        flowSpeed, type, weatherWetnessRef, biome,
     });
 
     const allowColumnMist = lodQuality === 'high' || lodQuality === 'ultra';
@@ -321,7 +322,7 @@ export function TrackSegmentMeshes({
     return (
         <group name={`track-segment-${segmentId}`} visible={true}>
             {/* Visual canyon — no Rapier collider (physics uses low-poly collisionGeometry). */}
-            <mesh geometry={canyonGeometry} material={rockMaterial} />
+            <mesh geometry={canyonGeometry} material={floorMaterial ?? rockMaterial} />
 
             <TrackSegmentCollisionMeshes
                 segmentId={segmentId}
