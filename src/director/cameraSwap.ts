@@ -18,6 +18,7 @@
  * held off, and every derived matrix is copied back rather than recomputed.
  */
 import * as THREE from 'three';
+import { withRotationSyncPaused } from '../rendering/threeInternals';
 
 export interface CameraSnapshot {
   position: THREE.Vector3;
@@ -76,25 +77,16 @@ export function saveCamera(camera: THREE.PerspectiveCamera, out: CameraSnapshot)
   out.held = true;
 }
 
-const noop = () => {};
-
 /** Put `camera` back exactly as `saveCamera` found it; the snapshot is spent. */
 export function restoreCamera(camera: THREE.PerspectiveCamera, snapshot: CameraSnapshot): void {
   if (!snapshot.held) return;
   snapshot.held = false;
   camera.position.copy(snapshot.position);
   camera.scale.copy(snapshot.scale);
-  const onRotation = camera.rotation._onChangeCallback;
-  const onQuaternion = camera.quaternion._onChangeCallback;
-  camera.rotation._onChangeCallback = noop;
-  camera.quaternion._onChangeCallback = noop;
-  try {
+  withRotationSyncPaused(camera.rotation, camera.quaternion, () => {
     camera.rotation.copy(snapshot.rotation);
     camera.quaternion.copy(snapshot.quaternion);
-  } finally {
-    camera.rotation._onChangeCallback = onRotation;
-    camera.quaternion._onChangeCallback = onQuaternion;
-  }
+  });
   camera.matrix.copy(snapshot.matrix);
   camera.matrixWorld.copy(snapshot.matrixWorld);
   camera.matrixWorldInverse.copy(snapshot.matrixWorldInverse);

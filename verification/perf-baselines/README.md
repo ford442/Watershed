@@ -56,3 +56,51 @@ by more than the tolerance against this baseline, the runner is too noisy for a
 p95 gate. Then move `segment-build` / `segment-mount` to report only (drop them
 from `tolerance.json` `gated`) and say so here. Keep `sim-step` gated: its p95
 on CI stayed at 1.5 ms.
+
+## Decision: the live-phase timeout on `main` and the TSL re-record (#623 A.2, 2026-12-11)
+
+From #615 (TSL by default) on, every `perf-trace` job on `main` failed with
+`✗ live phase failed: Waiting failed: 120000ms exceeded`. The scripted meander
+runs kept passing. **It was the harness and one real startup bug, not a perf
+regression.** Four things stacked up, each hidden behind the one before:
+
+1. **The warm-up wait came after Start.** The live phase clicked Start, then
+   waited for `shaderWarmup.warmFrame`. The warm frame is drawn only while the
+   menu is up (ShaderWarmup.tsx). Under TSL on SwiftShader the compile outlasts a
+   prompt click, so the run pre-empted the frame and the wait could never end.
+   Now the harness waits at the menu, as `shader_warmup_report.mjs` always did.
+   The tap also records `warmFrameSkipped`, so a mis-ordered harness fails at
+   once instead of after 120 s.
+2. **Start re-disarms after the warm-up.** The recipes load the Rock031 KTX2
+   textures, which re-arm the loading manager: Start reads "Preparing…" for
+   ~0.3 s after the warm frame. A click there does nothing, and the page sits
+   on the menu for the whole phase. `clickStart` now re-waits for an armed button.
+3. **The Rapier worker missed its READY deadline (product bug).** The worker
+   was spawned at the raft's mount, and a dedicated worker's startup needs its
+   parent thread. The world mount blocked that thread for 8.4–8.9 s under
+   SwiftShader, so INIT reached the worker 10 s after it was posted, past the
+   8 s deadline. The worker then answered in 18 ms. Any device whose mount
+   blocks that long lost worker physics for the run. `rapierWorkerSpawn.ts`
+   now spawns the thread at Start, while the menu is idle.
+4. **The page was never quiet.** The default (high) preset draws the live raft
+   at ~0.5 fps on SwiftShader, so a 10 s wall-clock settle saw about four run
+   frames (textures still loading into the sweep). No SYNC round found an idle
+   main thread either (±2 ms and ±176 ms, against a 1 ms gate). The phase now
+   settles on the run's own progress (`firstRun` closed, then 8 drawn frames
+   with no new program / texture / geometry). It also brings a blank tab to
+   the front before `trace.stop()`: hidden, the page draws nothing, which is the
+   quiet page `stop()`'s second handshake is written for (±0.1–0.3 ms).
+   No timeout was raised.
+
+**What changed:** `meander.json` is now the CI candidate from run 48707244674
+(b07cdaa, the #634 merge): the first one recorded under the TSL default and
+after #620's time-sliced mounts. It replaces the GLSL-era numbers, which every
+gated key had outgrown (draw calls −38 %, segment-build −49 %, segment-mount
+−70 %), so a +50 % regression would have passed. The GLSL `post:*` spans are
+gone with it. The tolerances are unchanged. The other CI candidate, 6215d13
+(#633), is lower on sim-step, segment-build and mount. b07cdaa is the more
+conservative baseline against runner noise, and the closer tree.
+
+**What would change it:** the rule in the #574 decision above. Two consecutive CI runs on an
+unchanged tree that differ by more than the tolerance mean the gate is
+measuring the runner. Move the noisy key to report only and say so here.

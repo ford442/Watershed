@@ -61,10 +61,14 @@
  * A scripted run steps the SWE field on the main thread (sweBackend.ts: worker
  * replies would land at wall-clock time and break determinism), so it has no
  * worker tracks. A second, live phase records a free-running raft on the same
- * map (`?vehicle=raft&trace=1`, a small viewport so SwiftShader keeps up) for
- * PERF_TRACE_LIVE_MS and gates the timeline itself: main, sim-worker and
- * Rapier-worker tracks present, each worker within 1 ms of where the threads'
- * `performance.timeOrigin`s put it. Its spans are reported, never gated.
+ * map (`?vehicle=raft&trace=1`, a small viewport) for PERF_TRACE_LIVE_MS and
+ * gates the timeline itself: main, sim-worker and Rapier-worker tracks present,
+ * each worker within 1 ms of where the threads' `performance.timeOrigin`s put it.
+ * Its spans are reported, never gated. The phase waits for the menu's shader
+ * warm-up and an armed Start, lets the run settle (renderer resources flat for
+ * LIVE_SETTLE_FRAMES drawn frames) before the render-scale sweep, and hides the
+ * tab before `stop()` so the closing handshake is measured on a quiet page (#623 A.2,
+ * perf-baselines/README.md).
  *
  * Usage:
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173
@@ -150,6 +154,11 @@ const LIVE_QUERY =
 const LIVE_TRACKS = ['main', 'sim worker', 'rapier worker'];
 const RENDER_SCALE_SWEEP = [1, 0.5, 1];
 const RENDER_SCALE_HOLD_MS = Math.max(500, Number(process.env.PERF_TRACE_SCALE_HOLD_MS ?? '1500'));
+/** And at least this many drawn frames per scale, so a slow renderer still draws each one. */
+const RENDER_SCALE_HOLD_FRAMES = 3;
+/** Drawn frames with no new program / texture / geometry before the sweep starts. */
+const LIVE_SETTLE_FRAMES = 8;
+const LIVE_SETTLE_TIMEOUT_MS = 120_000;
 const FRAMES_PER_SECOND = 60;
 const MAX_ALIGN_ERROR_MS = 1;
 // spawnProfile=1: segment-mount user-timing marks to wait on, and the boot preset held (no adaptive ladder).
@@ -328,7 +337,8 @@ async function launch() {
   });
 }
 
-async function clickStart(page) {
+/** Recording from boot, and the menu's Start armed. */
+async function waitForMenu(page) {
   await page.waitForFunction(() => window.__watershed?.trace?.recording() === true, { timeout: 60_000 });
   await page.waitForFunction(
     () => {
@@ -337,7 +347,32 @@ async function clickStart(page) {
     },
     { timeout: 90_000 },
   );
+}
+
+async function clickStart(page) {
+  await waitForMenu(page);
   await page.evaluate(() => document.querySelector('.start-menu-start-btn').click());
+}
+
+/**
+ * The shader warm-up lands at the menu: its compile, then the warm frame on the
+ * next menu frame (ShaderWarmup.tsx). Start before the warm frame and the run
+ * pre-empts it (`warmFrameSkipped`), so wait here, at the menu, as
+ * shader_warmup_report.mjs does. Under the TSL default the compile outlasts a
+ * prompt Start on SwiftShader, which is how the live phase used to wait 120 s
+ * for a warm frame that could no longer be drawn (#623 A.2).
+ */
+async function waitForWarmup(page) {
+  const tap = await page.waitForFunction(
+    () => {
+      const t = window.__watershed?.shaderWarmup;
+      if (!t?.warm) return null;
+      if (t.warmFrameSkipped) return { skipped: true };
+      return t.warmFrame === null ? null : { skipped: false };
+    },
+    { polling: 250, timeout: 120_000 },
+  );
+  if ((await tap.jsonValue()).skipped) throw new Error('the run started before the warm frame drew (warmFrameSkipped)');
 }
 
 /**
@@ -395,6 +430,51 @@ async function presetCycle(page) {
   };
 }
 
+/** Resolve after `n` frames the page has actually drawn (rAF), however slow they are. */
+async function renderedFrames(page, n) {
+  await page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        let seen = 0;
+        const tick = () => (++seen >= count ? resolve() : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+      }),
+    n,
+  );
+}
+
+/**
+ * The live run settled, counted in the run's own progress rather than wall
+ * time (a fixed 10 s saw four frames under SwiftShader's TSL default, #623
+ * A.2): the first-3-sim-s window closed (`shaderWarmup.firstRun`, which also
+ * releases the warm frame's targets), then the renderer's programs / textures
+ * / geometries unchanged for LIVE_SETTLE_FRAMES drawn frames in a row.
+ */
+async function settleRun(page) {
+  await page.waitForFunction(() => window.__watershed?.shaderWarmup?.firstRun != null, {
+    polling: 250,
+    timeout: LIVE_SETTLE_TIMEOUT_MS,
+  });
+  await page.waitForFunction(
+    (frames) =>
+      new Promise((resolve) => {
+        let still = 0;
+        let last = '';
+        const tick = () => {
+          const r = window.__watershed?.rendererResources;
+          const now = r ? `${r.programs}/${r.textures}/${r.geometries}` : '';
+          still = now !== '' && now === last ? still + 1 : 0;
+          last = now;
+          if (still >= frames) resolve(true);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { timeout: LIVE_SETTLE_TIMEOUT_MS },
+    LIVE_SETTLE_FRAMES,
+  );
+}
+
 /** The live phase: a free-running raft, so the sim and Rapier workers both step. */
 async function liveRun() {
   const browser = await launch();
@@ -407,6 +487,11 @@ async function liveRun() {
     page.on('pageerror', (e) => pageErrors.push(e.message || String(e)));
     console.log(`\n[live] ${BASE_URL}/?${LIVE_QUERY} for ${LIVE_MS / 1000} s`);
     await page.goto(`${BASE_URL}/?${LIVE_QUERY}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await waitForMenu(page);
+    // Warm at the menu, then Start: the sweep measures a warmed run. The
+    // recipes' textures (KTX2 + transcoder) re-arm the loading manager, so
+    // Start reads "Preparing…" again until they land: clickStart re-waits.
+    await waitForWarmup(page);
     await clickStart(page);
     await page.waitForFunction(
       () =>
@@ -414,14 +499,10 @@ async function liveRun() {
         typeof window.__watershedScreenshot?.getRenderScale === 'function',
       { timeout: 60_000 },
     );
-    await page.waitForFunction(
-      () => {
-        const warmup = window.__watershed?.shaderWarmup;
-        return !!warmup && warmup.warm !== null && warmup.warmFrame !== null;
-      },
-      { polling: 'interval', interval: 250, timeout: 120_000 },
-    );
-    await sleep(Math.min(10_000, LIVE_MS));
+    const settleStart = Date.now();
+    await settleRun(page);
+    const settledMs = Date.now() - settleStart;
+    console.log(`  settled ${round(settledMs / 1000, 1)} s after Start`);
     const bootDimensions = await page.evaluate(() => {
       const canvas = document.querySelector('canvas');
       const context = canvas?.getContext('webgl2') ?? canvas?.getContext('webgl');
@@ -435,6 +516,7 @@ async function liveRun() {
     for (const scale of RENDER_SCALE_SWEEP) {
       await page.evaluate((value) => window.__watershedScreenshot.setRenderScale(value), scale);
       await sleep(RENDER_SCALE_HOLD_MS);
+      await renderedFrames(page, RENDER_SCALE_HOLD_FRAMES);
       dimensions.push(
         await page.evaluate((value) => {
           const canvas = document.querySelector('canvas');
@@ -454,11 +536,17 @@ async function liveRun() {
         });
       }
     }
-    await sleep(
-      Math.max(0, LIVE_MS - Math.min(10_000, LIVE_MS) - RENDER_SCALE_SWEEP.length * RENDER_SCALE_HOLD_MS),
-    );
-    const trace = JSON.parse(await page.evaluate(async () => JSON.stringify(await window.__watershed.trace.stop())));
+    await sleep(Math.max(0, LIVE_MS - settledMs - RENDER_SCALE_SWEEP.length * RENDER_SCALE_HOLD_MS));
     const sweepEndUs = (await page.evaluate(() => performance.now())) * 1000;
+    // stop() re-measures every worker's clock offset and keeps the shorter
+    // round trip: on a page still drawing, every SYNC reply waits behind a
+    // frame (seconds each under SwiftShader), so no round can bound the offset
+    // to 1 ms. A blank tab in front hides this one: no rAF, an idle main
+    // thread, the quiet page the handshake is written for (#623 A.2).
+    const front = await browser.newPage();
+    await front.bringToFront();
+    await page.waitForFunction(() => document.visibilityState === 'hidden', { timeout: 10_000 });
+    const trace = JSON.parse(await page.evaluate(async () => JSON.stringify(await window.__watershed.trace.stop())));
     return { ok: true, trace, pageErrors, sweepStartUs, sweepEndUs, bootDimensions, dimensions };
   } catch (err) {
     return { ok: false, reason: String(err?.message || err), pageErrors };

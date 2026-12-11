@@ -10,7 +10,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DebugStageController } from '../debug/debugStages';
 import { initPersistence, hydrateStoreForRun } from '../systems/persistence/persistenceBootstrap';
-import { rehydrateSettings } from '../systems/settings/useSettingsStore';
 import { getActiveRunKey, getActiveMapId, setVehicleChoice } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
 import type { MapRegistryId } from '../maps/registry';
@@ -21,6 +20,8 @@ import { initRunSession } from '../systems/journey/runSession';
 import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { resolveInitialVehicle } from '../experience/hooks/useInnerExperience';
 import { prefetchRaftVehicle } from '../vehicles/raftVehicleChunk';
+import { rehydrateSettings } from '../systems/settings/useSettingsStore';
+import { lazyModule } from '../utils/lazyModule';
 import { isScriptedInputMode } from '../input/scriptedRun';
 import { onPauseRequest } from '../input/pauseBus';
 import { useInputStore } from '../input/InputHub';
@@ -29,6 +30,16 @@ import { stopHaptics } from '../input/haptics';
 import { queryFlags } from '../config/queryFlags';
 import { restartRun } from './restartRun';
 import type { LevelData } from '../systems/map/MapSystem.types';
+
+/** Spawns a raft run's Rapier worker thread at Start (rapierWorkerSpawn.ts); lazy, preloaded with the raft. */
+const raftWorkerSpawn = lazyModule(() => import('../physics/rapierWorkerSpawn'));
+
+/** A raft run's worker thread starts now, while the menu is idle: spawned at the mount it would wait out the world mount. */
+function prewarmRaftWorker(): void {
+  const spawn = raftWorkerSpawn.get();
+  if (spawn) spawn.prewarmRaftWorker();
+  else void raftWorkerSpawn.load().then((m) => m.prewarmRaftWorker(), () => {});
+}
 
 /** Game phase determines which overlays are visible */
 export type GamePhase = 'menu' | 'playing' | 'paused';
@@ -91,7 +102,9 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const [selectedMapId, setSelectedMapId] = useState<MapRegistryId>(bootMapId);
   // The raft is its own chunk: a map that starts on it fetches it while the menu is up.
   useEffect(() => {
-    if (resolveInitialVehicle(selectedMapId) === 'raft') prefetchRaftVehicle();
+    if (resolveInitialVehicle(selectedMapId) !== 'raft') return;
+    prefetchRaftVehicle();
+    void raftWorkerSpawn.load().catch(() => {});
   }, [selectedMapId]);
   const [activeLaunchHour, setActiveLaunchHour] = useState(() => getLaunchHour());
   // The River Workshop (src/workshop/, lazy): `?editor=1` opens it at boot.
@@ -240,6 +253,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
       hydrateStoreForRun(getActiveRunKey(mapId));
       setActiveLaunchHour(options?.launchHour ?? getLaunchHour());
       setPhase('playing');
+      if (resolveInitialVehicle(mapId) === 'raft') prewarmRaftWorker();
       if (isTouchInputMode()) void import('../input/handheld').then((m) => m.tryLockLandscape());
       // Defer world mount by two frames so StartMenu can unmount and paint
       // before Rapier + 7 track segments block the main thread.

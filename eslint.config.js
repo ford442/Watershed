@@ -71,6 +71,28 @@ const OWNED_GLOBALS_BUT_STORAGE = OWNED_GLOBALS.filter((rule) => rule !== STORAG
  * src/debug/debugTaps.ts and src/harness/debugApi.ts publishes them as the one typed
  * `window.__watershed` object. Matches `window.__x`, `globalThis.__x` and `(window as T).__x`.
  */
+/**
+ * #623 C: three's private / unstable renderer surface is reached from one module,
+ * src/rendering/threeInternals.ts, whose test pins three's version and every
+ * member it reads. Everywhere else in src/ these are errors: a three bump then
+ * breaks one named test instead of drawing a black frame.
+ */
+const THREE_INTERNALS_MESSAGE =
+  "three's private / unstable renderer surface goes through src/rendering/threeInternals.ts (#623 C; bump procedure: docs/reference/RENDERER.md).";
+const THREE_INTERNALS = [
+  { selector: "MemberExpression[property.name=/^_(nodes|pipelines|onChangeCallback)$/]", message: THREE_INTERNALS_MESSAGE },
+  {
+    selector: "MemberExpression[object.property.name='backend'][property.name=/^(state|device|isWebGPUBackend)$/]",
+    message: THREE_INTERNALS_MESSAGE,
+  },
+  {
+    selector: "MemberExpression[object.name='backend'][property.name=/^(state|device|isWebGPUBackend)$/]",
+    message: THREE_INTERNALS_MESSAGE,
+  },
+  { selector: "MemberExpression[object.name=/^(renderer|gl|nodeRenderer)$/][property.name=/^_/]", message: THREE_INTERNALS_MESSAGE },
+  { selector: "MemberExpression[object.property.name=/^(renderer|gl)$/][property.name=/^_/]", message: THREE_INTERNALS_MESSAGE },
+];
+
 const HARNESS_ONLY_GLOBALS = {
   selector: [
     "MemberExpression[object.name=/^(window|globalThis|self)$/][property.name=/^__/]",
@@ -269,6 +291,13 @@ export default tseslint.config(
       'src/harness/**',
     ],
     rules: {
+      'no-restricted-syntax': ['error', ...OWNED_GLOBALS, HARNESS_ONLY_GLOBALS, ...THREE_INTERNALS],
+    },
+  },
+  // The adapter itself (#623 C): the same list without THREE_INTERNALS.
+  {
+    files: ['src/rendering/threeInternals.ts'],
+    rules: {
       'no-restricted-syntax': ['error', ...OWNED_GLOBALS, HARNESS_ONLY_GLOBALS],
     },
   },
@@ -276,14 +305,14 @@ export default tseslint.config(
     files: ['src/harness/**/*.{ts,tsx}'],
     ignores: ['src/**/*.{test,spec}.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...OWNED_GLOBALS],
+      'no-restricted-syntax': ['error', ...OWNED_GLOBALS, ...THREE_INTERNALS],
     },
   },
   // The device store itself is the one module that may touch localStorage.
   {
     files: ['src/systems/persistence/store.ts'],
     rules: {
-      'no-restricted-syntax': ['error', ...OWNED_GLOBALS_BUT_STORAGE, HARNESS_ONLY_GLOBALS],
+      'no-restricted-syntax': ['error', ...OWNED_GLOBALS_BUT_STORAGE, HARNESS_ONLY_GLOBALS, ...THREE_INTERNALS],
     },
   },
 
@@ -294,7 +323,7 @@ export default tseslint.config(
     files: ['src/components/**/*.{ts,tsx}', 'src/ui/**/*.{ts,tsx}'],
     ignores: ['src/**/*.{test,spec}.{ts,tsx}', 'src/**/__tests__/**', ...DEV_OVERLAYS],
     rules: {
-      'no-restricted-syntax': ['error', ...OWNED_GLOBALS, HARNESS_ONLY_GLOBALS, ...UI_LITERALS],
+      'no-restricted-syntax': ['error', ...OWNED_GLOBALS, HARNESS_ONLY_GLOBALS, ...UI_LITERALS, ...THREE_INTERNALS],
     },
   },
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error — a plain .mjs build script, no declarations.
-import { boardToken, parseTitle, renderTable, spliceBoard } from './board.mjs';
+import { BOARD_JOB, boardToken, mainVerdict, parseTitle, renderTable, spliceBoard } from './board.mjs';
 
 describe('board.mjs (#574 C)', () => {
   it('prefers environment credentials without invoking gh', () => {
@@ -41,5 +41,38 @@ describe('board.mjs (#574 C)', () => {
     expect(next).toContain('_No open issues._');
     expect(next.endsWith('<!-- board:issues:end -->\ntail\n')).toBe(true);
     expect(() => spliceBoard('no markers', renderTable([]))).toThrow(/board:issues:start/);
+  });
+
+  describe('main is green (#623 A.4)', () => {
+    const run = (id: number, conclusion: string, jobs: [string, string][] = [], status = 'completed') => ({
+      id, status, conclusion, head_sha: `sha${id}`, jobs: jobs.map(([name, c]) => ({ name, conclusion: c })),
+    });
+
+    it('is red when the newest decided run has a failed job, and names it', () => {
+      const v = mainVerdict([run(2, 'failure', [['Typecheck', 'success'], ['Perf trace baseline', 'failure'], ['Visual smoke', 'skipped']])]);
+      expect(v.green).toBe(false);
+      expect(v.run.id).toBe(2);
+      expect(v.failed).toEqual(['Perf trace baseline (failure)']);
+    });
+
+    it("does not count the board job's own result, so a stale board cannot keep main red", () => {
+      const v = mainVerdict([run(3, 'failure', [['Typecheck', 'success'], [BOARD_JOB, 'failure']])]);
+      expect(v).toMatchObject({ green: true, failed: [] });
+    });
+
+    it('skips cancelled and unfinished runs for the newest decided one', () => {
+      const v = mainVerdict([
+        run(9, 'cancelled', [['Typecheck', 'cancelled']]),
+        run(8, 'success', [['Typecheck', 'success']]),
+        run(7, 'failure', [['Typecheck', 'failure']]),
+      ]);
+      expect(v.run.id).toBe(8);
+      expect(v.green).toBe(true);
+      expect(mainVerdict([{ ...run(5, ''), status: 'in_progress' }]).run).toBeNull();
+    });
+
+    it('passes with no decided run (a new repository)', () => {
+      expect(mainVerdict([])).toEqual({ green: true, run: null, failed: [] });
+    });
   });
 });

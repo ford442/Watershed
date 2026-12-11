@@ -69,7 +69,7 @@ function drawWarmFrame(
 
 /** The tap is a reference: harness reads see each field as it lands. */
 function warmupTap(): ShaderWarmupTap {
-  const tap: ShaderWarmupTap = { warm: null, warmFrame: null, firstRun: null };
+  const tap: ShaderWarmupTap = { warm: null, warmFrame: null, warmFrameSkipped: false, firstRun: null };
   setDebugTap('shaderWarmup', tap);
   return tap;
 }
@@ -174,7 +174,13 @@ export function ShaderWarmup({ worldEnabled }: { worldEnabled: boolean }) {
     if (!pendingFrame.current) return;
     pendingFrame.current = false;
     const session = result.current;
-    if (!session || worldEnabled) return;
+    if (!session) return;
+    if (worldEnabled) {
+      // Start won the race: the run's own pipeline compiles what the frame would have.
+      if (tap.current) tap.current.warmFrameSkipped = true;
+      console.info('[ShaderWarmup] warm frame skipped: the run started before it drew');
+      return;
+    }
     drawWarmFrame(gl, session, camera, quality, tap.current);
   });
 

@@ -323,6 +323,48 @@ The harness also waits for Start to re-arm before clicking it: the node warm fra
 - **Typecheck.** `pnpm typecheck` resolves `three/webgpu` and `three/tsl` to three's real declarations (`@types/three`). The 266-line double in `src/rendering/__mocks__/threeWebgpu.ts` is now a vitest alias only (`vitest.config.ts`), and `tsconfig.typecheck.json` excludes `__mocks__`. Turning the real types on surfaced 231 errors, all of them typing: undimensioned uniforms, `attribute()` without a type argument, and Fn params typed `ReturnType<typeof vec2>`. They were fixed with the shared aliases in `src/materials/tsl/nodeTypes.ts` (`Vec2Node`, `FloatUniform`, …). No shader changed. A new TSL API you call has to exist in three, not just in the mock.
 - **KTX2.** Rock031 ships as KTX2 too (`public/textures/`, encoded by `scripts/build-textures.mjs` with KTX-Software `ktx` ≥ 4.3; dev-only, outputs committed), with three's Basis transcoder taken from KTX2Loader's own `new URL('../libs/basis/…', import.meta.url)` — a hashed asset locked to the installed three (it used to be copied to an unhashed `public/basis/`, which also shipped the 527 kB wasm twice). `TrackManager` and `BootAssetPreloader` load KTX2 when `shouldUseKtx2(gl)` (`src/rendering/ktx2Textures.ts`) finds a compressed target format, and the JPGs otherwise. Desktop VRAM for the set goes from 28 MB to 7 MB; see `ALLOCATION_BASELINE.md`. Rows are stored bottom-first, so KTX2 (`flipY` false) and JPG (`flipY` true) sample identical texels at identical UVs. A headless check against the JPGs gave mean abs error 1–6/255 unflipped, against 10–24 flipped. Don't encode normals with `--normal-mode`: it repacks to RGB=X, A=Y.
 
+## Three's internals: one adapter, and bumping three (#623 C)
+
+Everything the app reads from three's private or unstable renderer surface goes
+through `src/rendering/threeInternals.ts`. ESLint (`THREE_INTERNALS` in
+`eslint.config.js`) bans these reaches anywhere else in `src/`: `._nodes`,
+`._pipelines`, `._onChangeCallback`, `.backend.state` / `.device` /
+`.isWebGPUBackend`, and any `._*` on `renderer` / `gl`. Today the adapter holds:
+
+| Adapter function | Reaches (three 0.185) | Used by |
+|---|---|---|
+| `isNativeWebGpuBackend` | `renderer.backend.isWebGPUBackend` | createRenderer, rendererState, gpuLossRecovery, particle parity |
+| `nativeGpuDevice` | `WebGPUBackend.device` | gpuChores/device (session GPUDevice), gpuLossRecovery |
+| `setWebGlBackendReversedDepth` | `WebGLBackend.state.setReversedDepth` | createRenderer (forward-Z on the WebGL2 fallback) |
+| `rendererPipelineCache` | `Renderer._pipelines.caches` | programCount (warm-up, F3, perf trace) |
+| `withRotationSyncPaused` | `Euler` / `Quaternion` `._onChangeCallback` | director/cameraSwap (bit-exact camera restore) |
+
+A new reach (for example `renderer._nodes.nodeFrame` for a frame advance) is a
+new function here plus a line in its test. It is never a cast at the call site.
+
+`src/rendering/threeInternals.test.ts` pins the version: `three` and
+`@types/three` exactly `0.185.0` in package.json, the installed package, and
+`REVISION`. It constructs three's real classes (imported from `three/src/…`,
+because Vitest aliases `three/webgpu` to a mock) and asserts every member above
+exists and behaves as the adapter assumes.
+
+### Bumping three
+
+1. Read three's release notes between the pin and the target for the members in
+   the table: renderer internals (`Renderer`, `Pipelines`, `NodeManager`,
+   `WebGLBackend` / `WebGLState`, `WebGPUBackend`) and `Euler` / `Quaternion`.
+   Check whether a public API now covers a reach, for example a public
+   `updateFrame` or a documented pipeline count. If one does, move the adapter
+   onto it and drop the private read.
+2. Bump `three` and `@types/three` together, exact versions (no `^`), and
+   update `PINNED` in `threeInternals.test.ts` in the same commit.
+3. `pnpm test src/rendering/threeInternals.test.ts`. A failure names the member
+   that moved. Fix the adapter, not the callers.
+4. The rest of the renderer gates: `pnpm typecheck`, `pnpm test`,
+   `pnpm test:visual-smoke`, `pnpm test:particle-compute`,
+   `pnpm test:warmup-report` (the program count reads `_pipelines`) and
+   `pnpm test:perf-trace` (its draw calls and preset-walk compiles).
+
 ## Materials (#256 path A)
 
 Every material is a NodeMaterial built from TSL on `WebGPURenderer`; there is no second material language. `ShaderMaterial`, `RawShaderMaterial` and `onBeforeCompile` do not appear in non-test `src/` — `scripts/check-no-glsl.mjs` (in `pnpm typecheck`) fails on any, and its `ALLOWED` list is empty and meant to stay that way. The renderer class is the same in both graphics APIs:
