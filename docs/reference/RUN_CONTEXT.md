@@ -122,6 +122,15 @@ Settings, comfort and access stay per session: they are the player's, not the
 run's. What a run *takes* from them at its start (the sticky assist bits) is
 per run.
 
+## Restart
+
+PauseMenu's RESTART no longer reloads the page. `useGamePhase.handleRestart` unmounts the world, then
+(next frame) `ui/restartRun.ts` → `sim/core/browserRestart.ts` disposes the browser run and carries the
+graphics settings across; `runEpoch` remounts `Experience` / `SettingsSync` on the new run (their mount
+effects re-attach the listeners) and the same run starts again. `browserRestart.test.ts`: N restarts leave
+`liveRunCount()`, the slot count and the bus's `listenerCount()` where the first run had them. A `?replay=`
+pin (`run-overrides`) lives in the run, so a restart of a replay is a plain run.
+
 ## Not done yet
 
 - **D.3 — restart drops the context.** The page still restarts inside its one

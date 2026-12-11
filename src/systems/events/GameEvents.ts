@@ -266,6 +266,13 @@ export class GameEventBus {
     };
   }
 
+  /** How many listeners the bus holds, across every event (restart diagnostics). */
+  listenerCount(): number {
+    let n = 0;
+    for (const list of this.handlers.values()) n += list.length;
+    return n;
+  }
+
   /** Drop every listener (tests). */
   clear(): void {
     this.handlers = new Map();

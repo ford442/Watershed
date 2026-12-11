@@ -14,6 +14,7 @@
   "src/sim/SimFrame.ts",
   "src/sim/core/RunContext.ts",
   "src/sim/core/SimCore.ts",
+  "src/sim/core/browserRestart.ts",
   "src/sim/core/runScope.ts",
   "src/sim/core/simGame.ts",
   "src/sim/createSimWorkerProxy.ts",

@@ -40,8 +40,6 @@ export function preloadOverlays() {
   preloadEnvironmentExtras();
 }
 
-const reload = () => window.location.reload();
-
 /** Touch layer (#486 C): only while the run is live. Unmounting it on pause releases every finger. */
 export function TouchLayer({ game }: { game: GamePhaseState }) {
   const { phase, worldEnabled } = game;
@@ -124,7 +122,7 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
         <React.Suspense fallback={null}>
           <PauseMenu
             onResume={game.handleResume}
-            onRestart={reload}
+            onRestart={game.handleRestart}
             onQuit={game.handleQuit}
             onOpenOptions={() => setSettingsOpen(true)}
           />
