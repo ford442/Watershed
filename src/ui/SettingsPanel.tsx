@@ -21,6 +21,7 @@ import { registerEnglish } from '../i18n/i18n';
 import { settingsPanel } from '../i18n/en/lazy/settingsPanel';
 import { useBindingCapture } from './settingsPanel/useBindingCapture';
 import { LanguageSection } from './settingsPanel/LanguageSection';
+import { DataSection } from './settingsPanel/DataSection';
 import { AudioSection } from './settingsPanel/AudioSection';
 import { ControlsSection } from './settingsPanel/ControlsSection';
 import { GraphicsSection } from './settingsPanel/GraphicsSection';
@@ -95,6 +96,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
           <ControlsSection capture={capture} />
           <GraphicsSection />
           <PhysicsSection />
+          <DataSection />
         </>
       )}
 

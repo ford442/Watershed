@@ -13,6 +13,8 @@ import { useMemo, useState, useSyncExternalStore } from 'react';
 import { getActiveMapId, getActiveRunKey, getProceduralBaseSeed } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
 import { getActiveConditions } from '../systems/journey/runSession';
+import { getActiveUserRiver } from '../systems/map/userRiverSession';
+import type { WsGhostFile } from '../systems/ghost/ghostExport';
 import { getRecordedHazardLog } from '../systems/hazards/hazardLog';
 import { getRunBest } from '../systems/persistence/PersistenceSystem';
 import { getRecordedSplits } from '../systems/ghost/SplitRecorder';
@@ -131,6 +133,7 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
   const t = useT();
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
   const [linkStatus, setLinkStatus] = useState<'idle' | 'copied'>('idle');
+  const [challengeStatus, setChallengeStatus] = useState<'idle' | 'copied' | 'file'>('idle');
 
   const mapId = useMemo(() => getActiveMapId(), []);
   const runKey = useMemo(() => getActiveRunKey(mapId), [mapId]);
@@ -224,6 +227,42 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
       },
       () => {},
     );
+  };
+
+  // A challenge (#578 D.2): this river, hour and weather, with this run's ghost to beat. The codec and the
+  // fairness rules load on the click. A link when it fits, else the same challenge as a file.
+  const handleChallenge = async () => {
+    const payload = getCurrentGhostPayload();
+    if (!payload) return;
+    const ghost = JSON.parse(
+      exportGhostToJson(mapId, thisRunTimeMs ?? getGhostElapsedMs(), payload, thisRunSplits, thisFairness, runMeta()),
+    ) as WsGhostFile;
+    const share = await import('../systems/challenge/challengeShare');
+    const river = getActiveUserRiver();
+    const challenge = share.createChallenge({
+      map: mapId,
+      ...(river ? { river: river.level, name: river.label } : {}),
+      launchHour: thisFairness.launchHour ?? 0,
+      conditions: getActiveConditions(),
+      vehicle: useGameStore.getState().vehicleType === 'raft' ? 'raft' : 'runner',
+      ghost,
+    });
+    const result = share.shareChallenge(challenge);
+    if (result.kind === 'link' && navigator.clipboard) {
+      await navigator.clipboard.writeText(result.url);
+      setChallengeStatus('copied');
+    } else {
+      const url = URL.createObjectURL(new Blob([share.encodeChallengeFile(challenge)], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = share.challengeFileName(challenge);
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+      setChallengeStatus('file');
+    }
+    window.setTimeout(() => setChallengeStatus('idle'), 4000);
   };
 
   const handleCopySplits = () => {
@@ -325,6 +364,20 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
         <button type="button" className="run-results-panel__action-btn" onClick={handleCopySplits}>
           {copyStatus === 'copied' ? t('results.copied') : t('results.copySplits')}
         </button>
+        {outcome === 'complete' && assists === 0 && (
+          <button
+            type="button"
+            className="run-results-panel__action-btn"
+            onClick={() => void handleChallenge().catch(() => {})}
+            title={t('results.challengeTitle')}
+          >
+            {challengeStatus === 'copied'
+              ? t('results.challengeCopied')
+              : challengeStatus === 'file'
+                ? t('results.challengeFile')
+                : t('results.challenge')}
+          </button>
+        )}
         <button
           type="button"
           className="run-results-panel__action-btn"
@@ -342,6 +395,12 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
           {linkStatus === 'copied' ? t('results.linkCopied') : t('results.copyLink')}
         </button>
       </div>
+      {outcome === 'complete' && assists !== 0 && <p className="run-results-panel__note">{t('results.challengeAssisted')}</p>}
+      {challengeStatus === 'file' && (
+        <p className="run-results-panel__note" role="status">
+          {t('results.challengeFileNote')}
+        </p>
+      )}
     </div>
   );
 }

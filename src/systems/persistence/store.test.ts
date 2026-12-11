@@ -51,6 +51,8 @@ describe('the key registry', () => {
         'watershed.debug.stages',
         // River Stones and unlocks (#611); seeded from the save's completed maps on its first read.
         'watershed.journey',
+        // The last runs per map for the History screen (#578); versioned `v`, empty until the first run.
+        'watershed.history',
       ]),
     );
     expect(isStoreKey('watershed-settings')).toBe(true);

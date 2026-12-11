@@ -9,6 +9,7 @@
 
 import type { LocaleCatalog } from '../i18n';
 import { esJourney } from './es.journey';
+import { esHistory } from './es.history';
 
 export const es = {
   "biome.canyonAutumn": "CAÑÓN EN OTOÑO",
@@ -531,4 +532,5 @@ export const es = {
   "results.stones": {"one": "+{count} Piedra de río", "many": "+{count} Piedras de río", "other": "+{count} Piedras de río"},
   "results.stonesBalance": "Saldo de la Travesía: {count}",
   ...esJourney,
+  ...esHistory,
 } as const satisfies LocaleCatalog;

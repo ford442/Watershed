@@ -73,6 +73,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** The Journey screen (#611) over the start menu. */
   const [journeyOpen, setJourneyOpen] = useState(false);
+  /** The History screen (#578) over the start menu. */
+  const [historyOpen, setHistoryOpen] = useState(false);
   const settingsOpenRef = useRef(settingsOpen);
   useEffect(() => {
     settingsOpenRef.current = settingsOpen;
@@ -288,7 +290,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   // Enter starts from the menu with the selected map.
   useEffect(() => {
-    if (phase !== 'menu' || workshop.open || journeyOpen) return;
+    if (phase !== 'menu' || workshop.open || journeyOpen || historyOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       if (e.key === 'Enter') {
@@ -299,7 +301,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [bootReady, handleStart, journeyOpen, phase, selectedMapId, workshop.open]);
+  }, [bootReady, handleStart, historyOpen, journeyOpen, phase, selectedMapId, workshop.open]);
 
   return {
     phase,
@@ -308,6 +310,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     setSettingsOpen,
     journeyOpen,
     setJourneyOpen,
+    historyOpen,
+    setHistoryOpen,
     selectedMapId,
     activeLaunchHour,
     handleSelectMap,

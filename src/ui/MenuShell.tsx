@@ -29,6 +29,9 @@ const Workshop = WorkshopChunk.Component;
 // The Journey screen (#611): River Stones and unlocks, with the ledger's rules in its chunk.
 const JourneyPanelChunk = lazyComponent(() => import('./JourneyPanel'));
 const JourneyPanel = JourneyPanelChunk.Component;
+// The History screen (#578): the last runs per map, charted; its aggregates load with it.
+const HistoryPanelChunk = lazyComponent(() => import('./HistoryPanel'));
+const HistoryPanel = HistoryPanelChunk.Component;
 export function preloadOverlays() {
   PauseMenuChunk.preload();
   SettingsPanelChunk.preload();
@@ -67,11 +70,12 @@ interface MenuShellProps {
 }
 
 export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, bootReady }: MenuShellProps) {
-  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, worldEnabled, workshop } = game;
+  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, historyOpen, setHistoryOpen, worldEnabled, workshop } = game;
   const t = useT();
   if (!overlaysEnabled) return null;
   const workshopOpen = workshop.open && phase === 'menu';
   const journeyShown = journeyOpen && phase === 'menu' && !settingsOpen && !workshopOpen;
+  const historyShown = historyOpen && phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown;
   return (
     <>
       {/* Asset loading overlay */}
@@ -80,7 +84,7 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
       )}
 
       {/* Goal 4: Start Menu — shown before first run */}
-      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && (
+      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown && (
         <StartMenu
           onStart={game.handleStart}
           selectedMapId={game.selectedMapId}
@@ -90,6 +94,8 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           onPreloadWorkshop={WorkshopChunk.preload}
           onOpenJourney={() => setJourneyOpen(true)}
           onPreloadJourney={JourneyPanelChunk.preload}
+          onOpenHistory={() => setHistoryOpen(true)}
+          onPreloadHistory={HistoryPanelChunk.preload}
           bootReady={bootReady}
         />
       )}
@@ -98,6 +104,14 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
         <div className="settings-panel-overlay journey-overlay">
           <React.Suspense fallback={null}>
             <JourneyPanel onClose={() => setJourneyOpen(false)} />
+          </React.Suspense>
+        </div>
+      )}
+      {/* History — recent runs, charted (#578), in the start menu's place */}
+      {historyShown && (
+        <div className="settings-panel-overlay journey-overlay">
+          <React.Suspense fallback={null}>
+            <HistoryPanel onClose={() => setHistoryOpen(false)} />
           </React.Suspense>
         </div>
       )}

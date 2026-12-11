@@ -23,6 +23,7 @@ import {
   getLaunchWeather,
   setLaunchHour,
   setLaunchWeather,
+  setRivalGhost,
 } from '../systems/persistence/PersistenceSystem';
 import { DAM_RELEASE_SCHEDULE } from '../experience/constants';
 import LaunchHourPicker from './LaunchHourPicker';
@@ -45,6 +46,8 @@ import { promptInstall, useCanInstall } from '../platform/installPrompt';
 const TodaysRiverChunk = lazyComponent(() => import('./TodaysRiverCard'));
 // Player rivers carry the level validator; same deal.
 const UserRiverChunk = lazyComponent(() => import('./UserRiverPanel'));
+// A friend's challenge (#578 D.2): the link / file decoder and its validators, same deal.
+const ChallengeChunk = lazyComponent(() => import('./ChallengeCard'));
 
 interface StartMenuProps {
   onStart: (
@@ -76,6 +79,9 @@ interface StartMenuProps {
   onOpenJourney?: () => void;
   /** Start fetching the Journey chunk (hover / focus on its button). */
   onPreloadJourney?: () => void;
+  /** The History screen (#578). */
+  onOpenHistory?: () => void;
+  onPreloadHistory?: () => void;
 }
 
 /** Vehicle picks; labels are catalog keys, resolved at render. */
@@ -108,6 +114,8 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   onPreloadWorkshop,
   onOpenJourney,
   onPreloadJourney,
+  onOpenHistory,
+  onPreloadHistory,
 }) => {
   const t = useT();
   const canInstall = useCanInstall();
@@ -212,6 +220,24 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                     loadoutId,
                     journeyMode: 'single',
                     conditions: daily.conditions,
+                  })
+                }
+              />
+            </Suspense>
+
+            <Suspense fallback={null}>
+              <ChallengeChunk.Component
+                bootReady={bootReady}
+                onRival={setRivalGhost}
+                onRace={(c, userRiver) =>
+                  onStart(c.map as MapRegistryId, {
+                    launchHour: c.launchHour,
+                    placedCacheIds: [],
+                    loadoutId,
+                    journeyMode: 'single',
+                    conditions: c.conditions,
+                    vehicle: c.vehicle,
+                    ...(userRiver ? { userRiver } : {}),
                   })
                 }
               />
@@ -408,6 +434,19 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                 aria-label={t('menu.journey.aria')}
               >
                 {t('menu.journey')}
+              </button>
+            )}
+
+            {onOpenHistory && (
+              <button
+                type="button"
+                className="start-menu-settings-btn start-menu-history-btn"
+                onClick={onOpenHistory}
+                onPointerEnter={onPreloadHistory}
+                onFocus={onPreloadHistory}
+                aria-label={t('menu.history.aria')}
+              >
+                {t('menu.history')}
               </button>
             )}
 
