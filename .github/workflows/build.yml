@@ -413,6 +413,44 @@ jobs:
           path: verification/output/
           if-no-files-found: ignore
 
+  # #620 A.1: the same scripted trace on every other map, one runner each, so
+  # every biome has a pinned frame / segment / draw-call baseline and the heap,
+  # resource and preset-walk gates. A map without a committed
+  # perf-baselines/<map>.json is reported only; copy its <map>.candidate.json
+  # from this job's artifact to start gating it (perf-baselines/README.md).
+  # The live raft phase is the meander job's.
+  perf-trace-maps:
+    name: Perf trace (${{ matrix.map }})
+    needs: build-without-emscripten
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [glacial, lumber, hydro, delta]
+    env:
+      CI: true
+      WATERSHED_URL: http://127.0.0.1:4173
+      PERF_TRACE_MAPS: ${{ matrix.map }}
+      PERF_TRACE_LIVE_MS: '0'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Browser suite setup
+        uses: ./.github/actions/browser-suite
+
+      - name: Trace the scripted ${{ matrix.map }} run against its baseline
+        run: pnpm test:perf-trace
+        timeout-minutes: 20
+
+      - name: Upload traces and candidate baselines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-trace-${{ matrix.map }}
+          path: verification/output/perf-trace/
+          if-no-files-found: ignore
+
   # #556 B: whole runs through SimCore in Node — the page's systems list, a
   # Rapier world, the treadmill and the committed watershed_native pair, no
   # browser, no Emscripten, no build. headless.campaign.test.ts pins a headless

@@ -6,6 +6,15 @@ import * as THREE from 'three';
 import type { RootState } from '@react-three/fiber';
 import { InstancePool } from './instancePool';
 import type { DynamicBlock, PackedItems, PoolAsset, PoolSpec } from './instancePoolTypes';
+import { traceEnd, traceName, traceStart } from '../../debug/trace/traceProbe';
+
+/**
+ * #620 B.1: a static block's registration (host-space copy + pool insert, in
+ * the mounting segment's layout effects) on the segments row, inside its
+ * `segment-mount`; the per-frame flush (visibility, focus, uploads) on main.
+ */
+const REGISTER_SPAN = traceName('pool-register', 'segments');
+const FRAME_SPAN = traceName('instance-pools');
 
 /** Frames a pool may stay empty before it is disposed (a segment remount refills it sooner). */
 export const EMPTY_POOL_GRACE_FRAMES = 600;
@@ -87,6 +96,7 @@ export class InstancePoolRegistry {
     packed: PackedItems;
     anchor: THREE.Object3D;
   }): () => void {
+    const traced = traceStart();
     const entry = this.poolFor(options.key, options.spec, options.geometry, options.material);
     const matrices = this.toHostSpace(options.anchor, options.packed.matrices);
     const visible = chainVisible(options.anchor);
@@ -97,6 +107,7 @@ export class InstancePoolRegistry {
     entry.emptyFrames = 0;
     const block: BlockEntry = { pool: entry.pool, token, anchor: options.anchor, visible };
     this.blocks.add(block);
+    traceEnd(REGISTER_SPAN, traced);
     return () => {
       if (!this.blocks.delete(block)) return;
       block.pool.remove(block.token);
@@ -174,6 +185,7 @@ export class InstancePoolRegistry {
    * updates, uploads, empty-pool disposal.
    */
   frame(state: RootState): void {
+    const traced = traceStart();
     for (const block of this.blocks) {
       const visible = chainVisible(block.anchor);
       if (visible !== block.visible) {
@@ -199,6 +211,7 @@ export class InstancePoolRegistry {
       }
       entry.pool.flush();
     }
+    traceEnd(FRAME_SPAN, traced);
   }
 
   dispose(): void {

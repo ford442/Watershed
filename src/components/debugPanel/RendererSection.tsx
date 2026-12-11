@@ -1,7 +1,9 @@
 /**
  * Renderer — WebGPU auto / WebGL2: the active renderer and why, the adaptive
- * render-scale valve, the preference toggle (#559 C, from `DebugPanel.tsx`;
- * auto since #609).
+ * render-scale valve, what the renderer holds right now (#620 A.3: programs,
+ * textures, render targets, geometries, sampled every 30 frames by
+ * PerfCheckpointMonitor — a leak climbs here within seconds), the preference
+ * toggle (#559 C, from `DebugPanel.tsx`; auto since #609).
  */
 import React, { useSyncExternalStore } from 'react';
 import { getRendererDiagnostics, subscribeRendererDiagnostics } from '../../rendering/rendererState';
@@ -10,7 +12,10 @@ import type { RendererApiReason } from '../../rendering/rendererApi';
 import { useQualityPreset, useRenderScale } from '../../systems/GameState';
 import { RENDER_SCALE_MAX } from '../../rendering/renderScale';
 import { canvasDprRange, deriveRendererContextOptions } from '../../rendering/deriveRendererContextOptions';
+import type { PerfMetrics } from '../../debug/perfMetrics';
 import { MetricRow, SectionTitle } from './primitives';
+
+const count = (value: number | null) => (value === null ? 'not listed' : String(value));
 
 /** Why the node renderer runs where it does — here, not in rendererApi.ts, to keep it off the entry chunk. */
 const RENDERER_API_REASON_LABELS: Record<RendererApiReason, string> = {
@@ -28,9 +33,11 @@ const RENDERER_API_REASON_LABELS: Record<RendererApiReason, string> = {
 };
 
 export function RendererSection({
+  metrics,
   rendererPreference,
   onRendererPreferenceChange,
 }: {
+  metrics: Readonly<PerfMetrics>;
   rendererPreference: RendererPreference;
   onRendererPreferenceChange?: (preference: RendererPreference) => void;
 }) {
@@ -64,6 +71,21 @@ export function RendererSection({
         t={renderScale >= RENDER_SCALE_MAX ? 'ok' : 'warn'}
         hint="adaptive valve closed — frame time is over budget, resolution traded for headroom"
       />
+      <div style={{ color: '#888', fontSize: 10, margin: '4px 0 2px' }}>Resources (live)</div>
+      <MetricRow
+        label="Programs"
+        value={count(metrics.programs)}
+        t="ok"
+        hint="node pipelines; one linked program each on WebGL2"
+      />
+      <MetricRow label="Textures" value={String(metrics.textures)} t="ok" />
+      <MetricRow
+        label="Render targets"
+        value={count(metrics.renderTargets)}
+        t="ok"
+        hint="bound and not disposed"
+      />
+      <MetricRow label="Geometries" value={String(metrics.geometries)} t="ok" />
       <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
         {(['auto', 'webgpu', 'webgl'] as RendererPreference[]).map((mode) => (
           <button

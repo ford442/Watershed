@@ -24,6 +24,40 @@
  * RUNS runs; each metric keeps its smallest p95 (the run least disturbed by the
  * box), and the calibration likewise.
  *
+ * Maps (#620 A.1): `PERF_TRACE_MAPS` (default `meander`) names the maps to
+ * trace, one suite and one baseline file each (`perf-baselines/<map>.json`).
+ * Runner maps reuse the meander input script; the delta is the raft with the
+ * delta's own script (as replay_smoke.mjs). A map with no committed baseline is
+ * reported only: its candidate is written for the CI artifact, nothing gates
+ * until that candidate is committed as `<map>.json`
+ * (`PERF_TRACE_REQUIRE_BASELINE=1` makes a missing one fail).
+ *
+ * Memory and renderer resources (#620 A.2), per run: after a forced GC (CDP
+ * `HeapProfiler.collectGarbage`), the JS heap (`Runtime.getHeapUsage`) and the
+ * renderer's programs / textures / geometries (`__watershed.rendererResources`)
+ * at three points: `start` (run live), `run` (after the stepped seconds: boot +
+ * 30 sim s) and `end` (after the appends). Gates, on the least-grown run: the
+ * end heap under `PERF_TRACE_HEAP_MAX_MB` (300, CLAUDE.md's post-load target),
+ * the heap flat from `run` to `end` within `PERF_TRACE_HEAP_GROWTH` (25 %: single
+ * local runs moved 3–12 % on the meander, 10 % glacial, 18 % delta), and
+ * textures / geometries flat within `PERF_TRACE_RESOURCE_GROWTH` (10 %) over
+ * the same window (the treadmill recycles 10 slots, so 32 appends are three
+ * pool turns). `performance.measureUserAgentSpecificMemory` needs cross-origin
+ * isolation, which the web build does not have (public/.htaccess), and the GPU
+ * holds no readable byte count: those are not measured. Written to
+ * `<map>.resources.json`.
+ *
+ * Recompiles (#620 C.1), run 1 only, after the appends: the quality preset
+ * walks PRESET_CYCLE twice (stepping frames at each) and every program a step
+ * adds is listed by label (`__watershed.rendererPrograms`). The first walk may
+ * compile what a preset is the first to need; the second should compile
+ * nothing. It does not yet: each change releases the previous preset's post /
+ * shadow / scene pipelines and the way back compiles them again (18 programs
+ * per walk on the meander, while the net program count barely moves). So the
+ * gate is a ratchet, the suite's `presetMaxCompiles` in tolerance.json: fewer
+ * passes, more fails; lower it as the churn goes, to 0. Both walks are written
+ * to `<map>.resources.json`.
+ *
  * A scripted run steps the SWE field on the main thread (sweBackend.ts: worker
  * replies would land at wall-clock time and break determinism), so it has no
  * worker tracks. A second, live phase records a free-running raft on the same
@@ -36,17 +70,25 @@
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173
  *   WATERSHED_URL=http://127.0.0.1:4173 pnpm test:perf-trace
  *   UPDATE_PERF_BASELINE=1 pnpm test:perf-trace     # rewrite perf-baselines/meander.json
+ *   PERF_TRACE_MAPS=glacial,delta pnpm test:perf-trace   # other maps (live phase: meander only)
  *
- * Writes verification/output/perf-trace/: run 1's `.trace.json` and `live-raft.trace.json` (open them in
- * ui.perfetto.dev) and `meander.candidate.json` — this box's numbers in the
- * baseline's shape, for refreshing the baseline from a CI artifact.
+ * Writes verification/output/perf-trace/: each map's run-1 `<map>-run1.trace.json` and `live-raft.trace.json`
+ * (open them in ui.perfetto.dev), `<map>.candidate.json` — this box's numbers in the
+ * baseline's shape, for refreshing the baseline from a CI artifact — and `<map>.resources.json`.
  *
  * Env:
  *   WATERSHED_URL            Base URL (default http://127.0.0.1:4173)
  *   PERF_TRACE_SECONDS       Sim seconds per run (default 30)
  *   PERF_TRACE_RUNS          Runs (default 3)
  *   PERF_TRACE_APPENDS       Treadmill segments appended after the run (default 32)
- *   PERF_TRACE_LIVE_MS       Wall ms of the live raft phase (default 30000; 0 skips it)
+ *   PERF_TRACE_APPEND_FRAMES Sim frames stepped after each append's mount, the last drawn (default 1; 0 = none)
+ *   PERF_TRACE_LIVE_MS       Wall ms of the live raft phase (default 30000; 0 skips it; meander only)
+ *   PERF_TRACE_MAPS          Comma-separated maps (default meander; `all` = every map)
+ *   PERF_TRACE_REQUIRE_BASELINE=1  A map without a committed baseline fails instead of reporting
+ *   PERF_TRACE_HEAP_MAX_MB   End-of-run JS heap ceiling after GC (default 300)
+ *   PERF_TRACE_HEAP_GROWTH   Allowed heap growth run → end (default 0.25)
+ *   PERF_TRACE_PRESET_MAX_COMPILES  Override the suite's `presetMaxCompiles` (tolerance.json)
+ *   PERF_TRACE_RESOURCE_GROWTH  Allowed texture / geometry growth run → end (default 0.10)
  *   UPDATE_PERF_BASELINE=1   Write the baseline instead of comparing
  *   PUPPETEER_EXECUTABLE_PATH
  */
@@ -70,7 +112,35 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(__dirname, 'output', 'perf-trace');
 const BASE_URL = (process.env.WATERSHED_URL ?? 'http://127.0.0.1:4173').replace(/\/$/, '');
-const SCRIPT_PATH = '/verification/fixtures/input/meander_run.json';
+/** #620 A.1: one suite per map. Runner maps reuse the meander script; the delta is the raft. */
+const MAP_CASES = {
+  glacial: { script: '/verification/fixtures/input/meander_run.json', query: '' },
+  lumber: { script: '/verification/fixtures/input/meander_run.json', query: '' },
+  meander: { script: '/verification/fixtures/input/meander_run.json', query: '' },
+  hydro: { script: '/verification/fixtures/input/meander_run.json', query: '' },
+  // The main-thread raft, the one the scripted clock steps (replay_smoke.mjs `delta-raft`).
+  delta: { script: '/verification/fixtures/input/delta_raft_run.json', query: 'vehicle=raft&physicsWorker=0' },
+};
+const MAPS = (() => {
+  const raw = (process.env.PERF_TRACE_MAPS ?? 'meander').trim();
+  const list = raw === 'all' ? Object.keys(MAP_CASES) : raw.split(',').map((m) => m.trim()).filter(Boolean);
+  for (const m of list) if (!MAP_CASES[m]) throw new Error(`unknown PERF_TRACE_MAPS entry '${m}' (${Object.keys(MAP_CASES).join(', ')})`);
+  return list;
+})();
+const REQUIRE_BASELINE = process.env.PERF_TRACE_REQUIRE_BASELINE === '1';
+const HEAP_MAX_MB = Number(process.env.PERF_TRACE_HEAP_MAX_MB ?? '300');
+const HEAP_GROWTH = Number(process.env.PERF_TRACE_HEAP_GROWTH ?? '0.25');
+const RESOURCE_GROWTH = Number(process.env.PERF_TRACE_RESOURCE_GROWTH ?? '0.10');
+/** #620 C.1: walked twice after the appends; the second walk must compile nothing. */
+const PRESET_CYCLE = ['medium', 'low', 'ultra', 'high'];
+const PRESET_STEP_FRAMES = 30;
+/** The ratchet on the second walk: the suite's `presetMaxCompiles` (tolerance.json) unless overridden; the target is 0. */
+const PRESET_MAX_OVERRIDE = process.env.PERF_TRACE_PRESET_MAX_COMPILES;
+function presetMaxCompiles(map) {
+  if (PRESET_MAX_OVERRIDE !== undefined) return Number(PRESET_MAX_OVERRIDE);
+  const value = readJson(path.join(BASELINE_DIR, 'tolerance.json')).suites?.[map]?.presetMaxCompiles;
+  return typeof value === 'number' ? value : 0;
+}
 const SECONDS = Math.max(5, Number(process.env.PERF_TRACE_SECONDS ?? '30'));
 const RUNS = Math.max(1, Number(process.env.PERF_TRACE_RUNS ?? '3'));
 const UPDATE = process.env.UPDATE_PERF_BASELINE === '1';
@@ -80,12 +150,21 @@ const LIVE_QUERY =
 const LIVE_TRACKS = ['main', 'sim worker', 'rapier worker'];
 const RENDER_SCALE_SWEEP = [1, 0.5, 1];
 const RENDER_SCALE_HOLD_MS = Math.max(500, Number(process.env.PERF_TRACE_SCALE_HOLD_MS ?? '1500'));
-const SUITE = 'meander';
 const FRAMES_PER_SECOND = 60;
 const MAX_ALIGN_ERROR_MS = 1;
 // spawnProfile=1: segment-mount user-timing marks to wait on, and the boot preset held (no adaptive ladder).
-const QUERY = `map=meander&cleanTest=1&renderer=webgl&screenshot=1&trace=1&spawnProfile=1&input=script:${SCRIPT_PATH}`;
+const queryFor = (map) => {
+  const c = MAP_CASES[map];
+  return `map=${map}&cleanTest=1&renderer=webgl&screenshot=1&trace=1&spawnProfile=1${c.query ? `&${c.query}` : ''}&input=script:${c.script}`;
+};
 const APPENDS = Math.max(0, Number(process.env.PERF_TRACE_APPENDS ?? '32'));
+/**
+ * #620 B.1: sim frames stepped (and the last drawn) after each append's mount,
+ * so `mount-first-frame` — the frame that first draws a segment — has a sample
+ * per append. Counters are read from the stepped window only, so these frames
+ * leave the draw-call gate's population as it was.
+ */
+const APPEND_FRAMES = Math.max(0, Number(process.env.PERF_TRACE_APPEND_FRAMES ?? '1'));
 const MOUNT_TIMEOUT_MS = 30_000;
 
 const CHROME_ARGS = [
@@ -261,6 +340,61 @@ async function clickStart(page) {
   await page.evaluate(() => document.querySelector('.start-menu-start-btn').click());
 }
 
+/**
+ * #620 A.2: the JS heap after a forced GC and what the renderer holds. The GC
+ * makes two samples comparable (a run's garbage is not growth).
+ */
+async function sampleMemory(page, cdp, label) {
+  await cdp.send('HeapProfiler.collectGarbage');
+  const heap = await cdp.send('Runtime.getHeapUsage');
+  const resources = await page.evaluate(() => window.__watershed?.rendererResources ?? null);
+  return {
+    label,
+    heapMB: round(heap.usedSize / 1_048_576, 2),
+    programs: resources?.programs ?? null,
+    textures: resources?.textures ?? null,
+    geometries: resources?.geometries ?? null,
+  };
+}
+
+/**
+ * #620 C.1: programs compiled by each of two walks through PRESET_CYCLE (the
+ * boot preset last), and which: a label per program a step added.
+ */
+async function presetCycle(page) {
+  const labels = () => page.evaluate(() => window.__watershed?.rendererPrograms ?? null);
+  const walks = [];
+  for (let walk = 0; walk < 2; walk += 1) {
+    let before = await labels();
+    const added = [];
+    for (const preset of PRESET_CYCLE) {
+      await page.evaluate((q) => window.__watershedScreenshot.setQuality(q), preset);
+      await page.evaluate((n) => window.__watershedScreenshot.stepScripted(n), PRESET_STEP_FRAMES);
+      const after = await labels();
+      if (before === null || after === null) {
+        walks.push(null);
+        break;
+      }
+      const seen = new Map();
+      for (const l of before) seen.set(l, (seen.get(l) ?? 0) + 1);
+      for (const l of after) {
+        const left = seen.get(l) ?? 0;
+        if (left > 0) seen.set(l, left - 1);
+        else added.push(`${preset}: ${l}`);
+      }
+      before = after;
+    }
+    if (walks.length === walk) walks.push(added);
+  }
+  return {
+    cycle: PRESET_CYCLE,
+    firstWalk: walks[0]?.length ?? null,
+    secondWalk: walks[1]?.length ?? null,
+    firstWalkPrograms: walks[0],
+    secondWalkPrograms: walks[1],
+  };
+}
+
 /** The live phase: a free-running raft, so the sim and Rapier workers both step. */
 async function liveRun() {
   const browser = await launch();
@@ -333,7 +467,7 @@ async function liveRun() {
   }
 }
 
-async function runOnce(runIdx) {
+async function runOnce(map, runIdx) {
   const pageErrors = [];
   const browser = await launch();
   try {
@@ -344,8 +478,10 @@ async function runOnce(runIdx) {
       if (msg.type() === 'error') pageErrors.push(`console: ${msg.text()}`);
     });
     await serveFixtures(page);
-    console.log(`\n[run ${runIdx}] ${BASE_URL}/?${QUERY}`);
-    await page.goto(`${BASE_URL}/?${QUERY}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    const cdp = await page.createCDPSession();
+    const query = queryFor(map);
+    console.log(`\n[${map} run ${runIdx}] ${BASE_URL}/?${query}`);
+    await page.goto(`${BASE_URL}/?${query}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await clickStart(page);
     await page.waitForFunction(() => !!window.__watershedScreenshot?.stepScripted, { timeout: 60_000 });
     const readyDeadline = Date.now() + 120_000;
@@ -354,13 +490,16 @@ async function runOnce(runIdx) {
       await sleep(250);
     }
 
+    const memory = [await sampleMemory(page, cdp, 'start')];
     const calibrationMs = await page.evaluate(`(${CALIBRATE_SOURCE})(15).ms`);
     const fromMs = await page.evaluate(() => performance.now());
     for (let s = 1; s <= SECONDS; s += 1) {
       const stepped = await page.evaluate((n) => window.__watershedScreenshot.stepScripted(n), FRAMES_PER_SECOND);
       if (stepped !== FRAMES_PER_SECOND) throw new Error(`stepScripted advanced ${stepped}/${FRAMES_PER_SECOND} frames`);
     }
+    const steppedToMs = await page.evaluate(() => performance.now());
     const telemetry = await page.evaluate(() => window.__watershedScreenshot.getScriptedTelemetry());
+    memory.push(await sampleMemory(page, cdp, 'run'));
     let appended = 0;
     for (let a = 0; a < APPENDS; a += 1) {
       const before = await page.evaluate(() => performance.getEntriesByName('segment-mount').length);
@@ -369,16 +508,23 @@ async function runOnce(runIdx) {
       await page
         .waitForFunction((n) => performance.getEntriesByName('segment-mount').length > n, { timeout: MOUNT_TIMEOUT_MS, polling: 50 }, before)
         .catch(() => {});
+      if (APPEND_FRAMES > 0) await page.evaluate((n) => window.__watershedScreenshot.stepScripted(n), APPEND_FRAMES);
     }
     const json = await page.evaluate(async () => JSON.stringify(await window.__watershed.trace.stop()));
     const trace = JSON.parse(json);
+    memory.push(await sampleMemory(page, cdp, 'end'));
+    const presets = runIdx === 1 ? await presetCycle(page) : null;
+    console.log(
+      `  memory ${memory.map((m) => `${m.label} ${m.heapMB} MB / ${m.programs} prog / ${m.textures} tex / ${m.geometries} geo`).join('; ')}` +
+        (presets ? `; preset walks compiled ${presets.firstWalk} then ${presets.secondWalk} programs` : ''),
+    );
     console.log(
       `  calibration ${calibrationMs.toFixed(2)} ms; ${SECONDS} sim s to segment ${telemetry.segmentIndex}, ${appended} appends; ` +
         `${trace.traceEvents.length} events; threads ${trace.metadata.threads
           .map((t) => `${t.thread} (${t.events} ev, ${t.dropped} dropped, ±${t.alignErrorMs} ms)`)
           .join(', ')}`,
     );
-    return { ok: true, trace, calibrationMs, fromUs: fromMs * 1000, pageErrors };
+    return { ok: true, trace, calibrationMs, fromUs: fromMs * 1000, steppedToUs: steppedToMs * 1000, pageErrors, memory, presets };
   } catch (err) {
     return { ok: false, reason: String(err?.message || err), pageErrors };
   } finally {
@@ -386,26 +532,74 @@ async function runOnce(runIdx) {
   }
 }
 
-async function main() {
-  fs.mkdirSync(OUT_DIR, { recursive: true });
-  console.log(`[perf-trace] ${SECONDS} sim s × ${RUNS} runs, suite ${SUITE}${UPDATE ? ' (updating baseline)' : ''}`);
+/** Growth from `a` to `b` as a fraction; null when either is missing or `a` is 0. */
+const growth = (a, b) => (a === null || b === null || !(a > 0) ? null : b / a - 1);
+
+/**
+ * #620 A.2 / C.1 gates over one map's runs: each growth keeps its smallest
+ * value across runs (the least disturbed), as the p95s do.
+ */
+function memoryGates(map, runs) {
+  const failures = [];
+  const presetMax = presetMaxCompiles(map);
+  const at = (r, label) => r.memory.find((m) => m.label === label);
+  const least = (field) => {
+    const values = runs.map((r) => growth(at(r, 'run')?.[field] ?? null, at(r, 'end')?.[field] ?? null)).filter((v) => v !== null);
+    return values.length ? Math.min(...values) : null;
+  };
+  const endHeap = Math.min(...runs.map((r) => at(r, 'end')?.heapMB ?? Infinity));
+  const summary = {
+    heapEndMB: Number.isFinite(endHeap) ? endHeap : null,
+    heapGrowth: least('heapMB'),
+    textureGrowth: least('textures'),
+    geometryGrowth: least('geometries'),
+    programGrowth: least('programs'),
+    presets: runs[0].presets,
+    perRun: runs.map((r) => r.memory),
+  };
+  const pct = (v) => (v === null ? 'n/a' : `${(v * 100).toFixed(1)} %`);
+  console.log(
+    `\n[perf-trace ${map}] memory (after GC): end heap ${summary.heapEndMB} MB (max ${HEAP_MAX_MB}); run → end heap ${pct(summary.heapGrowth)} ` +
+      `(max ${pct(HEAP_GROWTH)}), textures ${pct(summary.textureGrowth)}, geometries ${pct(summary.geometryGrowth)} (max ${pct(RESOURCE_GROWTH)}), ` +
+      `programs ${pct(summary.programGrowth)} (reported)`,
+  );
+  if (!(summary.heapEndMB !== null && summary.heapEndMB <= HEAP_MAX_MB)) failures.push(`${map}: end-of-run heap ${summary.heapEndMB} MB over ${HEAP_MAX_MB} MB`);
+  if (summary.heapGrowth === null || summary.heapGrowth > HEAP_GROWTH) failures.push(`${map}: heap grew ${pct(summary.heapGrowth)} from run to end (max ${pct(HEAP_GROWTH)})`);
+  for (const [name, value] of [['textures', summary.textureGrowth], ['geometries', summary.geometryGrowth]]) {
+    if (value !== null && value > RESOURCE_GROWTH) failures.push(`${map}: ${name} grew ${pct(value)} from run to end (max ${pct(RESOURCE_GROWTH)})`);
+  }
+  const presets = summary.presets;
+  if (presets) {
+    console.log(
+      `[perf-trace ${map}] preset walk ${presets.cycle.join(' → ')}: first ${presets.firstWalk} programs, ` +
+        `second ${presets.secondWalk} (max ${presetMax}, target 0)${presets.secondWalk ? `: ${presets.secondWalkPrograms.join('; ')}` : ''}`,
+    );
+    if (presets.secondWalk === null) failures.push(`${map}: preset walk could not read the programs`);
+    else if (presets.secondWalk > presetMax) {
+      failures.push(`${map}: a second walk through the presets compiled ${presets.secondWalk} programs (max ${presetMax})`);
+    }
+  }
+  return { summary, failures };
+}
+
+async function traceMap(map) {
   const failures = [];
   const runs = [];
   for (let i = 1; i <= RUNS; i += 1) {
-    const r = await runOnce(i);
+    const r = await runOnce(map, i);
     if (!r.ok) {
-      console.error(`[perf-trace] run ${i} failed: ${r.reason}`);
+      console.error(`[perf-trace] ${map} run ${i} failed: ${r.reason}`);
       for (const e of r.pageErrors.slice(0, 20)) console.error(`  page: ${e}`);
       process.exit(1);
     }
     runs.push(r);
-    if (i === 1) fs.writeFileSync(path.join(OUT_DIR, `${SUITE}-run1.trace.json`), JSON.stringify(r.trace));
-    failures.push(...checkAlignment(`run ${i}`, r.trace));
+    if (i === 1) fs.writeFileSync(path.join(OUT_DIR, `${map}-run1.trace.json`), JSON.stringify(r.trace));
+    failures.push(...checkAlignment(`${map} run ${i}`, r.trace));
   }
 
   // Smallest p95 / p50 per metric across runs; the smallest calibration likewise.
   const perRun = runs.map((r) =>
-    metricsOf(spanDurations(r.trace, r.fromUs), counterValues(r.trace, r.fromUs)),
+    metricsOf(spanDurations(r.trace, r.fromUs), counterValues(r.trace, r.fromUs, r.steppedToUs)),
   );
   const metrics = {};
   for (const key of new Set(perRun.flatMap((m) => Object.keys(m)))) {
@@ -417,20 +611,39 @@ async function main() {
     };
   }
   const current = { calibrationMs: Math.min(...runs.map((r) => r.calibrationMs)), metrics };
-  const note = `scripted meander, ${SECONDS} sim s, min of ${RUNS} runs; SwiftShader (render spans are not GPU numbers)`;
-  writeBaseline(SUITE, { ...current, note }, path.join(OUT_DIR, `${SUITE}.candidate.json`));
+  const note = `scripted ${map}, ${SECONDS} sim s, min of ${RUNS} runs; SwiftShader (render spans are not GPU numbers)`;
+  writeBaseline(map, { ...current, note }, path.join(OUT_DIR, `${map}.candidate.json`));
 
   if (UPDATE) {
-    const file = writeBaseline(SUITE, { ...current, note });
+    const file = writeBaseline(map, { ...current, note });
     console.log(`[perf-trace] baseline written: ${path.relative(REPO_ROOT, file)}`);
+  } else if (!fs.existsSync(baselinePath(map))) {
+    const msg = `${map}: no committed baseline (perf-baselines/${map}.json); its candidate is in the artifact`;
+    if (REQUIRE_BASELINE) failures.push(msg);
+    else {
+      console.warn(`[perf-trace] ${msg} — reported only:`);
+      console.table(Object.entries(metrics).map(([key, m]) => ({ key, ...m })));
+    }
   } else {
-    const baseline = readJson(baselinePath(SUITE));
+    const baseline = readJson(baselinePath(map));
     const tolerance = readJson(path.join(BASELINE_DIR, 'tolerance.json'));
-    const result = compareToBaseline(SUITE, current, baseline, tolerance);
-    if (!reportComparison(`perf-trace ${SUITE}`, result, current, baseline)) failures.push('p95 regression past tolerance (above)');
+    const result = compareToBaseline(map, current, baseline, tolerance);
+    if (!reportComparison(`perf-trace ${map}`, result, current, baseline)) failures.push(`${map}: p95 regression past tolerance (above)`);
   }
 
-  if (LIVE_MS > 0) {
+  const memory = memoryGates(map, runs);
+  fs.writeFileSync(path.join(OUT_DIR, `${map}.resources.json`), `${JSON.stringify(memory.summary, null, 2)}\n`);
+  failures.push(...memory.failures);
+  return failures;
+}
+
+async function main() {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  console.log(`[perf-trace] ${SECONDS} sim s × ${RUNS} runs, maps ${MAPS.join(', ')}${UPDATE ? ' (updating baselines)' : ''}`);
+  const failures = [];
+  for (const map of MAPS) failures.push(...(await traceMap(map)));
+
+  if (LIVE_MS > 0 && MAPS.includes('meander')) {
     const live = await liveRun();
     if (!live.ok) {
       failures.push(`live phase failed: ${live.reason}`);

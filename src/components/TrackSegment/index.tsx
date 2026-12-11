@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo } from 'react';
 import { WATER_LEVEL } from '../../constants/game';
 import { getTrackBiomeProfile } from '../../configs/TrackBiomes';
 import { normalizeBiomeId, type BiomeId } from '../../configs/biomes';
@@ -10,7 +10,25 @@ import { useGeometries } from './hooks/useGeometries';
 import { SPARE_SLOT_SEGMENT_ID } from './spareSlot';
 import { TrackSegmentMeshes } from './TrackSegmentMeshes';
 import { PoolOrdinalContext } from '../../rendering/instancing/InstancePools';
-import { noteSegmentBuilt, noteSegmentMounted, spawnTimingStart } from '../../terrain/spawnTiming';
+import {
+  noteSegmentBuilt,
+  noteSegmentCommitStart,
+  noteSegmentCommitted,
+  noteSegmentEffectsStart,
+  noteSegmentMounted,
+  spawnTimingStart,
+} from '../../terrain/spawnTiming';
+
+/**
+ * TrackSegment's first leaf (#620 B.1): React runs its layout effect before any
+ * other in the subtree and its passive effect likewise, so the two mark where
+ * the commit and the passive flush begin. Null checks unless a trace records.
+ */
+function SegmentCommitProbe({ segmentKey }: { segmentKey: object | null | undefined }) {
+  useLayoutEffect(() => noteSegmentCommitStart(segmentKey), [segmentKey]);
+  useEffect(() => noteSegmentEffectsStart(segmentKey), [segmentKey]);
+  return null;
+}
 
 export default function TrackSegment({
   segmentId = SPARE_SLOT_SEGMENT_ID,
@@ -97,6 +115,9 @@ export default function TrackSegment({
       geometryMs: geometryStart ? spawnTimingStart() - geometryStart : 0,
     });
   }
+  useLayoutEffect(() => {
+    if (active && canyonGeometry) noteSegmentCommitted(segmentPath);
+  }, [active, canyonGeometry, segmentPath]);
   useEffect(() => {
     if (active && canyonGeometry) noteSegmentMounted(segmentPath);
   }, [active, canyonGeometry, segmentPath]);
@@ -114,6 +135,7 @@ export default function TrackSegment({
 
   return (
     <PoolOrdinalContext.Provider value={segmentId}>
+      <SegmentCommitProbe segmentKey={segmentPath} />
       <TrackSegmentMeshes
         segmentId={segmentId}
         type={segmentType}

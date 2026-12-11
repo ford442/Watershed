@@ -21,8 +21,8 @@ exporter are lazy chunks, and a worker loads its side only on `TRACE_CONNECT`.
 
 | Track | Spans |
 |-------|-------|
-| `main` | `frame` (R3F's global before / after effects), `input-hub`, `sim-core` → `sim-step` → `sim:<system id>` per SimSystem, `swe-step` (main-thread SWE only), `render` → `post:<pass>` per post pass, `shader-warm-frame` |
-| `main: segments` | `segment-build`, `segment-mount` (the `spawnTiming.ts` measures; a mount straddles frames, so its own row) |
+| `main` | `frame` (R3F's global before / after effects), `instance-pools` (the decoration pools' per-frame flush), `input-hub`, `sim-core` → `sim-step` → `sim:<system id>` per SimSystem, `swe-step` (main-thread SWE only), `render` → `post:<pass>` per post pass, `shader-warm-frame` |
+| `main: segments` | `segment-build`, `segment-mount` (the `spawnTiming.ts` measures; a mount straddles frames, so its own row). Inside a mount (#620 B.1): `mount-render` (its render + React's mutation phase, up to the subtree's first layout effect), `mount-commit` (layout effects, with `pool-register` per decoration block), `mount-gap` (commit → passive flush), `mount-effects` (passive effects: colliders, light borrows), and `mount-first-frame` (the first R3F frame after the commit: uploads and first-use programs) |
 | `main: warmup` | `shader-warmup` (the async compile) |
 | `main: assets` | `parse-glb` (a pack's GLTF decode; the sim worker's `PARSE_GLB` when #536 B moves it) |
 | `main: longtask` | `longtask` entries (Chromium) |
@@ -59,7 +59,10 @@ the metadata).
 (30 sim s, then 32 treadmill appends), three times, and reduces each
 `<track>/<span>` in the stepped window to n / p50 / p95. Each metric keeps its
 smallest p95 across the runs. It compares that against
-`verification/perf-baselines/meander.json`:
+`verification/perf-baselines/meander.json`. `PERF_TRACE_MAPS` picks other maps
+(#620 A.1; the delta runs the raft on its own script), one suite and baseline
+file each; CI's `perf-trace-maps` job runs glacial, lumber, hydro and delta, and
+a map with no committed baseline is reported until its candidate is committed:
 
 - **Calibration-normalised.** Every run also times a fixed JS workload
   (`perfBaseline.mjs`), and the gate compares p95 ÷ calibration, so a slower
@@ -70,6 +73,17 @@ smallest p95 across the runs. It compares that against
   A +20 % p95 on build or the sim step fails (`perfBaseline.test.mjs` pins this).
 - **Reported only:** render and post spans, since SwiftShader numbers are not
   GPU numbers.
+- **Memory and resources** (#620 A.2): after a forced GC, the JS heap and the
+  renderer's programs / textures / geometries at run start, after the stepped
+  seconds and after the appends. The end heap must stay under 300 MB, and the
+  heap (25 %), textures and geometries (10 %) flat from the second sample to the
+  third on the least-grown run. Written to `<map>.resources.json`.
+- **Preset walk** (#620 C.1): after the appends, run 1 walks the quality
+  presets twice and lists every program each step adds. The second walk should
+  compile nothing; today it compiles 18 on the meander (each change releases
+  the previous preset's post / shadow / scene pipelines, and the way back
+  compiles them again), so the gate is a ratchet per map: `presetMaxCompiles`
+  in `tolerance.json` (19 on the meander, 31 on the delta: the count plus one), target 0.
 - **Live phase:** a free-running raft at 480×270 (a scripted run steps the SWE
   on the main thread for determinism, so it has no worker tracks). This gates
   that the main, sim-worker and Rapier-worker tracks are present and aligned

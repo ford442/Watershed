@@ -39,9 +39,15 @@ export function liveProgramList(renderer: unknown): readonly object[] | null {
   return caches instanceof Map ? [...caches.values()] : null;
 }
 
-/** `liveProgramList(renderer).length`, or null where the list is not readable. */
+/**
+ * `liveProgramList(renderer).length`, or null where the list is not readable.
+ * Reads the map's size: no array is built, so the F3 panel can sample it (#620 A.3).
+ */
 export function liveProgramCount(renderer: unknown): number | null {
-  return liveProgramList(renderer)?.length ?? null;
+  if (!renderer || typeof renderer !== 'object') return null;
+  if ((renderer as NodeRendererShape).isWebGPURenderer !== true) return null;
+  const caches = (renderer as NodeRendererShape)._pipelines?.caches;
+  return caches instanceof Map ? caches.size : null;
 }
 
 /** A short label for a `?debug=1` listing: the program's name, else its key's head. */

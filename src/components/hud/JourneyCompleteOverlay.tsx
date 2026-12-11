@@ -154,3 +154,5 @@ export function JourneyCompleteOverlay({
     </MenuFocusScope>
   );
 }
+
+export default JourneyCompleteOverlay;

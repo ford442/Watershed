@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePlayerBiome, useGameStore } from '../systems/GameState';
 import MovementReadout from './MovementReadout';
 import { useHazardsUp } from '../hooks/useHazardsUp';
@@ -9,7 +9,7 @@ import type { PlainKey } from '../i18n/i18n';
 import { multiplierGrade } from '../systems/settings/access';
 import { getRunAssistBits, subscribeAccess } from '../systems/settings/accessRuntime';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
-import { CaptionLayer, HazardBanner, RunResultsChunk } from './hud/lazyPanels';
+import { CaptionLayer, HazardBanner, JourneyCompleteChunk, JourneyCompleteOverlay, RunResultsChunk } from './hud/lazyPanels';
 import {
   HudText,
   selectDistanceKmText,
@@ -19,7 +19,6 @@ import {
   selectTopSpeedText,
 } from './hud/HudText';
 import { WipeoutOverlay } from './hud/WipeoutOverlay';
-import { JourneyCompleteOverlay } from './hud/JourneyCompleteOverlay';
 import { LaunchPopups } from './hud/LaunchPopups';
 import { LoadoutBadgeLabel } from './hud/LoadoutBadgeLabel';
 import { SurvivalBars } from './hud/SurvivalBars';
@@ -68,7 +67,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const t = useT();
   // The latest `t` for the combo-flash effect, which outlives renders.
   const tRef = useRef(t);
-  useEffect(() => whenIdle(RunResultsChunk.preload), []);
+  useEffect(
+    () =>
+      whenIdle(() => {
+        RunResultsChunk.preload();
+        JourneyCompleteChunk.preload();
+      }),
+    [],
+  );
   const currentBiome = usePlayerBiome();
   const multiplier = useGameStore((s) => s.multiplier);
   const comboLabelKey = useGameStore((s) => s.comboLabelKey);
@@ -122,17 +128,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   if (isJourneyComplete) {
     return (
-      <JourneyCompleteOverlay
-        visible={overlayVisible}
-        isNewHighScore={isNewHighScore}
-        isFinalMap={isFinalMap}
-        ghostBestScore={ghostBestScore}
-        mapLabel={mapLabel}
-        continueLabel={continueLabel}
-        onLoopMap={onLoopMap}
-        onContinueJourney={onContinueJourney}
-        onReturnToMenu={onReturnToMenu}
-      />
+      <Suspense fallback={null}>
+        <JourneyCompleteOverlay
+          visible={overlayVisible}
+          isNewHighScore={isNewHighScore}
+          isFinalMap={isFinalMap}
+          ghostBestScore={ghostBestScore}
+          mapLabel={mapLabel}
+          continueLabel={continueLabel}
+          onLoopMap={onLoopMap}
+          onContinueJourney={onContinueJourney}
+          onReturnToMenu={onReturnToMenu}
+        />
+      </Suspense>
     );
   }
 
