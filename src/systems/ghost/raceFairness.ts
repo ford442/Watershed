@@ -14,7 +14,8 @@ import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
 import { getActiveMapId, getActiveRunKey } from '../../utils/runContext';
 import { getActiveConditions, getActiveLaunchHour } from '../journey/runSession';
 import { runConditionsFairnessKey } from '../journey/runSessionTypes';
-import { getQualityPresetNow } from '../GameState';
+import { getQualityPresetNow, useGameStore } from '../GameState';
+import { getBundledRival } from './bundledRival';
 import { parseHydroEvents, type HydroEvent } from '../water/hydroEvents';
 import { hazardsFairnessPart } from '../hazards/hazardFairness';
 import { getActiveUserRiver, userRiverFairnessPart } from '../map/userRiverSession';
@@ -81,9 +82,15 @@ export interface JudgedRival {
   verdict: GhostFairnessVerdict;
 }
 
+function bundledFallback(mapId: MapRegistryId): WsGhostFile | null {
+  if (getRunBest(getActiveRunKey(mapId)).ghostData) return null;
+  return getBundledRival(mapId, useGameStore.getState().vehicleType);
+}
+
 /** The stored rival for `mapId` plus whether it may be raced under current conditions. */
 export function judgeStoredRival(mapId: MapRegistryId = getActiveMapId()): JudgedRival | null {
-  const file = getRivalGhost(mapId);
+  // No rival of the player's own and no PB to chase: the bundled racer pilot (B.1).
+  const file = getRivalGhost(mapId) ?? bundledFallback(mapId);
   if (!file) return null;
   return {
     file,

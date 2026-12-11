@@ -36,6 +36,7 @@ import { InputHubTick } from '../input/InputHubTick';
 import { isTouchInputMode } from '../input/touchMode';
 import { isScriptedRunLive } from '../input/scriptedRun';
 import { useHazardsUp } from '../hooks/useHazardsUp';
+import { usePhotoOpen } from '../systems/photo/photoOpen';
 
 // #485 C: step-time instrumentation for the DebugPanel and `pnpm profile:physics`
 // (which runs with ?cleanTest=1, never ?debug=1) — not part of play, so not in the entry.
@@ -52,6 +53,8 @@ const ReachManager = lazy(() => import('./ReachManager'));
 const GuideRibbon = lazy(() => import('../components/GuideRibbon'));
 // A hazard's in-world telegraph (#578 A): its own chunk, fetched only while a hazard is up.
 const HazardTelegraph = lazy(() => import('../components/Hazards/HazardTelegraph'));
+// Photo mode's free camera and capture (E.1): its own chunk, mounted only while Photo mode is open.
+const PhotoStage = lazy(() => import('../components/PhotoStage'));
 
 /**
  * InnerExperience — game scene composition (providers are mounted in Experience.tsx).
@@ -79,6 +82,7 @@ export default function InnerExperience({
   const { config: lodConfig, quality: lodQuality } = useLOD();
   const guideRibbon = useSettingsStore((s) => s.guideRibbon && s._hasHydrated);
   const hazardsUp = useHazardsUp();
+  const photoOpen = usePhotoOpen();
 
   // The day's conditions are fixed at launch with the hour; the director steps the weather script.
   const conditions = getActiveConditions();
@@ -158,6 +162,11 @@ export default function InnerExperience({
           {hazardsUp && (
             <Suspense fallback={null}>
               <HazardTelegraph />
+            </Suspense>
+          )}
+          {photoOpen && (
+            <Suspense fallback={null}>
+              <PhotoStage />
             </Suspense>
           )}
 

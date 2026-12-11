@@ -8,8 +8,10 @@ import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { captions } from './en/lazy/captions';
 import { hazards } from './en/lazy/hazards';
+import { history } from './en/lazy/history';
 import { journey } from './en/lazy/journey';
 import { pauseMenu } from './en/lazy/pauseMenu';
+import { photo } from './en/lazy/photo';
 import { platform } from './en/lazy/platform';
 import { runResults } from './en/lazy/runResults';
 import { settingsPanel } from './en/lazy/settingsPanel';
@@ -17,12 +19,16 @@ import { todaysRiver } from './en/lazy/todaysRiver';
 import { touchControls } from './en/lazy/touchControls';
 import { userRivers } from './en/lazy/userRivers';
 
-const lazy = { captions, hazards, journey, pauseMenu, platform, runResults, settingsPanel, todaysRiver, touchControls, userRivers };
+const lazy = { captions, hazards, history, journey, pauseMenu, photo, platform, runResults, settingsPanel, todaysRiver, touchControls, userRivers };
 
 /** `alsoUnder`: a folder of modules only the owner imports, so they ride in its chunk (#559 C). */
 const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; alsoUnder?: string }> = {
   captions: { file: 'src/components/CaptionLayer.tsx' },
   hazards: { file: 'src/components/HazardBanner.tsx' },
+  history: {
+    file: 'src/ui/HistoryPanel.tsx',
+    alsoNames: ['src/components/ChallengeCard.tsx', 'src/ui/settingsPanel/DataSection.tsx'],
+  },
   journey: { file: 'src/ui/JourneyPanel.tsx' },
   settingsPanel: {
     file: 'src/ui/SettingsPanel.tsx',
@@ -30,6 +36,7 @@ const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; als
     alsoUnder: 'src/ui/settingsPanel/',
   },
   pauseMenu: { file: 'src/components/PauseMenu.tsx' },
+  photo: { file: 'src/ui/PhotoPanel.tsx' },
   platform: { file: 'src/ui/ServiceWorkerToast.tsx' },
   runResults: { file: 'src/components/RunResultsPanel.tsx' },
   touchControls: { file: 'src/components/TouchControls.tsx' },

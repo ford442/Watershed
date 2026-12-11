@@ -29,6 +29,12 @@ const Workshop = WorkshopChunk.Component;
 // The Journey screen (#611): River Stones and unlocks, with the ledger's rules in its chunk.
 const JourneyPanelChunk = lazyComponent(() => import('./JourneyPanel'));
 const JourneyPanel = JourneyPanelChunk.Component;
+// The History screen (#578): the last runs per map, charted; its aggregates load with it.
+const HistoryPanelChunk = lazyComponent(() => import('./HistoryPanel'));
+// Photo mode (E.1): opened from the Pause menu, so its chunk waits for that.
+const PhotoPanelChunk = lazyComponent(() => import('./PhotoPanel'));
+const PhotoPanel = PhotoPanelChunk.Component;
+const HistoryPanel = HistoryPanelChunk.Component;
 export function preloadOverlays() {
   PauseMenuChunk.preload();
   SettingsPanelChunk.preload();
@@ -36,8 +42,6 @@ export function preloadOverlays() {
   // Fauna / biome props / set pieces (Environment/extras.ts) a segment mounts after the menu.
   preloadEnvironmentExtras();
 }
-
-const reload = () => window.location.reload();
 
 /** Touch layer (#486 C): only while the run is live. Unmounting it on pause releases every finger. */
 export function TouchLayer({ game }: { game: GamePhaseState }) {
@@ -67,11 +71,12 @@ interface MenuShellProps {
 }
 
 export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, bootReady }: MenuShellProps) {
-  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, worldEnabled, workshop } = game;
+  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, historyOpen, setHistoryOpen, worldEnabled, workshop } = game;
   const t = useT();
   if (!overlaysEnabled) return null;
   const workshopOpen = workshop.open && phase === 'menu';
   const journeyShown = journeyOpen && phase === 'menu' && !settingsOpen && !workshopOpen;
+  const historyShown = historyOpen && phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown;
   return (
     <>
       {/* Asset loading overlay */}
@@ -80,7 +85,7 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
       )}
 
       {/* Goal 4: Start Menu — shown before first run */}
-      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && (
+      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown && (
         <StartMenu
           onStart={game.handleStart}
           selectedMapId={game.selectedMapId}
@@ -90,6 +95,8 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           onPreloadWorkshop={WorkshopChunk.preload}
           onOpenJourney={() => setJourneyOpen(true)}
           onPreloadJourney={JourneyPanelChunk.preload}
+          onOpenHistory={() => setHistoryOpen(true)}
+          onPreloadHistory={HistoryPanelChunk.preload}
           bootReady={bootReady}
         />
       )}
@@ -101,6 +108,12 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           </React.Suspense>
         </div>
       )}
+      {/* History — recent runs, charted (#578), in the start menu's place */}
+      {historyShown && (
+        <React.Suspense fallback={null}>
+          <HistoryPanel onClose={() => setHistoryOpen(false)} />
+        </React.Suspense>
+      )}
       {/* River Workshop — over the idle menu scene, on its own Canvas */}
       {workshopOpen && (
         <React.Suspense fallback={<div className="workshop-root"><p className="workshop-start">{t('shell.workshopLoading')}</p></div>}>
@@ -108,14 +121,22 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
         </React.Suspense>
       )}
       {/* Goal 4: Pause Menu — shown when pointer lock is lost during play */}
-      {phase === 'paused' && !settingsOpen && (
+      {phase === 'paused' && !settingsOpen && !game.photoOpen && (
         <React.Suspense fallback={null}>
           <PauseMenu
             onResume={game.handleResume}
-            onRestart={reload}
+            onRestart={game.handleRestart}
             onQuit={game.handleQuit}
             onOpenOptions={() => setSettingsOpen(true)}
+            onOpenPhoto={() => game.setPhotoOpen(true)}
+            onPreloadPhoto={PhotoPanelChunk.preload}
           />
+        </React.Suspense>
+      )}
+      {/* Photo mode — a free camera over the paused run; the sim never resumes */}
+      {phase === 'paused' && game.photoOpen && !settingsOpen && (
+        <React.Suspense fallback={null}>
+          <PhotoPanel onClose={() => game.setPhotoOpen(false)} />
         </React.Suspense>
       )}
       {/* Options — reachable from StartMenu and PauseMenu. Rendered in the

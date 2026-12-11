@@ -221,6 +221,12 @@ async function menuScreens(browser, scale) {
   await sleep(150);
   await audit(page, `${tag}_journey`);
   await page.evaluate(() => document.querySelector('.journey-close-btn').click());
+  // The History screen (#578 C.2): charts with text alternatives, the heat strip, the hour table; Back returns.
+  await page.waitForSelector('.start-menu-history-btn', { timeout: 20_000 });
+  await page.evaluate(() => document.querySelector('.start-menu-history-btn').click());
+  await page.waitForSelector('.history-panel', { timeout: 20_000 });
+  await audit(page, `${tag}_history`);
+  await page.evaluate(() => document.querySelector('.history-panel .journey-close-btn').click());
   await page.waitForSelector('.start-menu-start-btn', { timeout: 10_000 });
   // The last of the start menu's secondary buttons is Options (the Workshop's comes
   // first, INSTALL after it).
@@ -268,6 +274,13 @@ async function inRunScreensOnce(browser, last) {
       );
       await sleep(300);
     }
+    // Photo mode (E.1): the drawer over the paused run; DONE returns to the pause menu.
+    await page.evaluate(() => document.querySelector('.pause-menu-photo-btn')?.click());
+    await page.waitForSelector('.photo-panel', { timeout: 15_000 });
+    await sleep(300);
+    await audit(page, 'photo');
+    await page.evaluate(() => document.querySelector('.photo-done')?.click());
+    await page.waitForSelector('.pause-menu-card', { timeout: 15_000 });
     // Resume, then fall out of the canyon: the wipeout overlay and its results.
     await page.evaluate(() => document.querySelector('.pause-menu-resume-btn')?.click());
     await sleep(800);

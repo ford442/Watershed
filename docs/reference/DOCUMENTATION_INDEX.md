@@ -55,6 +55,7 @@
 | [`SURVIVAL_LAYER.md`](./SURVIVAL_LAYER.md) | Wetness, exposure, loadout, checkpoints (Track A) |
 | [`ACCESS.md`](./ACCESS.md) | UI scale, contrast, colour-vision palettes, captions, assists and their fairness, the a11y audit (#558) |
 | [`DIRECTOR.md`](./DIRECTOR.md) | Director mode: `?director=<ghost>` cinematic replay → MP4 (WebCodecs + mediabunny), camera rigs and rails, the bit-exact camera lend, `test:director-smoke` |
+| [`SHARING_AND_HISTORY.md`](./SHARING_AND_HISTORY.md) | Run history, `.wsprofile`, `.wschallenge` / `#challenge=`, bundled racer rivals, run restart, Photo mode |
 | [`GHOST_LEAGUE.md`](./GHOST_LEAGUE.md) | Checkpoint splits, `.wsghost` v3 fairness, rival ghost, `?ghost=` 404-silent (#375 / #391) |
 | [`IMPROVEMENT_PLAN.md`](../archive/IMPROVEMENT_PLAN.md) | Longer-term engineering backlog (aspirational) |
 | [`plan.md`](./plan.md) | Biome / feature roadmap |

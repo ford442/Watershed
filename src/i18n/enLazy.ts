@@ -5,8 +5,10 @@
  */
 import type { captions } from './en/lazy/captions';
 import type { hazards } from './en/lazy/hazards';
+import type { history } from './en/lazy/history';
 import type { journey } from './en/lazy/journey';
 import type { pauseMenu } from './en/lazy/pauseMenu';
+import type { photo } from './en/lazy/photo';
 import type { platform } from './en/lazy/platform';
 import type { runResults } from './en/lazy/runResults';
 import type { settingsPanel } from './en/lazy/settingsPanel';
@@ -16,8 +18,10 @@ import type { userRivers } from './en/lazy/userRivers';
 
 export type LazyEnglish = typeof captions &
   typeof hazards &
+  typeof history &
   typeof journey &
   typeof pauseMenu &
+  typeof photo &
   typeof platform &
   typeof runResults &
   typeof settingsPanel &

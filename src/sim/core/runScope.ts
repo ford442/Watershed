@@ -65,12 +65,20 @@ let current: Run | null = null;
 let browserRun: Run | null = null;
 // run-state: session — run ids are unique per process.
 let nextRunId = 1;
+// run-state: session — a count of runs alive, for the restart diagnostic
+let liveRuns = 0;
 
 /** A new, empty run. Nothing is entered: pass it to `enterRun` / `withRun`. */
 export function createRun(label = 'run'): Run {
+  liveRuns += 1;
   const id = nextRunId;
   nextRunId += 1;
   return { id, label, slots: [], disposed: false };
+}
+
+/** Runs created and not yet disposed (restart diagnostics: a restart must not grow it). */
+export function liveRunCount(): number {
+  return liveRuns;
 }
 
 /** The page's run (one per process; the default active run). */
@@ -108,6 +116,7 @@ export function withRun<R>(run: Run, fn: () => R): R {
  */
 export function disposeRun(run: Run): void {
   if (run.disposed) return;
+  liveRuns -= 1;
   const previous = current;
   current = run;
   try {

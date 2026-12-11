@@ -1,0 +1,40 @@
+/**
+ * English for Photo mode (E.1): the panel and the Pause menu's PHOTO button. Not in the entry:
+ * the chunk that renders these keys imports this part and registers it (`registerEnglish`).
+ * es / fr hold these keys too (they are lazy anyway).
+ */
+export const photo = {
+  'photo.title': 'Photo mode',
+  'photo.done': 'DONE',
+  'photo.doneLabel': 'Leave photo mode and go back to the pause menu',
+  'photo.hint': 'Drag or right stick to look · W A S D and Q E, or left stick and triggers, to fly · Shift or RB to hurry · wheel or pinch to dolly · Esc or B to leave.',
+  'photo.fov': 'Field of view',
+  'photo.fovValue': '{value}°',
+  'photo.exposure': 'Exposure',
+  'photo.exposureValue': '{value} EV',
+  'photo.dof': 'Depth of field',
+  'photo.dofOn': 'DEPTH OF FIELD: ON',
+  'photo.dofOff': 'DEPTH OF FIELD: OFF',
+  'photo.focus': 'Focus distance',
+  'photo.focusValue': '{value} m',
+  'photo.blur': 'Blur',
+  'photo.blurValue': '{value} %',
+  'photo.hour': 'Time of day',
+  'photo.hourReset': 'This run’s own sun comes back when you leave.',
+  'photo.capture1': 'SAVE PNG ×1',
+  'photo.capture2': 'SAVE PNG ×2',
+  'photo.capture1Label': 'Save a PNG at the screen’s size',
+  'photo.capture2Label': 'Save a PNG at twice the screen’s size',
+  'photo.saved': 'Saved {name} ({width}×{height})',
+  'photo.failed': 'The picture could not be saved.',
+  'photo.hidePanel': 'HIDE PANEL',
+  'photo.showPanel': 'SHOW PANEL',
+  'photo.move': 'Move',
+  'photo.move.forward': 'Forward',
+  'photo.move.back': 'Back',
+  'photo.move.left': 'Left',
+  'photo.move.right': 'Right',
+  'photo.move.up': 'Up',
+  'photo.move.down': 'Down',
+  'photo.surface': 'Camera view. Drag to look around.',
+} as const;

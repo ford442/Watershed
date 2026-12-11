@@ -47,6 +47,8 @@ export const STORE_KEYS = {
   debugStages: 'watershed.debug.stages',
   /** River Stones, unlocks and equipped cosmetics (#611; systems/journey/journeyStore.ts). */
   journey: 'watershed.journey',
+  /** The last runs per map, for the History screen (#578; systems/history/runHistory.ts, versioned `v`). */
+  history: 'watershed.history',
 } as const;
 
 /**

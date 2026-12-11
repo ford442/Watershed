@@ -23,6 +23,7 @@ import { AxePuppeteer } from '@axe-core/puppeteer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateSync, strToU8 } from 'fflate';
 import { preview } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -197,6 +198,46 @@ async function onlineVisit(browser) {
   return page;
 }
 
+/**
+ * A `#challenge=` link (#578 D.2) opened with the server gone: the fragment rides the cached page,
+ * so the card must decode, validate and offer the race with no request. Built here as a game
+ * client would (deflate + base64url of the challenge JSON): a river-and-hour challenge, no ghost.
+ */
+async function offlineChallengeVisit(browser) {
+  const challenge = {
+    map: 'meander',
+    launchHour: 14,
+    vehicle: 'runner',
+    name: 'Offline smoke',
+    conditions: {
+      weatherScript: [{ atReachFraction: 0, weather: 'rain', intensity: 0.6, rampSeconds: 0 }],
+      temperature: 12,
+      snowpackIndex: 0.5,
+    },
+  };
+  const payload = Buffer.from(deflateSync(strToU8(JSON.stringify(challenge)), { level: 9 })).toString('base64url');
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 720 });
+  const requests = watchRequests(page);
+  try {
+    await page.goto(`${BASE_URL}${QUERY}#challenge=${payload}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await waitForMenu(page);
+    await page.waitForFunction(
+      () => [...document.querySelectorAll('.start-menu-challenge button')].some((b) => b.textContent?.includes('RACE THIS CHALLENGE')),
+      { timeout: 30_000 },
+    );
+    const title = await page.evaluate(() => document.querySelector('.start-menu-challenge .start-menu-daily-title')?.textContent ?? '');
+    if (!title.includes('H14:00')) throw new Error(`the challenge card shows "${title}", not its launch hour`);
+    await shot(page, '04_offline_challenge');
+    pass('offline: #challenge= link opens its card', title);
+  } catch (err) {
+    await shot(page, '04_offline_challenge_failed');
+    failStep('offline: #challenge= link', err instanceof Error ? err.message : String(err));
+  }
+  if (requests.failed.length) failStep('offline: challenge link, every request answered', requests.failed.join('; '));
+  await page.close();
+}
+
 async function offlineVisit(browser) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 720 });
@@ -262,6 +303,7 @@ async function main() {
     console.log('\n[server stopped]');
     await server.close();
     server = null;
+    await offlineChallengeVisit(browser);
     await offlineVisit(browser);
   } finally {
     await browser.close().catch(() => {});

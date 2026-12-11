@@ -25,6 +25,7 @@ import { currentRunFairness } from './raceFairness';
 import { gameEvents } from '../events/GameEvents';
 import { defineRunState } from '../../sim/core/runScope';
 import { queueFinishStones } from '../journey/finishStones';
+import { queueFinishHistory } from '../history/historyBoot';
 
 export interface RunFinishSummary {
   runKey: string;
@@ -61,6 +62,9 @@ export function commitTimedFinish(runKey: string, mapId?: string): RunFinishSumm
     rf.lastFinishSummary = null;
     return null;
   }
+
+  // A finish is a history entry whether or not it is a PB (mapId absent: nothing to file it under).
+  if (mapId) queueFinishHistory(mapId, timeMs, splits);
 
   const { launchHour, hydroEventHash } = currentRunFairness();
   const isNewPB = persistGhostRecording(runKey, timeMs, splits, { launchHour, hydroEventHash });

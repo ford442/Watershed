@@ -208,3 +208,9 @@
   font-size: 0.6875rem;
   color: #f5a623;
 }
+
+.run-results-panel__note {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  color: #b6bfcc;
+}

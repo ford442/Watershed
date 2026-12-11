@@ -31,6 +31,8 @@ export const pauseMenu = {
   'pause.rivalLineQuality': 'Rival {hour} · hydro {hash} · {quality}',
   'pause.rivalUnverified': '{line} (unverified)',
   'pause.unknownHour': 'H??',
+  'pause.photo': 'PHOTO',
+  'pause.photoLabel': 'Open photo mode',
   'pause.quit': 'QUIT',
   'pause.quitLabel': 'Quit to Main Menu',
   'pause.confirm': 'RESTART RUN?',
