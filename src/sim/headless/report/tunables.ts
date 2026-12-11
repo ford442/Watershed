@@ -3,7 +3,7 @@
  *
  * A key names a numeric field of one of the gameplay constant tables, by its export name and
  * path: `MOVEMENT.SLIDE_SPEED_BOOST`, `PHYSICS.GRAVITY`, `VEHICLE_TUNING.<…>`,
- * `WATER_PHYSICS.<…>`. The tables are `as const` (read-only to the type checker, plain objects at
+ * `WATER_PHYSICS.<…>`, and `tide.amplitude` (a scale on every map's tide). The tables are `as const` (read-only to the type checker, plain objects at
  * run time), so an override writes the live object every importer reads — a process-wide change,
  * which is why the campaign CLI applies overrides inside its own worker and `applyTunables`
  * hands back the restore.
@@ -15,6 +15,7 @@
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import * as game from '../../../constants/game';
+import { TIDE } from '../../../constants/forecast';
 import { VEHICLE_TUNING } from '../../../constants/vehicleTuning';
 import { WATER_PHYSICS } from '../../../constants/waterPhysics';
 
@@ -29,6 +30,8 @@ const TABLES: Readonly<Record<string, Table>> = Object.freeze({
   FLOATING_OBJECT: game.FLOATING_OBJECT as unknown as Table,
   VEHICLE_TUNING: VEHICLE_TUNING as unknown as Table,
   WATER_PHYSICS: WATER_PHYSICS as unknown as Table,
+  // `tide.amplitude` scales every authored tide (constants/forecast.ts; #624 B).
+  tide: TIDE as unknown as Table,
 });
 
 /** The tables `--set` accepts. */

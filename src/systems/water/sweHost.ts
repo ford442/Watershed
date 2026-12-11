@@ -398,6 +398,8 @@ export function sweHostFrame(
         // Upstream edge = the routed discharge at the player's segment; the
         // hull reads it back through sampleSWEFlow like any other η.
         edgeEta: routed?.edgeEta,
+        // Downstream edge = the tide on a tidal segment (#624 B); absent, transmissive as before.
+        ...(routed?.downEta === undefined ? {} : { downEta: routed.downEta }),
       };
       // The worker's router advances by the same new time the clocks did.
       if (remote) {

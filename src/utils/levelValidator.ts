@@ -243,6 +243,26 @@ function validateSemantics(levelData: LevelData, errors: ValidationError[], warn
     }
   }
 
+  // Tide and portage (#624): a tidal segment needs the map's tide, a carry runs downstream.
+  if (segments) {
+    for (const seg of segments) {
+      if (seg.tidal && !levelData.tide) {
+        warnings.push({
+          field: `segments[${seg.index}].tidal`,
+          error: 'tidal segment on a map with no tide: its downstream edge stays transmissive',
+          suggestion: 'Add a top-level tide { amplitude, periodHours, phaseHour } or drop tidal',
+        });
+      }
+      if (seg.portage && !(seg.portage.endT > seg.portage.startT)) {
+        errors.push({
+          field: `segments[${seg.index}].portage`,
+          error: 'portage endT must be greater than startT',
+          suggestion: 'The carry runs downstream: set startT < endT',
+        });
+      }
+    }
+  }
+
   // Warnings for unusual values
   if (metadata?.estimatedDuration > 600) {
     warnings.push({

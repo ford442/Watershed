@@ -253,6 +253,7 @@ function buildMockModule(): WatershedNativeModule {
     // Not exercised here; present because the bound module always has them.
     // Statuses are WS_OK (1); the step reports the dt it was given (ABI 17).
     stepShallowWaterInflow: (...a: number[]) => a[6],
+    stepShallowWaterTidal: (...a: number[]) => a[6],
     scrollShallowWater: () => 1,
     reserveShallowWaterScratch() {},
     routeReach: () => 1,
@@ -260,6 +261,7 @@ function buildMockModule(): WatershedNativeModule {
     routeReachSteady: () => 1,
     routeReachTravelTime: () => 1,
     routedEdgeState: () => ({ eta: 0, speed: 0 }),
+    routingDownstreamStage: () => 0,
     reduceF32Grid: () => 1,
     histogramF32: () => 1,
     lumaHistogramU8: () => 1,

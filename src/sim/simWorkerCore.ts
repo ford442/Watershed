@@ -324,7 +324,15 @@ export function createSimWorkerCore(
           // A braid (kind 2) raises `b` inside the solver; the mirror needs it.
           if (command.input.events.some((e) => e.kind === 2)) bedDirty = true;
           const t0 = now();
-          grid.step(command.route ? { ...command.input, edgeEta: routed?.edgeEta } : command.input);
+          grid.step(
+            command.route
+              ? {
+                  ...command.input,
+                  edgeEta: routed?.edgeEta,
+                  ...(routed?.downEta === undefined ? {} : { downEta: routed.downEta }),
+                }
+              : command.input,
+          );
           publish(grid, Math.round((now() - t0) * 1000), command.input.H);
           postVoiceFrame(grid, command);
           return;

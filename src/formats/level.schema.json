@@ -406,6 +406,23 @@
             "default": false,
             "description": "Skip floor trimesh collider for gap / air-corridor set-pieces"
           },
+          "tidal": {
+            "type": "boolean",
+            "default": false,
+            "description": "The SWE window's downstream edge follows the map's tide on this segment (#624 B). Needs a top-level tide."
+          },
+          "portage": {
+            "type": "object",
+            "description": "An authored carry around this segment (#624 A): approaching it cues the portage, accepting walks the raft along the bank from startT to endT (fractions of the segment, startT < endT) on a fixed path, costing seconds. side is the bank (-1 left, +1 right; default +1).",
+            "required": ["startT", "endT", "seconds"],
+            "additionalProperties": false,
+            "properties": {
+              "startT": { "type": "number", "minimum": 0, "maximum": 1 },
+              "endT": { "type": "number", "minimum": 0, "maximum": 1 },
+              "seconds": { "type": "number", "minimum": 1, "maximum": 120 },
+              "side": { "enum": [-1, 1] }
+            }
+          },
           "gameplay": {
             "type": "object",
             "description": "Per-segment GameplayProfile override laid over the biome's row (composeGameplayProfile, systems/gameplay/gameplayProfile.ts)",
@@ -906,6 +923,17 @@
             "description": "An object. Debris a logJam or iceBridge throws while active (#610): count pieces (1-12), each size m (0-6) in radius, spread across +/-spread m (0-30) of the channel. speed (0-40) is a log's m/s downstream, or a chunk's m/s falling (9 m). Where each piece goes is drawn once from the run's seeded stream when the hazard arms. Every field defaults per kind; the other kinds ignore it. The player is reached by overlapping a piece, not by radius alone (radius is how far downstream a log still counts). Like a trigger's number, the fields and their ranges are left to parseHazards (which clamps them) and registry.contract.test.ts (which fails an authored map whose debris it would clamp), to keep the compiled validator small."
           }
         }
+      }
+    },
+    "tide": {
+      "type": "object",
+      "description": "The estuary's tide (#624 B): a cosine stage amplitude m about the still water (half the range; routing.cpp clamps it to ROUTING_TIDE_MAX_AMPLITUDE), high water at phaseHour, every periodHours. Segments flagged tidal hold the SWE window's downstream edge at it, at the run's hour. Absent, or amplitude 0, is no tide.",
+      "required": ["amplitude", "periodHours", "phaseHour"],
+      "additionalProperties": false,
+      "properties": {
+        "amplitude": { "type": "number", "minimum": 0, "maximum": 3 },
+        "periodHours": { "type": "number", "minimum": 1, "maximum": 48 },
+        "phaseHour": { "type": "number", "minimum": 0, "maximum": 24 }
       }
     },
     "decorationPools": {

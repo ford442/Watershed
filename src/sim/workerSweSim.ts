@@ -51,7 +51,7 @@ export interface WorkerSweSim extends SweSim {
     originX: number,
     originZ: number,
   ): void;
-  /** `step()` with `edgeEta` from the worker's router, which then advances by `input.dt`. */
+  /** `step()` with `edgeEta` (and on a tidal segment `downEta`) from the worker's router, which then advances by `input.dt`. */
   stepRouted(input: SweStepInput, route: SimRoute, listener?: SimVoiceListener | null): void;
   /** Tell the worker where cell (0, 0) is; posts only on change. */
   setOrigin(originX: number, originZ: number): void;
@@ -212,7 +212,8 @@ export function createWorkerSweSim(
     },
     stepRouted(input: SweStepInput, route: SimRoute, listener?: SimVoiceListener | null) {
       if (disposed) return;
-      const { edgeEta: _ignored, ...rest } = input;
+      // The worker's router supplies both edges; a caller's never cross.
+      const { edgeEta: _ignored, downEta: _ignoredTide, ...rest } = input;
       proxy.post({
         type: 'STEP',
         gridId,
