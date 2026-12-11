@@ -80,6 +80,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const [runEpoch, setRunEpoch] = useState(0);
   const [restartPending, setRestartPending] = useState(false);
   const lastStartRef = useRef<{ mapId: MapRegistryId; options?: StartOptions } | null>(null);
+  /** Photo mode (E.1) over the paused run. */
+  const [photoOpen, setPhotoOpen] = useState(false);
   const settingsOpenRef = useRef(settingsOpen);
   useEffect(() => {
     settingsOpenRef.current = settingsOpen;
@@ -252,6 +254,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   );
 
   const handleResume = useCallback(() => {
+    setPhotoOpen(false);
     setPhase('playing');
     requestPointerLockSafely();
   }, [requestPointerLockSafely]);
@@ -261,6 +264,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     if (!lastStartRef.current) return;
     if (document.pointerLockElement) document.exitPointerLock();
     stopHaptics();
+    setPhotoOpen(false);
     setWorldEnabled(false);
     setRestartPending(true);
   }, []);
@@ -279,6 +283,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   }, [handleStart, restartPending, worldEnabled]);
 
   const backToMenu = useCallback(() => {
+    setPhotoOpen(false);
     setWorldEnabled(false);
     setPhase('menu');
     if (returnToWorkshopRef.current) {
@@ -336,6 +341,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     worldEnabled,
     settingsOpen,
     setSettingsOpen,
+    photoOpen,
+    setPhotoOpen,
     journeyOpen,
     setJourneyOpen,
     historyOpen,

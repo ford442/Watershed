@@ -2,7 +2,7 @@
  * nodePostPipeline — the post stack (epic #434 B2): three's node `RenderPipeline`
  * (three 0.185's name for `PostProcessing`) driving one TSL graph:
  *
- *   scene → GTAO (+ denoise) → god rays (additive) → bloom (additive) → hue/saturation
+ *   scene → GTAO (+ denoise) → depth of field (Photo mode) → god rays (additive) → bloom (additive) → hue/saturation
  *         → chromatic aberration → vignette → waterfall rainbow
  *         → output transform → SMAA (when the AA tier is `smaa`)
  *
@@ -31,6 +31,7 @@ import {
   abs,
   clamp,
   convertToTexture,
+  cos,
   dot,
   float,
   floor,
@@ -46,6 +47,7 @@ import {
   screenUV,
   sin,
   smoothstep,
+  sqrt,
   step,
   uniform,
   vec2,
@@ -58,6 +60,7 @@ import { aaSceneSamples, type PostAaTier, type PostFrameParams } from './postFra
 import { aoFromDepth, asVec4, denoiseFromDepth } from './postNodes';
 import type { FloatNode, Vec2Node, Vec4Node } from '../../materials/tsl/nodeTypes';
 import { renderScaleViewport } from '../../rendering/renderScaleViewport';
+import { photoLook, photoExposureScale } from '../../systems/photo/photoLook';
 
 /** Which expensive passes are in the graph. Changing it rebuilds the output node. */
 export interface NodePostStructure {
@@ -106,6 +109,10 @@ const AO_FADE_END = 80;
 export const UNREAL_BLOOM_STRENGTH_SCALE = 3;
 /** Upper bound of the god-ray march; `samples` breaks out earlier (uniformly). */
 const GOD_RAY_MAX_SAMPLES = 64;
+/** Taps of Photo mode's depth-of-field disc blur (a golden-angle spiral). */
+const DOF_TAPS = 14;
+/** Largest blur radius, as a fraction of the frame height. */
+const DOF_MAX_RADIUS = 0.022;
 const _sceneViewport = { x: 0, y: 0, width: 1, height: 1 };
 
 export function createNodePostPipeline(
@@ -148,6 +155,10 @@ export function createNodePostPipeline(
     depthTexel: uniform(new THREE.Vector2(1, 1)),
     depthUvMax: uniform(new THREE.Vector2(1, 1)),
     ssaoEnabled: uniform(1),
+    // Photo mode (E.1): neutral at 1 / 0, so a run outside it is unchanged.
+    photoExposure: uniform(1),
+    dofAmount: uniform(0),
+    dofFocus: uniform(12),
   };
 
   // The scene pass is structure-independent: build it once. Its target is
@@ -251,6 +262,31 @@ export function createNodePostPipeline(
     return result;
   });
 
+  // ── Photo mode depth of field: a disc blur whose radius follows |depth − focus| ──
+  // Inert (one uniform branch) unless Photo mode raises `dofAmount`. Samples the
+  // scene colour, so AO / bloom / grading apply on top of the blur.
+  const depthOfField = Fn(([base]: [Vec4Node]) => {
+    const out = vec4(base).toVar();
+    If(u.dofAmount.greaterThan(0), () => {
+      const uv = screenUV;
+      const depthUv = clamp(uv.mul(u.renderScale), u.depthTexel.mul(0.5), u.depthUvMax);
+      const viewZ = perspectiveDepthToViewZ(sceneDepthTexture.sample(depthUv).r, u.cameraNear, u.cameraFar).negate();
+      const coc = clamp(abs(viewZ.sub(u.dofFocus)).div(max(viewZ, 0.1)).mul(u.dofAmount), 0.0, 1.0);
+      const radius = coc.mul(DOF_MAX_RADIUS);
+      const acc = vec3(0).toVar();
+      Loop({ start: int(0), end: int(DOF_TAPS), type: 'int', condition: '<' }, ({ i }) => {
+        const f = float(i).add(0.5).div(float(DOF_TAPS));
+        const angle = float(i).mul(2.39996323);
+        const offset = vec2(cos(angle), sin(angle)).mul(sqrt(f)).mul(radius).mul(vec2(float(1.0).div(max(u.aspectRatio, 0.1)), 1.0));
+        const tapUv = clamp(uv.add(offset).mul(u.renderScale), u.depthTexel.mul(0.5), u.depthUvMax);
+        acc.addAssign(sceneColorTexture.sample(tapUv).rgb);
+      });
+      const blurred = acc.div(float(DOF_TAPS));
+      out.assign(vec4(mix(base.rgb, blurred, smoothstep(0.02, 0.2, coc)), base.a));
+    });
+    return out;
+  });
+
   // ── Per-pixel grading (always in the graph; inert at neutral uniforms) ────
   // Hue / saturation with hue = 0 (the only value the stack uses).
   const hueSaturation = Fn(([color]: [Vec4Node]) => {
@@ -348,6 +384,8 @@ export function createNodePostPipeline(
       color = vec4(color.rgb.mul(occlusion), color.a);
     }
 
+    color = depthOfField(color);
+
     if (s.godRays) {
       color = vec4(color.rgb.add(godRays()), color.a);
     }
@@ -360,6 +398,8 @@ export function createNodePostPipeline(
       color = vec4(color.rgb.add(bloomPass.rgb), color.a);
     }
 
+    // Photo mode's exposure: a linear gain ahead of the output transform (1 outside it).
+    color = vec4(color.rgb.mul(u.photoExposure), color.a);
     color = hueSaturation(color);
 
     if (s.chromatic) {
@@ -429,6 +469,10 @@ export function createNodePostPipeline(
       const clip = camera as THREE.PerspectiveCamera;
       if (typeof clip.near === 'number') u.cameraNear.value = clip.near;
       if (typeof clip.far === 'number') u.cameraFar.value = clip.far;
+
+      u.photoExposure.value = photoExposureScale(photoLook.exposureEv);
+      u.dofAmount.value = photoLook.dofOn ? photoLook.dofAmount : 0;
+      u.dofFocus.value = photoLook.dofFocusM;
 
       u.rainbowIntensity.value = params.rainbow.intensity;
       u.aspectRatio.value = params.rainbow.aspectRatio;

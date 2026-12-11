@@ -274,6 +274,13 @@ async function inRunScreensOnce(browser, last) {
       );
       await sleep(300);
     }
+    // Photo mode (E.1): the drawer over the paused run; DONE returns to the pause menu.
+    await page.evaluate(() => document.querySelector('.pause-menu-photo-btn')?.click());
+    await page.waitForSelector('.photo-panel', { timeout: 15_000 });
+    await sleep(300);
+    await audit(page, 'photo');
+    await page.evaluate(() => document.querySelector('.photo-done')?.click());
+    await page.waitForSelector('.pause-menu-card', { timeout: 15_000 });
     // Resume, then fall out of the canyon: the wipeout overlay and its results.
     await page.evaluate(() => document.querySelector('.pause-menu-resume-btn')?.click());
     await sleep(800);

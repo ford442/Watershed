@@ -16,6 +16,7 @@ import { StartMenu } from '../../components/StartMenu';
 import PauseMenu from '../../components/PauseMenu';
 import { SettingsPanel } from '../SettingsPanel';
 import { HistoryPanel } from '../HistoryPanel';
+import PhotoPanel from '../PhotoPanel';
 import { recordHistoryEntry, resetHistoryStoreForTests } from '../../systems/history/historyStore';
 import { preloadMenuFocus } from '../../hooks/useMenuFocus';
 import { applyMenuAction } from '../../input/menuFocusImpl';
@@ -118,6 +119,14 @@ describe('menus are reachable by keyboard and gamepad alone (#558 E.2)', () => {
     expect(controls(panel).length).toBeGreaterThanOrEqual(3);
     expectAllReached(panel, walkKeyboard(panel), 'keyboard');
     expectAllReached(panel, walkGamepad(panel, panel), 'gamepad');
+  });
+
+  it('photo mode drawer', () => {
+    const { container } = render(<PhotoPanel onClose={() => {}} />);
+    const panel = container.querySelector('.photo-panel') as HTMLElement;
+    // Six sliders / toggles, save, hide and done are all reached by Tab or the pad's d-pad.
+    expect(controls(panel).length).toBeGreaterThanOrEqual(9);
+    expectAllReached(panel, walkKeyboard(panel), 'keyboard');
   });
 
   it('pause menu', () => {

@@ -16,6 +16,7 @@
 @import './styles/platform.css';
 @import './styles/journey.css';
 @import './styles/history.css';
+@import './styles/photo.css';
 @import './styles/workshop.css';
 
 /* ---- River Workshop (src/workshop/, lazy) ------------------------------- */

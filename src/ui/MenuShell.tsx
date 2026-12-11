@@ -31,6 +31,9 @@ const JourneyPanelChunk = lazyComponent(() => import('./JourneyPanel'));
 const JourneyPanel = JourneyPanelChunk.Component;
 // The History screen (#578): the last runs per map, charted; its aggregates load with it.
 const HistoryPanelChunk = lazyComponent(() => import('./HistoryPanel'));
+// Photo mode (E.1): opened from the Pause menu, so its chunk waits for that.
+const PhotoPanelChunk = lazyComponent(() => import('./PhotoPanel'));
+const PhotoPanel = PhotoPanelChunk.Component;
 const HistoryPanel = HistoryPanelChunk.Component;
 export function preloadOverlays() {
   PauseMenuChunk.preload();
@@ -118,14 +121,22 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
         </React.Suspense>
       )}
       {/* Goal 4: Pause Menu — shown when pointer lock is lost during play */}
-      {phase === 'paused' && !settingsOpen && (
+      {phase === 'paused' && !settingsOpen && !game.photoOpen && (
         <React.Suspense fallback={null}>
           <PauseMenu
             onResume={game.handleResume}
             onRestart={game.handleRestart}
             onQuit={game.handleQuit}
             onOpenOptions={() => setSettingsOpen(true)}
+            onOpenPhoto={() => game.setPhotoOpen(true)}
+            onPreloadPhoto={PhotoPanelChunk.preload}
           />
+        </React.Suspense>
+      )}
+      {/* Photo mode — a free camera over the paused run; the sim never resumes */}
+      {phase === 'paused' && game.photoOpen && !settingsOpen && (
+        <React.Suspense fallback={null}>
+          <PhotoPanel onClose={() => game.setPhotoOpen(false)} />
         </React.Suspense>
       )}
       {/* Options — reachable from StartMenu and PauseMenu. Rendered in the

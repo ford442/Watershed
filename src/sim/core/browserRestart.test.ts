@@ -46,10 +46,10 @@ describe('restarting the browser run', () => {
     mountExperience();
     useGameStore.setState({ currentSegmentIndex: 7 });
     let heard = 0;
-    gameEvents.on('run-reset', () => { heard += 1; });
+    gameEvents.on('watershed-run-reset', () => { heard += 1; });
     restartBrowserRun();
     expect(useGameStore.getState().currentSegmentIndex).toBe(0);
-    gameEvents.emit('run-reset', { reason: 'respawn' } as never);
+    gameEvents.emit('watershed-run-reset', {});
     expect(heard).toBe(0);
   });
 });
