@@ -67,6 +67,13 @@ const EXPECTED_PASSENGERS = [
   // Authored asset packs (#536 A; scripts/build-assets.mjs from assets/src/). Each
   // .glb is fetched as <file>?v=<stamp>, the stamp read from its pack's manifest;
   // check 5b below holds the manifest and its files to one build.
+  // The racer pilot's bundled rival ghosts (B.1; `pnpm campaign` + scripts/pack-rivals.mjs):
+  // deflated .wsghost files fetched by bundledRival.ts and precached under their SW revision.
+  'rivals/delta-runner.wsghost.z',
+  'rivals/glacial-runner.wsghost.z',
+  'rivals/hydro-runner.wsghost.z',
+  'rivals/lumber-runner.wsghost.z',
+  'rivals/meander-runner.wsghost.z',
   'packs/core/manifest.json',
   'packs/core/raft.hull.default.glb',
   'levels/autumn-rapids.json',

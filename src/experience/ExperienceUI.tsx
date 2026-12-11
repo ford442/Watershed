@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { Html } from '@react-three/drei';
 import GameHUD from '../components/GameHUD';
-import { usePhotoStore } from '../systems/photo/photoState';
+import { usePhotoOpen } from '../systems/photo/photoOpen';
 import ForecastHUD from '../components/ForecastHUD';
 import AudioDiagnosticsOverlay from '../components/AudioDiagnosticsOverlay';
 import GhostTimeDelta from '../components/GhostTimeDelta';
@@ -116,7 +116,7 @@ export default function ExperienceUI({
   }, [runMapId, userRiver]);
   const lastSplitDelta = useGameStore((s) => s.lastSplitDelta);
   // Photo mode (E.1): the frame is clean, no HUD, forecast or banners.
-  const photoOpen = usePhotoStore((s) => s.open);
+  const photoOpen = usePhotoOpen();
 
   if (!enabled || photoOpen) return null;
 

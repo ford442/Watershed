@@ -8,6 +8,7 @@
  */
 import { create } from 'zustand';
 import { NEUTRAL_LOOK, photoLook, resetPhotoLook } from './photoLook';
+import { setPhotoOpen } from './photoOpen';
 import { restoreSky, scrubSky } from './photoSky';
 
 export const PHOTO_FOV_MIN = 30;
@@ -68,6 +69,7 @@ export const usePhotoStore = create<PhotoState>((set, get) => ({
   lastShot: null,
   begin: (fov) => {
     resetPhotoLook();
+    setPhotoOpen(true);
     set({
       open: true,
       fov: clamp(fov, PHOTO_FOV_MIN, PHOTO_FOV_MAX),
@@ -83,6 +85,7 @@ export const usePhotoStore = create<PhotoState>((set, get) => ({
   end: () => {
     restoreSky();
     resetPhotoLook();
+    setPhotoOpen(false);
     set({ open: false, hour: null, request: null });
   },
   setFov: (v) => set({ fov: clamp(v, PHOTO_FOV_MIN, PHOTO_FOV_MAX) }),

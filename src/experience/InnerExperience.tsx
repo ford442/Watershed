@@ -36,7 +36,7 @@ import { InputHubTick } from '../input/InputHubTick';
 import { isTouchInputMode } from '../input/touchMode';
 import { isScriptedRunLive } from '../input/scriptedRun';
 import { useHazardsUp } from '../hooks/useHazardsUp';
-import { usePhotoStore } from '../systems/photo/photoState';
+import { usePhotoOpen } from '../systems/photo/photoOpen';
 
 // #485 C: step-time instrumentation for the DebugPanel and `pnpm profile:physics`
 // (which runs with ?cleanTest=1, never ?debug=1) — not part of play, so not in the entry.
@@ -82,7 +82,7 @@ export default function InnerExperience({
   const { config: lodConfig, quality: lodQuality } = useLOD();
   const guideRibbon = useSettingsStore((s) => s.guideRibbon && s._hasHydrated);
   const hazardsUp = useHazardsUp();
-  const photoOpen = usePhotoStore((s) => s.open);
+  const photoOpen = usePhotoOpen();
 
   // The day's conditions are fixed at launch with the hour; the director steps the weather script.
   const conditions = getActiveConditions();
