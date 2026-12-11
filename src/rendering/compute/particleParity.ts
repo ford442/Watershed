@@ -42,6 +42,7 @@ import {
   type ParticleStepParams,
 } from './particleBursts';
 import { runWaterFieldParity } from './waterFieldParity';
+import { isNativeWebGpuBackend } from '../threeInternals';
 
 /** Largest |gpu − cpu| allowed on any float of a slot that did not diverge. */
 export const PARTICLE_PARITY_TOLERANCE = 2e-3;
@@ -364,7 +365,7 @@ export async function runParticleParitySuite(backends: Backend[] = ['webgpu', 'w
     const renderer = new WebGPURenderer({ canvas, forceWebGL: backend === 'webgl2', antialias: false });
     try {
       await renderer.init();
-      const actual = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
+      const actual = isNativeWebGpuBackend(renderer) ? 'webgpu' : 'webgl2';
       if (actual !== backend) {
         results.push({ backend, name: 'backend', ok: false, maxDiff: NaN, diverged: 0, detail: `asked for ${backend}, got ${actual}` });
         continue;

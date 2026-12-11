@@ -9,13 +9,10 @@
  * link, so it is not used.
  *
  * The read is defensive: a three bump that moves the field returns null, and
- * the callers report "not listed" rather than a wrong count.
+ * the callers report "not listed" rather than a wrong count. The reach itself is
+ * `rendererPipelineCache` (threeInternals.ts), pinned by its test.
  */
-
-interface NodeRendererShape {
-  isWebGPURenderer?: boolean;
-  _pipelines?: { caches?: unknown } | null;
-}
+import { rendererPipelineCache } from './threeInternals';
 
 /** What `liveProgramLabel` reads off an entry. */
 interface ProgramLike {
@@ -33,10 +30,8 @@ interface ProgramLike {
  * are the renderer's own objects, so two reads can be diffed by identity.
  */
 export function liveProgramList(renderer: unknown): readonly object[] | null {
-  if (!renderer || typeof renderer !== 'object') return null;
-  if ((renderer as NodeRendererShape).isWebGPURenderer !== true) return null;
-  const caches = (renderer as NodeRendererShape)._pipelines?.caches;
-  return caches instanceof Map ? [...caches.values()] : null;
+  const caches = rendererPipelineCache(renderer);
+  return caches ? [...caches.values()] : null;
 }
 
 /**
@@ -44,10 +39,7 @@ export function liveProgramList(renderer: unknown): readonly object[] | null {
  * Reads the map's size: no array is built, so the F3 panel can sample it (#620 A.3).
  */
 export function liveProgramCount(renderer: unknown): number | null {
-  if (!renderer || typeof renderer !== 'object') return null;
-  if ((renderer as NodeRendererShape).isWebGPURenderer !== true) return null;
-  const caches = (renderer as NodeRendererShape)._pipelines?.caches;
-  return caches instanceof Map ? caches.size : null;
+  return rendererPipelineCache(renderer)?.size ?? null;
 }
 
 /** A short label for a `?debug=1` listing: the program's name, else its key's head. */

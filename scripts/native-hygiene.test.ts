@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-expect-error — a plain .mjs build script, no declarations.
 import { junkReason, staleNativeBuilds } from './check-tracked-junk.mjs';
 // @ts-expect-error — a plain .mjs build script, no declarations.
-import { FORBIDDEN_FLAGS, REQUIRED_FLAGS, clangdFragment, compdbProblems } from './native-compdb.mjs';
+import { FORBIDDEN_FLAGS, REQUIRED_FLAGS, clangdFragment, compdbProblems, nativeTreeProblems } from './native-compdb.mjs';
 
 const repo = resolve(import.meta.dirname, '..');
 let checkout: string;
@@ -26,7 +26,9 @@ describe('native build hygiene', () => {
     put('emscripten/EMCC_VERSION', '4.0.23\n');
     put('.gitignore', 'emscripten/build-ignored/\n');
     mkdirSync(resolve(checkout, 'scripts'));
-    copyFileSync(resolve(repo, 'scripts/check-tracked-junk.mjs'), resolve(checkout, 'scripts/check-tracked-junk.mjs'));
+    for (const script of ['check-tracked-junk.mjs', 'native-compdb.mjs']) {
+      copyFileSync(resolve(repo, `scripts/${script}`), resolve(checkout, `scripts/${script}`));
+    }
     git('add', '.');
     execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Pin emcc'], {
       cwd: checkout, env: { ...process.env, GIT_AUTHOR_DATE: '2025-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2025-01-01T00:00:00Z' },
@@ -58,6 +60,73 @@ describe('native build hygiene', () => {
 
   it('skips the stale-tree advisory without git history', () => {
     expect(staleNativeBuilds(checkout, [])).toEqual([]);
+  });
+
+  describe('stale configured trees are fatal (#623 B.1)', () => {
+    const tree = (name: string, cache: string, compdb?: unknown[], stamp?: string) => {
+      mkdirSync(resolve(checkout, `emscripten/${name}`), { recursive: true });
+      put(`emscripten/${name}/CMakeCache.txt`, cache);
+      if (compdb) put(`emscripten/${name}/compile_commands.json`, JSON.stringify(compdb));
+      if (stamp) put(`emscripten/${name}/.emcc-version`, `${stamp}\n`);
+    };
+    const emsdkCache = (emsdk: string) =>
+      `CMAKE_CXX_COMPILER:FILEPATH=${emsdk}/upstream/emscripten/em++\n` +
+      `CMAKE_TOOLCHAIN_FILE:FILEPATH=${emsdk}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake\n`;
+    const entry = (flags: string) => ({ file: 'swe.cpp', command: `/x/em++ ${flags} -c swe.cpp` });
+
+    it('a clean checkout has nothing to check', () => {
+      expect(nativeTreeProblems(checkout, '4.0.23')).toEqual([]);
+    });
+
+    it('fails the 3.1.56 / gnu++17 / fast-math tree from the issue, and says how to regenerate it', () => {
+      tree('build', emsdkCache('/scratch/emsdk-3.1.56'), [entry('-std=gnu++17 -O3 -ffast-math')]);
+      const [found, ...rest] = nativeTreeProblems(checkout, '4.0.23');
+      expect(rest).toEqual([]);
+      expect(found.tree).toBe('emscripten/build');
+      expect(found.problems.join('\n')).toContain('emcc 3.1.56, pin is 4.0.23');
+      expect(found.problems.join('\n')).toContain('-std=gnu++17');
+      expect(found.problems.join('\n')).toContain('-ffast-math');
+      expect(found.fix).toContain('pnpm native:compdb');
+    });
+
+    it('reads the version beside the compiler when no stamp exists, and passes a pinned tree', () => {
+      const emsdk = resolve(checkout, 'emsdk');
+      mkdirSync(resolve(emsdk, 'upstream/emscripten'), { recursive: true });
+      writeFileSync(resolve(emsdk, 'upstream/emscripten/emscripten-version.txt'), '"4.0.23"\n');
+      tree('build', emsdkCache(emsdk), [entry('-std=gnu++20 -O3 -ffp-contract=off')]);
+      tree('build-debug', emsdkCache('/opt/whatever'), [entry('-std=c++20 -O0 -g')], '4.0.23');
+      expect(nativeTreeProblems(checkout, '4.0.23')).toEqual([]);
+      writeFileSync(resolve(emsdk, 'upstream/emscripten/emscripten-version.txt'), '3.1.56\n');
+      expect(nativeTreeProblems(checkout, '4.0.23').map((t: { tree: string }) => t.tree)).toEqual(['emscripten/build']);
+    });
+
+    it('fails an Emscripten tree that cannot say which emcc configured it', () => {
+      tree('build', emsdkCache('/opt/emsdk'));
+      expect(nativeTreeProblems(checkout, '4.0.23')[0].problems[0]).toContain('unknown');
+    });
+
+    it('always fails the retired build-threads tree, and skips host clang trees', () => {
+      tree('build-threads', emsdkCache('/opt/emsdk-4.0.23'), undefined, '4.0.23');
+      tree('build-host', 'CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/clang++\n', [entry('-std=gnu++17 -ffast-math')]);
+      const found = nativeTreeProblems(checkout, '4.0.23');
+      expect(found).toHaveLength(1);
+      expect(found[0].tree).toBe('emscripten/build-threads');
+      expect(found[0].fix).toBe('rm -rf emscripten/build-threads');
+    });
+
+    it('fails check-tracked-junk itself, not only typecheck:native', () => {
+      git('init', '-q');
+      put('emscripten/EMCC_VERSION', '4.0.23\n');
+      mkdirSync(resolve(checkout, 'scripts'));
+      for (const script of ['check-tracked-junk.mjs', 'native-compdb.mjs']) {
+        copyFileSync(resolve(repo, `scripts/${script}`), resolve(checkout, `scripts/${script}`));
+      }
+      git('add', '.');
+      tree('build', emsdkCache('/scratch/emsdk-3.1.56'), [entry('-std=gnu++17 -O3 -ffast-math')]);
+      const result = spawnSync('node', ['scripts/check-tracked-junk.mjs'], { cwd: checkout, encoding: 'utf8' });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('Fix: rm -rf emscripten/build && pnpm native:compdb');
+    });
   });
 
   it('configures only pinned shipping Release flags and links the WASM database', () => {
@@ -164,7 +233,9 @@ describe('native build hygiene', () => {
       git('init', '-q');
       put('emscripten/EMCC_VERSION', '4.0.23\n');
       mkdirSync(resolve(checkout, 'scripts'));
-      copyFileSync(resolve(repo, 'scripts/check-tracked-junk.mjs'), resolve(checkout, 'scripts/check-tracked-junk.mjs'));
+      for (const script of ['check-tracked-junk.mjs', 'native-compdb.mjs']) {
+      copyFileSync(resolve(repo, `scripts/${script}`), resolve(checkout, `scripts/${script}`));
+    }
       git('add', '.');
       execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Pin emcc'], {
         cwd: checkout, env: { ...process.env, GIT_AUTHOR_DATE: '2025-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2025-01-01T00:00:00Z' },

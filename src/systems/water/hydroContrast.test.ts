@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { setImmediate as nextMacrotask } from 'node:timers/promises';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import glacial from '../../maps/glacial_source.json';
 import hydro from '../../maps/hydro_dam.json';
 import delta from '../../maps/delta_rapids.json';
@@ -37,6 +38,14 @@ import { shouldApplyAuthoredVortexImpulse } from '../../physics/waterForceAuthor
 import { buildForecastSamples, FLOW_FORECAST_STATES } from '../map/flowForecast';
 import { DAM_RELEASE_SCHEDULE } from '../../experience/constants';
 import { loadNativeFromDisk, NATIVE_WASM_PATH } from '../../testing/nativeFromDisk';
+
+/**
+ * Yield to the event loop after every test (#623 A). The file is ~60 s of synchronous solver work
+ * against the Debug wasm; without a macrotask turn the worker never reads Vitest's RPC replies, so the
+ * first `onTaskUpdate` call outlives birpc's 60 s timeout and the run fails with every test green.
+ * `node:timers/promises` is not what `vi.useFakeTimers` patches.
+ */
+afterEach(() => nextMacrotask());
 
 const SCOUT_HOUR = 6;
 const DAM_HOUR = 14;

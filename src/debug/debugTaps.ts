@@ -57,6 +57,12 @@ export interface ShaderWarmupTap {
   warm: { objects: number; programs: number | null; ms: number; failed: string[] } | null;
   /** Programs the warm frame added (post chain, shadow depth, scene-target variants, menu scene). */
   warmFrame: number | null;
+  /**
+   * True when Start mounted the world before the warm frame drew: the compile
+   * landed but the frame never will, so `warmFrame` stays null (a harness waits
+   * at the menu instead).
+   */
+  warmFrameSkipped: boolean;
   /** Programs compiled in the first 3 s of sim time after Start; null until measured. */
   firstRun: number | null;
 }

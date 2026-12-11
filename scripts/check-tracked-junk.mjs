@@ -11,16 +11,23 @@
  * already committed, and `git add -f` or a stale index defeats it; this makes it a
  * red check. Remedy: `git rm -r --cached <path>` (keeps the files on disk).
  *
- * `--native` (pnpm typecheck:native) also fails on a local emscripten/build* tree that
- * predates the last change to emscripten/EMCC_VERSION, which is otherwise a warning.
+ * It also fails on a local emscripten/build* tree that would mislead clangd or a
+ * contributor (#623 B.1, `nativeTreeProblems` in native-compdb.mjs): the retired
+ * build-threads variant, an Emscripten tree configured by an emcc other than
+ * emscripten/EMCC_VERSION, or a compile database with C++17 / fast-math. Host clang
+ * trees (build-host*) are skipped, and a clean checkout has nothing to check.
+ *
+ * `--native` (pnpm typecheck:native) also fails on a tree that merely predates the
+ * last change to emscripten/EMCC_VERSION (its mtime), which is otherwise a warning.
  *
  * Outside a git checkout (a source tarball) there is no index to check: the guard
  * says so and passes.
  */
 import { execFileSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { nativeTreeProblems } from './native-compdb.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -86,6 +93,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log('[tracked-junk] not a git checkout; nothing to check.');
     process.exit(0);
   }
+  const pin = readFileSync(join(root, 'emscripten/EMCC_VERSION'), 'utf8').trim();
+  const trees = nativeTreeProblems(root, pin);
+  for (const { tree, problems, fix } of trees) {
+    console.error(`[tracked-junk] ${tree}/ is not a tree the pinned toolchain configured:`);
+    for (const p of problems) console.error(`  - ${p}`);
+    console.error(`  Fix: ${fix}`);
+  }
+  if (trees.length) process.exit(1);
   const stale = staleNativeBuilds(root, files);
   // `pnpm typecheck:native` (--native) turns the advisory into a failure: a build tree
   // from before the pin moved carries the old compiler's flags into clangd (#592).

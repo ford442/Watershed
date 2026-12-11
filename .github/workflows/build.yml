@@ -143,12 +143,16 @@ jobs:
   # Its own job, not a step of the build: opening or closing an issue makes it
   # red until the table is regenerated, and that must not read as a broken
   # bundle. Missing credentials fail unless explicitly running --offline locally.
+  # #623 A.4: the check also requires main to be green (the latest completed
+  # Build run on main, this job's own result not counted), so no epic closes
+  # while main is red; on a push to main it is skipped (that run is the verdict).
   board:
     name: Board matches the issue list
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: read
+      actions: read
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

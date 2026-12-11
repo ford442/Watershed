@@ -17,6 +17,7 @@
  */
 
 import { currentSearch } from '../config/queryFlags';
+import { isNativeWebGpuBackend, nativeGpuDevice } from './threeInternals';
 export type GpuLossKind = 'context-lost' | 'device-lost';
 
 export interface GpuLossCallbacks {
@@ -33,13 +34,12 @@ interface DeviceLossInfo {
 interface LossCapableRenderer {
   domElement?: HTMLCanvasElement;
   isWebGPURenderer?: boolean;
-  backend?: { isWebGPUBackend?: boolean; device?: { destroy?: () => void } };
   onDeviceLost?: (info: DeviceLossInfo) => void;
   getContext?: () => WebGLRenderingContext | WebGL2RenderingContext;
 }
 
 function isNativeWebGPU(gl: LossCapableRenderer): boolean {
-  return gl.isWebGPURenderer === true && gl.backend?.isWebGPUBackend === true;
+  return gl.isWebGPURenderer === true && isNativeWebGpuBackend(gl);
 }
 
 export function attachGpuLossHandlers(renderer: unknown, callbacks: GpuLossCallbacks): () => void {
@@ -93,7 +93,7 @@ export function attachGpuLossHandlers(renderer: unknown, callbacks: GpuLossCallb
 export function simulateGpuLoss(renderer: unknown): GpuLossKind | null {
   const gl = renderer as LossCapableRenderer;
   if (isNativeWebGPU(gl)) {
-    gl.backend?.device?.destroy?.();
+    nativeGpuDevice(gl)?.destroy();
     gl.onDeviceLost?.({ api: 'WebGPU', message: 'debug: simulated device loss (device.destroy())', reason: 'unknown' });
     return 'device-lost';
   }

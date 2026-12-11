@@ -6,6 +6,7 @@
  * so chores cannot stand up a second graphics context.
  */
 
+import { nativeGpuDevice } from '../threeInternals';
 import {
   detectGpuComputeSupport,
   publishGpuComputeBreadcrumbs,
@@ -21,11 +22,7 @@ function notify(): void {
 
 /** Pull Three.js WebGPURenderer.backend.device when the backend is native WebGPU. */
 export function extractRendererGpuDevice(renderer: unknown): GPUDevice | null {
-  if (!renderer || typeof renderer !== 'object') return null;
-  const backend = (renderer as { backend?: { isWebGPUBackend?: boolean; device?: GPUDevice } })
-    .backend;
-  if (!backend?.isWebGPUBackend) return null;
-  return backend.device ?? null;
+  return nativeGpuDevice(renderer);
 }
 
 export function registerSessionGpuDevice(device: GPUDevice | null): void {

@@ -13,6 +13,7 @@ import { loadNodePost } from '../components/postProcessing/nodePostLoader';
 import { bridgeCoreNodeClasses, type NodeClassExports } from './nodeLibraryBridge';
 import { extractRendererGpuDevice, registerSessionGpuDevice } from './gpuChores/device';
 import { GL_CONTEXT_NAME, webGLContextAttributesFor } from './contextAttributes';
+import { isNativeWebGpuBackend, setWebGlBackendReversedDepth } from './threeInternals';
 
 export interface GameRendererOptions {
   preference: RendererPreference;
@@ -144,13 +145,6 @@ export async function createGameRenderer(
   return nodeRenderer;
 }
 
-interface BackendDepthState {
-  // Read the WebGPU flag, not its WebGL twin: the build's --chunks check treats
-  // that class name in the entry as the node stack having leaked into it.
-  isWebGPUBackend?: boolean;
-  state?: { setReversedDepth?(reversed: boolean): void };
-}
-
 /**
  * The native rung asks for reversed-Z. When WebGPU fails inside `init()`,
  * three builds its own WebGL2 backend from the same parameters, and that
@@ -159,10 +153,11 @@ interface BackendDepthState {
  * anything is drawn.
  */
 function forwardZOnWebGlFallback(renderer: GameRenderer): GameRenderer {
-  const node = renderer as GameRenderer & { reversedDepthBuffer?: boolean; backend?: BackendDepthState };
-  if (!node.backend || node.backend.isWebGPUBackend === true || node.reversedDepthBuffer !== true) return renderer;
+  const node = renderer as GameRenderer & { reversedDepthBuffer?: boolean };
+  if (isNativeWebGpuBackend(node) || node.reversedDepthBuffer !== true) return renderer;
   node.reversedDepthBuffer = false;
-  node.backend.state?.setReversedDepth?.(false);
+  // The backend's state, not the public flag alone: three set EXT_clip_control during init().
+  setWebGlBackendReversedDepth(node, false);
   return renderer;
 }
 
