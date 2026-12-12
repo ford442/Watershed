@@ -11,6 +11,7 @@ import type { LocaleCatalog } from '../i18n';
 import { esJourney } from './es.journey';
 import { esHistory } from './es.history';
 import { esPhoto } from './es.photo';
+import { esRaftHud } from './es.raftHud';
 
 export const es = {
   "biome.canyonAutumn": "CAÑÓN EN OTOÑO",
@@ -343,6 +344,7 @@ export const es = {
   "settings.action.backward": "Retroceder",
   "settings.action.brake": "Frenar / Deslizar",
   "settings.action.dodge": "Esquivar",
+  "settings.action.stroke": "Brazada",
   "settings.action.forward": "Avanzar",
   "settings.action.jump": "Saltar",
   "settings.action.leftward": "Lateral izquierda",
@@ -475,6 +477,11 @@ export const es = {
   "caption.logJam.active": "Bajan troncos",
   "caption.logJam.telegraph": "El atasco de troncos cede",
   "caption.raftTip": "La balsa ha volcado",
+  "caption.raftCapsizeCue": "La balsa se está volcando",
+  "caption.raftReboard": "De vuelta en la balsa",
+  "caption.portageOffer": "Porteo adelante: Salta para cargar la balsa ({seconds} s)",
+  "caption.portageStart": "Cargando la balsa",
+  "caption.portageEnd": "La balsa vuelve al agua",
   "caption.region": "Subtítulos",
   "platform.region": "Actualizaciones del juego",
   "platform.update.ready": "Hay una nueva versión de Watershed lista.",
@@ -522,7 +529,7 @@ export const es = {
   "settings.hold.brake": "Frenar",
   "settings.hold.hold": "Mantener",
   "settings.hold.note": "Alternar: una pulsación lo activa y la siguiente lo desactiva. No es una asistencia: los recorridos siguen siendo comparables.",
-  "settings.hold.paddle": "Remar",
+  "settings.hold.paddle": "Remar y subir a bordo",
   "settings.hold.section": "Mantener o alternar",
   "settings.hold.sprint": "Sprint",
   "settings.hold.toggle": "Alternar",
@@ -535,4 +542,5 @@ export const es = {
   ...esJourney,
   ...esHistory,
   ...esPhoto,
+  ...esRaftHud,
 } as const satisfies LocaleCatalog;

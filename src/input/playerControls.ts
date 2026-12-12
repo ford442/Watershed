@@ -31,6 +31,10 @@ export interface PlayerControls {
   paddleLeftAxis: number;
   /** Right trigger / E pull, 0..1 */
   paddleRightAxis: number;
+  /** Swim stroke (the `stroke` binding) — swimmer only (#624 A) */
+  stroke: boolean;
+  /** Climb aboard (the jump key, or its toggle latch) — swimmer only (#624 A) */
+  climb: boolean;
   /** Is pointer lock currently active */
   isPointerLocked: boolean;
 }
@@ -57,6 +61,8 @@ export function fillPlayerControls(
   out.paddleRight = frame.paddleR > AXIS_PRESSED;
   out.paddleLeftAxis = frame.paddleL;
   out.paddleRightAxis = frame.paddleR;
+  out.stroke = (b & InputButton.STROKE) !== 0;
+  out.climb = (b & InputButton.CLIMB) !== 0;
   out.isPointerLocked = isPointerLocked;
   return out;
 }
@@ -75,6 +81,8 @@ export function createPlayerControls(): PlayerControls {
     paddleRight: false,
     paddleLeftAxis: 0,
     paddleRightAxis: 0,
+    stroke: false,
+    climb: false,
     isPointerLocked: false,
   };
 }

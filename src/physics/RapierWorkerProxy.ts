@@ -8,6 +8,7 @@ import {
   type RapierWorkerInitPayload,
   type RapierWorkerLike,
   type RapierWorkerResponse,
+  type QuatTuple,
   type StaticColliderSpec,
   staticColliderTransferables,
   type Vec3Tuple,
@@ -193,6 +194,14 @@ export class RapierWorkerProxy {
 
   applyImpulse(impulse: Vec3Tuple, wake = true): Promise<void> {
     return this.request({ type: 'APPLY_IMPULSE', impulse, wake }).then(() => undefined);
+  }
+
+  /** Put the raft at a pose, still (#624 A: capsize, reboard, portage). */
+  setPose(position: Vec3Tuple, rotation: QuatTuple): Promise<WorkerRaftState> {
+    return this.request({ type: 'SET_POSE', position, rotation }).then((response) => {
+      if (!('state' in response)) throw new Error('SET_POSE did not return raft state');
+      return response.state;
+    });
   }
 
   getState(): Promise<WorkerRaftState> {

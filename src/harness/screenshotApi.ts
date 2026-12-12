@@ -15,6 +15,7 @@ import { getRecordedSplitChecksums, getRecordedSplits } from '../systems/ghost/S
 import { getCurrentGhostPayload, getGhostElapsedMs } from '../systems/ghost/GhostRecorder';
 import { exportGhostToJson } from '../systems/ghost/ghostExport';
 import { getRecordedHazardLog } from '../systems/hazards/hazardLog';
+import { getRecordedVehicleEvents } from '../vehicles/vehicleModeRun';
 import { isHazardRuntimeSettled } from '../systems/hazards/hazardSimSystem';
 import { currentRunFairness } from '../systems/ghost/raceFairness';
 import { inputHub } from '../input/InputHub';
@@ -126,10 +127,12 @@ export function installScreenshotApi({
           vehicle: useGameStore.getState().vehicleType,
           conditions: getActiveConditions(),
           hazards: getRecordedHazardLog(),
+          vehicleEvents: getRecordedVehicleEvents(),
         },
       );
     },
     getHazardLog: () => getRecordedHazardLog(),
+    getVehicleEvents: () => getRecordedVehicleEvents(),
     getScriptedTelemetry: () => {
       const body = vehicleRef.current;
       const t = body?.translation();

@@ -93,6 +93,8 @@ describe('TouchSource', () => {
     pointer('pointerdown', { id: 6, x: 380, y: 20, target: pause });
     let b = tick().buttons;
     expect(b & InputButton.JUMP).toBeTruthy();
+    // JUMP is the climb aboard too (#624); the paddle buttons are the swim strokes.
+    expect(b & InputButton.CLIMB).toBeTruthy();
     expect(b & InputButton.PAUSE).toBeTruthy();
     pointer('pointerup', { id: 99, x: 0, y: 0 }); // some other finger lifting
     expect(tick().buttons & InputButton.JUMP).toBeTruthy();

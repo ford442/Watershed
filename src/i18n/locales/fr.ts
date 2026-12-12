@@ -11,6 +11,7 @@ import type { LocaleCatalog } from '../i18n';
 import { frJourney } from './fr.journey';
 import { frHistory } from './fr.history';
 import { frPhoto } from './fr.photo';
+import { frRaftHud } from './fr.raftHud';
 
 export const fr = {
   "biome.canyonAutumn": "CANYON EN AUTOMNE",
@@ -343,6 +344,7 @@ export const fr = {
   "settings.action.backward": "Reculer",
   "settings.action.brake": "Freiner / Glisser",
   "settings.action.dodge": "Esquiver",
+  "settings.action.stroke": "Brasse",
   "settings.action.forward": "Avancer",
   "settings.action.jump": "Sauter",
   "settings.action.leftward": "Pas à gauche",
@@ -475,6 +477,11 @@ export const fr = {
   "caption.logJam.active": "Des troncs descendent",
   "caption.logJam.telegraph": "L’embâcle de troncs cède",
   "caption.raftTip": "Radeau chaviré",
+  "caption.raftCapsizeCue": "Le radeau bascule",
+  "caption.raftReboard": "De retour sur le radeau",
+  "caption.portageOffer": "Portage devant : Sauter pour porter le radeau ({seconds} s)",
+  "caption.portageStart": "Portage du radeau",
+  "caption.portageEnd": "Radeau remis à l'eau",
   "caption.region": "Sous-titres",
   "platform.region": "Mises à jour du jeu",
   "platform.update.ready": "Une nouvelle version de Watershed est prête.",
@@ -522,7 +529,7 @@ export const fr = {
   "settings.hold.brake": "Freiner",
   "settings.hold.hold": "Maintenir",
   "settings.hold.note": "Basculer : un appui l’active, le suivant le désactive. Ce n’est pas une aide : les descentes restent comparables.",
-  "settings.hold.paddle": "Pagayer",
+  "settings.hold.paddle": "Pagayer et remonter à bord",
   "settings.hold.section": "Maintenir ou basculer",
   "settings.hold.sprint": "Sprint",
   "settings.hold.toggle": "Basculer",
@@ -535,4 +542,5 @@ export const fr = {
   ...frJourney,
   ...frHistory,
   ...frPhoto,
+  ...frRaftHud,
 } as const satisfies LocaleCatalog;

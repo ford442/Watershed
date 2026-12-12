@@ -7,6 +7,12 @@ export const RunResultsPanel = RunResultsChunk.Component;
 export const CaptionLayer = lazyComponent(() => import('../CaptionLayer')).Component;
 // The hazard banner (#578 A) is its own chunk, fetched only while a hazard is up.
 export const HazardBanner = lazyComponent(() => import('../HazardBanner')).Component;
+// The raft's mode line and swim meters (#624 C) are their own chunk, fetched on a raft run.
+export const RaftModeHud = lazyComponent(() => import('./RaftModeHud')).Component;
 // The journey-complete card (#620 D.1: off the entry) mounts once per finished map; preloaded with the results.
+// The forecast strip and hydro board (#624: off the entry, which the raft's capsize / swim and the
+// tide grew); the experience preloads it on mount, long before a run's first frame.
+export const ForecastHudChunk = lazyComponent(() => import('../ForecastHUD'));
+export const ForecastHUD = ForecastHudChunk.Component;
 export const JourneyCompleteChunk = lazyComponent(() => import('./JourneyCompleteOverlay'));
 export const JourneyCompleteOverlay = JourneyCompleteChunk.Component;

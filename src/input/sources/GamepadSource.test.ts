@@ -148,6 +148,15 @@ describe('GamepadSource', () => {
     expect(b & InputButton.PAUSE).toBeTruthy();
   });
 
+  it('A also climbs aboard and B is the swim stroke (#624)', () => {
+    pad = makePad({ buttons: { 0: 1 } });
+    expect(tick().buttons & (InputButton.JUMP | InputButton.CLIMB)).toBe(InputButton.JUMP | InputButton.CLIMB);
+    pad = makePad({ buttons: { 1: 1 } });
+    const b = tick().buttons;
+    expect(b & InputButton.STROKE).toBeTruthy();
+    expect(b & InputButton.JUMP).toBe(0);
+  });
+
   it('the d-pad moves like the stick', () => {
     pad = makePad({ buttons: { 12: 1, 15: 1 } });
     const f = tick();

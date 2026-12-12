@@ -29,6 +29,8 @@ gives every panel and control a border.
 | Sprint stamina | ● OK / ▲ LOW / ✖ EMPTY | `neutral` / `warn` / `bad` |
 | Exposure (cold) | ● MILD / ▲ CHILLED / ✖ SEVERE | `ok` / `warn` / `bad` |
 | Wetness | ○ DRY / ◐ DAMP / ● SOAKED | `wetLow` / `wetMid` / `wetHigh` |
+| Raft mode line (#624, `RaftModeHud`) | ▲ Capsizing — paddle to level / ✖ Capsized, In the water, Near the raft — climb aboard / ◆ Climbing aboard, Portage ahead, Carrying the raft (`TELEGRAPH_GLYPH`) | `--a11y-telegraph-*` |
+| Breath, cold (while swimming) | as sprint stamina (breath) and exposure (cold) | as those |
 | Ghost split delta | ▼ AHEAD / ▲ BEHIND | `ahead` / `behind` |
 | Forecast strip cells | ● normal / ▲ high / ◆ flood / ✖ washed out (+ `aria-label`) | `risk*` |
 | Results split rows | ▼ faster / = even / ▲ slower | `warn` / `ok` / `bad` |
@@ -50,7 +52,9 @@ on) registers `captionSound` (`src/systems/audio/captions.ts`) with the AudioMan
 hazard phases. A `caption` event is `{ id, direction (−1 / 0 / 1), priority, seconds? }`; direction is
 the sound's position in the camera listener's frame. Covered: impacts, splashes, crash into water,
 raft capsize, hard landing, boost, the dam horn (#578 A), and every hazard's telegraph ("Dam release
-in 3 s") and active phase. **#578 A.4:** a new gameplay stem needs a row in `CAPTION_FOR_SOUND` and a `caption.*` key.
+in 3 s") and active phase. The raft's modes (#624) caption from their events: the capsize cue ("Raft
+tipping over", ahead of every avoidable capsize), the capsize, back aboard, and a portage on offer,
+started and ended. **#578 A.4:** a new gameplay stem needs a row in `CAPTION_FOR_SOUND` and a `caption.*` key.
 
 ## Assists (D)
 
@@ -60,10 +64,10 @@ has none).
 | Assist | Where | Bit |
 |---|---|---|
 | Game speed 70–100 % | `SimCoreTick` feeds SimCore `delta × speed` (the step stays 1/60 s); the raft, its worker step and the water forces, which run on the frame clock, scale the same | 1 |
-| Non-lethal survival | `runSession` clamps every survival multiplier to neutral; sprint stamina never falls below the recovery threshold | 2 |
+| Non-lethal survival | `runSession` clamps every survival multiplier to neutral; sprint stamina never falls below the recovery threshold. In the water after a capsize (#624), breath never falls below 15 % and cold never past 85 % (`SWIM.NON_LETHAL_*`), so a swim never ends the run, and a tether pulls the swimmer back within 4 m of the raft | 2 |
 | Centreline guide | `GuideRibbon` (lazy) along `SegmentFrame.samples`, 3 segments | 4 |
 | Auto-jump at gaps | runner step, `systems/map/autoJump.ts`, on `SegmentFrame.gapT` (`launchShelf` rock / `openFloor` lip) | 8 |
-| Hold / toggle sprint, brake, paddle | `InputHub.tick` → `holdToggle.ts`, once for every device; skipped for a scripted / replay run | — (an input preference, like a rebind) |
+| Hold / toggle sprint, brake, paddle | `InputHub.tick` → `holdToggle.ts`, once for every device; skipped for a scripted / replay run. The climb back aboard the raft (#624) follows the paddle setting: in toggle mode one press climbs and the next lets go | — (an input preference, like a rebind) |
 
 **Fairness.** Bits are sticky per run (`beginRunAssists` in `initRunSession`). An assisted run's key
 carries the bits after the map id (`meander~a3:12345`, `meander~a3@2026-10-21:12345`), so its bests,

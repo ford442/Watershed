@@ -16,6 +16,7 @@ import { getActiveConditions } from '../systems/journey/runSession';
 import { getActiveUserRiver } from '../systems/map/userRiverSession';
 import type { WsGhostFile } from '../systems/ghost/ghostExport';
 import { getRecordedHazardLog } from '../systems/hazards/hazardLog';
+import { getRecordedVehicleEvents } from '../vehicles/vehicleModeRun';
 import { getRunBest } from '../systems/persistence/PersistenceSystem';
 import { getRecordedSplits } from '../systems/ghost/SplitRecorder';
 import { getGhostElapsedMs, getCurrentGhostPayload } from '../systems/ghost/GhostRecorder';
@@ -181,6 +182,7 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
     conditions: getActiveConditions(),
     hazards: getRecordedHazardLog(),
     assists,
+    vehicleEvents: getRecordedVehicleEvents(),
   });
 
   const handleExport = () => {

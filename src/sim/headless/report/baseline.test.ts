@@ -33,6 +33,7 @@ function report(over: Partial<RunReport> = {}): RunReport {
     flowMeanMs: 3,
     flowMaxMs: 6,
     hazards: { telegraphed: 0, activated: 0, hits: 0, survived: 0, list: [] },
+    vehicleModes: { capsizes: 0, cues: 0, uncued: 0, reboards: 0, portages: 0, swimSec: 0 },
     steps: 6000,
     wallMs: 1000,
     simPerWall: 100,
@@ -124,6 +125,17 @@ describe('balanceRules (#617 C.2, D.3)', () => {
     ]);
     // Another hour is another cell.
     expect(balanceRules([cell('cautious'), cell('racer', { timeSec: 95 }, 6)])).toEqual([]);
+  });
+
+  it('fails a raft baseline that capsized on a roll with no cue first (#624)', () => {
+    const raft = (uncued: number) =>
+      baselineOf(
+        { map: 'delta', pilot: 'novice', vehicle: 'raft', launchHour: 14 },
+        report({ map: 'delta', pilot: 'novice', vehicle: 'raft', launchHour: 14, vehicleModes: { capsizes: 3, cues: 3, uncued, reboards: 3, portages: 0, swimSec: 9 } }),
+      );
+    expect(raft(0).expect.vehicleModes).toEqual({ capsizes: 3, uncued: 0, reboards: 3, portages: 0 });
+    expect(balanceRules([raft(0)])).toEqual([]);
+    expect(balanceRules([raft(1)])).toEqual(['delta/raft/novice h14: 1 capsize(s) with no cue first']);
   });
 });
 

@@ -9,7 +9,9 @@
  *     can is a balance regression whatever else moved (the "cautious must finish" rule);
  *   - `timeSec` may move by `tolerance.timePct` (5 %) either way;
  *   - deaths, respawns, the furthest segment, the stop reason and the hazard counts are exact:
- *     a run is deterministic, so any change is a change in the game, not noise.
+ *     a run is deterministic, so any change is a change in the game, not noise;
+ *   - on a raft run, the capsizes, climbs back aboard and portages are exact too (#624 C:
+ *     `vehicleModes`; a runner baseline has none).
  *
  * Every mismatch is one readable line (`meander/cautious h18: timeSec 341.2 → 366.0 (+7.3 %, tolerance 5 %)`),
  * which is what the CI job prints and posts. Updating a baseline is a deliberate act in the PR:
@@ -36,6 +38,8 @@ export interface BaselineExpect {
   deathsBySegment: Record<string, number>;
   respawns: number;
   hazards: { telegraphed: number; activated: number; hits: number; survived: number };
+  /** Raft runs only (#624 C): capsizes, climbs back aboard, portages taken. */
+  vehicleModes?: { capsizes: number; uncued: number; reboards: number; portages: number };
 }
 
 export interface Baseline {
@@ -78,6 +82,16 @@ export function expectOf(report: RunReport): BaselineExpect {
     deathsBySegment: report.deathsBySegment,
     respawns: report.respawns,
     hazards: { telegraphed, activated, hits, survived },
+    ...(report.vehicle === 'raft'
+      ? {
+          vehicleModes: {
+            capsizes: report.vehicleModes.capsizes,
+            uncued: report.vehicleModes.uncued,
+            reboards: report.vehicleModes.reboards,
+            portages: report.vehicleModes.portages,
+          },
+        }
+      : {}),
   };
 }
 
@@ -116,7 +130,16 @@ export function compareToBaseline(baseline: Baseline, report: RunReport): string
     }
   }
 
-  const exact: Array<keyof BaselineExpect> = ['stop', 'finishSegment', 'furthestSegment', 'deaths', 'deathsBySegment', 'respawns', 'hazards'];
+  const exact: Array<keyof BaselineExpect> = [
+    'stop',
+    'finishSegment',
+    'furthestSegment',
+    'deaths',
+    'deathsBySegment',
+    'respawns',
+    'hazards',
+    'vehicleModes',
+  ];
   for (const key of exact) {
     if (key === 'stop' && want.finished !== got.finished) continue; // said above
     const a = fmt(want[key]);
@@ -144,7 +167,8 @@ export const RACER_TIME_RATIO_MAX = 0.9;
  *   - a cautious baseline finishes, unless `allow` names it (with a reason);
  *   - `allow` holds at most `ceiling` entries, each naming a cautious baseline that does not finish;
  *   - per map, vehicle and hour: the racer's time is at most `RACER_TIME_RATIO_MAX` × the cautious
- *     pilot's, and the novice dies at least as often as the cautious pilot.
+ *     pilot's, and the novice dies at least as often as the cautious pilot;
+ *   - a raft never capsizes on a roll without its cue first (#624: `vehicleModes.uncued` is 0).
  */
 export function balanceRules(
   baselines: readonly Baseline[],
@@ -169,6 +193,8 @@ export function balanceRules(
     if (b.spec.pilot === 'cautious' && !b.expect.finished && !allowed.has(baselineName(b.spec))) {
       out.push(`${baselineLabel(b.spec)}: the cautious pilot does not finish (${b.expect.stop} at segment ${b.expect.furthestSegment})`);
     }
+    const uncued = b.expect.vehicleModes?.uncued ?? 0;
+    if (uncued > 0) out.push(`${baselineLabel(b.spec)}: ${uncued} capsize(s) with no cue first`);
     const cell = `${b.spec.map}/${b.spec.vehicle ?? defaultHeadlessVehicle(b.spec.map)}/${hourTag(b.spec)}`;
     if (!cells.has(cell)) cells.set(cell, new Map());
     cells.get(cell)!.set(b.spec.pilot, b);

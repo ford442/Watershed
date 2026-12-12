@@ -18,6 +18,8 @@
  *   - identical split segments and tMs
  *   - identical hazard logs (#522 A: every hazard phase change and hit, on the
  *     ghost clock; empty on a map that authors no hazards)
+ *   - identical vehicle-mode logs (#624 C: capsize, swim, reboard, portage on the SimCore step
+ *     clock; empty on a runner run and on a raft run that stays aboard)
  *   - identical SWE state checksums at every split (and non-null: the run uses
  *     `quality=medium` so the field is on; a scripted or replay run always
  *     steps it on the main thread, in frame order — sweBackend `scripted-run`)
@@ -199,14 +201,16 @@ async function runOnce(label, query, { clickStart, ghostJson, seconds, splitSegm
     let splits = [];
     let checksums = [];
     let hazards = [];
+    let vehicleEvents = [];
     let telemetry = null;
     for (let s = 1; s <= seconds; s += 1) {
       const stepped = await page.evaluate((n) => window.__watershedScreenshot.stepScripted(n), FRAMES_PER_SECOND);
       if (stepped !== FRAMES_PER_SECOND) throw new Error(`stepScripted advanced ${stepped}/${FRAMES_PER_SECOND} frames`);
-      ({ splits, checksums, hazards, telemetry } = await page.evaluate(() => ({
+      ({ splits, checksums, hazards, vehicleEvents, telemetry } = await page.evaluate(() => ({
         splits: window.__watershedScreenshot.getSplits(),
         checksums: window.__watershedScreenshot.getSplitChecksums(),
         hazards: window.__watershedScreenshot.getHazardLog?.() ?? [],
+        vehicleEvents: window.__watershedScreenshot.getVehicleEvents?.() ?? [],
         telemetry: window.__watershedScreenshot.getScriptedTelemetry(),
       })));
       if (splits.some((sp) => sp.segmentIndex >= splitSegment)) break;
@@ -214,9 +218,10 @@ async function runOnce(label, query, { clickStart, ghostJson, seconds, splitSegm
     const ghostFile = await page.evaluate(() => window.__watershedScreenshot.getGhostFile());
     console.log(
       `  ${splits.length} splits by sim ${telemetry.simTimeSec.toFixed(1)} s; seg ${telemetry.segmentIndex}; ` +
-        `checksums ${checksums.map((c) => c ?? '—').join(' ')}; ${hazards.length} hazard events`,
+        `checksums ${checksums.map((c) => c ?? '—').join(' ')}; ${hazards.length} hazard events; ` +
+        `${vehicleEvents.length} vehicle-mode events`,
     );
-    return { ok: true, splits, checksums, hazards, ghostFile, pageErrors };
+    return { ok: true, splits, checksums, hazards, vehicleEvents, ghostFile, pageErrors };
   } catch (err) {
     return { ok: false, reason: String(err?.message || err), pageErrors };
   } finally {
@@ -292,9 +297,14 @@ async function smoke(name) {
   for (let i = 1; i < replays.length; i += 1) {
     if (hazardKey(replays[i]) !== hazardKey(first)) failures.push(`${name}: replay ${i + 1} differs from replay 1 (hazard log)`);
   }
+  const modeKey = (r) => r.vehicleEvents.map((e) => `${e.step}:${e.mode}`).join(',');
+  for (let i = 1; i < replays.length; i += 1) {
+    if (modeKey(replays[i]) !== modeKey(first)) failures.push(`${name}: replay ${i + 1} differs from replay 1 (vehicle-mode log)`);
+  }
   if (fieldOff) {
     if (key(fieldOff) !== key(first)) failures.push(`${name}: the water field changed gameplay (splits or SWE state differ with ?waterField=0)`);
     if (hazardKey(fieldOff) !== hazardKey(first)) failures.push(`${name}: the water field changed gameplay (hazard log differs with ?waterField=0)`);
+    if (modeKey(fieldOff) !== modeKey(first)) failures.push(`${name}: the water field changed gameplay (vehicle-mode log differs with ?waterField=0)`);
   }
 
   console.log(`\n[replay-smoke] ${name}: recorded run (advisory):`);
@@ -303,6 +313,7 @@ async function smoke(name) {
     console.log(`[replay-smoke] ${name}: replay ${i + 1}:`);
     for (const line of table(r.splits, r.checksums)) console.log(`  ${line}`);
     for (const h of r.hazards) console.log(`  hazard ${h.hazardId} ${h.event} @ ${h.tMs} ms`);
+    for (const e of r.vehicleEvents) console.log(`  vehicle ${e.mode} @ step ${e.step}`);
   }
   if (fieldOff) {
     console.log(`[replay-smoke] ${name}: replay, water field off:`);

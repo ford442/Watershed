@@ -19,7 +19,7 @@
   "expect": {
     "finished": true,
     "stop": "finished",
-    "timeSec": 482.733,
+    "timeSec": 453.25,
     "finishSegment": 21,
     "furthestSegment": 18,
     "deaths": 0,
@@ -30,6 +30,12 @@
       "activated": 0,
       "hits": 0,
       "survived": 0
+    },
+    "vehicleModes": {
+      "capsizes": 3,
+      "uncued": 0,
+      "reboards": 3,
+      "portages": 0
     }
   },
   "tolerance": {

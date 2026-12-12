@@ -52,6 +52,7 @@ const A_JUMP = SETTINGS_ACTIONS.indexOf('jump');
 const A_SPRINT = SETTINGS_ACTIONS.indexOf('sprint');
 const A_BRAKE = SETTINGS_ACTIONS.indexOf('brake');
 const A_DODGE = SETTINGS_ACTIONS.indexOf('dodge');
+const A_STROKE = SETTINGS_ACTIONS.indexOf('stroke');
 
 export class GamepadSource implements InputSource {
   readonly id = 'gamepad' as const;
@@ -144,10 +145,12 @@ export class GamepadSource implements InputSource {
     out.paddleR = padButton(pad, PAD_BUTTON.RT);
 
     let buttons = 0;
-    if (this.actionValue(pad, A_JUMP, dz, curve) > 0.5) buttons |= InputButton.JUMP;
+    // The jump binding also climbs aboard (#624 A).
+    if (this.actionValue(pad, A_JUMP, dz, curve) > 0.5) buttons |= InputButton.JUMP | InputButton.CLIMB;
     if (this.actionValue(pad, A_SPRINT, dz, curve) > 0.5) buttons |= InputButton.SPRINT;
     if (this.actionValue(pad, A_BRAKE, dz, curve) > 0.5) buttons |= InputButton.BRAKE;
     if (this.actionValue(pad, A_DODGE, dz, curve) > 0.5) buttons |= InputButton.DODGE;
+    if (this.actionValue(pad, A_STROKE, dz, curve) > 0.5) buttons |= InputButton.STROKE;
     if (padButton(pad, PAD_BUTTON.Y) > 0.5) buttons |= InputButton.INTERACT;
     if (padButton(pad, PAD_BUTTON.START) > 0.5) buttons |= InputButton.PAUSE;
     out.buttons = buttons;

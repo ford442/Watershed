@@ -91,7 +91,7 @@ const rapier = {
 const running: PlayerControls = {
   forward: true, backward: false, leftward: false, rightward: false, jump: false,
   sprint: false, brake: false, dodge: false, paddleLeft: false, paddleRight: false,
-  paddleLeftAxis: 0, paddleRightAxis: 0, isPointerLocked: true,
+  paddleLeftAxis: 0, paddleRightAxis: 0, stroke: false, climb: false, isPointerLocked: true,
 };
 
 describe('runner step allocation (#521 D)', () => {

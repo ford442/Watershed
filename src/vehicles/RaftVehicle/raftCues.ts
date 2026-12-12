@@ -10,7 +10,7 @@ import { gameEvents } from '../../systems/events/GameEvents';
 import { triggerCameraShake } from '../../hooks/useCameraShake';
 import { emitCollisionBurst } from '../../components/CollisionParticles';
 import type { ParticlePool } from '../../components/particlePool';
-import { playPaddleSound, playRaftTipSound, playSplashSound } from './audio';
+import { playCapsizeCueSound, playPaddleSound, playRaftTipSound, playSplashSound } from './audio';
 
 const DEFAULT_SHAKE_SEC = 0.3;
 
@@ -20,6 +20,7 @@ export function subscribeRaftCues(particles: ParticlePool): () => void {
     gameEvents.on('raft-paddle', ({ side }) => playPaddleSound(side)),
     gameEvents.on('raft-splash', ({ intensity }) => playSplashSound(intensity)),
     gameEvents.on('raft-tip', () => playRaftTipSound()),
+    gameEvents.on('raft-capsize-cue', () => playCapsizeCueSound()),
     gameEvents.on('vehicle-shake', ({ vehicle, intensity, duration }) => {
       if (vehicle === 'raft') triggerCameraShake(intensity, duration ?? DEFAULT_SHAKE_SEC);
     }),

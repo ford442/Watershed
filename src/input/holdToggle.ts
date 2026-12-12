@@ -1,5 +1,6 @@
 /**
- * holdToggle.ts — hold vs toggle for sprint, brake and the raft paddles (#558 D.1).
+ * holdToggle.ts — hold vs toggle for sprint, brake and the raft paddles (#558 D.1), and the
+ * climb back aboard the raft (#624 A), which follows the paddles' setting.
  *
  * Applied once, on the merged frame (InputHub.tick), so every device — keys,
  * pad, touch — gets the same behaviour. In toggle mode a press flips the input
@@ -25,6 +26,7 @@ export interface HoldToggleState {
   brakeOn: boolean;
   paddleLOn: boolean;
   paddleROn: boolean;
+  climbOn: boolean;
 }
 
 /** An analog paddle counts as pressed past this pull. */
@@ -39,6 +41,7 @@ export function createHoldToggleState(): HoldToggleState {
     brakeOn: false,
     paddleLOn: false,
     paddleROn: false,
+    climbOn: false,
   };
 }
 
@@ -80,9 +83,18 @@ export function applyHoldToggle(f: InputFrame, modes: Readonly<HoldModes>, state
     if (rawR && !state.prevPaddleR) state.paddleROn = !state.paddleROn;
     f.paddleL = state.paddleLOn ? 1 : 0;
     f.paddleR = state.paddleROn ? 1 : 0;
+    // The climb aboard is the raft's other hold (#624 A): one press climbs, the next lets go.
+    state.climbOn = toggleButton(
+      f,
+      (raw & InputButton.CLIMB) !== 0,
+      (state.prevButtons & InputButton.CLIMB) !== 0,
+      state.climbOn,
+      InputButton.CLIMB,
+    );
   } else {
     state.paddleLOn = false;
     state.paddleROn = false;
+    state.climbOn = false;
   }
 
   state.prevButtons = raw;

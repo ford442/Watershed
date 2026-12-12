@@ -32,6 +32,7 @@ import type { RapierBody, Vec3Like } from '../../../physics/rapierTypes';
 import type { SimGamePort } from '../../../sim/core/simGame';
 import type { RaftPhysicsRuntime } from './raftPhysicsRuntime';
 import type { RaftPhysicsState } from '../raftPhysicsState';
+import type { VehicleMode } from '../../vehicleMode';
 
 // Per-step scratch (#503 B).
 // run-state: scratch — written before every read, inside one call
@@ -64,6 +65,11 @@ export interface RaftStepArgs {
   shelfTriggerRef: { current: ShelfTrigger | null };
   /** The Rapier worker owns the body this step (it is ready): post impulses, apply none. */
   workerOwnsBody: boolean;
+  /**
+   * The vehicle mode (#624 A). Aboard ('raft') the whole step runs; otherwise the hull only
+   * floats: no paddler, no righting, no impacts, and a capsize is the mode's, not a teleport.
+   */
+  mode?: VehicleMode;
 }
 
 /** Survival → paddle economy → stamina, then the stun countdown. */
@@ -246,11 +252,7 @@ function tickRaftLaunchScoring(a: RaftStepArgs, pos: Vec3Like, submergedRatio: n
 export function stepRaft(a: RaftStepArgs): void {
   const { body, runtime, state, delta } = a;
   const pos = body.translation();
-
-  if (state.tippingState.current.isTipped) {
-    runtime.resetRaft(body);
-    return;
-  }
+  const aboard = (a.mode ?? 'raft') === 'raft';
 
   state.time += delta;
   a.collisions.advanceClock(delta);
@@ -274,13 +276,21 @@ export function stepRaft(a: RaftStepArgs): void {
   }
 
   runtime.applyTurbulence(body, state.time, delta);
+  if (!aboard) {
+    // Capsized, empty or carried (#624 A): the hull floats, and that is all.
+    runtime.dampenRotation(body, delta);
+    runtime.dampenHeave(body, submergedRatio, delta);
+    return;
+  }
   runtime.applyTippingForce(body, submergedRatio, delta);
   runtime.dampenRotation(body, delta);
   runtime.dampenHeave(body, submergedRatio, delta);
 
+  // The righting torque and the danger clock. Going over is the vehicle mode's capsize now
+  // (swimmer/swimmerSimSystem.ts, with its cue first), not a teleport to the last safe spot.
   if (runtime.handleTipping(body, delta)) {
-    runtime.resetRaft(body);
-    return;
+    state.tippingState.current.isTipped = false;
+    state.tippingState.current.dangerTime = 0;
   }
 
   recordUprightTravel(a);

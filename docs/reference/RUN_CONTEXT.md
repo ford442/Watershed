@@ -100,6 +100,8 @@ Per-run: one value per run, made on first read, gone with the run.
 | `floating-platforms` | `systems/pools/FloatingObjectRegistry.ts` | Floating platform body handles | Floating objects | Runner ground ray |
 | `pillar-fragments` | `systems/pools/PillarFragmentRegistry.ts` | Live pillar debris count | Pillar breaks | Pillar breaks |
 | `runner-auto-jump` | `vehicles/RunnerVehicle/hooks/runnerStep/applyInput.ts` | Which gap the auto-jump assist last took | Runner step | Runner step |
+| `vehicle-mode` | `vehicles/vehicleModeRun.ts` | The raft's mode machine (raft / capsizing / swimming / reboarding / portage), its `vehicleEvents` log, breath + cold, the portage offer (#624) | `vehicle-swimmer` system | Raft step, HUD, captions, `.wsghost`, run report |
+| `vehicle-aboard` | `systems/vehicle/vehicleAboard.ts` | Whether the player is on the raft (#624): the tuner's boost / drift act only aboard | `vehicle-swimmer` system | `vehicle-tuner` system |
 
 ## What stays per session
 

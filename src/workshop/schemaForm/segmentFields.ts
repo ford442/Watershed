@@ -81,11 +81,14 @@ export const SKIPPED_FIELDS: Readonly<Record<string, string>> = {
 export const GROUP_SEEDS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   safeZone: { yMin: -20, yMax: 20 },
   vortex: { radius: 11, eyeRadius: 2.4, pullStrength: 54, spinStrength: 2.4, downwardForce: 11 },
+  // The delta's Washout Fork carry (#624): most of the segment, 40 s on the bank.
+  portage: { startT: 0.15, endT: 0.85, seconds: 40 },
 };
 
 const TITLES: Readonly<Record<string, string>> = {
   '': 'Segment',
   gameplay: 'Gameplay profile',
+  portage: 'Portage (raft carry)',
 };
 
 /** `meanderStrength` → `Meander strength`. */
