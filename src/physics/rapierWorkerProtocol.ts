@@ -130,6 +130,11 @@ export type RapierWorkerCommand =
       waterForce?: WaterForceTickConfig;
     }
   | { id: number; type: 'APPLY_IMPULSE'; impulse: Vec3Tuple; wake?: boolean }
+  /**
+   * Put the raft at a pose, still (#624 A): the capsize's flip, the climb aboard's righting,
+   * a portage's carry. Velocities are zeroed; answered with the STATE after the move.
+   */
+  | { id: number; type: 'SET_POSE'; position: Vec3Tuple; rotation: QuatTuple }
   | { id: number; type: 'GET_STATE' }
   | { id: number; type: 'ADD_STATIC_COLLIDER'; collider: StaticColliderSpec; handle?: number }
   | { id: number; type: 'REMOVE_STATIC_COLLIDER'; handle: number }
@@ -148,7 +153,7 @@ export type RapierWorkerCommand =
  * (a stale cached worker chunk next to a fresh main bundle), the way the sim
  * worker's READY carries its `abi`.
  */
-export const RAPIER_WORKER_PROTOCOL_VERSION = 3;
+export const RAPIER_WORKER_PROTOCOL_VERSION = 4;
 
 export type RapierWorkerResponse =
   | {

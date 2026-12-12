@@ -14,6 +14,7 @@ import type { QualityPreset } from '../GameState';
 import type { RunConditions } from '../journey/runSessionTypes';
 import { isHazardLogShape, isRunConditionsShape } from '../persistence/persistenceShape';
 import type { HazardLogEntry } from '../hazards/hazardTypes';
+import { isVehicleEventsShape, type VehicleEvent } from '../vehicle/vehicleModeTypes';
 
 export const WSGHOST_MIME = 'application/json';
 export const WSGHOST_EXTENSION = '.wsghost';
@@ -47,6 +48,11 @@ export interface WsGhostFile {
   hazards?: HazardLogEntry[];
   /** Assists the run used (`access.ts` bits, #558 D.2); absent = none. */
   assists?: number;
+  /**
+   * Each vehicle-mode transition on the SimCore step clock (codecVersion >= 6, #624 C):
+   * capsize, swim, reboard, portage. `vehicle` is the vehicle the run started on.
+   */
+  vehicleEvents?: VehicleEvent[];
 }
 
 /** What a ghost needs, beyond its river's fairness, to be replayed on the same river. */
@@ -58,6 +64,8 @@ export interface GhostRunMeta {
   hazards?: HazardLogEntry[];
   /** The run's assists bitfield; 0 is left out of the file. */
   assists?: number;
+  /** The run's vehicle-mode transitions (vehicleModeRun.ts); an empty log is left out. */
+  vehicleEvents?: VehicleEvent[];
 }
 
 export type GhostImportResult =
@@ -91,6 +99,7 @@ export function exportGhostToJson(
     ...(run?.conditions ? { conditions: run.conditions } : {}),
     ...(run?.hazards && run.hazards.length > 0 ? { hazards: run.hazards } : {}),
     ...(run?.assists ? { assists: run.assists } : {}),
+    ...(run?.vehicleEvents && run.vehicleEvents.length > 0 ? { vehicleEvents: run.vehicleEvents } : {}),
   };
   return JSON.stringify(file, null, 2);
 }
@@ -199,6 +208,7 @@ function isWsGhostFile(value: unknown): value is WsGhostFile {
   if (v['conditions'] !== undefined && !isRunConditionsShape(v['conditions'])) return false;
   if (v['hazards'] !== undefined && !isHazardLogShape(v['hazards'])) return false;
   if (v['assists'] !== undefined && (!Number.isInteger(v['assists']) || (v['assists'] as number) < 0)) return false;
+  if (v['vehicleEvents'] !== undefined && !isVehicleEventsShape(v['vehicleEvents'])) return false;
   return true;
 }
 

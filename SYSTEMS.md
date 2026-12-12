@@ -651,9 +651,13 @@ before/after-step hooks, collision events and the mesh sync run inside it, as in
 registered by `experience/RapierSimStep.tsx`) · 95 `vehicle-runner` (the runner's physics step,
 `vehicles/RunnerVehicle/runnerSimSystem.ts`, registered by RunnerVehicle for its mount) or
 `vehicle-raft` (the raft's, `vehicles/RaftVehicle/raftSimSystem.ts`, registered by `useRaftControls`
-for RaftVehicle's mount; one vehicle is mounted at a time) · 96 `vehicle-tuner` (damping, drift, wall
+for RaftVehicle's mount; one vehicle is mounted at a time) · 96 `vehicle-swimmer` (the raft's mode
+machine, #624 A: capsize → swim → reboard and the portage carry, `vehicles/swimmer/swimmerSimSystem.ts`
+over the pure `vehicles/vehicleMode.ts`, state in the `vehicle-mode` slot; registered with the raft by
+`useRaftControls`, and by `createHeadlessRun` on a raft run) · 96 `vehicle-tuner` (damping, drift, wall
 riding, the jump-press boost and the speed cap, `systems/vehicle/vehicleTunerSimSystem.ts`, registered
-by TrackManager through `hooks/useVehicleTunerSim`; #577 A.2). The list lives in
+by TrackManager through `hooks/useVehicleTunerSim`; #577 A.2; it acts only while the player is aboard,
+`vehicle-aboard`). The list lives in
 `experience/simSystems.ts`; the world and the vehicles register from inside `<Physics>`.
 
 **The vehicle step (#556 A, #577 A):** world (92), then the vehicle (95), then the tuner (96), so the

@@ -112,6 +112,7 @@ const RETURNS = {
   I32: { c: 'int', ts: 'number' },
   Status: { c: 'int', ts: 'WsStatus' },
   Seconds: { c: 'float', ts: 'Seconds' },
+  Metres: { c: 'float', ts: 'Metres' },
   PtrF32: { c: 'uintptr_t', ts: 'Ptr<F32>' },
   PtrSoA: { c: 'uintptr_t', ts: 'Ptr<ParticleSoA>' },
   PtrVoice: { c: 'uintptr_t', ts: 'Ptr<RiverVoice>' },

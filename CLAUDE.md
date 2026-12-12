@@ -234,8 +234,9 @@ Built by `createWaterMaterial` (`src/materials/water/`) as the TSL node material
 | R | Open restart confirmation |
 | Arrow keys | Same as WASD (movement alternates, not rebindable) |
 | F3 | Movement readout: position, speed, live key/mouse input (`?debug=1` opens it at boot). Shift+F3 / its button records a 10 s trace on `?debug=1` / `?trace=1` |
-| Gamepad (standard mapping) | Left stick move · right stick look · A jump · RB sprint · LB brake · X dodge · LT/RT raft paddles (analog) · Start pause. Menus: d-pad/stick + A/B/Start. Rebind in Options → General |
+| Gamepad (standard mapping) | Left stick move · right stick look · A jump · RB sprint · LB brake · X dodge · B swim stroke · LT/RT raft paddles (analog) · Start pause. Menus: d-pad/stick + A/B/Start. Rebind in Options → General |
 | Touch (`(pointer: coarse)` or `?input=touch`) | Left half floating stick · right half look-drag · JUMP · pause · raft: L/R paddle buttons. Left-handed layout in Options → Comfort & Devices |
+| Raft overboard (#624) | After a capsize: V / pad B / a paddle (Q, E, triggers, touch paddle buttons) is a swim stroke; Jump (W / Space, pad A, touch JUMP) near the raft climbs aboard (hold, or toggle with the paddle setting), and takes a portage when one is offered |
 | `F` `G` `P` `O` `N` | Developer toggles (collider draw, wireframes, snapshots, night) — **`?debug=1` only**; production never binds them |
 
 **Comfort & Devices** (Options page, `useSettingsStore` v2): FOV 70–110, sprint FOV kick, camera shake %, vignette, speed blur / chromatic, reduced motion (`system` follows `prefers-reduced-motion`, which turns shake, FOV kick and speed effects off), left-handed touch, vibration + strength, gamepad dead zone + response curve. Consumers read the live, cached `getComfort()` (`systems/settings/comfortRuntime.ts`) — no re-render, no per-frame allocation.

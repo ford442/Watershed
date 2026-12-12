@@ -9,7 +9,14 @@ import type { PlainKey } from '../i18n/i18n';
 import { multiplierGrade } from '../systems/settings/access';
 import { getRunAssistBits, subscribeAccess } from '../systems/settings/accessRuntime';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
-import { CaptionLayer, HazardBanner, JourneyCompleteChunk, JourneyCompleteOverlay, RunResultsChunk } from './hud/lazyPanels';
+import {
+  CaptionLayer,
+  HazardBanner,
+  JourneyCompleteChunk,
+  JourneyCompleteOverlay,
+  RaftModeHud,
+  RunResultsChunk,
+} from './hud/lazyPanels';
 import {
   HudText,
   selectDistanceKmText,
@@ -214,6 +221,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       <NativeStatusRow native={native} />
 
       {vehicleType === 'runner' && <SurvivalBars />}
+      {vehicleType === 'raft' && (
+        <React.Suspense fallback={null}>
+          <RaftModeHud />
+        </React.Suspense>
+      )}
 
       {captionsOn && (
         <React.Suspense fallback={null}>

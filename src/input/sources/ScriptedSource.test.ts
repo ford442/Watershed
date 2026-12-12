@@ -14,11 +14,11 @@ describe('parseInputScript', () => {
       headingYaw: 0.5,
       frames: [
         [10, 0, 2, 0, 0, 0],
-        [0, -3, 1, 1.5, -1, 0xff],
+        [0, -3, 1, 1.5, -1, 0x1ff],
       ],
     });
     expect(script.frames.map((r) => r[0])).toEqual([0, 10]);
-    expect(script.frames[0]).toEqual([0, -1, 1, 1, 0, 0x3f]);
+    expect(script.frames[0]).toEqual([0, -1, 1, 1, 0, 0xff]);
     expect(script.frames[1][2]).toBe(1);
     expect(script.headingYaw).toBe(0.5);
   });

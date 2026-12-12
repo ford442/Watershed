@@ -1,8 +1,8 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { Suspense, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Html } from '@react-three/drei';
 import GameHUD from '../components/GameHUD';
 import { usePhotoOpen } from '../systems/photo/photoOpen';
-import ForecastHUD from '../components/ForecastHUD';
+import { ForecastHUD, ForecastHudChunk } from '../components/hud/lazyPanels';
 import AudioDiagnosticsOverlay from '../components/AudioDiagnosticsOverlay';
 import GhostTimeDelta from '../components/GhostTimeDelta';
 import GhostFairnessBanner from '../components/GhostFairnessBanner';
@@ -115,6 +115,8 @@ export default function ExperienceUI({
     }
   }, [runMapId, userRiver]);
   const lastSplitDelta = useGameStore((s) => s.lastSplitDelta);
+  // The forecast strip is a lazy chunk: fetched while the level loads, so the run's first frame has it.
+  useEffect(() => ForecastHudChunk.preload(), []);
   // Photo mode (E.1): the frame is clean, no HUD, forecast or banners.
   const photoOpen = usePhotoOpen();
 
@@ -129,13 +131,15 @@ export default function ExperienceUI({
       style={HUD_WRAPPER_STYLE}
     >
       {!cleanTest && (
-        <ForecastHUD
-          samples={forecastSamples}
-          launchHour={launchHour}
-          damReleaseSchedule={damReleaseSchedule}
-          currentSegmentIndex={currentSegmentIndex}
-          hydroEvents={hydroEvents}
-        />
+        <Suspense fallback={null}>
+          <ForecastHUD
+            samples={forecastSamples}
+            launchHour={launchHour}
+            damReleaseSchedule={damReleaseSchedule}
+            currentSegmentIndex={currentSegmentIndex}
+            hydroEvents={hydroEvents}
+          />
+        </Suspense>
       )}
 
       <div style={{ pointerEvents: isWipeout || isJourneyComplete ? 'auto' : 'none' }}>

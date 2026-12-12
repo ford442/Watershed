@@ -2,7 +2,7 @@
  * swe_fuzz.cpp — libFuzzer target over the SWE entry points (#467, host only).
  *
  * The C ABI hands the solver raw heap pointers and a width x height that come
- * from JavaScript. This target drives stepShallowWater[Inflow], applySWEEvent
+ * from JavaScript. This target drives stepShallowWater[Inflow|Tidal], applySWEEvent
  * and scrollShallowWater with random-but-valid grids — planes allocated at
  * exactly width * height, finite fields in a physical range, random extents
  * (ragged widths included), beds, events and shifts — under ASan + UBSan, so
@@ -111,7 +111,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     for (int op = 0; op < ops; ++op) {
         // dt reaches 30 s: far past 4 CFL sub-steps, and the 25 s barely-wet
         // step that drove the old linear damping negative.
-        switch (in.u32() % 5u) {
+        switch (in.u32() % 6u) {
             case 0: {
                 const float dt = in.scalar(1e-4f, in.coin() ? 0.1f : 30.f);
                 const float g = in.orSpecial(9.80665f);
@@ -128,6 +128,17 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 const float Hs = in.orSpecial(H);
                 requireConsumed(stepShallowWaterInflow(ptr(h), ptr(u), ptr(w), bPtr, width, height, dt, g, dxs, Hs,
                                                        in.scalar(-0.9f * H, 2.f * H)),
+                                dt, g, dxs, Hs, op);
+                break;
+            }
+            case 5: {
+                // ABI 19: the tide holds the downstream edge; any stage, the clamp's included.
+                const float dt = in.scalar(1e-4f, in.coin() ? 0.1f : 30.f);
+                const float g = in.orSpecial(9.80665f);
+                const float dxs = in.orSpecial(dx);
+                const float Hs = in.orSpecial(H);
+                requireConsumed(stepShallowWaterTidal(ptr(h), ptr(u), ptr(w), bPtr, width, height, dt, g, dxs, Hs,
+                                                      in.scalar(-0.9f * H, 2.f * H), in.scalar(-3.f * H, 3.f * H)),
                                 dt, g, dxs, Hs, op);
                 break;
             }

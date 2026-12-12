@@ -44,7 +44,7 @@
  * to the version history in WASM.md.
  */
 
-WS_ABI_VERSION(18)
+WS_ABI_VERSION(19)
 
 /* ---- Statuses (common.h documents each) -------------------------------- */
 WS_CONST(int, WS_OK, 1, "The call did what it says.")
@@ -58,6 +58,8 @@ WS_CONST(int, WATER_FORCE_OUTPUT_STRIDE, 8, "Floats per output row: forceX force
 WS_CONST(int, WATER_FORCE_MAX_SAMPLES, 65536, "Largest batch computeWaterForcesBatch accepts (#502).")
 WS_CONST(int, PARTICLE_SOA_PLANES, 9, "Planes of an allocateParticleSoA block: px py pz vx vy vz life maxLife scale.")
 WS_CONST(int, ROUTING_SUBREACHES, 4, "Reservoirs per routed segment: storage holds nSeg * ROUTING_SUBREACHES floats.")
+WS_CONST(float, ROUTING_TIDE_MAX_AMPLITUDE, 3, "Largest tide amplitude (m) routingDownstreamStage honours; level.schema.json's maximum (ABI 19).")
+WS_CONST(float, ROUTING_TIDE_MIN_PERIOD_HOURS, 1, "Shortest tidal period (h); a shorter one is no tide (ABI 19).")
 
 /* ---- Authored ranges (level.schema.json hydroEvents, hydroEvents.ts) -------- */
 WS_CONST(float, SWE_EVENT_MAX_RADIUS, 80, "Largest applySWEEvent radius (m); past it the call returns WS_BAD_ARG.")
@@ -123,6 +125,22 @@ WS_FN(Seconds, stepShallowWaterInflow, swe.h)
     WS_ARG(Metres, dx, "")
     WS_ARG(Metres, H, "")
     WS_ARG(Metres, edgeEta, "routed stage, the h datum")
+WS_END()
+
+WS_FN(Seconds, stepShallowWaterTidal, swe.h)
+    WS_DOC("stepShallowWaterInflow with the downstream (−Z, row-0) edge held at the tide stage downEta (ABI 19).")
+    WS_ARG(PtrF32, hPtr, "")
+    WS_ARG(PtrF32, uPtr, "")
+    WS_ARG(PtrF32, wPtr, "")
+    WS_ARG(PtrF32, bPtr, "0 = flat")
+    WS_ARG(Cells, width, "")
+    WS_ARG(Cells, height, "")
+    WS_ARG(Seconds, dt, "")
+    WS_ARG(MetresPerSecondSquared, g, "")
+    WS_ARG(Metres, dx, "")
+    WS_ARG(Metres, H, "")
+    WS_ARG(Metres, edgeEta, "routed stage, the h datum")
+    WS_ARG(Metres, downEta, "tide stage, the h datum; clamped to [-0.9 H, 2 H]")
 WS_END()
 
 WS_FN(Status, applySWEEvent, swe.h)
@@ -230,6 +248,14 @@ WS_FN(Out(RoutedEdge), routedEdgeState, routing.h)
     WS_ARG(CubicMetresPerSecond, Qref, "")
     WS_ARG(Metres, H, "")
     WS_ARG(MetresPerSecondSquared, g, "")
+WS_END()
+
+WS_FN(Metres, routingDownstreamStage, routing.h)
+    WS_DOC("Tide stage (m, the h datum) at the chain's mouth at hourOfDay (ABI 19). Amplitude 0 is exactly 0.")
+    WS_ARG(F32, hourOfDay, "hours since midnight, any real")
+    WS_ARG(Metres, amplitude, "half the tidal range; clamped to ROUTING_TIDE_MAX_AMPLITUDE")
+    WS_ARG(F32, periodHours, "hours per cycle; below ROUTING_TIDE_MIN_PERIOD_HOURS is no tide")
+    WS_ARG(F32, phaseHour, "hour of high water")
 WS_END()
 
 /* ---- gpu-chores (chores.h) ------------------------------------------------- */

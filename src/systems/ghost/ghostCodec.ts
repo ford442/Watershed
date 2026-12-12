@@ -26,6 +26,11 @@
  *       phase changes and hits on the ghost clock, next to `splits[]`). The
  *       sample payload is unchanged: its header still says 4
  *       (GHOST_PAYLOAD_LAYOUT), so a v5 payload and a v4 one are the same bytes.
+ *   6 — #624 C: `.wsghost` gains an optional `vehicleEvents[]` (`{ step, mode }`: each
+ *       vehicle-mode transition — capsize, swim, reboard, portage — on the SimCore step clock);
+ *       `vehicle` stays the vehicle the run started on. The input track's button bits widen to
+ *       STROKE and CLIMB (InputFrame). The payload layout is unchanged (still 4), so v1–v5 files
+ *       import as they did, with no vehicle events.
  */
 
 import {
@@ -37,7 +42,7 @@ import {
   type InputFrame,
 } from '../../input/InputFrame';
 
-export const GHOST_CODEC_VERSION = 5 as const;
+export const GHOST_CODEC_VERSION = 6 as const;
 /**
  * Version the sample payload's header carries: the layout of the floats, which
  * a file-level addition (v5's `hazards[]`) does not change. Bump it only with

@@ -31,6 +31,7 @@ interface MouseBindingTable {
   sprint: number;
   brake: number;
   dodge: number;
+  stroke: number;
 }
 
 function mouseCodeToButton(code: string): number {
@@ -59,6 +60,7 @@ export class KeyboardMouseSource implements InputSource {
     sprint: -1,
     brake: -1,
     dodge: -1,
+    stroke: -1,
   };
   private mouse2Bound = false;
 
@@ -115,6 +117,7 @@ export class KeyboardMouseSource implements InputSource {
     let sprint = keys['sprint'] === true || this.shift;
     let brake = keys['brake'] === true;
     let dodge = keys['dodge'] === true || this.alt;
+    let stroke = keys['stroke'] === true;
 
     const mask = this.mouseMask;
     if (mask !== 0) {
@@ -128,6 +131,7 @@ export class KeyboardMouseSource implements InputSource {
       if (t.sprint >= 0 && (mask & (1 << t.sprint)) !== 0) sprint = true;
       if (t.brake >= 0 && (mask & (1 << t.brake)) !== 0) brake = true;
       if (t.dodge >= 0 && (mask & (1 << t.dodge)) !== 0) dodge = true;
+      if (t.stroke >= 0 && (mask & (1 << t.stroke)) !== 0) stroke = true;
     }
 
     out.moveX = (rightward ? 1 : 0) - (leftward ? 1 : 0);
@@ -135,10 +139,12 @@ export class KeyboardMouseSource implements InputSource {
     out.paddleL = this.q ? 1 : 0;
     out.paddleR = this.e ? 1 : 0;
     let buttons = 0;
-    if (jump) buttons |= InputButton.JUMP;
+    // The jump key also climbs aboard (#624 A).
+    if (jump) buttons |= InputButton.JUMP | InputButton.CLIMB;
     if (sprint) buttons |= InputButton.SPRINT;
     if (brake) buttons |= InputButton.BRAKE;
     if (dodge) buttons |= InputButton.DODGE;
+    if (stroke) buttons |= InputButton.STROKE;
     out.buttons = buttons;
   }
 

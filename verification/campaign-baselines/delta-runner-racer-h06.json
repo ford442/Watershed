@@ -19,7 +19,7 @@
   "expect": {
     "finished": true,
     "stop": "finished",
-    "timeSec": 163.533,
+    "timeSec": 164.75,
     "finishSegment": 21,
     "furthestSegment": 18,
     "deaths": 0,

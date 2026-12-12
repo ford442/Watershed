@@ -102,9 +102,21 @@ export function startHazardCaptions(getListener: () => THREE.Object3D | null): (
     );
   });
   const offHit = gameEvents.on('hazard-hit', (e) => emitCaption(`hazardHit.${e.kind}`, 0, 3));
+  // The raft's vehicle modes (#624 A): back aboard, a portage offered, begun and done.
+  const offMode = gameEvents.on('vehicle-mode', (e) => {
+    if (e.to === 'raft' && e.cause === 'climbed') emitCaption('raftReboard', 0, 2);
+    else if (e.to === 'portage') emitCaption('portageStart', 0, 2);
+    else if (e.to === 'raft' && e.cause === 'carried') emitCaption('portageEnd', 0, 2);
+  });
+  const offOffer = gameEvents.on('portage-offer', (e) => emitCaption('portageOffer', 0, 2, Math.round(e.seconds)));
+  // The capsize cue's sound is the hull's creak, which says nothing alone: the warning is the event.
+  const offCue = gameEvents.on('raft-capsize-cue', () => emitCaption('raftCapsizeCue', 0, 3));
   bridged = () => {
     offPhase();
     offHit();
+    offMode();
+    offOffer();
+    offCue();
     bridged = null;
   };
   return bridged;

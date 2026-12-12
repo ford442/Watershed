@@ -60,6 +60,8 @@ import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehic
 import { createRaftSimSystem, type RaftSimSystem } from '../../vehicles/RaftVehicle/raftSimSystem';
 import { createRaftCameraState, type RaftCameraState } from '../../vehicles/RaftVehicle/raftCameraSync';
 import { RAFT_HULL_COLLIDERS } from '../../vehicles/RaftVehicle/raftHull';
+import { RAFT_COLLISION_GROUPS, swimmerWorldBinding } from '../../vehicles/swimmer/swimmerBody';
+import { createSwimmerSimSystem, type SwimmerSimSystem } from '../../vehicles/swimmer/swimmerSimSystem';
 import { computeShelfTrigger, type ShelfTrigger } from '../../vehicles/utils/shelfLaunch';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
@@ -131,6 +133,8 @@ export interface HeadlessRun {
   readonly vehicle: HeadlessVehicle;
   /** The raft's SimCore system (its state: stamina, tipping, buoyancy), on a raft run. */
   readonly raft: RaftSimSystem | null;
+  /** Capsize, swim, reboard, portage (#624 A), on a raft run: the swimmer's body while in the water. */
+  readonly swimmer: SwimmerSimSystem | null;
   /** The raft camera's follow state, on a raft run. */
   readonly raftCamera: RaftCameraState | null;
   /** The page's clock for a stepped run: frames taken, and R3F's `elapsedTime` after the last. */
@@ -173,7 +177,8 @@ function createRaftBody(world: RAPIER.World): RAPIER.RigidBody {
       .setTranslation(c.position[0], c.position[1], c.position[2])
       .setRestitution(RAFT.HULL_RESTITUTION)
       .setFriction(RAFT.HULL_FRICTION)
-      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+      .setCollisionGroups(RAFT_COLLISION_GROUPS);
     world.createCollider(desc, body);
   }
   // mountRaftSession: at spawn, then a nudge off whatever it was created on.
@@ -440,6 +445,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   );
   // One vehicle is mounted at a time (VehicleMount): the runner's step, or the raft's.
   let raft: RaftSimSystem | null = null;
+  let swimmer: SwimmerSimSystem | null = null;
   if (vehicle === 'raft') {
     raft = createRaftSimSystem({
       getBody: () => body as unknown as RapierBody,
@@ -450,6 +456,8 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     // mountRaftSession: the tipping reset's first safe position is the spawn.
     raft.state.tippingState.current.lastSafePosition.copy(body.translation());
     sim.register(raft);
+    swimmer = createSwimmerSimSystem(swimmerWorldBinding(RAPIER, world, () => body as unknown as RapierBody));
+    sim.register(swimmer);
   } else {
     sim.register(
       createRunnerSimSystem({
@@ -494,6 +502,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     runnerState,
     vehicle,
     raft,
+    swimmer,
     raftCamera: vehicle === 'raft' ? createRaftCameraState() : null,
     clock: { frame: 0, simTimeSec: 0, elapsed: 0 },
     input: null,

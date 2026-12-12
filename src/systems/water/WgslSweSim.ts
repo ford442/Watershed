@@ -51,7 +51,7 @@
  * renderer registered (`getSessionGpuDevice()`), so there is exactly one
  * GPUDevice per session.
  */
-import type { SweEventCall, SweSim, SweStepInput } from './sweSim';
+import { tideStageClamp, type SweEventCall, type SweSim, type SweStepInput } from './sweSim';
 import { SWE_REST_INFLOW, scrollField, scrollTexels, type SweInflow } from './sweScroll';
 import { SWE_FLOW_CHANNELS } from './sweSurfaceField';
 import { sanitizeBed } from './sweBedGuard';
@@ -193,7 +193,7 @@ export async function createWgslSweSim(
 
   const writeParams = (
     target: GPUBuffer,
-    step: { dt: number; g: number; H: number; originX: number; originZ: number; edgeEta?: number },
+    step: { dt: number; g: number; H: number; originX: number; originZ: number; edgeEta?: number; downEta?: number },
     eventCount: number,
     scrollBy?: { shiftX: number; shiftZ: number; inflow: SweInflow },
   ) => {
@@ -215,8 +215,10 @@ export async function createWgslSweSim(
     paramsF32[15] = 0;
     paramsU32[16] = step.edgeEta === undefined ? 0 : 1;
     paramsF32[17] = step.edgeEta ?? 0;
-    paramsF32[18] = 0;
-    paramsF32[19] = 0;
+    // The tide (ABI 19) only with a routed edge, as sweSim's stepShallowWaterTidal.
+    const tide = step.edgeEta !== undefined && step.downEta !== undefined;
+    paramsU32[18] = tide ? 1 : 0;
+    paramsF32[19] = tide ? step.downEta! : 0;
     device.queue.writeBuffer(target, 0, paramsScratch);
   };
 
@@ -445,7 +447,9 @@ export async function createWgslSweSim(
       if (solve && !accepted) shortfall += dt;
       if (Number.isFinite(H)) packDepth = H;
       const edgeEta = input.edgeEta === undefined ? undefined : Number.isFinite(input.edgeEta) ? input.edgeEta : 0;
-      const chunks = prepareUniforms({ ...input, dt: accepted ? dt : 0, edgeEta });
+      // A non-finite tide is no tide (0); stepShallowWaterTidal clamps it to [−0.9 H, 2 H].
+      const downEta = input.downEta === undefined ? undefined : tideStageClamp(input.downEta, H);
+      const chunks = prepareUniforms({ ...input, dt: accepted ? dt : 0, edgeEta, downEta });
       const main = uniformSet(0);
 
       if (accepted) {

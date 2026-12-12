@@ -37,6 +37,10 @@
 .survival-bar--exposure[data-grade='warn'] .survival-fill { background-color: var(--a11y-warn); }
 .survival-bar--exposure[data-grade='bad'] .survival-fill { background-color: var(--a11y-bad); }
 
+.survival-bar--breath[data-grade='ok'] .survival-fill { background-color: var(--a11y-neutral); }
+.survival-bar--breath[data-grade='warn'] .survival-fill { background-color: var(--a11y-warn); }
+.survival-bar--breath[data-grade='bad'] .survival-fill { background-color: var(--a11y-bad); }
+
 .survival-bar--wet[data-grade='dry'] .survival-fill { background-color: var(--a11y-wet-low); }
 .survival-bar--wet[data-grade='damp'] .survival-fill { background-color: var(--a11y-wet-mid); }
 .survival-bar--wet[data-grade='soaked'] .survival-fill { background-color: var(--a11y-wet-high); }
@@ -365,3 +369,29 @@
 .hazard-banner[data-phase='telegraph'] { color: var(--a11y-telegraph-warn); }
 .hazard-banner[data-phase='active'] { color: var(--a11y-telegraph-active); }
 .hazard-banner-glyph { font-size: 1.2em; }
+
+/* The raft's mode line (#624 C): the hazard banner's look, below where the banner sits. */
+.raft-mode-hud {
+  position: fixed;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+.raft-mode-hud .raft-mode-hud__line {
+  position: static;
+  transform: none;
+}
+.raft-mode-hud__meters {
+  display: flex;
+  gap: 1rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.375rem;
+  background: rgba(0, 0, 0, 0.55);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

@@ -47,6 +47,7 @@ const REACH = {
   lengths: Float32Array.of(100, 100),
   slopes: Float32Array.of(0.01, 0.01),
   widths: Float32Array.of(20, 20),
+  tides: [null, null],
 } as never;
 const FORECAST = { temperature: 8, snowpackIndex: 0.65, damReleaseSchedule: [] };
 const STEP: SimStepPayload = { dt: 1 / 60, g: 9.80665, H: 1, originX: 0, originZ: 0, events: [] };

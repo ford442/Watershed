@@ -256,6 +256,16 @@ ctx.addEventListener('message', (event: MessageEvent<RapierWorkerCommand>) => {
         raftBody.applyImpulse(vec3(command.impulse), command.wake ?? true);
         respond({ id: command.id, type: 'ACK', latencyMs: telemetryNowMs() - receivedAt });
         return;
+      case 'SET_POSE': {
+        if (!raftBody) throw new Error('Rapier worker has not been initialized');
+        const [qx, qy, qz, qw] = command.rotation;
+        raftBody.setTranslation(vec3(command.position), true);
+        raftBody.setRotation({ x: qx, y: qy, z: qz, w: qw }, true);
+        raftBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        raftBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        respond({ id: command.id, type: 'STATE', state: serializeState(), latencyMs: telemetryNowMs() - receivedAt });
+        return;
+      }
       case 'GET_STATE':
         if (!raftBody) throw new Error('Rapier worker has not been initialized');
         respond({ id: command.id, type: 'STATE', state: serializeState(), latencyMs: telemetryNowMs() - receivedAt });

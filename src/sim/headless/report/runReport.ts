@@ -112,6 +112,16 @@ export interface ReportHazard {
   hits: number;
 }
 
+export interface ReportVehicleModes {
+  capsizes: number;
+  cues: number;
+  /** Roll capsizes with no capsize cue raised since the player was last aboard: always 0 (the fairness rule). */
+  uncued: number;
+  reboards: number;
+  portages: number;
+  swimSec: number;
+}
+
 export interface RunReport {
   schema: number;
   map: MapRegistryId;
@@ -149,6 +159,11 @@ export interface RunReport {
     survived: number;
     list: ReportHazard[];
   };
+  /**
+   * The raft's vehicle modes (#624 C): capsizes, capsize cues raised, climbs back aboard, portages
+   * taken, seconds in the water. All 0 on a runner run.
+   */
+  vehicleModes: ReportVehicleModes;
   /** Sim frames stepped. */
   steps: number;
   /** Wall time of the run (build included), ms — the one field that is not a function of the spec. */
@@ -233,6 +248,10 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
     }
     return h;
   };
+  const modes: ReportVehicleModes = { capsizes: 0, cues: 0, uncued: 0, reboards: 0, portages: 0, swimSec: 0 };
+  /** A capsize cue went up since the player was last put aboard. */
+  let cued = false;
+  let swimFrames = 0;
   let finishFrame: number | null = null;
   /** Run frame of the last first entry into a segment. */
   let progressFrame = 0;
@@ -253,6 +272,22 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
     run.ctx.events.on('hazard-hit', ({ hazardId, kind, segmentIndex }) => {
       hazardOf(hazardId, kind, segmentIndex).hits += 1;
     }),
+    run.ctx.events.on('raft-capsize-cue', () => {
+      modes.cues += 1;
+      cued = true;
+    }),
+    run.ctx.events.on('vehicle-mode', ({ to, cause }) => {
+      if (to === 'capsizing') {
+        modes.capsizes += 1;
+        // A hazard's capsize is cued by its telegraph, not the roll cue.
+        if (cause === 'roll' && !cued) modes.uncued += 1;
+        cued = false;
+      } else if (to === 'portage') modes.portages += 1;
+      else if (to === 'raft') {
+        if (cause === 'climbed') modes.reboards += 1;
+        cued = false;
+      }
+    }),
     store.subscribe((state, prev) => {
       if (finishFrame === null && state.isJourneyComplete && !prev.isJourneyComplete) finishFrame = run.clock.frame;
     }),
@@ -262,6 +297,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
   let flowSum = 0;
   let flowMax = 0;
   const sample = (r: HeadlessRun, frames: number) => {
+    if (r.swimmer?.swimmer()) swimFrames += frames;
     const flow = r.water.lastFlow;
     if (!flow?.wet) return;
     wetFrames += frames;
@@ -338,6 +374,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
       survived: list.filter((h) => h.activated && h.hits === 0).length,
       list,
     },
+    vehicleModes: { ...modes, swimSec: sec(swimFrames) },
     steps: run.clock.frame,
     wallMs: 0,
     simPerWall: 0,

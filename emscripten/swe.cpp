@@ -25,8 +25,9 @@
  *   Boundaries are transmissive (ghost = interior), so a wave reaching the edge
  *   leaves rather than reflecting off an invisible wall four metres from the
  *   raft. stepShallowWaterInflow (ABI 10) swaps the upstream (high-row) ghost
- *   for a characteristic inflow carrying the routed stage from routing.cpp;
- *   the other three edges stay transmissive. That only sheds waves from a FIXED grid: the grid is a player-centred
+ *   for a characteristic inflow carrying the routed stage from routing.cpp,
+ *   and stepShallowWaterTidal (ABI 19) also holds the downstream (row 0)
+ *   edge at a tide stage; the lateral edges stay transmissive. That only sheds waves from a FIXED grid: the grid is a player-centred
  *   window that moves, and this solver knows nothing about its origin. The
  *   window is kept world-stable by scrollShallowWater (below), which the caller
  *   runs on every whole-cell origin move before the bed refresh and the step.
@@ -312,6 +313,8 @@ struct Scratch {
     std::vector<float> zeroBed;
     /** Upstream-edge ghosts, SoA, one per column (z-face axes: qz normal), and their velocities. */
     std::vector<float> ghostD, ghostQz, ghostQx, ghostVz, ghostVx;
+    /** Downstream-edge (tide) ghosts, the same layout (ABI 19). */
+    std::vector<float> tideD, tideQz, tideQx, tideVz, tideVx;
 
     /**
      * Grow to hold a w x h grid. Grow-only, so a session that steps two grids
@@ -332,7 +335,7 @@ struct Scratch {
             xFaces.resize(w + 1);
             zFacesA.resize(w);
             zFacesB.resize(w);
-            for (auto* v : {&ghostD, &ghostQz, &ghostQx, &ghostVz, &ghostVx}) {
+            for (auto* v : {&ghostD, &ghostQz, &ghostQx, &ghostVz, &ghostVx, &tideD, &tideQz, &tideQx, &tideVz, &tideVx}) {
                 v->assign(static_cast<std::size_t>(w), 0.f);
             }
         }
@@ -404,6 +407,47 @@ GhostCell upstreamGhost(float dI, float hI, float qzI, float qxI, float edgeEta,
     }
     if (dG <= SWE_DRY_DEPTH) return GhostCell{};
     return GhostCell{dG, -dG * vG, dG * utI};
+}
+
+/**
+ * Downstream-edge ghost for the face below row 0 (zf == 0): a level boundary
+ * at the tide stage `downEta` (ABI 19, stepShallowWaterTidal).
+ *
+ * Downstream is −Z, so row 0 is where the river leaves the window — into the
+ * estuary, whose level the tide sets. Outside, the water stands at stage
+ * `downEta`; the ghost takes that depth and the invariant that LEAVES the
+ * window (it travels −Z), so the river's own outflow still runs out while the
+ * sea level pushes back. With w the z-velocity (+Z positive):
+ *
+ *   R− = w_in − 2 c_in                 leaves through the edge, from the interior
+ *   d  = (H − b) + downEta             held by the sea
+ *   ghost:  c = √(g d),  w = R− + 2c  =  w_in + 2 (c − c_in)
+ *
+ * A high tide is a deeper ghost: the face's pressure pushes +Z, the outflow
+ * slows and, if the tide outruns the river, the estuary floods back up the
+ * window. A low tide drains it faster. Supercritical outflow (both invariants
+ * leaving, w_in + c_in < 0) takes the interior (transmissive), as does a dry
+ * column the stage does not reach.
+ *
+ * As upstreamGhost, everything is relative to the interior column: downEta
+ * == 0 over a still interior is that interior exactly (c == c_in, so
+ * w == w_in), and the step is bit-identical to stepShallowWaterInflow.
+ */
+GhostCell downstreamGhost(float dI, float hI, float qzI, float qxI, float downEta, float g) {
+    const bool wetI = dI > SWE_DRY_DEPTH;
+    const float dStill = std::max(0.f, dI - hI);
+    const float dExt = std::max(0.f, dStill + downEta);
+    if (!wetI && dExt <= SWE_DRY_DEPTH) return GhostCell{dI, qzI, qxI};  // dry column: transmissive
+
+    const float cI = std::sqrt(g * std::max(dI, 0.f));
+    const float wI = wetI ? qzI / dI : 0.f;
+    const float utI = wetI ? qxI / dI : 0.f;
+    if (wI + cI < 0.f) return GhostCell{dI, qzI, qxI};  // supercritical outflow
+    if (dExt <= SWE_DRY_DEPTH) return GhostCell{};      // the tide is below the bed: a free outfall
+
+    const float cG = std::sqrt(g * dExt);
+    const float wG = wI + 2.f * (cG - cI);
+    return GhostCell{dExt, dExt * wG, dExt * utI};
 }
 
 /** Wave speed a ghost contributes to the CFL max: |v| + √(g d). */
@@ -480,17 +524,19 @@ void xFaceRow(std::span<const float> d, std::span<const float> qx, std::span<con
 
 /**
  * z-faces of face row `zf` into `out` (width faces): the faces below cell row
- * zf. Rows 0 and height clamp to the edge rows, and the upstream face row
- * (zf == height) takes the inflow ghost when `edgeInflow`. Normal is z here,
- * so qz / vz are normal and qx / vx transverse.
+ * zf. Rows 0 and height clamp to the edge rows, the upstream face row
+ * (zf == height) takes the inflow ghost when `edgeInflow`, and the downstream
+ * one (zf == 0) the tide ghost when `edgeTide`. Normal is z here, so qz / vz
+ * are normal and qx / vx transverse.
  */
 void zFaceRow(const Scratch& s, std::span<const float> d, std::span<const float> vx, std::span<const float> vz,
-              std::span<const float> b, std::size_t width, std::size_t height, bool edgeInflow, std::size_t zf,
-              const FluxConsts& k, float g, const FaceRow& out) {
+              std::span<const float> b, std::size_t width, std::size_t height, bool edgeInflow, bool edgeTide,
+              std::size_t zf, const FluxConsts& k, float g, const FaceRow& out) {
     using Row = std::span<const float>;
     const std::size_t rowL = ((zf == 0) ? 0 : zf - 1) * width;
     const std::size_t rowR = ((zf == height) ? height - 1 : zf) * width;
     const bool ghostR = edgeInflow && zf == height;
+    const bool ghostL = edgeTide && zf == 0;
     // Every view is exactly one row (#575): the scratch vectors are grow-only,
     // so a bare subspan(row) ran on to the end of a larger grid's capacity.
     const std::size_t cells = width * height;
@@ -503,11 +549,11 @@ void zFaceRow(const Scratch& s, std::span<const float> d, std::span<const float>
     const Row unR = ghostR ? ghost(s.ghostVz) : vz.subspan(rowR, width);
     const Row utR = ghostR ? ghost(s.ghostVx) : vx.subspan(rowR, width);
     const Row bR = b.subspan(rowR, width);
-    const Row dL = d.subspan(rowL, width);
-    const Row qnL = qz.subspan(rowL, width);
-    const Row qtL = qx.subspan(rowL, width);
-    const Row unL = vz.subspan(rowL, width);
-    const Row utL = vx.subspan(rowL, width);
+    const Row dL = ghostL ? ghost(s.tideD) : d.subspan(rowL, width);
+    const Row qnL = ghostL ? ghost(s.tideQz) : qz.subspan(rowL, width);
+    const Row qtL = ghostL ? ghost(s.tideQx) : qx.subspan(rowL, width);
+    const Row unL = ghostL ? ghost(s.tideVz) : vz.subspan(rowL, width);
+    const Row utL = ghostL ? ghost(s.tideVx) : vx.subspan(rowL, width);
     const Row bL = b.subspan(rowL, width);
     const auto group = [&](std::size_t x) {
         storeFace4(
@@ -561,7 +607,7 @@ inline void noteDryCut(float depth) { g_dryCutDepth += static_cast<double>(depth
  */
 float stepOnce(Scratch& s, std::span<float> h, std::span<float> u, std::span<float> w, std::span<const float> b,
                std::size_t width, std::size_t height, float dt, float g, float dx, float H, bool edgeInflow,
-               float edgeEta) {
+               float edgeEta, bool edgeTide, float downEta) {
     const std::size_t N = width * height;
 
     // Exactly N cells (#575), not the grow-only capacity: after a larger grid
@@ -644,6 +690,26 @@ float stepOnce(Scratch& s, std::span<float> h, std::span<float> u, std::span<flo
             maxWaveSpeed = std::max(maxWaveSpeed, ghostWaveSpeed(c, g));
         }
     }
+    // Downstream-edge (tide) ghosts, from the lifted bottom row, likewise
+    // before the clamp (ABI 19).
+    if (edgeTide) {
+        const auto row = [width](std::vector<float>& v) { return std::span<float>(v).first(width); };
+        const std::span<float> tideD = row(s.tideD);
+        const std::span<float> tideQz = row(s.tideQz);
+        const std::span<float> tideQx = row(s.tideQx);
+        const std::span<float> tideVz = row(s.tideVz);
+        const std::span<float> tideVx = row(s.tideVx);
+        for (std::size_t x = 0; x < width; ++x) {
+            const GhostCell c = downstreamGhost(d[x], h[x], qz[x], qx[x], downEta, g);
+            tideD[x] = c.d;
+            tideQz[x] = c.qz;
+            tideQx[x] = c.qx;
+            const bool wet = c.d > SWE_DRY_DEPTH;
+            tideVz[x] = wet ? c.qz / c.d : 0.f;
+            tideVx[x] = wet ? c.qx / c.d : 0.f;
+            maxWaveSpeed = std::max(maxWaveSpeed, ghostWaveSpeed(c, g));
+        }
+    }
 
     // Everything is dry — nothing to advance, but still write back the clamp.
     if (maxWaveSpeed <= 0.f) {
@@ -669,7 +735,7 @@ float stepOnce(Scratch& s, std::span<float> h, std::span<float> u, std::span<flo
     FaceRow xFaces = s.xFaces.row(width + 1);
     FaceRow zBelow = s.zFacesA.row(width);
     FaceRow zAbove = s.zFacesB.row(width);
-    zFaceRow(s, d, vx, vz, b, width, height, edgeInflow, 0, k, g, zBelow);
+    zFaceRow(s, d, vx, vz, b, width, height, edgeInflow, edgeTide, 0, k, g, zBelow);
 
     // exp(−k·dt) (#533): always in (0, 1], and N sub-steps damp like one step
     // of their sum. The linear 1 − k·dt went negative past dt = 1/k.
@@ -679,7 +745,7 @@ float stepOnce(Scratch& s, std::span<float> h, std::span<float> u, std::span<flo
     for (std::size_t z = 0; z < height; ++z) {
         const std::size_t row = z * width;
         xFaceRow(d, qx, qz, vx, vz, b, width, row, k, g, xFaces);
-        zFaceRow(s, d, vx, vz, b, width, height, edgeInflow, z + 1, k, g, zAbove);
+        zFaceRow(s, d, vx, vz, b, width, height, edgeInflow, edgeTide, z + 1, k, g, zAbove);
 
         // Gather F[left] − F[right] in the operation order of the face-by-face
         // accumulation this replaced (x-face in, x-face out, z-face in, z-face
@@ -762,7 +828,8 @@ float stepOnce(Scratch& s, std::span<float> h, std::span<float> u, std::span<flo
 /**
  * Shared step. `edgeInflow` false keeps every boundary transmissive (the
  * stepShallowWater contract); true replaces the upstream (high-row) ghost with
- * upstreamGhost(edgeEta) — lateral and downstream edges stay transmissive.
+ * upstreamGhost(edgeEta). `edgeTide` (ABI 19) replaces the downstream (row 0)
+ * ghost with downstreamGhost(downEta); lateral edges stay transmissive.
  *
  * Sub-cycles (#533): up to kMaxSubsteps CFL steps, each re-lifted from the
  * state the previous one wrote back, until `dt` is integrated. Returns the
@@ -771,7 +838,8 @@ float stepOnce(Scratch& s, std::span<float> h, std::span<float> u, std::span<flo
  * nothing, so the caller's clocks ran ahead of the field.
  */
 float stepShallowWaterImpl(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintptr_t bPtr, int width, int height,
-                           float dt, float g, float dx, float H, bool edgeInflow, float edgeEta) {
+                           float dt, float g, float dx, float H, bool edgeInflow, float edgeEta, bool edgeTide,
+                           float downEta) {
     if (width <= 0 || height <= 0) return 0.f;
     if (width > SWE_MAX_GRID_EXTENT || height > SWE_MAX_GRID_EXTENT) return 0.f;
     if (hPtr == 0 || uPtr == 0 || wPtr == 0) return 0.f;
@@ -799,7 +867,7 @@ float stepShallowWaterImpl(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintp
     // last one takes all of it and leaves 0 — the call then returns dt itself.
     float remaining = dt;
     for (int iter = 0; iter < kMaxSubsteps && remaining > 0.f; ++iter) {
-        remaining -= stepOnce(s, h, u, w, b, cols, rows, remaining, g, dx, H, edgeInflow, edgeEta);
+        remaining -= stepOnce(s, h, u, w, b, cols, rows, remaining, g, dx, H, edgeInflow, edgeEta, edgeTide, downEta);
     }
     return remaining > 0.f ? dt - remaining : dt;
 }
@@ -808,13 +876,23 @@ float stepShallowWaterImpl(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintp
 
 float stepShallowWater(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintptr_t bPtr, int width, int height, float dt,
                        float g, float dx, float H) {
-    return stepShallowWaterImpl(hPtr, uPtr, wPtr, bPtr, width, height, dt, g, dx, H, false, 0.f);
+    return stepShallowWaterImpl(hPtr, uPtr, wPtr, bPtr, width, height, dt, g, dx, H, false, 0.f, false, 0.f);
 }
 
 float stepShallowWaterInflow(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintptr_t bPtr, int width, int height,
                              float dt, float g, float dx, float H, float edgeEta) {
     const float eta = std::isfinite(edgeEta) ? edgeEta : 0.f;
-    return stepShallowWaterImpl(hPtr, uPtr, wPtr, bPtr, width, height, dt, g, dx, H, true, eta);
+    return stepShallowWaterImpl(hPtr, uPtr, wPtr, bPtr, width, height, dt, g, dx, H, true, eta, false, 0.f);
+}
+
+float stepShallowWaterTidal(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintptr_t bPtr, int width, int height,
+                            float dt, float g, float dx, float H, float edgeEta, float downEta) {
+    const float eta = std::isfinite(edgeEta) ? edgeEta : 0.f;
+    // A stage past the clamp is a dam, not a tide; NaN / inf is no tide at all. (A bad H is
+    // refused by the shared step; it must not reach std::clamp as an inverted range first.)
+    const bool goodH = H > 0.f && std::isfinite(H);
+    const float tide = std::isfinite(downEta) && goodH ? std::clamp(downEta, -0.9f * H, 2.f * H) : 0.f;
+    return stepShallowWaterImpl(hPtr, uPtr, wPtr, bPtr, width, height, dt, g, dx, H, true, eta, true, tide);
 }
 
 // Kernel tuning — twin of HYDRO_* in src/systems/water/hydroEvents.ts (#397).

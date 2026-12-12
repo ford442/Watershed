@@ -34,6 +34,9 @@ import { useAssetInstance } from '../assets/useAssetInstance';
 import { requestAsset } from '../assets/AssetRegistry';
 import { buildRaftHullPrimitive, RAFT_HULL_COLLIDERS } from './RaftVehicle/raftHull';
 import { RaftPaddles, useRaftHullDryColor } from './RaftVehicle/RaftCosmetics';
+import { RAFT_COLLISION_GROUPS } from './swimmer/swimmerBody';
+import { SwimmerFigure } from './swimmer/SwimmerFigure';
+import type { QuatLike, Vec3Like } from '../physics/rapierTypes';
 
 /** Mirror the worker's post-step raft state onto the main-thread body. */
 function syncBodyFromWorkerState(body: RapierBody | null, workerState: WorkerRaftState | null) {
@@ -46,6 +49,17 @@ function syncBodyFromWorkerState(body: RapierBody | null, workerState: WorkerRaf
   body.setRotation({ x: rx, y: ry, z: rz, w: rw }, true);
   body.setLinvel({ x: vx, y: vy, z: vz }, true);
   body.setAngvel({ x: avx, y: avy, z: avz }, true);
+}
+
+/** Put the worker's raft at a pose (#624 A); the body mirrors the answer. */
+function setRaftWorkerPose(refs: RaftWorkerStepRefs, pos: Vec3Like, rot: QuatLike): void {
+  const proxy = refs.workerProxyRef.current;
+  if (!proxy || !refs.workerReadyRef.current) return;
+  proxy.setPose([pos.x, pos.y, pos.z], [rot.x, rot.y, rot.z, rot.w]).then((state) => {
+    syncBodyFromWorkerState(refs.bodyRef.current, state);
+  }).catch((error) => {
+    if (refs.workerProxyRef.current === proxy) console.warn('[RaftVehicle] Rapier worker pose failed', error);
+  });
 }
 
 /** The refs the worker step reads (one raft's; the component builds it per render). */
@@ -249,6 +263,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
     return {
       ownsBody: () => workerProxyRef.current !== null && workerReadyRef.current,
       step: (body, delta, impulses) => stepRaftWorker(refs, body, delta, impulses),
+      setPose: (pos, rot) => setRaftWorkerPose(refs, pos, rot),
     };
   }, [useWorkerPhysics, getR3fState]);
 
@@ -260,7 +275,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
     // session still restarts only on a worker decision change.
   }), [useWorkerPhysics, tippingState]);
 
-  useRaftControls({
+  const swimmer = useRaftControls({
     bodyRef,
     camera,
     mount,
@@ -291,6 +306,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
             position={[...c.position]}
             friction={RAFT.HULL_FRICTION}
             frictionCombineRule={CoefficientCombineRule.Min}
+            collisionGroups={RAFT_COLLISION_GROUPS}
           />
         ))}
         <primitive object={hull.object} />
@@ -311,6 +327,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
       <ParticlePoolMesh pool={foamParticles} opacity={0.85} />
       <ParticlePoolMesh pool={shedParticles} opacity={0.6} />
       <ParticlePoolMesh pool={collisionParticles} />
+      <SwimmerFigure system={swimmer} />
     </group>
   );
 });

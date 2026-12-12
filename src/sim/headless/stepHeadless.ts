@@ -147,7 +147,7 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
 
       // 0: the vehicle's camera follow: the runner's once its step reached the camera stage; the
       // raft's every frame (useRaftControls' useFrame).
-      if (run.raftCamera) syncRaftCamera(run.camera, body, run.raftCamera, getComfort());
+      if (run.raftCamera) syncRaftCamera(run.camera, run.swimmer?.swimmer() ?? body, run.raftCamera, getComfort());
       else if (run.runnerState.stepScratch.followCamera) syncRunnerCamera(run.camera, body, run.runnerState);
 
       // 0: the water — field and forces, then the splash disturbances the next frame's field takes.

@@ -56,7 +56,8 @@ export type SettingsAction =
   | 'jump'
   | 'sprint'
   | 'brake'
-  | 'dodge';
+  | 'dodge'
+  | 'stroke';
 
 export const SETTINGS_ACTIONS: SettingsAction[] = [
   'forward',
@@ -67,6 +68,7 @@ export const SETTINGS_ACTIONS: SettingsAction[] = [
   'sprint',
   'brake',
   'dodge',
+  'stroke',
 ];
 
 /** Each action's name as a catalog key (#566); the Options panel translates it. */
@@ -79,6 +81,7 @@ export const ACTION_LABELS = {
   sprint: 'settings.action.sprint',
   brake: 'settings.action.brake',
   dodge: 'settings.action.dodge',
+  stroke: 'settings.action.stroke',
 } as const satisfies Record<SettingsAction, MessageKey>;
 
 export type Bindings = Record<SettingsAction, Binding>;
@@ -96,6 +99,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   sprint: { kind: 'key', code: 'ShiftLeft' },
   brake: { kind: 'key', code: 'ControlLeft' },
   dodge: { kind: 'key', code: 'AltLeft' },
+  // A swim stroke (#624 A). The raft paddles (Q / E) stroke too.
+  stroke: { kind: 'key', code: 'KeyV' },
 };
 
 /**
@@ -113,6 +118,8 @@ export const DEFAULT_PAD_BINDINGS: Bindings = {
   sprint: { kind: 'gamepad-button', code: 'Button5' },
   brake: { kind: 'gamepad-button', code: 'Button4' },
   dodge: { kind: 'gamepad-button', code: 'Button2' },
+  // B strokes (#624 A); the triggers (the raft paddles) stroke too.
+  stroke: { kind: 'gamepad-button', code: 'Button1' },
 };
 
 /** Standard-mapping buttons the game owns; never capturable as a rebind. */

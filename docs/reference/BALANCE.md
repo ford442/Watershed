@@ -36,7 +36,9 @@ prints every option.
 | `--workers <n>` / `--max-frames <n>` | pool size (default all cores) / per-run cap (default 60 000) |
 
 `--set` writes a numeric field of `PHYSICS`, `MOVEMENT`, `RAFT`, `GENERATION`, `FLOATING_OBJECT`
-(`constants/game.ts`), `VEHICLE_TUNING` or `WATER_PHYSICS` (`report/tunables.ts`). The tables are
+(`constants/game.ts`), `VEHICLE_TUNING`, `WATER_PHYSICS`, `vehicleMode` (the raft's capsize and
+reboard, `vehicles/vehicleMode.ts`), `SWIM` (`vehicles/swimmer/swimmerPhysics.ts`) or `tide`
+(`tide.amplitude`, a scale on every authored tide: 0 turns the tide off) (`report/tunables.ts`). The tables are
 plain objects at run time, so an override reaches every module that reads the field when it uses
 it; a module that copied a value into its own module constant at import does not see it.
 
@@ -57,6 +59,7 @@ until the map ends, the pilot has died five times (`gave-up`), no new segment ha
 | `furthestSegment`, `finishSegment` | How far it got; the `journeyComplete` segment that ended it |
 | `inWaterSec`, `flowMeanMs`, `flowMaxMs` | Time with the hull in water; the current met there |
 | `hazards` | Per hazard: telegraphed, activated, hits; `survived` = activated and never hit |
+| `vehicleModes` | Raft runs (#624): `capsizes`, `cues` (capsize warnings raised), `uncued` (roll capsizes with no warning first), `reboards`, `portages`, `swimSec`; the campaign table's capsizes / portages columns |
 | `steps`, `wallMs`, `simPerWall` | Sim frames; wall time (the only field that is not a function of the spec) |
 
 ## Pilots
@@ -88,7 +91,15 @@ the hull's `heading` and `yawRate` (a player watches the raft turn); the command
 | `cautious` | Aims down the centreline, A / D toward the aim point, a stroke every 70 frames while slower than 2 m/s (the current at the hull counts), a one-sided stroke when the nose is 0.5 rad off. Brakes (S) short of a telegraphing hazard. |
 | `centreline` | The same at 4 m/s, without the hazard hold |
 | `racer` | Strokes on every 70-frame beat up to 6 m/s (more than a stroke every 70 frames can hold: about 4 m/s), ignores hazards. 70 is the fastest rhythm stamina sustains: at 45 frames it ran dry within 8 s and could not turn off a bank |
-| `novice` | `cautious` with a reaction delay, one stroke in five missed, a 1.2 m dead band, and a wrong-way steer now and then; seeded |
+| `novice` | `cautious` with a reaction delay, one stroke in five missed, a 1.2 m dead band, and a wrong-way steer now and then; seeded. It does not know the river: it never takes a portage |
+
+Every raft pilot takes a portage the HUD offers when `takePortage` is set (the cautious pilot's
+default: it carries the raft past the delta's segment 11, Washout Fork; the racer and novice run the water).
+After a capsize (#624) every pilot does what a player has to: `swimToRaft` swims at the hull, the stick
+toward it and the stroke held, and holds Jump to climb aboard once the HUD says it is in reach.
+Progress toward the aim is measured along the aim, the current at the hull included by the same
+measure (it used to be the hull's speed, so a racer caught in an upstream eddy in segment 14 felt fast
+enough and sat there for 90 s).
 
 A spec can turn the player's assists on for one run (`assists: { nonLethal: true }`; the report's
 `assistBits` says what the run carried). Baselines run unassisted and store no `assists`;
@@ -137,6 +148,7 @@ fails on any line it returns (`balance-rules.md` in `--out`, and the job summary
 | The allow-list only shrinks: at most `CAUTIOUS_UNFINISHED_CEILING` entries (now **0**: the list is empty), and an entry that names no such baseline, no cautious one, or one that finishes now is itself a failure | — |
 | The **racer** finishes in at most 0.9 × the cautious time (`RACER_TIME_RATIO_MAX`: at least 10 % faster) | per map, vehicle and hour |
 | The **novice** dies at least as often as the cautious pilot | per map, vehicle and hour |
+| No raft **capsize on a roll without a cue first** (`vehicleModes.uncued` is 0, #624): the HUD's capsize warning and its caption come before every avoidable capsize. A hazard's impulse is not avoidable on its own and has its telegraph | every raft baseline |
 
 A map that a cautious pilot can no longer finish goes on the list with its reason, in the PR that
 breaks it, and the ceiling goes up there in review. Lowering the ceiling is how the list shrinks.
@@ -161,14 +173,22 @@ brackets with their segments:
 | hydro | cautious | 1:55.4 | 2:19.1 | 1:54.1 |
 | hydro | racer | 1:36.3 | 1:47.1 | 1:33.5 |
 | hydro | novice | 1:55.6 | 2:20.3 | 1:56.5 |
-| delta | cautious | 3:40.1 | 3:55.7 | 3:33.5 |
-| delta | racer | 2:43.5 | 2:46.5 | 2:43.5 |
-| delta | novice | 3:47.7 | 4:07.0 | 3:44.3 |
-| delta (raft) | cautious | 10:34.7 | 10:12.0 | 9:47.8 |
-| delta (raft) | racer | 8:38.3 | 8:02.7 | 7:37.7 |
-| delta (raft) | novice | 11:47.0 | 11:08.5 | 12:39.3 |
+| delta | cautious | 3:43.2 | 3:56.4 | 3:35.8 |
+| delta | racer | 2:44.8 | 2:49.6 | 2:46.2 |
+| delta | novice | 3:49.4 | 4:07.7 | 3:47.2 |
+| delta (raft) | cautious | 9:50.3 (5 capsizes, 1 portage) | 10:12.5 (7, 1) | 9:49.0 (8, 1) |
+| delta (raft) | racer | 8:23.9 (4 capsizes) | 7:33.3 (3) | 7:44.6 (10) |
+| delta (raft) | novice | 12:17.4 (5 capsizes) | 11:53.2 (7) | 11:41.9 (5) |
 
 Every run finishes. Racer ÷ cautious time runs from 0.68 (glacial 14:00) to 0.89 (glacial 06:00).
+
+The delta's mouth follows a tide (#624 B: `tide { amplitude 0.35, periodHours 12.42, phaseHour 6 }`,
+segments 15–21 `tidal`), so the delta rows moved by a few seconds at every hour; `--set
+tide.amplitude=0` gives back the reports from before the tide, byte for byte but for `overrides`.
+Every raft capsize is swum back from: capsizes equal reboards in every raft baseline, none ends a
+run, and none came without a cue (`uncued` 0). Before #624 the raft's tip was a silent teleport to
+its last safe position (`raft-tip`): 5 for the cautious pilot, 24 for the racer and 7 for the novice
+at 18:00.
 
 The dam over the day (`--map hydro --pilot cautious,racer --sweep hour=0..23`): 1:53–1:56 for the
 cautious pilot at every hour but 13–15, where the release telegraphs and it holds for the surge

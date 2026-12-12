@@ -33,6 +33,7 @@ import { WATER_LEVEL } from '../../constants/game';
 import { getVehicleWaterLevel } from '../water/vehicleWaterDatum';
 import { gameEvents } from '../events/GameEvents';
 import { InputButton } from '../../input/InputFrame';
+import { isVehicleAboard } from './vehicleAboard';
 import type { RapierBody, RapierNamespace, RapierRay, RapierRayHit, RapierWorldQueries } from '../../physics/rapierTypes';
 
 export const VEHICLE_TUNER_SIM_ORDER = 96;
@@ -124,6 +125,9 @@ export function createVehicleTunerSimSystem(binding: VehicleTunerBinding): SimSy
       const pressed = jump && !state.jumpHeld;
       state.jumpHeld = jump;
       if (!body) return;
+      // A capsized, empty or carried raft (#624 A) is not shaped: no boost, drift or wall ride
+      // from a swimmer's stick or a climb's Jump (vehicleAboard.ts).
+      if (!isVehicleAboard(ctx.run)) return;
 
       // 4 (trigger). The boost: a jump press off cooldown.
       if (pressed && ctx.time - state.lastBoostTime > VEHICLE_TUNING.boostCooldown) {

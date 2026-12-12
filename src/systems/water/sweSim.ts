@@ -52,6 +52,23 @@ export interface SweStepInput {
    * leaves still water still. See swe.h `stepShallowWaterInflow`.
    */
   edgeEta?: Metres;
+  /**
+   * Tide stage at the downstream (−Z, row 0) edge (ABI 19, #624 B): the mouth's
+   * level as a free-surface perturbation (m), `routingDownstreamStage` on a
+   * segment flagged `tidal`. Only read with `edgeEta`: both set steps
+   * stepShallowWaterTidal, `downEta` undefined keeps the downstream edge
+   * transmissive (stepShallowWaterInflow, bit for bit). See swe.h.
+   */
+  downEta?: Metres;
+}
+
+/**
+ * The tide stage as stepShallowWaterTidal reads it: non-finite → 0, clamped to
+ * [−0.9 H, 2 H]. The WGSL twin applies it host-side; the C++ clamps its own.
+ */
+export function tideStageClamp(downEta: number, H: number): number {
+  if (!Number.isFinite(downEta) || !(H > 0) || !Number.isFinite(H)) return 0;
+  return Math.min(2 * H, Math.max(-0.9 * H, downEta));
 }
 
 export interface SweSim {
@@ -169,13 +186,15 @@ export function createWasmSweSim(
       );
       fieldVersion += 1;
     },
-    step({ dt, g, H, originX, originZ, events, edgeEta }) {
+    step({ dt, g, H, originX, originZ, events, edgeEta, downEta }) {
       // A NaN dt slips past `dt <= 0` checks and writes NaN into every cell
       // for good. swe.cpp rejects it too; this keeps it off the boundary.
       // Only the solver step is skipped: events carry their own dt.
       const solve = Number.isFinite(dt) && dt > 0;
       let integrated = 0;
-      if (solve && edgeEta !== undefined) {
+      if (solve && edgeEta !== undefined && downEta !== undefined) {
+        integrated = wasm.stepShallowWaterTidal(grid.hPtr, grid.uPtr, grid.wPtr, grid.bPtr, width, height, dt, g, dx, H, edgeEta, downEta);
+      } else if (solve && edgeEta !== undefined) {
         integrated = wasm.stepShallowWaterInflow(grid.hPtr, grid.uPtr, grid.wPtr, grid.bPtr, width, height, dt, g, dx, H, edgeEta);
       } else if (solve) {
         integrated = wasm.stepShallowWater(grid.hPtr, grid.uPtr, grid.wPtr, grid.bPtr, width, height, dt, g, dx, H);

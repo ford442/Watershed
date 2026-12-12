@@ -14,6 +14,7 @@
  */
 import type { SurfaceMaterial } from '../vehicle/VehicleSystem';
 import type { HazardKind, HazardPhase } from '../hazards/hazardTypes';
+import type { VehicleMode } from '../vehicle/vehicleModeTypes';
 import type { AirTier, LaunchLabelKey } from '../score/scoreLaunch';
 import { defineRunState } from '../../sim/core/runScope';
 
@@ -117,6 +118,15 @@ export interface HazardHitDetail {
   chill: number;
 }
 
+/** A vehicle-mode transition (#624 A): capsized, in the water, climbing, back aboard, on a portage. */
+export interface VehicleModeDetail {
+  from: VehicleMode;
+  to: VehicleMode;
+  /** Why (vehicleMode.ts `VehicleModeCause`): roll, hazard, flipped, climb, climbed, let-go, portage, carried. */
+  cause: string;
+  segmentIndex: number;
+}
+
 export interface ShelfLaunchDetail {
   bodyHandle: number;
   launchPos: Vec3Like;
@@ -213,6 +223,12 @@ export interface GameEventMap {
   'raft-paddle': { side: 'left' | 'right' };
   'raft-splash': { intensity: number };
   'raft-tip': void;
+  /** The hull is going over (#624 A): the capsize cue — glyph, word, caption and sound. */
+  'raft-capsize-cue': { segmentIndex: number };
+  /** The player changed vehicle mode (#624 A; vehicles/vehicleMode.ts). */
+  'vehicle-mode': VehicleModeDetail;
+  /** An authored portage is on offer ahead (#624 A): accept with Jump; `seconds` is its known cost. */
+  'portage-offer': { segmentIndex: number; seconds: number };
 }
 
 export type GameEventName = keyof GameEventMap;

@@ -22,7 +22,7 @@ describe('segment form fields from the schema', () => {
     for (const name of Object.keys(segmentSchema.properties ?? {})) {
       expect(covered.has(name) || name in SKIPPED_FIELDS, name).toBe(true);
     }
-    expect(groups.map((g) => g.id)).toEqual(['', 'gameplay', 'vortex', 'decorations', 'physics', 'safeZone', 'effects']);
+    expect(groups.map((g) => g.id)).toEqual(['', 'portage', 'gameplay', 'vortex', 'decorations', 'physics', 'safeZone', 'effects']);
   });
 
   it('reads ranges, defaults, enums and required-ness off the schema', () => {
@@ -47,10 +47,13 @@ describe('segment form fields from the schema', () => {
   it('seeds a group that requires children with values the validator accepts', () => {
     const vortex = groups.find((g) => g.id === 'vortex');
     const safeZone = groups.find((g) => g.id === 'safeZone');
+    const portage = groups.find((g) => g.id === 'portage');
     expect(seedGroup(vortex!)).toEqual(GROUP_SEEDS['vortex']);
+    expect(portage?.required).toEqual(['startT', 'endT', 'seconds']);
     let level = createBlankRiver();
     level = setSegmentValue(level, 1, ['vortex'], seedGroup(vortex!));
     level = setSegmentValue(level, 1, ['safeZone'], seedGroup(safeZone!));
+    level = setSegmentValue(level, 2, ['portage'], seedGroup(portage!));
     expect(validate(level)).toBe(true);
   });
 });
