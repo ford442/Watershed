@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { FlowForecastSample } from '../../components/FlowForecast';
 import { PLAYER_SPAWN } from '../../constants/game';
 import { useBiomeSetters } from '../../systems/biome/BiomeSystem';
-import { normalizeBiomeId } from '../../configs/biomes';
+import { normalizeBiomeId, type BiomeId } from '../../configs/biomes';
+import { getLiveChunkManager } from '../../systems/map/ChunkManager';
 import { commitJourneyScore, resetScoreSystemState } from '../../systems/score/ScoreSystem';
 import { isScriptedInputMode } from '../../input/scriptedRun';
 import { flushErosion, setErosionStore } from '../../systems/water/erosionField';
@@ -45,6 +46,20 @@ interface UseExperienceWorldOptions {
   onMapChange?: (mapId: MapRegistryId) => void;
   onReturnToMenu?: () => void;
   launchHour?: number;
+}
+
+/**
+ * The biome a run of the map starts in: the map's `initialBiome`, unless the
+ * treadmill's pool is already up, which has reported its spawn segment's biome
+ * (ChunkManager.seedSpawnBiome; the meander opens in a glacier prelude, cold
+ * from frame 1). The pool waits for the rock material, so it lands before or
+ * after the deferred start-state sync below depending on load: the sync must
+ * keep what the pool reported, or frame 0 (and every replay of the run) would
+ * depend on which came first.
+ */
+function runStartBiome(initialBiome: BiomeId): BiomeId {
+  const pool = getLiveChunkManager();
+  return pool ? normalizeBiomeId(pool.getCurrentBiome()) : initialBiome;
 }
 
 export function useExperienceWorld({
@@ -175,8 +190,9 @@ export function useExperienceWorld({
     const syncMapStartState = () => {
       setCurrentSegmentIndex(activeDefaultMap.startIndex);
       setRespawnSegmentIndex(activeDefaultMap.startIndex);
-      snapBiomeContext(activeDefaultMap.initialBiome);
-      useGameStore.setState({ currentBiome: activeDefaultMap.initialBiome });
+      const biome = runStartBiome(activeDefaultMap.initialBiome);
+      snapBiomeContext(biome);
+      useGameStore.setState({ currentBiome: biome });
     };
 
     syncMapStartState();

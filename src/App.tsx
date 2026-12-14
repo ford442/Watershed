@@ -75,7 +75,7 @@ function App({ graphicsBoot }: AppProps = {}) {
   return (
     <ErrorBoundary>
       <>
-          <SettingsSync />
+          <SettingsSync key={game.runEpoch} />
           <RendererBoot
             boot={boot}
             // The River Workshop covers the menu with its own Canvas: stop drawing the
@@ -83,6 +83,7 @@ function App({ graphicsBoot }: AppProps = {}) {
             idle={game.workshop.open && game.phase === 'menu' && boot.bootReady}
             onCreated={() => { void debug.runStage('visualization', () => undefined); }}>
             <Experience
+              key={game.runEpoch}
               debug={debug}
               physicsDebug={dev.physicsDebug}
               rendererPreference={boot.rendererPreference}

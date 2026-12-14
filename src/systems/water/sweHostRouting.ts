@@ -9,11 +9,11 @@ import type { WatershedNativeModule } from './wasmAbi';
 import type { SimWorkerProxy } from '../../sim/createSimWorkerProxy';
 import type { WorkerSweSim } from '../../sim/workerSweSim';
 import { SWE_MEAN_DEPTH } from './SWEHeightField';
-import type { SweInflow } from './sweScroll';
 import {
   createRiverRouter,
   routedEdgeInflow,
   type RiverRouter,
+  type RoutedEdges,
   type RouterRelease,
   type RouterWeather,
   type RoutingForecast,
@@ -97,7 +97,7 @@ export function playerChainIndex(reach: RoutingReach): number | null {
 }
 
 /** Routed state for the player's segment, as the (η, u, w) an entering cell takes. */
-export function routedInflow(router: RiverRouter | null): { edgeEta: number; inflow: SweInflow } | null {
+export function routedInflow(router: RiverRouter | null): RoutedEdges | null {
   if (!router) return null;
   return routedEdgeInflow(router, playerChainIndex(router.reach), SWE_MEAN_DEPTH, GRAVITY);
 }

@@ -355,7 +355,6 @@ export function deriveEditorContextOptions(
 
 export interface CanvasIdentityInput {
   rendererPreference: string;
-  materialBackend: string;
   contextOptions: RendererContextOptions;
   /** Bumped on `webglcontextrestored` to force a clean remount. */
   epoch: number;
@@ -372,16 +371,14 @@ export interface CanvasIdentityInput {
  * mode, and shadow map size are all applied live instead (RendererQualitySync,
  * SceneLighting, the R3F `dpr`/`shadows` props).
  *
- * What remains is: the renderer class (`rendererPreference`), the material
- * pipeline (`materialBackend`), the creation-only context attributes, and the
- * context-loss epoch. Antialias used to be the exception that made `low` ↔
+ * What remains is: the renderer class (`rendererPreference`), the creation-only
+ * context attributes, and the context-loss epoch. Antialias used to be the exception that made `low` ↔
  * anything remount; it is now part of the boot-negotiated envelope, so no preset
  * transition changes this key at all.
  */
 export function buildCanvasIdentityKey(input: CanvasIdentityInput): string {
   return [
     `renderer-${input.rendererPreference}`,
-    `material-${input.materialBackend}`,
     `ctx-${rendererContextCreationKey(input.contextOptions)}`,
     `epoch-${input.epoch}`,
   ].join('-');

@@ -2,9 +2,8 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BiomeDecorationProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createFireflyMaterial } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { usePooledPointLights } from '../../rendering/sceneLightPool';
@@ -18,7 +17,7 @@ const hash = (n: number): number => sinHash(n * SEED);
 
 const buildFireflyGeometry = (): THREE.BufferGeometry => new THREE.TetrahedronGeometry(0.1, 0);
 const createMaterial = (): THREE.Material =>
-  createFireflyMaterial(resolveMaterialBackend().backend, { colorBase: new THREE.Color('#ffdd55') });
+  createFireflyMaterial({ colorBase: new THREE.Color('#ffdd55') });
 
 /**
  * One pool for every segment's fireflies (#595 B.1). The shader seeds each

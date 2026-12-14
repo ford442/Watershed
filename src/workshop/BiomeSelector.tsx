@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { isPaletteOnlyBiome } from '../configs/TrackBiomes';
+import { normalizeBiomeId } from '../configs/biomes';
 
 // Biome definitions with visual properties
 interface BiomeDefinition {
@@ -116,6 +117,13 @@ const ALL_BIOMES: BiomeDefinition[] = [
  * biome's walls — offering them as distinct places would be a content lie.
  */
 const BIOMES = ALL_BIOMES.filter((biome) => !isPaletteOnlyBiome(biome.id));
+
+/** A biome's name, preview glyph and sky colour (the timeline's biome track); legacy ids resolve first. */
+export function biomeLook(id: string): { name: string; preview: string; color: string } | null {
+  const canonical = normalizeBiomeId(id);
+  const def = ALL_BIOMES.find((b) => b.id === canonical);
+  return def ? { name: def.name, preview: def.preview, color: def.skyColor } : null;
+}
 
 interface BiomeSelectorProps {
   selectedBiome: string;

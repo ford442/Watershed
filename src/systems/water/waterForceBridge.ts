@@ -114,6 +114,14 @@ export function floatingForceConfig(
   };
 }
 
+/**
+ * Force (N) → impulse per second for one body: the raft vehicle takes the force at its body / model
+ * mass ratio (`RAFT_WATER_IMPULSE_SCALE`), everything else at the shared `WATER_FORCE_IMPULSE_SCALE`.
+ */
+export function waterImpulseScale(isVehicle: boolean, vehicleType: VehicleType): number {
+  return isVehicle && vehicleType === 'raft' ? WATER_PHYSICS.RAFT_WATER_IMPULSE_SCALE : WATER_FORCE_IMPULSE_SCALE;
+}
+
 /** What a force sample is applied to when its result lands: the vehicle (by its rigid body) or a debris body. */
 export type ForceTarget = { vehicle: object } | { body: WaterForceBody };
 
@@ -129,6 +137,7 @@ function applyWorkerForces(
   vehicleBody: object | null,
   workerOwnsVehicleForces: boolean,
   vehicleFlowRef: { current: SWEFlowSample | null },
+  vehicleType: VehicleType,
 ): void {
   const landed = requests.drain();
   if (landed.length === 0) return;
@@ -137,7 +146,8 @@ function applyWorkerForces(
     for (let i = 0; i < batch.count; i += 1) {
       const target = batch.targets[i];
       let body: WaterForceBody | null = null;
-      if ('vehicle' in target) {
+      const isVehicle = 'vehicle' in target;
+      if (isVehicle) {
         if (workerOwnsVehicleForces || target.vehicle !== vehicleBody) continue;
         body = bodies[0] ?? null;
         vehicleFlowRef.current = readForceFlow(batch.results, i);
@@ -147,12 +157,13 @@ function applyWorkerForces(
       // Refused by the native batch (ABI 18): zeros, nothing to apply.
       if (!body || isForceRefused(batch.results, i)) continue;
       const force = readForceResult(batch.results, i);
+      const scale = waterImpulseScale(isVehicle, vehicleType);
       try {
         body.applyImpulse(
           {
-            x: force.forceX * batch.dt * WATER_FORCE_IMPULSE_SCALE,
-            y: force.forceY * batch.dt * WATER_FORCE_IMPULSE_SCALE,
-            z: force.forceZ * batch.dt * WATER_FORCE_IMPULSE_SCALE,
+            x: force.forceX * batch.dt * scale,
+            y: force.forceY * batch.dt * scale,
+            z: force.forceZ * batch.dt * scale,
           },
           true,
         );
@@ -291,7 +302,7 @@ export function applyWaterForces(frame: WaterForceFrame): {
   const owner = resolveWaterForceOwner({ simWorkerForces: requests !== null });
 
   if (requests) {
-    applyWorkerForces(requests, bodies, vehicleBody, workerOwnsVehicleForces, frame.vehicleFlowRef);
+    applyWorkerForces(requests, bodies, vehicleBody, workerOwnsVehicleForces, frame.vehicleFlowRef, frame.vehicleType);
     // The Rapier worker samples the sim worker itself (hull link): authored values only.
     setPhysicsWorkerTickParams({
       flowSpeed: frame.flowSpeed,
@@ -402,11 +413,12 @@ export function applyWaterForces(frame: WaterForceFrame): {
         config,
       );
 
+      const scale = waterImpulseScale(isVehicle, frame.vehicleType);
       body.applyImpulse(
         {
-          x: force.forceX * frame.dt * WATER_FORCE_IMPULSE_SCALE,
-          y: force.forceY * frame.dt * WATER_FORCE_IMPULSE_SCALE,
-          z: force.forceZ * frame.dt * WATER_FORCE_IMPULSE_SCALE,
+          x: force.forceX * frame.dt * scale,
+          y: force.forceY * frame.dt * scale,
+          z: force.forceZ * frame.dt * scale,
         },
         true,
       );

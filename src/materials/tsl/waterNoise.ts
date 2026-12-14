@@ -1,11 +1,11 @@
 /**
- * waterNoise.ts — TSL ports of the noise helpers inlined in FlowingWater's GLSL.
+ * waterNoise.ts — TSL noise helpers for the water surface.
  *
  * These are NOT the same as `tsl/noise.ts`: the water shader's fbm variants use
- * different octave weights and per-octave offsets than the RiverShader ones
- * (`v += noise(p) * 0.50; p = p * 2.1 + vec2(1.2, 3.4); …`). Porting the water
- * surface with the river's fbm would shift every foam threshold, so the two live
- * side by side and each mirrors exactly one GLSL source.
+ * different octave weights and per-octave offsets than the river ones
+ * (`v += noise(p) * 0.50; p = p * 2.1 + vec2(1.2, 3.4); …`). Using the river's fbm
+ * for the water surface would shift every foam threshold, so the two live side
+ * by side.
  */
 
 import { Fn, float, vec2, sin, dot, fract, floor, mix } from 'three/tsl';

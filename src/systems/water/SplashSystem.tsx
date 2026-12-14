@@ -2,17 +2,13 @@
  * SplashSystem — sole player/raft water-contact VFX owner.
  *
  * Entry/exit splash arcs, rate-limited cruise splash, foam trail, raft mist crown,
- * and raft bow-wave. Spawn stays in JS ParticlePool; splash and mist integrate
- * on the session's one native module (`stepSplashParticles`, #390) — in the
- * sim worker on a WebGL boot, on this thread under `?simWorker=0`, and not at
- * all on a native-WebGPU boot (nativeParticles.ts). Foam is always JS. Caps
- * from LOD.
- *
- * On a node renderer that can run compute (#595 A.1) the particles are GPU
- * fields instead (`createSplashGpu`, rendering/compute/particleRecipes.ts): a spawn is one burst, and nothing is
+ * and raft bow-wave. On a node renderer that can run compute (#595 A.1 — every
+ * production session) the particles are GPU fields (`createSplashGpu`,
+ * rendering/compute/particleRecipes.ts): a spawn is one burst, and nothing is
  * integrated or uploaded per particle. Every gameplay decision — which frames
  * splash, the SWE disturbances, the foam gate's two draws — is made here, the
- * same on both paths.
+ * same on both paths. Without compute (a test double) spawn and integrate stay
+ * in JS ParticlePool objects. Caps from LOD.
  */
 
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
@@ -31,9 +27,7 @@ import {
   raftSubmergedRatio,
   resolveSplashFrameEvents,
 } from './splashSpawnMath';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
-import { resolveNativeOwner } from '../../sim/nativeOwner';
-import { createSplashIntegrator, type SplashIntegrator } from '../pools/nativeParticles';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
 import { RaftBowWave } from './RaftBowWave';
 import { writeMistInstances, writeSplashFoamInstances } from './splashInstanceWrite';
@@ -100,8 +94,6 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
   const splashPoolRef = useRef<ParticlePool<VFXParticle> | null>(null);
   const foamPoolRef = useRef<ParticlePool<FoamParticle> | null>(null);
   const mistPoolRef = useRef<ParticlePool<MistParticle> | null>(null);
-  const splashNativeRef = useRef<SplashIntegrator | null>(null);
-  const mistNativeRef = useRef<SplashIntegrator | null>(null);
 
   const instancedMeshRef = useRef<THREE.InstancedMesh>(null);
   const mistMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -113,7 +105,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
   const forwardScratch = useRef(new THREE.Vector3());
   const quatScratch = useRef(new THREE.Quaternion());
 
-  // GPU particle fields (#595 A.1), or null for the pools + native integrate below.
+  // GPU particle fields (#595 A.1), or null for the JS pools below.
   const gpu = useParticleGpu();
   const splashGpu = useMemo(
     () => (gpu ? gpu.recipes.createSplashGpu(maxInstances, foamColor) : null),
@@ -136,25 +128,6 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
       mistPoolRef.current?.dispose();
     };
   }, []);
-
-  useEffect(() => {
-    // The GPU fields integrate their own particles: no native SoA to allocate.
-    if (gpu) return;
-    let cancelled = false;
-    void resolveNativeOwner().then((owner) => {
-      if (cancelled) return;
-      // Null on a session without a module: the JS ParticlePool integrate (#390).
-      splashNativeRef.current = createSplashIntegrator(owner, maxInstances);
-      mistNativeRef.current = createSplashIntegrator(owner, MAX_MIST_INSTANCES);
-    });
-    return () => {
-      cancelled = true;
-      splashNativeRef.current?.dispose();
-      mistNativeRef.current?.dispose();
-      splashNativeRef.current = null;
-      mistNativeRef.current = null;
-    };
-  }, [gpu, maxInstances]);
 
   const geometry = useMemo(() => new THREE.BoxGeometry(0.15, 0.15, 0.15), []);
   const material = useMemo(
@@ -435,18 +408,10 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
     }
 
     // Update splash particles (copy active list — release mutates the pool array).
-    // Spawn remains TS; native only integrates (#390), overflow past its cap in JS.
     const splashPool = splashPoolRef.current;
-    const releaseSplash = (p: VFXParticle) => splashPool.release(p);
-    const splashParticles = [...splashPool.getActive()];
-    const splashNative = splashNativeRef.current;
-    if (splashNative && splashParticles.length > 0) {
-      splashNative.integrate(splashParticles, delta, -9.8, 0.98, (p) => p.update(delta, -9.8), releaseSplash);
-    } else {
-      splashParticles.forEach((p) => {
-        if (!p.update(delta, -9.8)) releaseSplash(p);
-      });
-    }
+    [...splashPool.getActive()].forEach((p) => {
+      if (!p.update(delta, -9.8)) splashPool.release(p);
+    });
 
     // Update foam particles
     const foamParticles = [...foamPoolRef.current.getActive()];
@@ -469,16 +434,9 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
     // Mist instances (raft)
     if (isRaft && mistMeshRef.current && mistPoolRef.current) {
       const mistPool = mistPoolRef.current;
-      const releaseMist = (p: VFXParticle) => mistPool.release(p as MistParticle);
-      const mistToUpdate = [...mistPool.getActive()];
-      const mistNative = mistNativeRef.current;
-      if (mistNative && mistToUpdate.length > 0) {
-        mistNative.integrate(mistToUpdate, delta, 0, 1, (p) => p.update(delta), releaseMist);
-      } else {
-        mistToUpdate.forEach((p) => {
-          if (!p.update(delta)) releaseMist(p);
-        });
-      }
+      [...mistPool.getActive()].forEach((p) => {
+        if (!p.update(delta)) mistPool.release(p);
+      });
 
       writeMistInstances(mistMeshRef.current, mistPoolRef.current.getActive(), dummy.current, MAX_MIST_INSTANCES);
     }

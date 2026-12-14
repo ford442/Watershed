@@ -10,6 +10,7 @@
 import { telemetryNowMs } from '../utils/wallClock';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { RAFT } from '../constants/game';
 import {
   DEFAULT_RAFT_WORKER_INIT,
   RAPIER_WORKER_PROTOCOL_VERSION,
@@ -140,7 +141,11 @@ const initWorld = async (payload: RapierWorkerInitPayload = {}) => {
 
   raftBody = world.createRigidBody(bodyDesc);
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(hx, hy, hz).setMass(raft.mass!),
+    RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+      .setMass(raft.mass!)
+      .setRestitution(RAFT.HULL_RESTITUTION)
+      .setFriction(RAFT.HULL_FRICTION)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
     raftBody,
   );
 };
@@ -251,6 +256,16 @@ ctx.addEventListener('message', (event: MessageEvent<RapierWorkerCommand>) => {
         raftBody.applyImpulse(vec3(command.impulse), command.wake ?? true);
         respond({ id: command.id, type: 'ACK', latencyMs: telemetryNowMs() - receivedAt });
         return;
+      case 'SET_POSE': {
+        if (!raftBody) throw new Error('Rapier worker has not been initialized');
+        const [qx, qy, qz, qw] = command.rotation;
+        raftBody.setTranslation(vec3(command.position), true);
+        raftBody.setRotation({ x: qx, y: qy, z: qz, w: qw }, true);
+        raftBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        raftBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        respond({ id: command.id, type: 'STATE', state: serializeState(), latencyMs: telemetryNowMs() - receivedAt });
+        return;
+      }
       case 'GET_STATE':
         if (!raftBody) throw new Error('Rapier worker has not been initialized');
         respond({ id: command.id, type: 'STATE', state: serializeState(), latencyMs: telemetryNowMs() - receivedAt });

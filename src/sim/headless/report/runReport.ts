@@ -29,7 +29,10 @@ import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { createNamedPilot, type PilotName } from '../pilots/registry';
 import { runUntil, type WipeoutCause } from '../pilots/runUntil';
 import { respawnHeadless } from '../respawnHeadless';
+import { getLiveAssists, getRunAssistBits, setLiveAssists } from '../../../systems/settings/accessRuntime';
+import { NO_ASSISTS, type AssistSettings } from '../../../systems/settings/access';
 import { pilotGhostJson } from './pilotGhost';
+import type { UserRiver } from '../../../systems/map/userRiverSession';
 import { applyTunables } from './tunables';
 
 /** Bump when a field changes meaning; baselines carry it. */
@@ -59,12 +62,19 @@ export interface RunSpec {
   overrides?: Record<string, number>;
   /** Deaths before the pilot gives up (default 5). */
   maxDeaths?: number;
-  /** Sim frames before the run is cut (default 40 000, 11 min). */
+  /** Sim frames before the run is cut (default 60 000, 16 min 40 s: a novice raft takes 13 min down the delta, #617). */
   maxFrames?: number;
   /** Sim seconds without entering a new segment before the run counts as stalled (default 90). */
   stallSec?: number;
   /** Put the run's `.wsghost` on the report (`ghost`): the last attempt, as the page keeps it. */
   exportGhost?: boolean;
+  /**
+   * The player's assists for this run (#610: a novice under the non-lethal assist must still
+   * finish a hazard map). Absent = none, exactly as an unassisted baseline has always run.
+   */
+  assists?: Partial<AssistSettings>;
+  /** A player's river to run over `map` as its backing map (the Workshop's Verify river, #611 B). */
+  river?: UserRiver;
 }
 
 type SpecDefaults = Required<Pick<RunSpec, 'seedIndex' | 'launchHour' | 'conditions' | 'quality' | 'obstacleColliders' | 'maxDeaths' | 'maxFrames' | 'stallSec'>>;
@@ -76,7 +86,7 @@ export const REPORT_DEFAULTS: Readonly<SpecDefaults> = Object.freeze({
   quality: 'medium',
   obstacleColliders: true,
   maxDeaths: 5,
-  maxFrames: 40_000,
+  maxFrames: 60_000,
   stallSec: 90,
 });
 
@@ -102,6 +112,16 @@ export interface ReportHazard {
   hits: number;
 }
 
+export interface ReportVehicleModes {
+  capsizes: number;
+  cues: number;
+  /** Roll capsizes with no capsize cue raised since the player was last aboard: always 0 (the fairness rule). */
+  uncued: number;
+  reboards: number;
+  portages: number;
+  swimSec: number;
+}
+
 export interface RunReport {
   schema: number;
   map: MapRegistryId;
@@ -111,6 +131,8 @@ export interface RunReport {
   launchHour: number;
   quality: QualityPreset;
   overrides: Record<string, number>;
+  /** The run's assist bits (`getRunAssistBits`; 0 = unassisted), as its `.wsghost` would carry them. */
+  assistBits: number;
   finished: boolean;
   stop: ReportStop;
   /** Run clock at the finish (deaths and respawns included), s; null when not finished. */
@@ -137,6 +159,11 @@ export interface RunReport {
     survived: number;
     list: ReportHazard[];
   };
+  /**
+   * The raft's vehicle modes (#624 C): capsizes, capsize cues raised, climbs back aboard, portages
+   * taken, seconds in the water. All 0 on a runner run.
+   */
+  vehicleModes: ReportVehicleModes;
   /** Sim frames stepped. */
   steps: number;
   /** Wall time of the run (build included), ms — the one field that is not a function of the spec. */
@@ -170,6 +197,9 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
   const cfg = { ...REPORT_DEFAULTS, ...spec, vehicle: spec.vehicle ?? defaultHeadlessVehicle(spec.map) };
   const overrides = { ...(spec.overrides ?? {}) };
   const restore = applyTunables(overrides);
+  // Set before the run begins, so its run-assist bits (and the .wsghost) carry them.
+  const assistsBefore = { ...getLiveAssists() };
+  if (spec.assists) setLiveAssists({ ...NO_ASSISTS, ...spec.assists });
   const wallStart = telemetryNowMs();
   let run: HeadlessRun | null = null;
   try {
@@ -182,6 +212,7 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
       obstacleColliders: cfg.obstacleColliders,
       vehicle: cfg.vehicle,
       native,
+      ...(spec.river ? { river: spec.river } : {}),
     });
     const report = drive(run, cfg, overrides);
     if (spec.exportGhost) {
@@ -194,6 +225,7 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
   } finally {
     run?.dispose();
     restore();
+    setLiveAssists(assistsBefore);
   }
 }
 
@@ -216,6 +248,10 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
     }
     return h;
   };
+  const modes: ReportVehicleModes = { capsizes: 0, cues: 0, uncued: 0, reboards: 0, portages: 0, swimSec: 0 };
+  /** A capsize cue went up since the player was last put aboard. */
+  let cued = false;
+  let swimFrames = 0;
   let finishFrame: number | null = null;
   /** Run frame of the last first entry into a segment. */
   let progressFrame = 0;
@@ -236,6 +272,22 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
     run.ctx.events.on('hazard-hit', ({ hazardId, kind, segmentIndex }) => {
       hazardOf(hazardId, kind, segmentIndex).hits += 1;
     }),
+    run.ctx.events.on('raft-capsize-cue', () => {
+      modes.cues += 1;
+      cued = true;
+    }),
+    run.ctx.events.on('vehicle-mode', ({ to, cause }) => {
+      if (to === 'capsizing') {
+        modes.capsizes += 1;
+        // A hazard's capsize is cued by its telegraph, not the roll cue.
+        if (cause === 'roll' && !cued) modes.uncued += 1;
+        cued = false;
+      } else if (to === 'portage') modes.portages += 1;
+      else if (to === 'raft') {
+        if (cause === 'climbed') modes.reboards += 1;
+        cued = false;
+      }
+    }),
     store.subscribe((state, prev) => {
       if (finishFrame === null && state.isJourneyComplete && !prev.isJourneyComplete) finishFrame = run.clock.frame;
     }),
@@ -245,6 +297,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
   let flowSum = 0;
   let flowMax = 0;
   const sample = (r: HeadlessRun, frames: number) => {
+    if (r.swimmer?.swimmer()) swimFrames += frames;
     const flow = r.water.lastFlow;
     if (!flow?.wet) return;
     wetFrames += frames;
@@ -301,6 +354,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
     launchHour: cfg.launchHour,
     quality: cfg.quality,
     overrides,
+    assistBits: getRunAssistBits(),
     finished,
     stop,
     timeSec: finished ? sec(finishFrame ?? run.clock.frame) : null,
@@ -320,6 +374,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
       survived: list.filter((h) => h.activated && h.hits === 0).length,
       list,
     },
+    vehicleModes: { ...modes, swimSec: sec(swimFrames) },
     steps: run.clock.frame,
     wallMs: 0,
     simPerWall: 0,

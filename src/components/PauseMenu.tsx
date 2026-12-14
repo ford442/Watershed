@@ -22,6 +22,10 @@ interface PauseMenuProps {
   onQuit: () => void;
   /** Open the full Options panel (audio, controls/rebinding, graphics). */
   onOpenOptions: () => void;
+  /** Open Photo mode (E.1): a free camera over the paused run. */
+  onOpenPhoto?: () => void;
+  /** Warm Photo mode's chunk while the menu is up. */
+  onPreloadPhoto?: () => void;
 }
 
 /**
@@ -34,7 +38,7 @@ interface PauseMenuProps {
  * - Settings panel: graphics quality, sound volume
  * - Keyboard shortcuts: R for restart, Esc to close settings
  */
-export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQuit, onOpenOptions }) => {
+export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQuit, onOpenOptions, onOpenPhoto, onPreloadPhoto }) => {
   const t = useT();
   const [confirmRestart, setConfirmRestart] = useState(false);
   const resumeRef = useRef<HTMLButtonElement>(null);
@@ -169,6 +173,18 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
             >
               {t('pause.options')}
             </button>
+
+            {onOpenPhoto && (
+              <button
+                className="pause-menu-settings-btn pause-menu-photo-btn"
+                onClick={onOpenPhoto}
+                onPointerEnter={onPreloadPhoto}
+                onFocus={onPreloadPhoto}
+                aria-label={t('pause.photoLabel')}
+              >
+                {t('pause.photo')}
+              </button>
+            )}
 
             <button
               className={`pause-menu-ghost-btn ${ghostEnabled ? 'active' : ''}`}

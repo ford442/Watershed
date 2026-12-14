@@ -1,12 +1,12 @@
 /**
  * copyMaterial — a classic three material's look carried onto its node twin.
  *
- * A GLSL host extends the material it is given (`onBeforeCompile`), so every
- * property of that source — maps, normal / roughness / AO maps, transparency,
- * side, physical lobes — draws on that path. A twin built from a hand-picked
- * subset of those properties silently drops the rest (the rock twin drew no
- * normal or roughness map; the dragonfly wing twin drew opaque, without its
- * iridescence). These copy every property the node material reads.
+ * Every property of the source — maps, normal / roughness / AO maps,
+ * transparency, side, physical lobes — has to draw on the node material too. A
+ * twin built from a hand-picked subset of those properties silently drops the
+ * rest (the rock twin drew no normal or roughness map; the dragonfly wing twin
+ * drew opaque, without its iridescence). These copy every property the node
+ * material reads.
  */
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';

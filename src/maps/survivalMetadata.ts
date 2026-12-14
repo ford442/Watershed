@@ -39,6 +39,8 @@ const SURVIVAL_BY_MAP: Partial<Record<MapRegistryId, MapSurvivalMetadata>> = {
     // and the apex shelf cache is the one mid-run way to get warmth back.
     checkpoints: [
       { segment: 3, label: 'Tube entry' },
+      // #610: segments 7–9 used to fall back to 3, five segments behind and off the treadmill.
+      { segment: 7, label: 'Mid-tube' },
       { segment: 10, label: 'Tube apex' },
       { segment: 13, label: 'Crevasse pool' },
     ],

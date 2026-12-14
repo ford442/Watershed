@@ -22,12 +22,21 @@ export interface HullMirrorState {
 /** Compute-time telemetry clock (never fed back into the force). */
 const now = telemetryNowMs;
 
-/** calculateWaterForceFallback on the tick params, as WaterForceDiagnostics ('fallback'). */
+/**
+ * calculateWaterForceFallback on the tick params, as WaterForceDiagnostics ('fallback').
+ *
+ * `surfaceY` is the staged surface over the hull (`getVehicleWaterLevel()`: the covering segment's
+ * sheet plus the SWE stage), null over no segment (no water: no force). The tick params' own
+ * `waterLevel` is the authored sheet offset the sim worker stages for itself, not a world Y: read
+ * as one it sank every hull of a descending river (the delta's spawn sits 6 m under it) and the
+ * full buoyancy lifted the raft into the sky (#617 A).
+ */
 export function computeHullMirrorForce(
   state: HullMirrorState,
   config: PhysicsWorkerWaterTickConfig,
+  surfaceY: number | null,
 ): WaterForceDiagnostics {
-  if (!config.enabled) return { ...DISABLED_WATER_FORCE };
+  if (!config.enabled || surfaceY === null) return { ...DISABLED_WATER_FORCE };
 
   const startedAt = now();
   const force = calculateWaterForceFallback(
@@ -36,7 +45,7 @@ export function computeHullMirrorForce(
       velocity: state.velocity,
       flowDirection: { x: config.flowDirX, z: config.flowDirZ },
     },
-    toNativeWaterForceConfig(config),
+    toNativeWaterForceConfig({ ...config, waterLevel: surfaceY }),
   );
   return readWaterForceDiagnostics(
     [

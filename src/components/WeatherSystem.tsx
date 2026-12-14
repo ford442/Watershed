@@ -2,9 +2,11 @@
  * WeatherSystem.tsx
  *
  * Dynamic weather effects for Watershed:
- * - Rain particles (Points + custom shader)
- * - Water surface splash particles (a GPU particle field on a compute-capable
- *   node renderer, #595 A.1; spawn-time attributes written here otherwise)
+ * - Rain and snow (GPU particle fields on the one kernel, #595 C B.2: a column
+ *   over the player, led by their velocity; a time-wrapped sprite column
+ *   without compute, which only a test double lacks)
+ * - Rain hits: each tracked drop's landing (`burstParticleSpawn`, the kernel's
+ *   own draws) gets a splash sprite and a ring dent in the visual water field
  * - Dynamic fog density and color
  * - Dynamic lighting adjustments
  *
@@ -17,10 +19,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { WATER_LEVEL } from '../constants/game';
 import { WEATHER_CONFIG, type WeatherType } from '../constants/weather';
-import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { createWeatherParticleMaterial } from '../materials/weather/createWeatherParticleMaterial';
 import { createParticleGeometry, createParticleObject, particleCenters } from '../materials/particles';
-import { materialUniformBag } from '../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../materials/materialUniformBag';
 import { createLightningState, lightningSeed, stepLightning } from '../systems/weather/lightning';
 import { getDirectorVisualWeather } from '../systems/weather/weatherDirector';
 import { getAudioManager } from '../systems/audio/AudioSystem';
@@ -28,6 +29,7 @@ import { getActiveLaunchHour } from '../systems/journey/runSession';
 import { getActiveMapId } from '../utils/runContext';
 import { createRng } from '../math/random';
 import { useParticleGpu } from '../rendering/compute/useParticleGpu';
+import { getVehicleWaterLevel } from '../systems/water/vehicleWaterDatum';
 import type { VehicleRigidBodyRef } from '../experience/types';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
@@ -73,7 +75,6 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
     },
     [gl, scene],
   );
-  const materialBackend = useMemo(() => resolveMaterialBackend().backend, []);
   const currentWeatherRef = useRef<WeatherType>('clear');
   const intensityRef = useRef(getDirectorVisualWeather().intensity);
   const transitionRef = useRef(0); // 0 = clear, 1 = full weather
@@ -110,33 +111,33 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       speedVars[i] = 0.8 + random() * 0.4;
     }
 
-    return createParticleGeometry(materialBackend, {
+    return createParticleGeometry({
       position: new THREE.BufferAttribute(positions, 3),
       offset: new THREE.BufferAttribute(offsets, 1),
       speedVar: new THREE.BufferAttribute(speedVars, 1),
     });
-  }, [materialBackend]);
+  }, []);
 
   const rainMaterial = useMemo(
     () =>
-      createWeatherParticleMaterial(materialBackend, {
+      createWeatherParticleMaterial({
         kind: 'rain',
         fallSpeed: WEATHER_CONFIG.rain.fallSpeed,
         windX: WEATHER_CONFIG.rain.windX,
         windZ: WEATHER_CONFIG.rain.windZ,
       }),
-    [materialBackend],
+    [],
   );
 
   const snowMaterial = useMemo(
     () =>
-      createWeatherParticleMaterial(materialBackend, {
+      createWeatherParticleMaterial({
         kind: 'snow',
         fallSpeed: WEATHER_CONFIG.snow.fallSpeed,
         windX: WEATHER_CONFIG.snow.windX,
         windZ: WEATHER_CONFIG.snow.windZ,
       }),
-    [materialBackend],
+    [],
   );
 
   const snowGeometry = useMemo(() => {
@@ -153,12 +154,12 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       speedVars[i] = 0.6 + random() * 0.8;
     }
 
-    return createParticleGeometry(materialBackend, {
+    return createParticleGeometry({
       position: new THREE.BufferAttribute(positions, 3),
       offset: new THREE.BufferAttribute(offsets, 1),
       speedVar: new THREE.BufferAttribute(speedVars, 1),
     });
-  }, [materialBackend]);
+  }, []);
   const splashGeometry = useMemo(() => {
     const count = WEATHER_CONFIG.rain.splashCount;
     const positions = new Float32Array(count * 3);
@@ -179,21 +180,21 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       sizes[i] = 1.5 + random() * 2.5;
     }
 
-    return createParticleGeometry(materialBackend, {
+    return createParticleGeometry({
       position: new THREE.BufferAttribute(positions, 3),
       spawnTime: new THREE.BufferAttribute(spawnTimes, 1),
       origin: new THREE.BufferAttribute(origins, 3),
       duration: new THREE.BufferAttribute(durations, 1),
       size: new THREE.BufferAttribute(sizes, 1),
     });
-  }, [materialBackend]);
+  }, []);
 
   const splashMaterial = useMemo(
-    () => createWeatherParticleMaterial(materialBackend, { kind: 'splash' }),
-    [materialBackend],
+    () => createWeatherParticleMaterial({ kind: 'splash' }),
+    [],
   );
 
-  // Points on GLSL, instanced point sprites on TSL (materials/particles.ts).
+  // Instanced point sprites (materials/particles.ts).
   const rainObject = useMemo(() => createParticleObject(rainGeometry, rainMaterial), [rainGeometry, rainMaterial]);
   const snowObject = useMemo(() => createParticleObject(snowGeometry, snowMaterial), [snowGeometry, snowMaterial]);
   const splashObject = useMemo(
@@ -201,14 +202,12 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
     [splashGeometry, splashMaterial],
   );
 
-  // GPU rain splashes (#595 A.1): a burst per frame instead of attribute writes
-  // (`createRainSplashGpu`, rendering/compute/particleRecipes.ts).
+  // GPU weather (#595 A.1, #595 C B.2): rain, snow and the rain hits are
+  // fields on the one kernel (`createWeatherGpu`, particleRecipes.ts); the host
+  // only says what the weather is.
   const gpu = useParticleGpu();
-  const splashGpu = useMemo(
-    () => (gpu ? gpu.recipes.createRainSplashGpu(WEATHER_CONFIG.rain.splashCount) : null),
-    [gpu],
-  );
-  useEffect(() => () => splashGpu?.dispose(), [splashGpu]);
+  const weatherGpu = useMemo(() => (gpu ? gpu.recipes.createWeatherGpu(WEATHER_CONFIG) : null), [gpu]);
+  useEffect(() => () => weatherGpu?.dispose(), [weatherGpu]);
 
   // Capture base lighting from scene on first render
   useEffect(() => {
@@ -243,6 +242,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
     currentWeatherRef.current = weatherType;
 
     const playerPos = targetRef.current ? targetRef.current.translation() : { x: 0, y: 0, z: 0 };
+    const playerVel = targetRef.current ? targetRef.current.linvel() : { x: 0, y: 0, z: 0 };
 
     // ======================================================================
     // 1. Rain particles
@@ -263,7 +263,21 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       }
     };
 
-    {
+    if (gpu && weatherGpu) {
+      weatherGpu.step(gpu.renderer, {
+        dt: delta,
+        type: weatherType,
+        t,
+        intensity: intensityRef.current,
+        x: playerPos.x,
+        z: playerPos.z,
+        vx: playerVel.x,
+        vz: playerVel.z,
+        // The plane the drops land on: the staged water over the vehicle, else just under it.
+        waterY: getVehicleWaterLevel() ?? playerPos.y - 1,
+        random,
+      });
+    } else {
       const showRain = (weatherType === 'rain' || weatherType === 'storm') && t > 0.05;
       writeBag(rainMaterial, {
         time: state.clock.elapsedTime,
@@ -273,9 +287,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
         windZ: WEATHER_CONFIG.rain.windZ * (weatherType === 'storm' ? 1.8 : 1),
       });
       rainObject.visible = showRain;
-    }
 
-    {
       const showSnow = weatherType === 'snow' && t > 0.05;
       writeBag(snowMaterial, {
         time: state.clock.elapsedTime,
@@ -286,9 +298,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
         windZ: WEATHER_CONFIG.snow.windZ,
       });
       snowObject.visible = showSnow;
-    }
 
-    {
       const showSplash = (weatherType === 'rain' || weatherType === 'storm') && t > 0.05;
       const splashAlpha = showSplash
         ? t * WEATHER_CONFIG.rain.splashBrightness * (weatherType === 'storm' ? 1.4 : 1)
@@ -296,22 +306,7 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
       writeBag(splashMaterial, { time: state.clock.elapsedTime, globalAlpha: splashAlpha });
       splashObject.visible = showSplash;
 
-      if (gpu && splashGpu) {
-        splashGpu.material.userData.uniforms.globalAlpha.value = splashAlpha;
-        splashGpu.mesh.visible = showSplash;
-        const spawnRate = showSplash ? Math.floor((weatherType === 'storm' ? 18 : 8) * t * intensityRef.current) : 0;
-        if (spawnRate > 0) {
-          splashGpu.emit(
-            playerPos,
-            WATER_LEVEL,
-            WEATHER_CONFIG.rain.spawnWidth * 0.4,
-            WEATHER_CONFIG.rain.spawnLength * 0.4,
-            spawnRate,
-            random(),
-          );
-        }
-        splashGpu.step(gpu.renderer, delta);
-      } else if (showSplash) {
+      if (showSplash) {
         // Spawn new splashes around player
         const spawnRate = Math.floor(
           (weatherType === 'storm' ? 18 : 8) * t * intensityRef.current
@@ -463,9 +458,9 @@ export default function WeatherSystem({ targetRef }: WeatherSystemProps) {
 
   return (
     <>
-      <primitive object={rainObject} />
-      <primitive object={snowObject} />
-      <primitive object={splashGpu ? splashGpu.mesh : splashObject} />
+      <primitive object={weatherGpu ? weatherGpu.rainMesh : rainObject} />
+      <primitive object={weatherGpu ? weatherGpu.snowMesh : snowObject} />
+      <primitive object={weatherGpu ? weatherGpu.splashMesh : splashObject} />
     </>
   );
 }

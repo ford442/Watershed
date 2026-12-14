@@ -6,8 +6,10 @@
  * and the run must read the page's own numbers (verification/fixtures/headless/browser_pins.json):
  *
  *   - delta (the runner): splits, SWE checksums and the final pose, all `===`;
- *   - hydro: splits and SWE checksums `===`; the pose within 5 cm (the dam's set-piece colliders
- *     settle the runner about a centimetre apart, with the same water).
+ *   - hydro: splits and SWE checksums `===`; the pose within 10 cm (the dam's set-piece colliders
+ *     settle the runner apart, with the same water: a centimetre when the script crossed into
+ *     segment 1 standing on the pond safety floor, 9 cm since that absolute-y floor went (#617 A)
+ *     and the script spends its 40 s in segment 0).
  *
  * Glacial and lumber are not pinned: their SWE water parts from the page's (glacial's checksum at
  * segment 2, lumber's stage at frame 450, as the first water front reaches the runner). BALANCE.md,
@@ -55,7 +57,7 @@ describe('browser pins', () => {
       expect(getRecordedSplitChecksums()).toEqual(pin.checksums);
       const p = live.body.translation();
       if (pin.exact) expect([p.x, p.y, p.z]).toEqual(pin.pos);
-      else expect(Math.abs(p.x - pin.pos[0])).toBeLessThan(0.05);
+      else expect(Math.abs(p.x - pin.pos[0])).toBeLessThan(0.1);
     });
   }
 });

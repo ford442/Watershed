@@ -7,6 +7,7 @@
  *   node scripts/board.mjs --check    # exit 1 when the committed table is stale (CI)
  *   node scripts/board.mjs --check --offline   # explicitly skip the live check
  *   node scripts/board.mjs --from issues.json [--check]   # use a saved `gh issue list --json` dump
+ *   node scripts/board.mjs --check --main-runs runs.json   # main-green verdict from a saved dump (tests)
  *
  * Source: `gh issue list --state open --json number,title,labels --limit 200`.
  * Without an environment token, use the local `gh auth token`. Missing
@@ -16,6 +17,13 @@
  * `<!-- board:issues:end -->`; everything else in BOARD.md (the remainder
  * table, the ratchets) stays hand-written. Status belongs in the issues
  * themselves, not here: the table only carries what GitHub knows.
+ *
+ * `--check` also requires `main` to be green (#623 A.4): the latest completed,
+ * non-cancelled `Build` run on main must have no failed job, so an epic cannot
+ * close (its PR's board check is red) while main is. The board job's own result
+ * is not counted: a run red only because the board was stale says nothing about
+ * the code, and counting it would keep main red forever. On a push to main the
+ * verdict is skipped: that run's own jobs are the verdict.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -82,6 +90,66 @@ export function boardToken(env = process.env, exec = execFileSync) {
   throw new Error('[board] no GitHub credentials. Run `gh auth login`, set GH_TOKEN / GITHUB_TOKEN, or pass --offline.');
 }
 
+/** The board job's name in build.yml: its own result never counts toward "main is green". */
+export const BOARD_JOB = 'Board matches the issue list';
+const OK_CONCLUSIONS = new Set(['success', 'skipped', 'neutral']);
+
+/**
+ * "Is main green?" from the latest Build runs on main (newest first, each with
+ * its `jobs`). The newest completed run that was not cancelled decides.
+ * @returns {{ green: boolean, run: object | null, failed: string[] }}
+ */
+export function mainVerdict(runs) {
+  const run = runs.find((r) => r.status === 'completed' && r.conclusion !== 'cancelled' && r.conclusion !== 'skipped') ?? null;
+  if (!run) return { green: true, run: null, failed: [] };
+  const failed = (run.jobs ?? [])
+    .filter((j) => j.name !== BOARD_JOB && !OK_CONCLUSIONS.has(j.conclusion))
+    .map((j) => `${j.name} (${j.conclusion})`);
+  return { green: failed.length === 0, run, failed };
+}
+
+function ghApi(route, token) {
+  return JSON.parse(
+    execFileSync('gh', ['api', route], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, GH_TOKEN: token },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    }),
+  );
+}
+
+function loadMainRuns(fromFile) {
+  if (fromFile) return JSON.parse(fs.readFileSync(fromFile, 'utf8'));
+  const token = boardToken();
+  // gh fills {owner}/{repo} from the checkout's remote; CI names it outright.
+  const repo = process.env.GITHUB_REPOSITORY || '{owner}/{repo}';
+  const { workflow_runs: runs } = ghApi(`repos/${repo}/actions/workflows/build.yml/runs?branch=main&event=push&status=completed&per_page=10`, token);
+  const decided = runs.find((r) => r.conclusion !== 'cancelled' && r.conclusion !== 'skipped');
+  if (decided) decided.jobs = ghApi(`repos/${repo}/actions/runs/${decided.id}/jobs?per_page=100`, token).jobs;
+  return runs;
+}
+
+/** Exit 1 when main is red, naming the run and its failed jobs. */
+function checkMainGreen(fromFile) {
+  if (!fromFile && process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF === 'refs/heads/main') {
+    console.log('[board] push to main: this run\'s own jobs are the main-green verdict; skipping the check.');
+    return;
+  }
+  const { green, run, failed } = mainVerdict(loadMainRuns(fromFile));
+  if (!run) {
+    console.log('[board] no completed Build run on main yet; nothing to check.');
+    return;
+  }
+  const at = `${run.html_url ?? `run ${run.id}`} (${String(run.head_sha ?? '').slice(0, 7)})`;
+  if (!green) {
+    console.error(`[board] main is red: ${at}. Failed: ${failed.join(', ')}.`);
+    console.error('  No epic closes while main is red (#623 A.4): fix main first, then re-run this check.');
+    process.exit(1);
+  }
+  console.log(`[board] ok — main is green: ${at}.`);
+}
+
 function loadIssues(fromFile) {
   if (fromFile) return JSON.parse(fs.readFileSync(fromFile, 'utf8'));
   const token = boardToken();
@@ -112,6 +180,8 @@ function main() {
       process.exit(1);
     }
     console.log('[board] ok — BOARD.md matches the open issues.');
+    const runsIdx = args.indexOf('--main-runs');
+    checkMainGreen(runsIdx >= 0 ? args[runsIdx + 1] : null);
     return;
   }
   if (next !== board) fs.writeFileSync(BOARD, next);

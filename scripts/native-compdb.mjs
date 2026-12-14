@@ -20,7 +20,7 @@
  *       emsdk that configured the database, resolved by build.sh from EMSDK /
  *       scripts/emsdk-pinned.sh. The committed root .clangd carries no path.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -54,6 +54,92 @@ export function compdbProblems(entries, pinnedVersion, stampVersion) {
   }
   for (const [msg, files] of seen) problems.push(`${msg} (${[...new Set(files)].slice(0, 4).join(', ')}${files.length > 4 ? ', …' : ''})`);
   return problems;
+}
+
+/** The variant retired in #533: any such tree is stale whatever configured it. */
+const RETIRED_TREES = new Set(['build-threads']);
+
+/** `KEY:TYPE=value` from a CMakeCache.txt, or null. */
+function cacheValue(cache, key) {
+  const m = cache.match(new RegExp(`^${key}:[A-Z]+=(.*)$`, 'm'));
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * The emcc that configured an Emscripten tree: build.sh's `.emcc-version` stamp,
+ * else `emscripten-version.txt` beside the compiler / toolchain file, else an
+ * `emsdk-<version>` path segment; null when none says.
+ */
+function treeEmccVersion(dir, cache, readText) {
+  const stamp = readText(join(dir, '.emcc-version'));
+  if (stamp) return stamp.trim();
+  const compiler = cacheValue(cache, 'CMAKE_CXX_COMPILER') ?? '';
+  const toolchain = cacheValue(cache, 'CMAKE_TOOLCHAIN_FILE') ?? '';
+  const roots = [dirname(compiler), toolchain.replace(/\/cmake\/Modules\/Platform\/Emscripten\.cmake$/, '')];
+  for (const r of roots) {
+    const text = r ? readText(join(r, 'emscripten-version.txt')) : null;
+    if (text) return text.trim().replace(/^"|"$/g, '');
+  }
+  const m = `${compiler} ${toolchain}`.match(/emsdk[-_]?(\d+\.\d+\.\d+)/);
+  return m ? m[1] : null;
+}
+
+/** An Emscripten tree (em++ / emcmake), as opposed to a host clang tree (build-host*). */
+function isEmscriptenTree(cache) {
+  const compiler = basename(cacheValue(cache, 'CMAKE_CXX_COMPILER') ?? '');
+  return /^em(?:\+\+|cc)/.test(compiler) || /Emscripten\.cmake$/.test(cacheValue(cache, 'CMAKE_TOOLCHAIN_FILE') ?? '');
+}
+
+/**
+ * #623 B.1: every configured emscripten/build* tree that would mislead clangd or a
+ * contributor — the retired threads variant, an Emscripten tree configured by an
+ * emcc other than the pin (or one that cannot say which), or a compile database
+ * with C++17 / fast-math. Host trees (clang, `pnpm test:native`) are not shipping
+ * builds and are skipped; a clean checkout has no tree and no problem.
+ * @returns {{ tree: string, problems: string[], fix: string }[]}
+ */
+export function nativeTreeProblems(checkout, pin, readText = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null)) {
+  let names;
+  try {
+    names = readdirSync(join(checkout, 'emscripten'), { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name.startsWith('build'))
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const name of names) {
+    const dir = join(checkout, 'emscripten', name);
+    const tree = `emscripten/${name}`;
+    if (RETIRED_TREES.has(name)) {
+      out.push({ tree, problems: ['the threads variant was retired in #533'], fix: `rm -rf ${tree}` });
+      continue;
+    }
+    const cache = readText(join(dir, 'CMakeCache.txt'));
+    if (!cache || !isEmscriptenTree(cache)) continue;
+    const problems = [];
+    const version = treeEmccVersion(dir, cache, readText);
+    if (version !== pin) problems.push(`configured with emcc ${version ?? 'unknown (no .emcc-version stamp, no version beside the compiler)'}, pin is ${pin}`);
+    const db = readText(join(dir, 'compile_commands.json'));
+    if (db) {
+      let entries = [];
+      try {
+        entries = JSON.parse(db);
+      } catch {
+        problems.push('compile_commands.json does not parse');
+      }
+      const flags = new Set(entries.flatMap((e) => tokens(e)));
+      const std = [...flags].find((a) => a.startsWith('-std=') && !STD.test(a));
+      if (std) problems.push(`compile database has ${std} (CMakeLists.txt ships C++20)`);
+      for (const flag of FORBIDDEN_FLAGS) if (flags.has(flag)) problems.push(`compile database has ${flag} (CMakeLists.txt ships IEEE math)`);
+    }
+    if (problems.length) {
+      const fix = name === 'build' ? `rm -rf ${tree} && pnpm native:compdb` : `rm -rf ${tree} (reconfigure with the pinned emcc: bash scripts/emsdk-pinned.sh)`;
+      out.push({ tree, problems, fix });
+    }
+  }
+  return out;
 }
 
 /** The emscripten/.clangd fragment: target + sysroot for shipping TUs, nothing else. */

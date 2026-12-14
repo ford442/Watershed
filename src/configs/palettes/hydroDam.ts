@@ -25,6 +25,8 @@ export const hydroDam: BiomePalette = {
   fillIntensity: 0.32,
   rockBaseColor: '#6a6e72',
   rockMossColor: '#3a4a3a',
+  wallWaterlineTint: '#4a4c4e',
+  wallRimColor: '#b6b4ae',
   weatheringIntensity: 0.55,
   vegetationColor: '#3a4a3a',
   vegetationDensity: 0.15,

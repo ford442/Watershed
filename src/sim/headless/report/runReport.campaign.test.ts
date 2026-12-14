@@ -93,7 +93,9 @@ describe('run reports', () => {
       const last = replay.splits.at(-1)!;
       const recorded = report.splits.at(-1)!;
       expect(last[0]).toBe(recorded.segmentIndex);
-      expect(Math.abs(last[1] / 1000 - recorded.tSec) / recorded.tSec).toBeLessThan(0.05);
+      // 8 %: the racer taps the tuner's boost (#617 C) for one frame, and the window that keeps the
+      // tap replays it up to five frames late — a boost 0.4 s long at 55 starts somewhere else.
+      expect(Math.abs(last[1] / 1000 - recorded.tSec) / recorded.tSec).toBeLessThan(0.08);
     } finally {
       run.dispose();
     }
@@ -106,6 +108,6 @@ describe('run reports', () => {
     expect(PHYSICS.GRAVITY).toBe(gravity);
     expect(heavier.overrides).toEqual({ 'PHYSICS.GRAVITY': gravity * 1.15 });
     const diff = compareToBaseline(baseline, heavier);
-    expect(diff.some((line) => /^hydro\/cautious: timeSec 114\.1 → [\d.]+ \([+-][\d.]+ %, tolerance 5 %\)$/.test(line))).toBe(true);
+    expect(diff.some((line) => /^hydro\/cautious h18: timeSec 114\.1 → [\d.]+ \([+-][\d.]+ %, tolerance 5 %\)$/.test(line))).toBe(true);
   });
 });

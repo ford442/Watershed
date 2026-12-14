@@ -1,6 +1,5 @@
 /**
- * Node twins of the critter `onBeforeCompile` hosts in createCritterMaterials.ts,
- * term for term (#555 A.2). The flap and the swim edit `transformed` after
+ * Critter node materials (#555 A.2). The flap and the swim edit `transformed` after
  * `begin_vertex` — the mesh's own space, before `instanceMatrix` — so they run
  * through `setPreInstancePosition` (a `positionNode` would see instanced
  * positions: the flap would rotate around a hinge in the wrong space and the
@@ -13,7 +12,7 @@ import { copyBasic, copyStandardOrPhysical } from '../tsl/copyMaterial';
 import { setPreInstancePosition } from '../tsl/stageHooks';
 
 /**
- * attachGlslFlap: wings (aFlap = ±1) rotate about aHinge in the XY plane, the
+ * Wings (aFlap = ±1) rotate about aHinge in the XY plane, the
  * back pair (aFlap < 0) half a beat behind; aFlap = 0 (body, head) stays put.
  */
 function flapMaterial(source: THREE.MeshStandardMaterial): MeshStandardNodeMaterial | MeshPhysicalNodeMaterial {
@@ -34,8 +33,6 @@ function flapMaterial(source: THREE.MeshStandardMaterial): MeshStandardNodeMater
   })();
   setPreInstancePosition(material, flapped as unknown as Node);
   material.userData['uniforms'] = { uTime };
-  material.userData['materialBackend'] = 'tsl';
-  material.userData['shader'] = { uniforms: { uTime } };
   return material;
 }
 
@@ -48,7 +45,7 @@ export function createDragonflyWingNodeMaterial(source: THREE.MeshStandardMateri
   return flapMaterial(source);
 }
 
-/** attachGlslSwim: a tail wave along the mesh's own z. */
+/** A tail wave along the mesh's own z. */
 export function createFishNodeMaterial(source: THREE.MeshStandardMaterial): MeshStandardNodeMaterial | MeshPhysicalNodeMaterial {
   const uTime = uniform(0);
   const material = copyStandardOrPhysical(source);
@@ -61,16 +58,13 @@ export function createFishNodeMaterial(source: THREE.MeshStandardMaterial): Mesh
   })();
   setPreInstancePosition(material, swum as unknown as Node);
   material.userData['uniforms'] = { uTime };
-  material.userData['materialBackend'] = 'tsl';
-  material.userData['shader'] = { uniforms: { uTime } };
   return material;
 }
 
-/** attachGlslRing: the source's alpha × the per-instance `ringAlpha`. */
+/** The source's alpha × the per-instance `ringAlpha`. */
 export function createFishRingNodeMaterial(source: THREE.MeshBasicMaterial): MeshBasicNodeMaterial {
   const material = copyBasic(source);
   const ringAlpha = attribute<'float'>('ringAlpha', 'float');
   material.opacityNode = materialOpacity.mul(ringAlpha);
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }

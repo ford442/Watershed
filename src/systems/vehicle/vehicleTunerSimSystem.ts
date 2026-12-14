@@ -30,8 +30,10 @@ import * as THREE from 'three';
 import type { SimSystem } from '../../sim/core/SimCore';
 import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
 import { WATER_LEVEL } from '../../constants/game';
+import { getVehicleWaterLevel } from '../water/vehicleWaterDatum';
 import { gameEvents } from '../events/GameEvents';
 import { InputButton } from '../../input/InputFrame';
+import { isVehicleAboard } from './vehicleAboard';
 import type { RapierBody, RapierNamespace, RapierRay, RapierRayHit, RapierWorldQueries } from '../../physics/rapierTypes';
 
 export const VEHICLE_TUNER_SIM_ORDER = 96;
@@ -58,6 +60,12 @@ export interface VehicleTunerBinding {
   rapier: Pick<RapierNamespace, 'Ray'>;
   /** The mounted vehicle's body, or null (the step is skipped). */
   getBody(): TunedBody | null;
+  /**
+   * True while the mounted vehicle is the raft (read every step; default false). The raft is in
+   * the water when it is near the staged surface over it (`vehicleWaterDatum`), and damps at
+   * `raftLinearDampingWater` there.
+   */
+  isRaft?(): boolean;
 }
 
 /** What the tuner carries from step to step (exposed for tests). */
@@ -117,6 +125,9 @@ export function createVehicleTunerSimSystem(binding: VehicleTunerBinding): SimSy
       const pressed = jump && !state.jumpHeld;
       state.jumpHeld = jump;
       if (!body) return;
+      // A capsized, empty or carried raft (#624 A) is not shaped: no boost, drift or wall ride
+      // from a swimmer's stick or a climb's Jump (vehicleAboard.ts).
+      if (!isVehicleAboard(ctx.run)) return;
 
       // 4 (trigger). The boost: a jump press off cooldown.
       if (pressed && ctx.time - state.lastBoostTime > VEHICLE_TUNING.boostCooldown) {
@@ -137,8 +148,14 @@ export function createVehicleTunerSimSystem(binding: VehicleTunerBinding): SimSy
       const rightward = input.moveX > TURN_PRESSED;
 
       // 1. Momentum & damping (water feel).
-      const inWater = pos.y < WATER_LEVEL + VEHICLE_TUNING.waterLevelThreshold;
-      const targetLinear = inWater ? VEHICLE_TUNING.linearDampingWater : VEHICLE_TUNING.linearDampingAir;
+      // The runner's test is the old absolute one (WATER_LEVEL 0.5 sits above every descending
+      // river, so it reads "in water" everywhere — what every runner baseline is recorded with).
+      // The raft reads the staged surface it floats on (#617 A): at 2.2 it could not drift.
+      const raft = binding.isRaft?.() === true;
+      const surface = raft ? getVehicleWaterLevel() : WATER_LEVEL;
+      const inWater = surface !== null && pos.y < surface + VEHICLE_TUNING.waterLevelThreshold;
+      const waterLinear = raft ? VEHICLE_TUNING.raftLinearDampingWater : VEHICLE_TUNING.linearDampingWater;
+      const targetLinear = inWater ? waterLinear : VEHICLE_TUNING.linearDampingAir;
       const targetAngular = inWater ? VEHICLE_TUNING.angularDampingWater : VEHICLE_TUNING.angularDampingAir;
       const lerpSpeed = VEHICLE_TUNING.dampingLerpSpeed * dt;
       state.linearDamping += (targetLinear - state.linearDamping) * lerpSpeed;

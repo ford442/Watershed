@@ -11,7 +11,7 @@ import {
   type MapMenuEntry,
 } from '../maps/campaign';
 import type { MapRegistryId } from '../maps/registry';
-import { allowedVehiclesForMap } from '../maps/registry';
+import { playerVehiclesForMap } from '../systems/journey/vehicleAccess';
 import type { VehicleType } from '../experience/types';
 import { setVehicleChoice } from '../utils/runContext';
 import { getMapSurvivalMetadata, mapHasSurvivalFeatures } from '../maps/survivalMetadata';
@@ -45,6 +45,8 @@ import { promptInstall, useCanInstall } from '../platform/installPrompt';
 const TodaysRiverChunk = lazyComponent(() => import('./TodaysRiverCard'));
 // Player rivers carry the level validator; same deal.
 const UserRiverChunk = lazyComponent(() => import('./UserRiverPanel'));
+// A friend's challenge (#578 D.2): the link / file decoder and its validators, same deal.
+const ChallengeChunk = lazyComponent(() => import('./ChallengeCard'));
 
 interface StartMenuProps {
   onStart: (
@@ -72,6 +74,13 @@ interface StartMenuProps {
   onOpenWorkshop?: (seed?: LevelData | null) => void;
   /** Start fetching the Workshop chunk (hover / focus on its button). */
   onPreloadWorkshop?: () => void;
+  /** Open the Journey screen: River Stones and unlocks (#611). */
+  onOpenJourney?: () => void;
+  /** Start fetching the Journey chunk (hover / focus on its button). */
+  onPreloadJourney?: () => void;
+  /** The History screen (#578). */
+  onOpenHistory?: () => void;
+  onPreloadHistory?: () => void;
 }
 
 /** Vehicle picks; labels are catalog keys, resolved at render. */
@@ -102,6 +111,10 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   bootReady = true,
   onOpenWorkshop,
   onPreloadWorkshop,
+  onOpenJourney,
+  onPreloadJourney,
+  onOpenHistory,
+  onPreloadHistory,
 }) => {
   const t = useT();
   const canInstall = useCanInstall();
@@ -117,7 +130,8 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   const [vehiclePick, setVehiclePick] = useState<VehicleType | null>(null);
 
   const effectiveMapId = playMode === 'journey' ? journeyStack[0] ?? 'glacial' : selectedMapId;
-  const allowedVehicles = allowedVehiclesForMap(effectiveMapId);
+  // The Journey's "Raft on every map" (#611) widens a map that offers only the runner.
+  const allowedVehicles = playerVehiclesForMap(effectiveMapId);
   // A pick the map does not allow falls back to "River decides".
   const vehicle = vehiclePick && allowedVehicles.includes(vehiclePick) ? vehiclePick : null;
 
@@ -208,6 +222,10 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                   })
                 }
               />
+            </Suspense>
+
+            <Suspense fallback={null}>
+              <ChallengeChunk.Component bootReady={bootReady} onStart={onStart} loadoutId={loadoutId} />
             </Suspense>
 
             <div className="start-menu-mode-select" role="radiogroup" aria-label={t('menu.playMode.aria')}>
@@ -388,6 +406,31 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                 aria-label={t('menu.workshop.aria')}
               >
                 {t('menu.workshop')}
+              </button>
+            )}
+
+            {onOpenJourney && (
+              <button
+                type="button"
+                className="start-menu-settings-btn start-menu-journey-btn"
+                onClick={onOpenJourney}
+                onPointerEnter={onPreloadJourney}
+                onFocus={onPreloadJourney}
+                aria-label={t('menu.journey.aria')}
+              >
+                {t('menu.journey')}
+              </button>
+            )}
+
+            {onOpenHistory && (
+              <button
+                type="button"
+                className="start-menu-settings-btn start-menu-history-btn"
+                onClick={onOpenHistory}
+                onPointerEnter={onPreloadHistory}
+                onFocus={onPreloadHistory}
+              >
+                {t('menu.history')}
               </button>
             )}
 

@@ -157,7 +157,8 @@ export class TouchSource implements InputSource {
     out.paddleL = this.paddleL;
     out.paddleR = this.paddleR;
     let buttons = 0;
-    if (this.jump) buttons |= InputButton.JUMP;
+    // JUMP also climbs aboard (#624 A); the raft's paddle buttons are the swim strokes.
+    if (this.jump) buttons |= InputButton.JUMP | InputButton.CLIMB;
     if (this.sprint) buttons |= InputButton.SPRINT;
     if (this.pause) buttons |= InputButton.PAUSE;
     out.buttons = buttons;

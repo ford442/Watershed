@@ -23,6 +23,12 @@ export const playPaddleSound = (side: 'left' | 'right') => {
   audioManager.playSound(sound, 0.8, pitch);
 };
 
+/** The capsize cue (#624 A): the hull groaning over, low. Captioned from its event (captions.ts). */
+export const playCapsizeCueSound = () => {
+  initAudio();
+  audioManager?.playSound('raft_creak', 0.9, 0.65);
+};
+
 export const playSplashSound = (intensity: number) => {
   initAudio();
   if (!audioManager) return;

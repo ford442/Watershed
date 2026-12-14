@@ -59,11 +59,11 @@ export interface GraphicsEnvelope {
 /**
  * A real GPU: discrete adapter, caveat check kept on — and **no backbuffer
  * MSAA**. Every frame is drawn into the post chain's own targets
- * (`createComposerDriver` / the node `RenderPipeline`), and the default
+ * (the node `RenderPipeline`), and the default
  * framebuffer only receives the closing OutputPass / SMAA fullscreen blit, so
  * a multisampled backbuffer (4× colour + depth + stencil at full DPR, resolved
  * every frame) bought zero edge AA. Anti-aliasing lives in the post chain's AA
- * tier (`aaTierFor`: SMAA, or `msaa4` composer targets on Ultra).
+ * tier (`aaTierFor`: SMAA, or 4-sample MSAA on the scene pass on Ultra).
  */
 export const HARDWARE_ENVELOPE: GraphicsEnvelope = {
   antialias: false,

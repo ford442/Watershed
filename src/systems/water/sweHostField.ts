@@ -7,8 +7,13 @@
 import * as THREE from 'three';
 import type { SweSim } from './sweSim';
 import { packHalfFloats } from './halfFloatPack';
-import { SWE_MEAN_DEPTH, consumeSWEDisturbances, updateSWEHeightFieldSnapshot } from './SWEHeightField';
-import type { SWEBudget } from './sweQuality';
+import {
+  SWE_MEAN_DEPTH,
+  consumeSWEDisturbances,
+  getSWEHeightFieldSnapshot,
+  updateSWEHeightFieldSnapshot,
+} from './SWEHeightField';
+import { sweStepInterval, type SWEBudget } from './sweQuality';
 import {
   getBathymetryRevision,
   getRegisteredBathymetryCount,
@@ -91,6 +96,8 @@ export function uploadHeightTexture(
     height: budget.height,
     displacementScale: budget.displacementScale,
     enabled: true,
+    version: getSWEHeightFieldSnapshot().version + 1,
+    stepInterval: sweStepInterval(budget),
   });
 }
 

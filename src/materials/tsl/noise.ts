@@ -1,9 +1,7 @@
 /**
- * LIVE under the `?material=tsl` backend (#256 path A) — no longer dormant.
- *
- * Reached through the material hosts (src/materials/{river,canyon}/…), which are
- * what the scene calls; nothing constructs this directly. The default `glsl`
- * backend never loads this module. See docs/reference/RENDERER_CONTRACT.md.
+ * Shared TSL building blocks for the river / canyon surface graphs.
+ * Reached through the material hosts (src/materials/{river,canyon}/…); nothing
+ * constructs these directly. See docs/reference/RENDERER_CONTRACT.md.
  */
 
 import {
@@ -33,14 +31,14 @@ export const valueNoise = Fn(([p]: [Vec2Node]) => {
   return mix(a, b, u.y);
 });
 
-/** 2-octave FBM (RiverShader fbm2). */
+/** 2-octave FBM (river surface). */
 export const fbm2 = Fn(([p]: [Vec2Node]) => {
   const n0 = valueNoise(p);
   const n1 = valueNoise(p.mul(2));
   return n0.mul(0.5).add(n1.mul(0.25));
 });
 
-/** 4-octave FBM (CanyonMaterial fbm). */
+/** 4-octave FBM (canyon wall). */
 export const fbm4 = Fn(([p]: [Vec2Node]) => {
   const n0 = valueNoise(p);
   const n1 = valueNoise(p.mul(2));
@@ -49,7 +47,7 @@ export const fbm4 = Fn(([p]: [Vec2Node]) => {
   return n0.mul(0.5).add(n1.mul(0.25)).add(n2.mul(0.125)).add(n3.mul(0.0625));
 });
 
-/** 5-octave FBM (CLOUD_FRAGMENT fbm: p *= 2, a *= 0.5). */
+/** 5-octave FBM (p *= 2, a *= 0.5). */
 export const fbm5 = Fn(([p]: [Vec2Node]) => {
   return valueNoise(p)
       .mul(0.5)
@@ -59,7 +57,7 @@ export const fbm5 = Fn(([p]: [Vec2Node]) => {
       .add(valueNoise(p.mul(16)).mul(0.03125));
 });
 
-/** Organic moss variation (RiverShader riverNoise). */
+/** Organic moss variation (river surface). */
 export const riverNoise = Fn(([p]: [Vec2Node]) => {
   return sin(p.x.mul(3)).mul(sin(p.y.mul(3))).mul(0.5).add(0.5);
 });

@@ -14,45 +14,47 @@
 13:(anonymous namespace)::scrollPlane(std::__2::span<float, 4294967295ul>, std::__2::span<float, 4294967295ul>, int, int, int, int, float, bool)
 14:operator new(unsigned long)
 15:attempt_allocate
-16:(anonymous namespace)::reconstructedFlux(float, float, float, float, float, float, float, float, float)
-17:std::__2::vector<float, std::__2::allocator<float>>::__append(unsigned long)
-18:sinf
-19:routeReachLateral(unsigned long, unsigned long, unsigned long, int, float, unsigned long, float, unsigned long, unsigned long)
-20:emmalloc_memalign
-21:emmalloc_calloc
-22:cosf
-23:claim_more_memory
-24:checkint
-25:abort
-26:__rem_pio2f
-27:(anonymous namespace)::zFaceRow((anonymous namespace)::Scratch const&, std::__2::span<float const, 4294967295ul>, std::__2::span<float const, 4294967295ul>, std::__2::span<float const, 4294967295ul>, std::__2::span<float const, 4294967295ul>, unsigned long, unsigned long, bool, unsigned long, (anonymous namespace)::FluxConsts const&, float, (anonymous namespace)::FaceRow const&)
-28:(anonymous namespace)::stepShallowWaterImpl(unsigned long, unsigned long, unsigned long, unsigned long, int, int, float, float, float, float, bool, float)
+16:(anonymous namespace)::stepShallowWaterImpl(unsigned long, unsigned long, unsigned long, unsigned long, int, int, float, float, float, float, bool, float, bool, float)
+17:(anonymous namespace)::reconstructedFlux(float, float, float, float, float, float, float, float, float)
+18:std::__2::vector<float, std::__2::allocator<float>>::__append(unsigned long)
+19:sinf
+20:routeReachLateral(unsigned long, unsigned long, unsigned long, int, float, unsigned long, float, unsigned long, unsigned long)
+21:emmalloc_memalign
+22:emmalloc_calloc
+23:cosf
+24:claim_more_memory
+25:checkint
+26:abort
+27:__rem_pio2f
+28:(anonymous namespace)::zFaceRow((anonymous namespace)::Scratch const&, std::__2::span<float const, 4294967295ul>, std::__2::span<float const, 4294967295ul>, std::__2::span<float const, 4294967295ul>, std::__2::span<float const, 4294967295ul>, unsigned long, unsigned long, bool, bool, unsigned long, (anonymous namespace)::FluxConsts const&, float, (anonymous namespace)::FaceRow const&)
 29:(anonymous namespace)::euler4(std::__2::span<float, 4294967295ul>, std::__2::span<float, 4294967295ul>, std::__2::span<float, 4294967295ul>, std::__2::span<float const, 4294967295ul>, std::__2::span<float const, 4294967295ul>, std::__2::span<float const, 4294967295ul>, unsigned long, float)
 30:(anonymous namespace)::Scratch::resize(int, int)
 31:ws_stepWaterfallParticles
 32:ws_stepSplashParticles
-33:ws_stepShallowWaterInflow
-34:ws_stepShallowWater
-35:ws_scrollShallowWater
-36:ws_routedEdgeState
-37:ws_routeReachTravelTime
-38:ws_routeReachSteady
-39:ws_routeReachLateral
-40:ws_routeReach
-41:ws_reserveShallowWaterScratch
-42:ws_reduceF32Grid
-43:ws_packSurfaceField
-44:ws_lumaHistogramU8
-45:ws_initWaterfallParticles
-46:ws_histogramF32
-47:ws_getVersion
-48:ws_downsampleF32
-49:ws_computeWaterForcesBatch
-50:ws_blurSeparableF32
-51:ws_applySWEEvent
-52:ws_allocateParticleSoA
-53:ws_allocateGrid
-54:action_terminate
-55:action_abort
-56:_emscripten_timeout
-57:__wasm_call_ctors
+33:ws_stepShallowWaterTidal
+34:ws_stepShallowWaterInflow
+35:ws_stepShallowWater
+36:ws_scrollShallowWater
+37:ws_routingDownstreamStage
+38:ws_routedEdgeState
+39:ws_routeReachTravelTime
+40:ws_routeReachSteady
+41:ws_routeReachLateral
+42:ws_routeReach
+43:ws_reserveShallowWaterScratch
+44:ws_reduceF32Grid
+45:ws_packSurfaceField
+46:ws_lumaHistogramU8
+47:ws_initWaterfallParticles
+48:ws_histogramF32
+49:ws_getVersion
+50:ws_downsampleF32
+51:ws_computeWaterForcesBatch
+52:ws_blurSeparableF32
+53:ws_applySWEEvent
+54:ws_allocateParticleSoA
+55:ws_allocateGrid
+56:action_terminate
+57:action_abort
+58:_emscripten_timeout
+59:__wasm_call_ctors

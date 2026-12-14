@@ -48,7 +48,7 @@ CI path check: `node scripts/validate-markdown-paths.js` (living markdown only; 
 |-------|------------|---------|
 | UI/Framework | React 19 + TypeScript 5.9 | Component architecture, state |
 | 3D Rendering | Three.js 0.185 + React Three Fiber 9.8 | Scene graph, rendering |
-| Post-processing | three's own HDR output (`renderer.setEffects` over JSM passes, GLSL) or node `RenderPipeline` (`?material=tsl`) via `PostProcessingPipeline.tsx` (`@react-three/postprocessing` / `postprocessing` are not dependencies — nothing imports them) | Bloom, vignette, SSAO, speed FX |
+| Post-processing | three's node `RenderPipeline` (TSL) via `PostProcessingPipeline.tsx` / `nodePostPipeline.ts` (`@react-three/postprocessing` / `postprocessing` are not dependencies — nothing imports them) | Bloom, vignette, SSAO, speed FX |
 | Physics | Rapier 0.19 (WASM) via `@react-three/rapier` | Rigid bodies, collisions |
 | Build | Vite 7.3 | Dev server + production bundle → `build/` |
 | Tests | Vitest + Testing Library | Unit / component tests |
@@ -103,7 +103,7 @@ src/
 ├── components/
 │   ├── TrackManager.tsx         # ★ Chunk treadmill (MapSystem-driven)
 │   ├── TrackSegment/            # ★ Canyon geometry + decorations
-│   ├── FlowingWater.tsx         # ★ Water surface (createWaterMaterial: GLSL | TSL)
+│   ├── FlowingWater.tsx         # ★ Water surface (createWaterMaterial, TSL)
 │   ├── PostProcessingPipeline.tsx
 │   ├── EnhancedSky.tsx          # biome store sky / fog
 │   ├── WaterReflection.tsx
@@ -128,7 +128,7 @@ src/
 ├── maps/                        # Authored JSON + registry.ts
 ├── assets/                      # Authored glTF packs: manifest validator, loadPack, AssetRegistry, useAssetInstance (#536)
 ├── configs/ / constants/ / hooks/ / materials/ / rendering/
-├── utils/                       # RiverShader, validators
+├── utils/                       # validators, …
 └── formats/                     # level / reach schemas
 ```
 
@@ -187,7 +187,7 @@ Spawn defaults are map-driven; see `MapSystem` / active map registry.
 
 ### Renderer
 
-Default WebGL2 (`?renderer=webgl`). WebGPU preference exists but forces WebGL2 backend while legacy GLSL materials remain. See [`docs/reference/RENDERER.md`](./docs/reference/RENDERER.md).
+Three's `WebGPURenderer` with NodeMaterial / TSL only: native WebGPU where a hardware adapter passes the boot probe (`?renderer=auto`, the default), its WebGL2 backend otherwise (`?renderer=webgl` forces it). There is no GLSL / `WebGLRenderer` path; if neither backend starts, boot throws `RendererUnavailableError`. See [`docs/reference/RENDERER.md`](./docs/reference/RENDERER.md).
 
 ### gpu-chores (#369)
 

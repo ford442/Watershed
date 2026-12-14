@@ -6,6 +6,7 @@ import FlowForecast from '../components/FlowForecast';
 import { PostProcessingPipeline } from '../components/PostProcessingPipeline';
 import TrackManager from '../components/TrackManager';
 import SpeedWindAudio from '../components/SpeedWindAudio';
+import RiverVoiceAudio from '../components/RiverVoiceAudio';
 import { useLOD } from '../systems/lod/LODManager';
 import { PHYSICS } from '../constants/game';
 import { DAM_RELEASE_SCHEDULE, NOOP_DEBUG } from './constants';
@@ -19,7 +20,7 @@ import SurvivalMarkers from '../components/Survival/SurvivalMarkers';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
 import PillarFragmentPool from '../components/Obstacles/PillarFragmentPool';
 import GhostReplayer from '../components/GhostReplayer';
-import { WaterReflectionLayer, WaterPhysicsEffects } from './WaterStack';
+import { VisualWaterFieldLayer, WaterReflectionLayer, WaterPhysicsEffects } from './WaterStack';
 import SettingsLookSync from '../ui/SettingsLookSync';
 import { isCleanTestMode } from '../utils/cleanTestMode';
 import { useInnerExperience } from './hooks/useInnerExperience';
@@ -35,6 +36,7 @@ import { InputHubTick } from '../input/InputHubTick';
 import { isTouchInputMode } from '../input/touchMode';
 import { isScriptedRunLive } from '../input/scriptedRun';
 import { useHazardsUp } from '../hooks/useHazardsUp';
+import { usePhotoOpen } from '../systems/photo/photoOpen';
 
 // #485 C: step-time instrumentation for the DebugPanel and `pnpm profile:physics`
 // (which runs with ?cleanTest=1, never ?debug=1) — not part of play, so not in the entry.
@@ -51,6 +53,8 @@ const ReachManager = lazy(() => import('./ReachManager'));
 const GuideRibbon = lazy(() => import('../components/GuideRibbon'));
 // A hazard's in-world telegraph (#578 A): its own chunk, fetched only while a hazard is up.
 const HazardTelegraph = lazy(() => import('../components/Hazards/HazardTelegraph'));
+// Photo mode's free camera and capture (E.1): its own chunk, mounted only while Photo mode is open.
+const PhotoStage = lazy(() => import('../components/PhotoStage'));
 
 /**
  * InnerExperience — game scene composition (providers are mounted in Experience.tsx).
@@ -78,6 +82,7 @@ export default function InnerExperience({
   const { config: lodConfig, quality: lodQuality } = useLOD();
   const guideRibbon = useSettingsStore((s) => s.guideRibbon && s._hasHydrated);
   const hazardsUp = useHazardsUp();
+  const photoOpen = usePhotoOpen();
 
   // The day's conditions are fixed at launch with the hour; the director steps the weather script.
   const conditions = getActiveConditions();
@@ -111,6 +116,7 @@ export default function InnerExperience({
           enableReflections={lodConfig.enableReflections}
         />
       )}
+      {worldEnabled && <VisualWaterFieldLayer enabled={debug.isStageEnabled('worldSystems')} />}
 
       {worldEnabled && debug.isStageEnabled('physics') && (
         <Physics paused debug={state.isDebug || state.physicsDebugEnabled} gravity={[0, PHYSICS.GRAVITY, 0]}>
@@ -156,6 +162,11 @@ export default function InnerExperience({
           {hazardsUp && (
             <Suspense fallback={null}>
               <HazardTelegraph />
+            </Suspense>
+          )}
+          {photoOpen && (
+            <Suspense fallback={null}>
+              <PhotoStage />
             </Suspense>
           )}
 
@@ -225,6 +236,8 @@ export default function InnerExperience({
                 />
                 {/* Speed wind for default (non-Reach) maps — Reach path gets it via ReactiveAudio. */}
                 <SpeedWindAudio targetRef={state.vehicleRef} />
+                {/* The river's own voice, from the SWE field (riverVoice.ts) — same split as the wind. */}
+                <RiverVoiceAudio targetRef={state.vehicleRef} />
                 {/* The run's weather on the campaign maps (#464). An all-clear script
                     mounts nothing, so a clear run's lighting and fog are untouched. */}
                 {scriptHasWeather && <WeatherSystem targetRef={state.vehicleRef} />}

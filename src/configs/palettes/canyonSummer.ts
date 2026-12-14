@@ -33,6 +33,8 @@ export const canyonSummer: BiomePalette = {
   // Canyon
   rockBaseColor: '#A0826D',
   rockMossColor: '#587248',
+  wallWaterlineTint: '#5a6a48',
+  wallRimColor: '#cdb592',
   weatheringIntensity: 0.8,
 
   // Vegetation - Deep summer greens

@@ -53,7 +53,7 @@ describe('hazard log (#522 A)', () => {
     expect(getRecordedHazardLog()).toEqual([]);
   });
 
-  it('rides in a v5 .wsghost and survives the import check', () => {
+  it('rides in a .wsghost (v5 on) and survives the import check', () => {
     startGhostRecording();
     phase('jam', 'armed');
     phase('jam', 'telegraph');
@@ -61,7 +61,7 @@ describe('hazard log (#522 A)', () => {
     const result = importGhostFromJson(json, 'lumber');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.file.codecVersion).toBe(5);
+    expect(result.file.codecVersion).toBe(6);
     expect(result.file.hazards).toEqual([
       { hazardId: 'jam', event: 'armed', tMs: 0 },
       { hazardId: 'jam', event: 'telegraph', tMs: 0 },

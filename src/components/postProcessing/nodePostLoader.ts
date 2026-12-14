@@ -23,7 +23,10 @@ export function loadNodePost(): Promise<NodePostModule> {
   return pending;
 }
 
-/** Synchronous accessor — null until `loadNodePost()` has resolved. */
-export function getLoadedNodePost(): NodePostModule | null {
+/** The loaded module. Throws if `loadNodePost()` has not resolved: the renderer boot awaits it. */
+export function requireNodePost(): NodePostModule {
+  if (cached === null) {
+    throw new Error('[Post] node post module not loaded: await loadNodePost() before building the post driver.');
+  }
   return cached;
 }

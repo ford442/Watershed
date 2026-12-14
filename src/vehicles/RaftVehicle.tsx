@@ -1,13 +1,14 @@
 import React, { useRef, useEffect, forwardRef } from 'react';
 import { useThree } from '@react-three/fiber';
-import { CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
+import { CoefficientCombineRule, CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
 import type { RapierBody } from '../physics/rapierTypes';
 import * as THREE from 'three';
 import { ParticlePoolMesh } from '../components/CollisionParticles';
-import { PLAYER_SPAWN } from '../constants/game';
+import { PLAYER_SPAWN, RAFT } from '../constants/game';
 import { createRapierWorkerProxy } from '../physics/createRapierWorkerProxy';
 import { buildRaftWorkerWaterForceConfig } from '../physics/physicsWorkerConfig';
 import { computeHullMirrorForce } from '../physics/hullMirrorForce';
+import { getVehicleWaterLevel } from '../systems/water/vehicleWaterDatum';
 import {
   getPhysicsWorkerTickParams,
   setPhysicsWorkerActive,
@@ -32,6 +33,10 @@ import { setDebugTap } from '../debug/debugTaps';
 import { useAssetInstance } from '../assets/useAssetInstance';
 import { requestAsset } from '../assets/AssetRegistry';
 import { buildRaftHullPrimitive, RAFT_HULL_COLLIDERS } from './RaftVehicle/raftHull';
+import { RaftPaddles, useRaftHullDryColor } from './RaftVehicle/RaftCosmetics';
+import { RAFT_COLLISION_GROUPS } from './swimmer/swimmerBody';
+import { SwimmerFigure } from './swimmer/SwimmerFigure';
+import type { QuatLike, Vec3Like } from '../physics/rapierTypes';
 
 /** Mirror the worker's post-step raft state onto the main-thread body. */
 function syncBodyFromWorkerState(body: RapierBody | null, workerState: WorkerRaftState | null) {
@@ -44,6 +49,17 @@ function syncBodyFromWorkerState(body: RapierBody | null, workerState: WorkerRaf
   body.setRotation({ x: rx, y: ry, z: rz, w: rw }, true);
   body.setLinvel({ x: vx, y: vy, z: vz }, true);
   body.setAngvel({ x: avx, y: avy, z: avz }, true);
+}
+
+/** Put the worker's raft at a pose (#624 A); the body mirrors the answer. */
+function setRaftWorkerPose(refs: RaftWorkerStepRefs, pos: Vec3Like, rot: QuatLike): void {
+  const proxy = refs.workerProxyRef.current;
+  if (!proxy || !refs.workerReadyRef.current) return;
+  proxy.setPose([pos.x, pos.y, pos.z], [rot.x, rot.y, rot.z, rot.w]).then((state) => {
+    syncBodyFromWorkerState(refs.bodyRef.current, state);
+  }).catch((error) => {
+    if (refs.workerProxyRef.current === proxy) console.warn('[RaftVehicle] Rapier worker pose failed', error);
+  });
 }
 
 /** The refs the worker step reads (one raft's; the component builds it per render). */
@@ -78,6 +94,7 @@ function stepRaftWorker(refs: RaftWorkerStepRefs, body: RapierBody, delta: numbe
     mirror: computeHullMirrorForce(
       { position: body.translation(), velocity: body.linvel() },
       waterForceConfig,
+      getVehicleWaterLevel(),
     ),
   };
 
@@ -136,9 +153,9 @@ function mountRaftSession(m: RaftSessionMount): () => void {
         createProxy: createRapierWorkerProxy,
         raft: {
           halfExtents: [WATER_PHYSICS.RAFT_WIDTH * 0.5, WATER_PHYSICS.RAFT_HEIGHT * 0.5, WATER_PHYSICS.RAFT_LENGTH * 0.5],
-          mass: WATER_PHYSICS.RAFT_MASS,
-          linearDamping: 2,
-          angularDamping: 2.5,
+          mass: WATER_PHYSICS.RAFT_BODY_MASS,
+          linearDamping: WATER_PHYSICS.LINEAR_DAMPING,
+          angularDamping: WATER_PHYSICS.ANGULAR_DAMPING,
         },
         getRaftPosition: () => {
           const t = m.bodyRef.current?.translation?.();
@@ -211,9 +228,12 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
   // Authored hull from the `core` pack once it lands; the primitive boxes until then (#536 A.3).
   const hull = useAssetInstance('raft.hull.default', buildRaftHullPrimitive, { castShadow: true, receiveShadow: true });
   const hullTintRef = useRef<{ material: THREE.MeshStandardMaterial; dryColor: THREE.Color } | null>(null);
+  // The Journey's hull finish (#611), when one is equipped: the wet tint darkens from it.
+  const dryColor = useRaftHullDryColor(hull.dryColor);
   useEffect(() => {
-    hullTintRef.current = hull.tintMaterial ? { material: hull.tintMaterial, dryColor: hull.dryColor } : null;
-  }, [hull]);
+    hullTintRef.current = hull.tintMaterial ? { material: hull.tintMaterial, dryColor } : null;
+    hull.tintMaterial?.color.copy(dryColor);
+  }, [hull, dryColor]);
   const { camera } = useThree();
   // R3F's clock: the fixed sim clock under `frameloop="never"` (scripted / replay).
   const getR3fState = useThree((state) => state.get);
@@ -243,6 +263,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
     return {
       ownsBody: () => workerProxyRef.current !== null && workerReadyRef.current,
       step: (body, delta, impulses) => stepRaftWorker(refs, body, delta, impulses),
+      setPose: (pos, rot) => setRaftWorkerPose(refs, pos, rot),
     };
   }, [useWorkerPhysics, getR3fState]);
 
@@ -254,7 +275,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
     // session still restarts only on a worker decision change.
   }), [useWorkerPhysics, tippingState]);
 
-  useRaftControls({
+  const swimmer = useRaftControls({
     bodyRef,
     camera,
     mount,
@@ -269,10 +290,9 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
       <RigidBody
         ref={bodyRef}
         type="dynamic"
-        mass={150}
-        restitution={0.4}
-        linearDamping={2.0}
-        angularDamping={2.5}
+        restitution={RAFT.HULL_RESTITUTION}
+        linearDamping={WATER_PHYSICS.LINEAR_DAMPING}
+        angularDamping={WATER_PHYSICS.ANGULAR_DAMPING}
         position={PLAYER_SPAWN.position}
         userData={{ isPlayer: true }}
         colliders={false}
@@ -280,9 +300,17 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
         {/* The visual never feeds physics: colliders are explicit (raftHull.ts), so the
             auto-collider pass is off and swapping primitive → authored moves nothing. */}
         {RAFT_HULL_COLLIDERS.map((c, i) => (
-          <CuboidCollider key={i} args={[...c.halfExtents]} position={[...c.position]} />
+          <CuboidCollider
+            key={i}
+            args={[...c.halfExtents]}
+            position={[...c.position]}
+            friction={RAFT.HULL_FRICTION}
+            frictionCombineRule={CoefficientCombineRule.Min}
+            collisionGroups={RAFT_COLLISION_GROUPS}
+          />
         ))}
         <primitive object={hull.object} />
+        <RaftPaddles />
 
         {/* Bounced-light catch from the water surface — gives the hull a
             believable cool wet-rim glow along the waterline. */}
@@ -299,6 +327,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
       <ParticlePoolMesh pool={foamParticles} opacity={0.85} />
       <ParticlePoolMesh pool={shedParticles} opacity={0.6} />
       <ParticlePoolMesh pool={collisionParticles} />
+      <SwimmerFigure system={swimmer} />
     </group>
   );
 });

@@ -241,7 +241,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
     });
   }, []);
 
-  const { rockMaterial, normalMap } = useTrackRockMaterial(reachId);
+  const { rockMaterial, floorMaterial, normalMap } = useTrackRockMaterial(reachId);
 
   // Forecast updates — ChunkManager.applyLiveForecast remounts only when segment
   // states actually change (via onPoolChange). Do not force a full pool remount here.
@@ -354,7 +354,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
         } else if (!seamlessJourneyRef.current) {
           // Commit the timed PB before the Zustand flip below — see the
           // matching comment in useExperienceWorld.performSeamlessMapHandoff.
-          commitTimedFinish(getActiveRunKey(activeMapIdRef.current));
+          commitTimedFinish(getActiveRunKey(activeMapIdRef.current), activeMapIdRef.current);
           useGameStore.getState().setJourneyComplete();
         }
       }
@@ -462,6 +462,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
             active={active}
             segmentId={segment?.id ?? SPARE_SLOT_SEGMENT_ID}
             rockMaterial={rockMaterial}
+            floorMaterial={floorMaterial}
             rockNormalMap={normalMap}
             raftRef={raftRef}
             {...(segment || {})}

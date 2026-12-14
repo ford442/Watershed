@@ -45,9 +45,14 @@ export const RAFT = {
     // Scaled for gameplay balance: 2940 N
     BUOYANCY_MAX_FORCE: 2940,
     
-    // Drag coefficient: ~0.47 for turbulent flow around blunt body
-    // Water drag is ~800x higher than air drag due to density ratio
-    DRAG_COEFFICIENT: 0.47,
+    /**
+     * The hull's drag coefficient in forces.cpp (#617 A). One number sets both how hard the current
+     * grips the raft (flow push ∝ Cd · relative speed²) and how fast paddling can drive it (drag ∝
+     * Cd · speed²). A blunt body's 0.47 held the raft in every riffle and backwater; 0.03 let it
+     * paddle but the delta's 0.3 m/s current no longer moved it. At 0.12 it drifts downstream on the
+     * current alone and paddles to about 4 m/s with `PADDLE_THRUST_FORCE`.
+     */
+    DRAG_COEFFICIENT: 0.12,
     
     // Cross-sectional area for drag calculation (m²)
     DRAG_AREA_FRONT: 0.6,  // HEIGHT * WIDTH = 0.3 * 2
@@ -63,13 +68,30 @@ export const RAFT = {
     CALM_TURBULENCE_SCALE: 0.4,
     CALM_TIP_THRESHOLD_SPEED: 5.5,
     ROTATION_DAMPING: 0.95,
+    /** Vertical velocity a hull in the water loses per second (#617 A; raftPhysicsRuntime's heave). */
+    HEAVE_DAMPING: 30,
+    /**
+     * Rapier damping on the raft's body (page, Rapier worker and headless alike). Water drag
+     * (forces.cpp) is the raft's real resistance; this is only a settle. At 2.0 it ate the current
+     * and every stroke within a second, and the hull never left the delta's spawn (#617 A).
+     */
+    LINEAR_DAMPING: 0.05,
+    ANGULAR_DAMPING: 2.5,
+    /**
+     * The hull's contact response, on every physics path (#617 A). Friction 0 combined by `Min`:
+     * a raft skids over the gravel of a riffle instead of gripping it — the delta's riffles carry
+     * 0–0.3 m of water at its low hours, and a gripping hull stopped dead on the first one.
+     */
+    HULL_FRICTION: 0,
+    HULL_RESTITUTION: 0.4,
     RIGHTING_THRESHOLD_DEG: 45,
     RIGHTING_TORQUE: 15,
     DANGER_THRESHOLD_DEG: 70,
     DANGER_TIME: 1.0,
     RESET_HEIGHT: 2,
-    PADDLE_THRUST_FORCE: 14,
-    PADDLE_TORQUE_FORCE: 10,
+    /** Stroke impulse per second of stroke, on the 2.568 kg body (#617 A: 14 could not move it off the spawn). */
+    PADDLE_THRUST_FORCE: 180,
+    PADDLE_TORQUE_FORCE: 120,
     PADDLE_FOAM_PARTICLE_COUNT: 8,
     PADDLE_FOAM_LIFETIME: 0.6,
 
@@ -94,7 +116,7 @@ export const RAFT = {
 
     // Forward bias after a paddle stroke: keeps some momentum for this many seconds
     PADDLE_FORWARD_BIAS_DURATION: 0.35,
-    PADDLE_FORWARD_BIAS_FORCE: 3.5,
+    PADDLE_FORWARD_BIAS_FORCE: 36,
 
     // Camera dynamics
     CAMERA_BASE_OFFSET_Y: 2.5,
@@ -132,6 +154,25 @@ export const ROCK_SHADER = {
     WARM_COLOR: '#8f4f3d',
     COOL_COLOR: '#788088',
     MAX_NOISE_OPS: 6,
+    // Segment-relative surfaces (the floor and wall read a `waterlineHeight` attribute):
+    // the waterline → rim grade against the biome's wall stops (BiomePalette).
+    GRADE_WATERLINE_STRENGTH: 0.45,
+    /** Metres above the waterline over which the dark, saturated band fades out. */
+    GRADE_WATERLINE_SPAN: 3.5,
+    GRADE_SATURATION: 1.35,
+    GRADE_RIM_STRENGTH: 0.4,
+    /** Metres above the waterline where the rim colour starts / is full. */
+    GRADE_RIM_LOW: 8,
+    GRADE_RIM_HIGH: 20,
+    /** The splash-zone moss band (metres above the waterline): in from LOW, out by HIGH. */
+    SPLASH_MOSS_LOW: -0.2,
+    SPLASH_MOSS_PEAK: 0.6,
+    SPLASH_MOSS_HIGH: 2.4,
+    SPLASH_MOSS_STRENGTH: 0.55,
+    /** Roughness removed at full wetness on a segment-relative surface (wet rock reads glossy). */
+    WET_ROUGHNESS_DROP: 0.55,
+    /** The most the SWE stage can lift the wet band (metres). */
+    STAGE_RISE_MAX: 3,
 } as const;
 
 export const WATER_SHADER = {
@@ -142,7 +183,21 @@ export const WATER_SHADER = {
     CAUSTICS_BRIGHTNESS: 0.5,
     WAKE_WIDTH: 1.2,
     WAKE_LENGTH: 4.0,
-    EDGE_FOAM_WIDTH: 0.28,
+    EDGE_FOAM_WIDTH: 0.32,
+    /** Edge foam gain and its clumping (visual brief C.2): low-frequency noise gathers it into rafts. */
+    EDGE_FOAM_DENSITY: 1.25,
+    EDGE_FOAM_CLUMP_SCALE: 0.16,
+    EDGE_FOAM_CLUMP_CONTRAST: 0.9,
+    /**
+     * Near-surface turbulence (visual brief C.1): wave amplitude and foam grow as
+     * 1 / (camera height above this water vertex), full at NEAR_HEIGHT or closer,
+     * fading out past NEAR_REACH_* metres of horizontal distance from the camera.
+     */
+    NEAR_TURB_HEIGHT: 1.4,
+    NEAR_TURB_REACH_IN: 6,
+    NEAR_TURB_REACH_OUT: 26,
+    NEAR_TURB_AMPLITUDE: 0.6,
+    NEAR_TURB_FOAM: 0.45,
     WETNESS_DARKEN: 0.25,
     WETNESS_REFLECT_BOOST: 0.3,
     // Rapids foam scrolls faster once flowSpeed pushes past this multiplier threshold
@@ -171,6 +226,15 @@ export const WATER_SHADER = {
     SWE_ANALYTIC_SCALE: 0.4,
     // SWE-driven blends fade to zero over this many cells at the grid border.
     SWE_WINDOW_FEATHER_CELLS: 2.0,
+    // --- Visual water field (#595 C: h, h_prev, foam, spray per fine cell) ----------------------
+    // Field blends fade in over this many cells inside the window border.
+    FIELD_WINDOW_FEATHER_CELLS: 24.0,
+    // Scale on the field's height gradient added to the surface normal.
+    FIELD_NORMAL_STRENGTH: 1.6,
+    // Advected field foam as drawn (it replaces the fbm streak / eddy / bubble / jump foam).
+    FIELD_FOAM_INTENSITY: 1.1,
+    // The SWE bank band is kept under the field at this weight (the field's own bank foam advects off it).
+    FIELD_BANK_KEEP: 0.5,
 } as const;
 
 export const FLOW_FORECAST_STATES = {

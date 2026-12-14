@@ -6,7 +6,7 @@ import { shadowMapTypeFor, type RendererContextOptions } from './deriveRendererC
  * THREE.WebGLRenderer but exposes the same four knobs, so the TSL material path
  * (#256 path A) can reuse this without a cast at every call site.
  *
- * `outputColorSpace` is `string`, not `THREE.ColorSpace`: since r178 both
+ * `outputColorSpace` is `string`, not `THREE.ColorSpace`: both
  * renderers declare it that wide, and a narrower target would reject them.
  */
 export interface RendererContextTarget {

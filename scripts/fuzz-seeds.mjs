@@ -60,6 +60,55 @@ function sweHugeRadius() {
   return bytes(words);
 }
 
+/**
+ * swe_fuzz: a 12 x 10 grid, one stepShallowWaterTidal (ABI 19) whose tide
+ * stage is `down` — [range draw, orSpecial draw(s)].
+ */
+function sweTide(down) {
+  const words = [11, 9, at(0.4), at(0.2), 1, 0x2545f491, at(0.2), 0]; // w, h, H, dx, bed, state, dryShare, ops=1
+  words.push(5); // op: tidal step
+  words.push(1); // coin: dt up to 0.1 s
+  words.push(at(0.5), 1); // dt: scalar, not special
+  words.push(1, 1, 1); // g, dx, H: not special
+  words.push(at(0.5), 1); // edgeEta: scalar, not special
+  words.push(...down);
+  return bytes(words);
+}
+
+/**
+ * routing_fuzz: one segment of raw input, then a tide whose hour and phase are
+ * ±3e38: their difference overflows to inf, which must be no tide (ABI 19).
+ */
+function routingTideOverflow() {
+  const words = [3, 0, 2]; // nSeg: default branch, pick(1, 40) -> 1; kind: raw
+  words.push(f32(100), f32(0.01), f32(10)); // length, slope, width
+  words.push(f32(40)); // steady q
+  words.push(0); // lateral coin: none
+  words.push(0, 1, f32(40), f32(1)); // steps: 1; coin: routeReach(q, dt)
+  words.push(f32(40), f32(40), f32(1), f32(9.80665)); // routedEdgeState
+  words.push(f32(1), f32(3e38), f32(12.5), f32(-3e38)); // amplitude, hour, period, phase
+  return bytes(words);
+}
+
+/**
+ * river_voice_fuzz: one voice at 48 kHz, `steps` frames of `kind` (0 physical: one
+ * range draw per float; 2 raw: one bit pattern per float), each followed by no
+ * reset and a render of `render` = [case, pick] draws (renderCount).
+ */
+function voiceFrames(kind, floats, render, steps = 1) {
+  const words = [0, 0x5eed1234, steps - 1]; // coin: 48 kHz, seed, pick(1, 12)
+  for (let s = 0; s < steps; s += 1) {
+    words.push(kind);
+    for (let i = 0; i < 64; i += 1) words.push(floats(i));
+    words.push(1); // no reset
+    words.push(...render);
+  }
+  return bytes(words);
+}
+
+/** voice: a raw frame of zeros but for float `slot` (raw bits). */
+const voiceRaw = (slot, value) => voiceFrames(2, (i) => (i === slot ? value : 0), [4, 127]);
+
 export const SEEDS = {
   forces: {
     'nan-pos-y': forcesRow(1, NAN),
@@ -68,6 +117,28 @@ export const SEEDS = {
   },
   swe: {
     'event-huge-radius': sweHugeRadius(),
+    // A NaN tide stage is no tide; one past 2 H is clamped (ABI 19).
+    'tide-nan-stage': sweTide([at(0.5), 0, 0]),
+    'tide-past-clamp': sweTide([at(1), 1]),
+  },
+  routing: {
+    'tide-overflow-hours': routingTideOverflow(),
+  },
+  voice: {
+    // A NaN dt and an infinite Froude number are WS_REJECTED, a finite dt past
+    // VOICE_FRAME_MAX_DT WS_BAD_ARG: none may change what the voice renders.
+    'nan-dt': voiceRaw(0, NAN),
+    'inf-froude': voiceRaw(8 + 3, INF),
+    'huge-dt': voiceRaw(0, f32(1e30)),
+    // Every float at the top of its range (discharge 1e6, both splashes 1e4,
+    // convergence 1000), four frames, each rendered at VOICE_MAX_RENDER_FRAMES:
+    // the bubble pool fills and the limiter holds [-1, 1].
+    'max-frame-max-render': voiceFrames(0, () => at(1), [3, 8192 - 129], 4),
+    // A render count past VOICE_MAX_RENDER_FRAMES is WS_BAD_ARG, a negative one WS_REJECTED.
+    'render-past-cap': voiceFrames(0, () => at(0.5), [2, 0]),
+    'render-negative': voiceFrames(0, () => at(0.5), [1, 0]),
+    // A NaN sample rate: createVoice refuses it (0), and nothing else runs.
+    'nan-rate': bytes([1, at(0.5), 0, 0]),
   },
 };
 

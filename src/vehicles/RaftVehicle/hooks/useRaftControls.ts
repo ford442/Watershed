@@ -2,18 +2,23 @@
  * useRaftControls — the raft's host half (#577 A.1).
  *
  * The raft's physics is SimCore's `vehicle-raft` (raftSimSystem.ts); this hook
- * registers it for the mount and keeps what a frame draws: the camera follow
- * and FOV (raftCameraSync.ts) and the wet-hull tint. No `useFrame` here steps
- * gameplay.
+ * registers it for the mount, with its `vehicle-swimmer` (capsize, swim, reboard,
+ * portage — #624 A; the swimmer is a capsule on the page's Rapier world), and keeps
+ * what a frame draws: the camera follow and FOV (raftCameraSync.ts; onto the
+ * swimmer while the player is in the water) and the wet-hull tint. No `useFrame`
+ * here steps gameplay.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useRapier } from '@react-three/rapier';
 import type * as THREE from 'three';
 import { runSimCore } from '../../../sim/core/SimCore';
 import { getComfort } from '../../../systems/settings/comfortRuntime';
 import type { RapierBody } from '../../../physics/rapierTypes';
 import type { ShelfTrigger } from '../../utils/shelfLaunch';
 import { createRaftSimSystem, type RaftWorkerLink } from '../raftSimSystem';
+import { createSwimmerSimSystem, poseRaftBody, type SwimmerSimSystem } from '../../swimmer/swimmerSimSystem';
+import { swimmerWorldBinding } from '../../swimmer/swimmerBody';
 import { createRaftCameraState, syncRaftCamera } from '../raftCameraSync';
 import type { RaftMountState } from './useRaftPhysicsState';
 
@@ -40,9 +45,27 @@ function tintWetHull(p: UseRaftControlsParams, body: RapierBody): void {
   tint.material.color.copy(tint.dryColor).multiplyScalar(1.0 - wetnessLevel * 0.35);
 }
 
-export function useRaftControls(params: UseRaftControlsParams): void {
+/** The raft's swimmer on the page's Rapier world; a pose goes to the worker too when it owns the hull. */
+function useSwimmerSystem(bodyRef: { current: RapierBody | null }, worker: RaftWorkerLink | null): SwimmerSimSystem {
+  const { world, rapier } = useRapier();
+  return useMemo(
+    () =>
+      createSwimmerSimSystem({
+        ...swimmerWorldBinding(rapier, world, () => bodyRef.current),
+        setRaftPose: (body, pos, rot) => {
+          poseRaftBody(body, pos, rot);
+          if (worker?.ownsBody()) worker.setPose?.(pos, rot);
+        },
+      }),
+    [bodyRef, worker, world, rapier],
+  );
+}
+
+/** Registers the raft and its swimmer; returns the swimmer system (the figure draws from it). */
+export function useRaftControls(params: UseRaftControlsParams): SwimmerSimSystem {
   const [cameraState] = useState(createRaftCameraState);
   const { bodyRef, mount, worker, shelfLaunchFiredRef, shelfTriggerRef } = params;
+  const swimmer = useSwimmerSystem(bodyRef, worker);
 
   useEffect(
     () =>
@@ -60,11 +83,21 @@ export function useRaftControls(params: UseRaftControlsParams): void {
     [bodyRef, mount, worker, shelfLaunchFiredRef, shelfTriggerRef],
   );
 
+  useEffect(() => {
+    const off = runSimCore().register(swimmer);
+    return () => {
+      off();
+      swimmer.dispose();
+    };
+  }, [swimmer]);
+
   // Presentation, once per frame after SimCore: the follow and the hull tint.
   useFrame(() => {
     const body = params.bodyRef.current;
     if (!body) return;
-    syncRaftCamera(params.camera, body, cameraState, getComfort());
+    syncRaftCamera(params.camera, swimmer.swimmer() ?? body, cameraState, getComfort());
     tintWetHull(params, body);
   });
+
+  return swimmer;
 }

@@ -61,6 +61,25 @@ export interface CentrelineOptions {
   gapJumpLead?: number;
   /** Frames JUMP is held for a gap (default 6). */
   gapJumpHold?: number;
+  /**
+   * The inside line (#617 C): aim up to this many metres off the centreline toward the inside of
+   * the bend ahead, in proportion to how hard it turns (full at `insideTurn` radians between the
+   * line here and the line at the aim point). Off by default; the racer cuts its corners.
+   */
+  insideLine?: number;
+  /** Turn, rad, at which the full `insideLine` offset applies (default 0.6). */
+  insideTurn?: number;
+  /**
+   * Tap JUMP on the ground every this many frames — the surge a jump press fires once off its
+   * cooldown (vehicle tuner: `boostCooldown`, `boostStrength`). Off by default; the racer uses it.
+   */
+  boostEvery?: number;
+  /**
+   * Boost and cut the inside line only where the line ahead drops no steeper than this (drop / run
+   * over `fastAirProbe` m; default: anywhere) — a steep stretch is a flume intake or a chute, where
+   * a surge or a line off the centre goes over the side.
+   */
+  boostSlope?: number;
 }
 
 interface Point {
@@ -213,6 +232,12 @@ export function centrelinePolicy(options: CentrelineOptions = {}): PilotPolicy {
   const probe = { x: 0, y: 0, z: 0 };
   const gapJumpLead = options.gapJumpLead;
   const gapJumpHold = options.gapJumpHold ?? 6;
+  const insideLine = options.insideLine ?? 0;
+  const insideTurn = options.insideTurn ?? 0.6;
+  const boostEvery = options.boostEvery;
+  const boostSlope = options.boostSlope ?? Infinity;
+  let sinceBoost = 0;
+  const beyond = { x: 0, y: 0, z: 0 };
   const state: ChainState = {
     points: [],
     source: null,
@@ -245,7 +270,42 @@ export function centrelinePolicy(options: CentrelineOptions = {}): PilotPolicy {
     const floorY = a.y + (b.y - a.y) * found.t;
     const airborne = view.y - floorY > dropAbove;
 
-    walk(points, found.i, found.t, airborne ? airLookahead : lookahead, target);
+    const reach = airborne ? airLookahead : lookahead;
+    walk(points, found.i, found.t, reach, target);
+    let gentle = true;
+    if (boostSlope !== Infinity) {
+      walk(points, found.i, found.t, fastAirProbe, probe);
+      gentle = (floorY - probe.y) / fastAirProbe <= boostSlope;
+    }
+    if (insideLine > 0 && !airborne && gentle) {
+      // The line's direction here and at the aim point; their difference points into the bend.
+      walk(points, found.i, found.t, reach + 4, beyond);
+      const hx = b.x - a.x;
+      const hz = b.z - a.z;
+      const hl = Math.hypot(hx, hz);
+      const ax = beyond.x - target.x;
+      const az = beyond.z - target.z;
+      const al = Math.hypot(ax, az);
+      if (hl > 1e-6 && al > 1e-6) {
+        const t0x = hx / hl;
+        const t0z = hz / hl;
+        const t1x = ax / al;
+        const t1z = az / al;
+        const turn = Math.asin(Math.max(-1, Math.min(1, t0x * t1z - t0z * t1x)));
+        // Into the bend: the part of (t1 − t0) across t1.
+        let nx = t1x - t0x;
+        let nz = t1z - t0z;
+        const along = nx * t1x + nz * t1z;
+        nx -= along * t1x;
+        nz -= along * t1z;
+        const nl = Math.hypot(nx, nz);
+        if (nl > 1e-6) {
+          const offset = insideLine * Math.min(1, Math.abs(turn) / insideTurn);
+          target.x += (nx / nl) * offset;
+          target.z += (nz / nl) * offset;
+        }
+      }
+    }
     out.yaw = yawToward(target.x - view.x, target.z - view.z);
 
     if (state.sprinting) {
@@ -266,6 +326,13 @@ export function centrelinePolicy(options: CentrelineOptions = {}): PilotPolicy {
     }
     state.stuck = view.speed < stuckSpeed ? state.stuck + 1 : 0;
     let buttons = state.sprinting && view.speed < targetSpeed ? InputButton.SPRINT : 0;
+    if (boostEvery !== undefined) {
+      sinceBoost += 1;
+      if (sinceBoost >= boostEvery && gentle) {
+        sinceBoost = 0;
+        buttons |= InputButton.JUMP;
+      }
+    }
     // Wedged on a step or a lip: a human jumps it. Held for a few frames, then released (the jump needs an edge).
     if (state.stuck > stuckFrames && (state.stuck - stuckFrames) % 30 < 6) buttons |= InputButton.JUMP;
     if (gapJumpLead !== undefined) {

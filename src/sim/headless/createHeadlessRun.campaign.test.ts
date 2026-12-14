@@ -36,9 +36,10 @@ describe('createHeadlessRun', () => {
     live = await createHeadlessRun({ mapId: 'meander' });
     // The meander starts at segment -3 (a glacial lead-in); the pool holds MAX_ACTIVE_SEGMENTS = 7.
     expect(live.segmentWorld.ids()).toEqual([-3, -2, -1, 0, 1, 2, 3]);
-    // Seven hulls, the runner's capsule, and the pool floor box under each of segments 0..3: the launch hour's
-    // forecast floods them (`typeOverride: 'pond'`), and a pond mounts its safety floor.
-    expect(live.world.colliders.len()).toBe(7 + 1 + 4);
+    // Seven hulls and the runner's capsule. No pool floor boxes: a flooded segment (`typeOverride:
+    // 'pond'`) used to mount a safety floor at an absolute y = -8, which on a descending river was
+    // a shelf under whatever passed (it grounded the delta's raft); #617 A took it off the page too.
+    expect(live.world.colliders.len()).toBe(7 + 1);
     const p = live.body.translation();
     expect([p.x, p.y, p.z]).toEqual([...PLAYER_SPAWN.position]);
     // Every live segment has its bed: segment 0 too, since the spare pool slots stopped withdrawing it (#577 A.3).

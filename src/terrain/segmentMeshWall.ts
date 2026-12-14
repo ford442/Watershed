@@ -5,7 +5,7 @@
  */
 import { WALL_WATERLINE_Y } from '../constants/game';
 import { buildWallShellHeights, TerrainProfile } from './terrainTile';
-import { computeVertexNormals, copyRgb, lerpRgb, planeGrid, rgb, scaleRgb, type Rgb } from './meshMath';
+import { computeVertexNormals, copyRgb, flipTriangleWinding, lerpRgb, planeGrid, rgb, scaleRgb, type Rgb } from './meshMath';
 import { clamp, smoothstep } from '../math/scalar';
 import {
   rowPathPoints,
@@ -49,6 +49,7 @@ export function buildWallShellBuffers(ctx: GeometryBuildContext): GeometryBuffer
   const colors = new Float32Array(count * 3);
   const mossMask = new Float32Array(count);
   const highWaterMask = new Float32Array(count);
+  const waterlineHeight = new Float32Array(count);
 
   const bandPalette = biomeProfile.id === 'cavern'
     ? { waterline: rgb('#101519'), lower: rgb('#262e34'), mid: rgb('#3a444c'), upper: rgb('#4e5860'), rim: rgb('#6a747c') }
@@ -112,6 +113,8 @@ export function buildWallShellBuffers(ctx: GeometryBuildContext): GeometryBuffer
 
     mossMask[i] = Math.max(mossBand, lichenBand * 0.7);
     highWaterMask[i] = floodMarkBand;
+    // The wall's waterline convention (relY, as the bands above use it), segment-relative.
+    waterlineHeight[i] = relY;
 
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
@@ -136,6 +139,7 @@ export function buildWallShellBuffers(ctx: GeometryBuildContext): GeometryBuffer
     uv2[i * 2 + 1] = v1 * (1 - blend) + v2 * blend;
   }
 
+  flipTriangleWinding(grid.index);
   if (!sanitizePositions(positions)) computeVertexNormals(positions, grid.index, grid.normals);
   return {
     attributes: {
@@ -145,6 +149,7 @@ export function buildWallShellBuffers(ctx: GeometryBuildContext): GeometryBuffer
       color: { array: colors, itemSize: 3 },
       mossMask: { array: mossMask, itemSize: 1 },
       highWaterMask: { array: highWaterMask, itemSize: 1 },
+      waterlineHeight: { array: waterlineHeight, itemSize: 1 },
       uv2: { array: uv2, itemSize: 2 },
     },
     index: grid.index,

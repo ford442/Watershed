@@ -23,6 +23,7 @@ import type * as THREE from 'three';
 import { buildCampaignStack } from '../../maps/campaign';
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
 import { DEFAULT_MAP_CONFIG, ProceduralMapManager, buildProceduralSegment } from './MapSystem';
+import type { LevelTide } from './MapSystem.types';
 
 export interface RoutingSegmentRef {
   mapId: MapRegistryId;
@@ -38,6 +39,20 @@ export interface RoutingReach {
   lengths: Float32Array;
   slopes: Float32Array;
   widths: Float32Array;
+  /**
+   * The map's tide on segments flagged `tidal` (#624 B), else null: the stage
+   * the SWE window's downstream edge holds there (riverRouter.downstreamStage).
+   */
+  tides: ReadonlyArray<LevelTide | null>;
+}
+
+/** The tide segment `index` of `mapId` follows, or null (not tidal, or the map has none). */
+function segmentTide(mapId: MapRegistryId, index: number): LevelTide | null {
+  const level = getMapDefinition(mapId).levelData;
+  const tide = level.tide;
+  if (!tide) return null;
+  const seg = level.segments.find((s) => s.index === index);
+  return seg?.tidal ? { amplitude: tide.amplitude, periodHours: tide.periodHours, phaseHour: tide.phaseHour } : null;
 }
 
 /** Last authored segment index of a map — the chain hands off after it. */
@@ -55,6 +70,7 @@ export function buildRoutingReach(head: MapRegistryId = 'glacial'): RoutingReach
   const lengths: number[] = [];
   const slopes: number[] = [];
   const widths: number[] = [];
+  const tides: Array<LevelTide | null> = [];
 
   let previous: THREE.Vector3[] | null = null;
   for (const mapId of mapIds) {
@@ -78,6 +94,7 @@ export function buildRoutingReach(head: MapRegistryId = 'glacial'): RoutingReach
       lengths.push(length);
       slopes.push(drop / length);
       widths.push(progression.waterWidth ?? DEFAULT_MAP_CONFIG.waterWidth);
+      tides.push(segmentTide(mapId, index));
       previous = points;
     }
   }
@@ -88,6 +105,7 @@ export function buildRoutingReach(head: MapRegistryId = 'glacial'): RoutingReach
     lengths: Float32Array.from(lengths),
     slopes: Float32Array.from(slopes),
     widths: Float32Array.from(widths),
+    tides,
   };
 }
 

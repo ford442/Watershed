@@ -13,6 +13,7 @@ const reset = () =>
     masterVolume: DEFAULT_SETTINGS.masterVolume,
     musicVolume: DEFAULT_SETTINGS.musicVolume,
     sfxVolume: DEFAULT_SETTINGS.sfxVolume,
+    riverVolume: DEFAULT_SETTINGS.riverVolume,
     mouseSensitivity: DEFAULT_SETTINGS.mouseSensitivity,
     invertY: DEFAULT_SETTINGS.invertY,
     quality: DEFAULT_SETTINGS.quality,
@@ -55,6 +56,8 @@ describe('setters', () => {
     expect(useSettingsStore.getState().masterVolume).toBe(1);
     useSettingsStore.getState().setVolume('sfx', -1);
     expect(useSettingsStore.getState().sfxVolume).toBe(0);
+    useSettingsStore.getState().setVolume('river', 0.4);
+    expect(useSettingsStore.getState().riverVolume).toBe(0.4);
   });
 
   it('setSensitivity clamps to [0.1, 2.0]', () => {
@@ -132,12 +135,15 @@ describe('migrateSettings — merge over defaults', () => {
 
   it('falls back entirely for corrupt/absent data', () => {
     expect(migrateSettings(null, 0).quality).toBe('high');
+    // Saved before the River channel existed: it starts at its default, no version bump.
+    expect(migrateSettings({ masterVolume: 0.5 }, 0).riverVolume).toBe(DEFAULT_SETTINGS.riverVolume);
     expect(migrateSettings('garbage', 0).bindings.forward).toEqual(DEFAULT_BINDINGS.forward);
   });
 
   it('clamps out-of-range persisted numbers', () => {
-    const migrated = migrateSettings({ masterVolume: 9, mouseSensitivity: 99 }, 0);
+    const migrated = migrateSettings({ masterVolume: 9, mouseSensitivity: 99, riverVolume: -2 }, 0);
     expect(migrated.masterVolume).toBe(1);
+    expect(migrated.riverVolume).toBe(0);
     expect(migrated.mouseSensitivity).toBe(2.0);
   });
 });

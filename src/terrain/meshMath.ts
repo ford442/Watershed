@@ -296,6 +296,25 @@ export function planeGrid(width: number, height: number, widthSegments: number, 
   return { positions, normals, uvs, index, count };
 }
 
+/**
+ * Reverse every triangle's winding in place (swap its 2nd and 3rd index).
+ *
+ * The treadmill builders lay `planeGrid` row `iy` on the path point at
+ * t = iy / segmentsZ, which runs downstream (−Z) while the grid's own rows run
+ * +Z: the tile is mirrored along Z, so its triangles wind clockwise seen from
+ * above and `computeVertexNormals` points every normal down and away from the
+ * channel. The floor and wall flip the winding before they compute normals, so
+ * the front face is the one the player sees and a graph reading the geometry
+ * normal (moss on upward faces) sees up as up.
+ */
+export function flipTriangleWinding(index: Uint16Array | Uint32Array): void {
+  for (let i = 0; i + 2 < index.length; i += 3) {
+    const b = index[i + 1]!;
+    index[i + 1] = index[i + 2]!;
+    index[i + 2] = b;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // BufferGeometry.computeVertexNormals (indexed) + normalizeNormals
 // ---------------------------------------------------------------------------

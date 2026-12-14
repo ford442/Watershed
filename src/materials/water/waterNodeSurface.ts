@@ -2,7 +2,6 @@
  * waterNodeSurface — the vertex-stage surface solve of the TSL water material
  * (WaterNodeMaterial split): displacement field, SWE sampler and window mask,
  * flow bias, and the varyings the fragment stage reads (#399 phase A).
- * Line-for-line ports of the GLSL in flowingWaterGlsl.ts.
  */
 
 import {
@@ -15,6 +14,7 @@ import {
   dot,
   float,
   length,
+  max,
   min,
   mix,
   modelWorldMatrix,
@@ -29,7 +29,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { WATER_LEVEL, WATER_SHADER } from '../../constants/game';
+import { WATER_SHADER } from '../../constants/game';
 import { waterFbm3 as fbm3 } from '../tsl/waterNoise';
 import type { Vec2Node } from '../tsl/nodeTypes';
 import { nd, type WaterUniformNodes } from './waterNodeUniforms';
@@ -43,7 +43,6 @@ function buildDisplacement(u: WaterUniformNodes) {
   const flowSpeed = nd(u.flowSpeed);
   const isPond = nd(u.isPond);
   const weatherRipple = nd(u.weatherRipple);
-  const cameraHeight = nd(u.cameraHeight);
   const vehiclePos = nd(u.vehiclePos);
   const vehicleVelocity = nd(u.vehicleVelocity);
 
@@ -82,10 +81,6 @@ function buildDisplacement(u: WaterUniformNodes) {
       .mul(0.04)
       .mul(isPond);
 
-    const heightDiff = abs(cameraHeight.sub(WATER_LEVEL));
-    const heightProx = float(1).sub(smoothstep(float(0), float(6), heightDiff));
-    const proximityScale = float(1).add(heightProx.mul(0.35));
-
     const distToVehicle = length(p.sub(vehiclePos.xz));
     const vehicleProx = float(1).sub(smoothstep(float(0), float(9), distToVehicle));
     const velLen = length(vehicleVelocity);
@@ -101,7 +96,6 @@ function buildDisplacement(u: WaterUniformNodes) {
       .add(ripple)
       .add(pondRipple)
       .mul(scale)
-      .mul(proximityScale)
       .add(vehicleTurb);
   });
 }
@@ -120,8 +114,7 @@ function buildSweSampler(u: WaterUniformNodes) {
     const gridSpan = sweGridSize.mul(sweCellSize);
     const local = worldXZ.sub(sweOrigin).div(gridSpan);
 
-    // GLSL early-returns outside [0,1]; here the same test becomes a 0/1 mask so
-    // the fragment stays branchless.
+    // Outside [0,1] the test becomes a 0/1 mask, so the fragment stays branchless.
     const inside = step(float(0), local.x)
       .mul(step(local.x, float(1)))
       .mul(step(float(0), local.y))
@@ -162,7 +155,7 @@ export function buildSweWindowMask(u: WaterUniformNodes) {
 }
 
 /**
- * Flow bias — the GLSL `USE_FLOWMAP` define as a build-time variant.
+ * Flow bias — a build-time variant keyed on whether a flow map was supplied.
  * Without a flow map both stages fall back to the same `vec2(sin(time*0.1), -1)`.
  */
 export function buildFlowBias(u: WaterUniformNodes, useFlowMap: boolean) {
@@ -170,6 +163,24 @@ export function buildFlowBias(u: WaterUniformNodes, useFlowMap: boolean) {
     return vec2(sin(nd(u.time).mul(0.1)), float(-1));
   }
   return nd(u.flowMap).sample(uv().mul(0.5)).rg.mul(2).sub(1);
+}
+
+/**
+ * Camera-height turbulence (visual brief C.1): 0–1, as 1 / (camera height above
+ * this vertex's undisplaced surface), clamped at NEAR_TURB_HEIGHT, faded with
+ * horizontal distance from the camera and scaled by the `nearSurfaceTurbulence`
+ * gain (0 under reduced motion). Per vertex and segment-relative: the river
+ * descends hundreds of metres, so no world-Y water level is involved.
+ */
+function nearSurfaceTurbulence(u: WaterUniformNodes, worldPosVertex: ReturnType<typeof vec3>) {
+  const gain = nd(u.nearSurfaceTurbulence);
+  const above = max(cameraPosition.y.sub(worldPosVertex.y), float(0.05));
+  const nearness = clamp(float(WATER_SHADER.NEAR_TURB_HEIGHT).div(above), float(0), float(1));
+  const horizontal = length(cameraPosition.xz.sub(worldPosVertex.xz));
+  const reach = float(1).sub(
+    smoothstep(float(WATER_SHADER.NEAR_TURB_REACH_IN), float(WATER_SHADER.NEAR_TURB_REACH_OUT), horizontal),
+  );
+  return nearness.mul(reach).mul(gain);
 }
 
 /**
@@ -183,7 +194,7 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
   const time = nd(u.time);
   const flowSpeed = nd(u.flowSpeed);
 
-  // GLSL takes displacement in LOCAL XZ and the SWE field in WORLD XZ, both from
+  // Displacement is taken in LOCAL XZ and the SWE field in WORLD XZ, both from
   // the undisplaced vertex — `positionGeometry`, not the already-assigned
   // `positionLocal`, so the sample sites cannot drift with the displacement.
   const localXZ = positionGeometry.xz;
@@ -192,17 +203,18 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
 
   // Inside the SWE window the solver owns the large wave; analytic chop stays as fine detail
   // on top, scaled down (center and all four normal taps, so slopes stay consistent).
+  const turbulence = nearSurfaceTurbulence(u, worldPosVertex as unknown as ReturnType<typeof vec3>);
   const analyticScale = mix(
     float(1),
     float(WATER_SHADER.SWE_ANALYTIC_SCALE),
     sweWindowMask(worldXZVertex),
-  );
+  ).mul(float(1).add(turbulence.mul(WATER_SHADER.NEAR_TURB_AMPLITUDE)));
   const sampleAt = (offset: Vec2Node) =>
     displacement(localXZ.add(offset), flowBias)
       .mul(analyticScale)
       .add(sweSample(worldXZVertex.add(offset)));
 
-  // --- surface normal from the displacement gradient (GLSL 4-sample cross) ---
+  // --- surface normal from the displacement gradient (4-sample cross) ---
   const h = float(0.08);
   const dCenter = sampleAt(vec2(0, 0));
   const dL = sampleAt(vec2(h.negate(), float(0)));
@@ -213,7 +225,7 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
   const tangentZ = normalize(vec3(float(0), dU.sub(dD), h.mul(2)));
   const surfaceNormal = normalize(cross(tangentZ, tangentX));
 
-  // vCurrent — swell magnitude, mirrors the GLSL vertex stage (local XZ).
+  // vCurrent — swell magnitude, in local XZ.
   const scale = float(WATER_SHADER.DISPLACEMENT_STRENGTH).mul(
     float(0.6).add(flowSpeed.mul(0.4)),
   );
@@ -229,7 +241,9 @@ export function buildSurfaceVaryings(u: WaterUniformNodes, flowBias: Vec2Node) {
     vNormal: varying(surfaceNormal, 'vWaterNormal'),
     vWave: varying(clamp(dCenter.mul(2).add(0.5), float(0), float(1)), 'vWaterWave'),
     vCurrent: varying(current, 'vWaterCurrent'),
-    /** Undisplaced world position, exactly like the GLSL `vWorldPos`. */
+    /** Camera-height turbulence 0–1 — the foam reads it. */
+    vTurbulence: varying(turbulence, 'vWaterTurbulence'),
+    /** Undisplaced world position, (`vWorldPos`). */
     vWorldPos: varying(worldPosVertex, 'vWaterWorldPos'),
     vViewDir: varying(normalize(cameraPosition.sub(worldPosVertex)), 'vWaterViewDir'),
   };

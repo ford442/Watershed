@@ -15,6 +15,9 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { StartMenu } from '../../components/StartMenu';
 import PauseMenu from '../../components/PauseMenu';
 import { SettingsPanel } from '../SettingsPanel';
+import { HistoryPanel } from '../HistoryPanel';
+import PhotoPanel from '../PhotoPanel';
+import { recordHistoryEntry, resetHistoryStoreForTests } from '../../systems/history/historyStore';
 import { preloadMenuFocus } from '../../hooks/useMenuFocus';
 import { applyMenuAction } from '../../input/menuFocusImpl';
 import { createMenuNavState, stepMenuNav, type MenuAction } from '../../input/menuNav';
@@ -104,6 +107,26 @@ describe('menus are reachable by keyboard and gamepad alone (#558 E.2)', () => {
     const card = (container.querySelector('.start-menu-card') ?? container) as HTMLElement;
     expectAllReached(card, walkKeyboard(card), 'keyboard');
     expectAllReached(card, walkGamepad(card, card), 'gamepad');
+  });
+
+  it('history screen (map picker and Back)', () => {
+    resetHistoryStoreForTests();
+    const run = { at: 1, outcome: 'finish' as const, vehicle: 'runner' as const, timeMs: 80_000, launchHour: 6, assists: 0, splits: [[0, 80_000]] as Array<[number, number]>, deaths: [[0, 1]] as Array<[number, number]>, hazardHits: 0, hazardsSurvived: 0 };
+    recordHistoryEntry('meander', run);
+    recordHistoryEntry('glacial', { ...run, at: 2 });
+    const { container } = render(<HistoryPanel onClose={() => {}} />);
+    const panel = container.querySelector('.history-panel') as HTMLElement;
+    expect(controls(panel).length).toBeGreaterThanOrEqual(3);
+    expectAllReached(panel, walkKeyboard(panel), 'keyboard');
+    expectAllReached(panel, walkGamepad(panel, panel), 'gamepad');
+  });
+
+  it('photo mode drawer', () => {
+    const { container } = render(<PhotoPanel onClose={() => {}} />);
+    const panel = container.querySelector('.photo-panel') as HTMLElement;
+    // Six sliders / toggles, save, hide and done are all reached by Tab or the pad's d-pad.
+    expect(controls(panel).length).toBeGreaterThanOrEqual(9);
+    expectAllReached(panel, walkKeyboard(panel), 'keyboard');
   });
 
   it('pause menu', () => {

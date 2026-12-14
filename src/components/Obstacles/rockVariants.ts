@@ -4,7 +4,6 @@
  */
 import * as THREE from 'three';
 import { createRockSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 
 export const VARIANTS_BY_TYPE = {
   boulder: ['boulderRiverworn', 'boulderAngular'],
@@ -83,9 +82,5 @@ export const VARIANT_SHADER_OPTIONS: Record<
 /** The rock surface material for a variant, from the segment's shared rock material (or the grey default). */
 export function createRockVariantMaterial(variant: string, material: THREE.MeshStandardMaterial | undefined): THREE.MeshStandardMaterial {
   const clone = material ? material.clone() : new THREE.MeshStandardMaterial({ color: '#888', roughness: 0.9 });
-  return createRockSurfaceMaterial(
-    resolveMaterialBackend().backend,
-    clone,
-    VARIANT_SHADER_OPTIONS[variant],
-  ) as THREE.MeshStandardMaterial;
+  return createRockSurfaceMaterial(clone, VARIANT_SHADER_OPTIONS[variant]);
 }

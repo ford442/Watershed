@@ -32,6 +32,13 @@ export interface BiomePalette {
   // Canyon/Rocks
   rockBaseColor: string;
   rockMossColor: string;
+  /**
+   * Wall grading stops (visual brief B.1), read by the river surface graph on the wall shell:
+   * the dark, saturated hue the rock takes at the waterline, and the dry, lit
+   * colour it fades to toward the rim.
+   */
+  wallWaterlineTint: string;
+  wallRimColor: string;
   weatheringIntensity: number;
 
   // Vegetation

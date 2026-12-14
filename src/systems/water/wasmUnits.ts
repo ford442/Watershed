@@ -1,8 +1,8 @@
 /**
- * wasmUnits.ts — the brands on the watershed_native ABI's parameters (#575).
+ * wasmUnits.ts — the brands on the wasm modules' ABI parameters (#575).
  *
- * emscripten/abi.def gives every parameter a kind, and gen-abi.mjs types each
- * one in wasmAbi.generated.ts with the brand below. A brand is an optional
+ * emscripten/abi.def (and voice_abi.def) give every parameter a kind, and
+ * gen-abi.mjs types each one in the generated tables with the brand below. A brand is an optional
  * phantom property on `number`, so it is erased (zero cost, nothing at
  * runtime) and a plain number still passes. What it buys: a value typed
  * `Seconds` passed where `Metres` is declared — two locals swapped at a call
@@ -23,6 +23,8 @@ export type U32 = 'u32';
 export type U8 = 'u8';
 /** A PARTICLE_SOA_PLANES-plane particle block (allocateParticleSoA). */
 export type ParticleSoA = 'particle-soa';
+/** A river voice (watershed_voice createVoice, emscripten/voice_abi.def). */
+export type RiverVoice = 'river-voice';
 
 /** A WASM heap byte offset to `T` elements (allocateGrid / allocateParticleSoA; 0 = none). */
 export type Ptr<T extends string> = number & { readonly [pointee]?: T };

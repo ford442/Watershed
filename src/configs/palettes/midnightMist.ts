@@ -33,6 +33,8 @@ export const midnightMist: BiomePalette = {
   // Canyon
   rockBaseColor: '#2a2a35',
   rockMossColor: '#1a2530',
+  wallWaterlineTint: '#3a4448',
+  wallRimColor: '#8a8e94',
   weatheringIntensity: 0.6,
 
   // Vegetation - Dark silhouettes

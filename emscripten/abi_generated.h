@@ -4,7 +4,7 @@
 #define WATERSHED_ABI_GENERATED_H
 
 /** ws_getVersion(); the loader requires exactly this number (wasmAbi.generated.ts WASM_ABI_VERSION). */
-inline constexpr int WATERSHED_ABI_VERSION = 18;
+inline constexpr int WATERSHED_ABI_VERSION = 19;
 
 /** The call did what it says. */
 inline constexpr int WS_OK = 1;
@@ -24,6 +24,10 @@ inline constexpr int WATER_FORCE_MAX_SAMPLES = 65536;
 inline constexpr int PARTICLE_SOA_PLANES = 9;
 /** Reservoirs per routed segment: storage holds nSeg * ROUTING_SUBREACHES floats. */
 inline constexpr int ROUTING_SUBREACHES = 4;
+/** Largest tide amplitude (m) routingDownstreamStage honours; level.schema.json's maximum (ABI 19). */
+inline constexpr float ROUTING_TIDE_MAX_AMPLITUDE = 3.0f;
+/** Shortest tidal period (h); a shorter one is no tide (ABI 19). */
+inline constexpr float ROUTING_TIDE_MIN_PERIOD_HOURS = 1.0f;
 /** Largest applySWEEvent radius (m); past it the call returns WS_BAD_ARG. */
 inline constexpr float SWE_EVENT_MAX_RADIUS = 80.0f;
 /** Largest applySWEEvent strength; past it WS_BAD_ARG. */
@@ -61,6 +65,11 @@ WS_EXPORT float ws_stepShallowWater(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wP
 /** stepShallowWater with the upstream (+Z, last-row) edge held at the routed stage edgeEta. */
 WS_EXPORT float ws_stepShallowWaterInflow(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintptr_t bPtr, int width, int height, float dt, float g, float dx, float H, float edgeEta) noexcept {
     return stepShallowWaterInflow(hPtr, uPtr, wPtr, bPtr, width, height, dt, g, dx, H, edgeEta);
+}
+
+/** stepShallowWaterInflow with the downstream (−Z, row-0) edge held at the tide stage downEta (ABI 19). */
+WS_EXPORT float ws_stepShallowWaterTidal(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintptr_t bPtr, int width, int height, float dt, float g, float dx, float H, float edgeEta, float downEta) noexcept {
+    return stepShallowWaterTidal(hPtr, uPtr, wPtr, bPtr, width, height, dt, g, dx, H, edgeEta, downEta);
 }
 
 /** Authored hydro source term: kind 0 inflow, 1 vortex, 2 braid, 3 roughness, 4 surge. Radius / strength / dt past SWE_EVENT_MAX_* return WS_BAD_ARG (ABI 18). */
@@ -111,6 +120,11 @@ WS_EXPORT int ws_routeReachTravelTime(uintptr_t lengthsPtr, uintptr_t slopesPtr,
 /** Routed discharge -> edge stage η (m) and inflow speed (m/s). Qref maps to exactly (0, 0). */
 WS_EXPORT void ws_routedEdgeState(float Q, float Qref, float H, float g, uintptr_t outPtr) noexcept {
     writeOut(outPtr, routedEdgeState(Q, Qref, H, g));
+}
+
+/** Tide stage (m, the h datum) at the chain's mouth at hourOfDay (ABI 19). Amplitude 0 is exactly 0. */
+WS_EXPORT float ws_routingDownstreamStage(float hourOfDay, float amplitude, float periodHours, float phaseHour) noexcept {
+    return routingDownstreamStage(hourOfDay, amplitude, periodHours, phaseHour);
 }
 
 /** min, max, mean of count floats into out3. */

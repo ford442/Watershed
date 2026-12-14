@@ -39,19 +39,26 @@ export const STORE_KEYS = {
   settings: 'watershed-settings',
   /** The Workshop's saved rivers (userLevelStore). */
   userLevels: 'watershed.userLevels',
-  /** The debug panel's material backend toggle. */
-  materialBackend: 'watershed.material.backend',
-  /** How often this device booted the legacy GLSL backend, and why (#609 escape hatch). */
-  glslEscapeHatch: 'watershed.material.glslEscapeHatch',
   /** The renderer preference (`?renderer=` remembered). */
   rendererPreference: 'watershed.renderer.preference',
   /** The safe-graphics badge, dismissed once. */
   safeGraphicsAck: 'watershed:safe-graphics-ack',
   /** `?debug=1` stage toggles. */
   debugStages: 'watershed.debug.stages',
+  /** River Stones, unlocks and equipped cosmetics (#611; systems/journey/journeyStore.ts). */
+  journey: 'watershed.journey',
+  /** The last runs per map, for the History screen (#578; systems/history/runHistory.ts, versioned `v`). */
+  history: 'watershed.history',
 } as const;
 
-export type StoreKey = (typeof STORE_KEYS)[keyof typeof STORE_KEYS];
+/**
+ * Keys only lazy chunks read and write — Director mode's (src/director/; the results
+ * screen hands it a ghost): the same namespace, listed by type so their strings stay
+ * out of the entry. New since the IndexedDB move, so there is nothing to migrate.
+ */
+export type LazyStoreKey = 'watershed.director' | 'watershed.director.ghost';
+
+export type StoreKey = (typeof STORE_KEYS)[keyof typeof STORE_KEYS] | LazyStoreKey;
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set(Object.values(STORE_KEYS));
 

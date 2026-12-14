@@ -4,7 +4,9 @@
 // Same numerics, not a new water sim: Audusse hydrostatic reconstruction + HLL
 // flux, transmissive boundaries, wetting/drying, CFL clamp, velocity damping.
 // With `edgeActive` set the upstream (high-row) edge takes the routed stage
-// `edgeEta` through the same characteristic ghost as stepShallowWaterInflow.
+// `edgeEta` through the same characteristic ghost as stepShallowWaterInflow;
+// with `tideActive` (ABI 19) the downstream (row 0) edge is held at the tide
+// stage `downEta`, as stepShallowWaterTidal.
 // Field conventions are the ABI in swe.h — `h` is the free-surface perturbation
 // η (0 at rest), `b` the bed above the channel-floor datum, depth = H + η − b.
 // All fields are f32 SoA, row-major, index = z * width + x.
@@ -43,7 +45,8 @@
 // Entry points, one dispatch each. A step is
 //   add_surface  h += scratch[0..N)      (queued splash disturbances; only when queued)
 //   4 × { lift          (η,u,w) → (d, d·u, d·w) scratch + global max wave speed
-//                       (plus the inflow ghost's speed on the upstream row when edgeActive)
+//                       (plus the inflow ghost's speed on the upstream row when edgeActive,
+//                        and the tide ghost's on row 0 when tideActive)
 //         update        gather fluxes, apply, lower back to (η,u,w), damp
 //         advance_clock remaining −= this sub-step's dt; max reset for the next lift }
 //   settle_clock  owed += remaining (the sub-step cap's shortfall), remaining = 0
@@ -96,8 +99,10 @@ struct Params {
   // 0 = every edge transmissive (stepShallowWater).
   edgeActive: u32,
   edgeEta: f32,
-  _pad1: f32,
-  _pad2: f32,
+  // lift / update only (ABI 19): 1 = downstream (row 0) edge held at the tide
+  // stage `downEta` (stepShallowWaterTidal), 0 = transmissive.
+  tideActive: u32,
+  downEta: f32,
 };
 
 // kind: 0 inflow, 1 vortex, 2 braid, 3 roughness, 4 surge (hydroEvents.ts HYDRO_KIND_*).
@@ -247,6 +252,29 @@ fn upstreamGhost(dI: f32, hI: f32, qzI: f32, qxI: f32, edgeEta: f32, g: f32) -> 
   return GhostCell(dG, -dG * vG, dG * utI);
 }
 
+// ── downstream-edge ghost (downstreamGhost in swe.cpp, ABI 19) ──────────────
+// Level boundary below row 0 at the tide stage: the ghost takes the sea's depth
+// and the invariant that leaves the window (−Z), w = w_in + 2 (c − c_in), so the
+// river's own outflow still runs out while the sea level pushes back.
+// downEta == 0 over a still interior returns that interior exactly.
+fn downstreamGhost(dI: f32, hI: f32, qzI: f32, qxI: f32, downEta: f32, g: f32) -> GhostCell {
+  let wetI = dI > DRY_DEPTH;
+  let dStill = maxZero(dI - hI);
+  let dExt = max(0.0, dStill + downEta);
+  if (!wetI && dExt <= DRY_DEPTH) { return GhostCell(dI, qzI, qxI); }
+
+  let cI = sqrt(g * max(dI, 0.0));
+  var wI = 0.0;
+  var utI = 0.0;
+  if (wetI) { wI = qzI / dI; utI = qxI / dI; }
+  if (wI + cI < 0.0) { return GhostCell(dI, qzI, qxI); }
+  if (dExt <= DRY_DEPTH) { return GhostCell(0.0, 0.0, 0.0); }
+
+  let cG = sqrt(g * dExt);
+  let wG = wI + 2.0 * (cG - cI);
+  return GhostCell(dExt, dExt * wG, dExt * utI);
+}
+
 fn ghostWaveSpeed(c: GhostCell, g: f32) -> f32 {
   if (c.d <= DRY_DEPTH) { return 0.0; }
   let v = c.qz / c.d;
@@ -256,6 +284,10 @@ fn ghostWaveSpeed(c: GhostCell, g: f32) -> f32 {
 
 fn isEdgeRow(i: u32) -> bool {
   return params.edgeActive != 0u && i / params.width == params.height - 1u;
+}
+
+fn isTideRow(i: u32) -> bool {
+  return params.tideActive != 0u && i / params.width == 0u;
 }
 
 // ── lift + CFL max ───────────────────────────────────────────────────────────
@@ -287,6 +319,10 @@ fn lift(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_ind
     if (isEdgeRow(i)) {
       let ghost = upstreamGhost(depth, hAt(i), scratch[2u * n + i], scratch[n + i], params.edgeEta, params.g);
       speed = max(speed, ghostWaveSpeed(ghost, params.g));
+    }
+    if (isTideRow(i)) {
+      let tide = downstreamGhost(depth, hAt(i), scratch[2u * n + i], scratch[n + i], params.downEta, params.g);
+      speed = max(speed, ghostWaveSpeed(tide, params.g));
     }
   }
   wgMax[lid] = speed;
@@ -431,7 +467,14 @@ fn update(@builtin(global_invocation_id) gid: vec3u) {
 
   let fxL = xFace(row + xLeft, i);        // this cell is the right side
   let fxR = xFace(i, row + xRight);       // this cell is the left side
-  let fzL = zFace(zDown * width + x, i);
+  var fzL: InterfaceFlux;
+  if (isTideRow(i)) {
+    // Downstream face: the tide ghost, over this cell's own bed.
+    let tide = downstreamGhost(dAt(i), hAt(i), qzAt(i), qxAt(i), params.downEta, params.g);
+    fzL = reconstructedFlux(tide.d, tide.qz, tide.qx, bAt(i), dAt(i), qzAt(i), qxAt(i), bAt(i), params.g);
+  } else {
+    fzL = zFace(zDown * width + x, i);
+  }
   var fzR: InterfaceFlux;
   if (isEdgeRow(i)) {
     // Upstream face: the routed inflow ghost, over this cell's own bed.

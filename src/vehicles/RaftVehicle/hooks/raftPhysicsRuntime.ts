@@ -87,6 +87,27 @@ function applyTippingForce(rt: RaftRuntimeCtx, body: RapierBody, submergedRatio:
   }, true);
 }
 
+/**
+ * The water's grip on a floating hull's bob (#617 A): while the hull touches the water its
+ * vertical velocity loses `HEAVE_DAMPING` per second (full grip from `HEAVE_GRIP_RATIO` submerged
+ * down). Buoyancy is a stiff spring — the full force over one step turns a 5 m/s drop into a
+ * 4 m/s rebound — and drag barely touches vertical motion, so without this a raft on calm water
+ * bounced like a ball. Returns the impulse's y (the worker path posts it).
+ */
+const HEAVE_GRIP_RATIO = 0.1;
+function heaveImpulse(body: RapierBody, submergedRatio: number, delta: number): number {
+  if (submergedRatio <= 0) return 0;
+  const vy = body.linvel().y;
+  const grip = Math.min(1, submergedRatio / HEAVE_GRIP_RATIO);
+  const keep = Math.min(1, WATER_PHYSICS.HEAVE_DAMPING * grip * delta);
+  return -vy * keep * WATER_PHYSICS.RAFT_BODY_MASS;
+}
+
+function dampenHeave(body: RapierBody, submergedRatio: number, delta: number) {
+  const y = heaveImpulse(body, submergedRatio, delta);
+  if (y !== 0) body.applyImpulse({ x: 0, y, z: 0 }, true);
+}
+
 function dampenRotation(body: RapierBody, delta: number) {
   const angVel = body.angvel();
   const damping = Math.pow(WATER_PHYSICS.ROTATION_DAMPING, delta * 60);
@@ -430,6 +451,9 @@ function updateWorkerPhysicsFrame(rt: RaftRuntimeCtx, body: RapierBody, delta: n
     }
   }
 
+  const heave = heaveImpulse(body, rt.deps.buoyancyState.current.submergedRatio, delta);
+  if (heave !== 0) impulses.push([0, heave, 0]);
+
   rt.deps.stepWorkerProxy(body, delta, impulses);
 }
 
@@ -459,6 +483,7 @@ export function createRaftPhysicsRuntime(deps: RaftPhysicsRuntimeDeps) {
     applyTurbulence: (body: RapierBody, time: number, delta: number) => applyTurbulence(rt, body, time, delta),
     applyTippingForce: (body: RapierBody, submergedRatio: number, delta: number) => applyTippingForce(rt, body, submergedRatio, delta),
     dampenRotation,
+    dampenHeave,
     handleTipping: (body: RapierBody, delta: number) => handleTipping(rt, body, delta),
     tickRaftSurvival: () => tickRaftSurvival(rt),
     paddleModifiers: rt.paddleModifiers,

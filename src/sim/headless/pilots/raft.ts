@@ -2,7 +2,7 @@
  * raft.ts — paddling the raft down the river (#577 C.2).
  *
  * The raft does not steer by looking (its camera follows the hull). A / D (`applyRaftSteer`) is a
- * paddle-free push across the river (world X) with a little yaw; a one-sided paddle stroke turns
+ * paddle-free push along the hull's right axis with a little yaw; a one-sided paddle stroke turns
  * the nose; and it moves on the current and on strokes — both
  * paddles at once for a straight push, which arms the forward bias that carries the stroke on
  * (`BIAS.DURATION`). Every stroke frame costs stamina and nothing regenerates for 0.4 s after one,
@@ -14,9 +14,13 @@
  *   - heading error, damped by the spin (`yawDamping`), past `deadband` → A / D toward it; past
  *     `strokeTurn` a stroke is one-sided (the far paddle turns the hull toward the aim);
  *   - otherwise strokes are straight pushes, while the raft is under `targetSpeed`;
- *   - the flow at the hull counts toward that speed: in a current that already carries the raft,
- *     a cautious pilot saves its arms;
- *   - a telegraphing or active hazard ahead (the HUD's reach plus `margin`): no strokes, brake (S).
+ *   - that speed is progress toward the aim, and the flow at the hull counts toward it by the same
+ *     measure: in a current that already carries the raft downriver a cautious pilot saves its
+ *     arms, and in an eddy running back upstream it paddles;
+ *   - a telegraphing or active hazard ahead (the HUD's reach plus `margin`): no strokes, brake (S);
+ *   - a portage on offer (the HUD's prompt, #624): taken with Jump when `takePortage`;
+ *   - in the water after a capsize (#624): swim at the hull (stick toward it, the stroke held),
+ *     and once the HUD says it is in reach, hold Jump to climb aboard.
  *
  * `raftCautiousPolicy` / `raftRacerPolicy` / `raftNovicePolicy` are the three the campaign names
  * (`cautious`, `racer`, `novice` on a raft run: pilots/registry.ts).
@@ -24,9 +28,10 @@
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import { createRng } from '../../../math/random';
+import { InputButton } from '../../../input/InputFrame';
 import type { LiveHazard } from '../../../systems/hazards/hazardLive';
 import { createCentrelineTracker } from './centreline';
-import { createPilot, yawToward, type Pilot, type PilotCommand, type PilotPolicy } from './pilot';
+import { createPilot, yawToward, type Pilot, type PilotCommand, type PilotPolicy, type PilotView } from './pilot';
 import type { HeadlessRun } from '../createHeadlessRun';
 
 export interface RaftPilotOptions {
@@ -38,7 +43,7 @@ export interface RaftPilotOptions {
   strokeEvery?: number;
   /** Frames a stroke is held (default 1). */
   strokeFrames?: number;
-  /** Metres off the aim point (across the river, world X) under which the pilot does not steer (default 0.6). */
+  /** Metres off the aim point (along the hull's right) under which the pilot does not steer (default 0.6). */
   deadband?: number;
   /** Seconds of sideways drift the steer leads by (default 0.6). */
   lateralLead?: number;
@@ -50,6 +55,30 @@ export interface RaftPilotOptions {
   rideCurrent?: boolean;
   /** Hold short of telegraphing / active hazards by this many metres beyond their reach; null ignores them (default 14). */
   margin?: number | null;
+  /** Take a portage the HUD offers (default false: run the water). */
+  takePortage?: boolean;
+}
+
+/** Stick deflection under which an axis toward the hull is left at rest (m). */
+const SWIM_AXIS_DEADBAND = 0.3;
+
+/**
+ * In the water: swim at the hull and climb aboard once in reach (#624). Returns false aboard. Every
+ * pilot swims the same way: a player who has gone over has one thing to do.
+ */
+export function swimToRaft(view: PilotView, out: PilotCommand): boolean {
+  const m = view.raftMode;
+  if (!m.inWater) return false;
+  out.paddleL = 0;
+  out.paddleR = 0;
+  out.yaw = 0;
+  out.pitch = 0;
+  // The follow camera looks downstream (−z): stick-right is +x, stick-up is −z.
+  out.moveX = m.toRaftX > SWIM_AXIS_DEADBAND ? 1 : m.toRaftX < -SWIM_AXIS_DEADBAND ? -1 : 0;
+  out.moveY = m.toRaftZ < -SWIM_AXIS_DEADBAND ? 1 : m.toRaftZ > SWIM_AXIS_DEADBAND ? -1 : 0;
+  out.buttons = InputButton.STROKE;
+  if (m.nearRaft || m.mode === 'reboarding') out.buttons |= InputButton.JUMP | InputButton.CLIMB;
+  return true;
 }
 
 /** Wrap an angle into (−π, π]. */
@@ -80,6 +109,7 @@ export function raftPolicy(options: RaftPilotOptions = {}): PilotPolicy {
   const lateralLead = options.lateralLead ?? 0.6;
   const rideCurrent = options.rideCurrent ?? true;
   const margin = options.margin === undefined ? 14 : options.margin;
+  const takePortage = options.takePortage ?? false;
   const tracker = createCentrelineTracker();
   const target = { x: 0, y: 0, z: 0 };
   /** Frames since the last stroke began. */
@@ -95,6 +125,14 @@ export function raftPolicy(options: RaftPilotOptions = {}): PilotPolicy {
     out.paddleR = 0;
     since += 1;
 
+    if (swimToRaft(view, out)) return;
+    // Carried along the bank: nothing to paddle.
+    if (view.raftMode.mode !== 'raft') return;
+    if (takePortage && view.raftMode.portageSeconds !== null) {
+      out.buttons = InputButton.JUMP;
+      return;
+    }
+
     const fix = tracker.locate(view);
     if (!fix) return;
     tracker.ahead(fix, lookahead, target);
@@ -106,14 +144,23 @@ export function raftPolicy(options: RaftPilotOptions = {}): PilotPolicy {
       return;
     }
 
-    // A / D: across the river (world X), toward the aim point, led by the drift already under way.
-    const across = target.x - (view.x + view.vx * lateralLead);
+
+    // A / D: along the hull's right (applyRaftSteer), toward the aim point, led by the drift
+    // already under way. Forward is (−sin h, −cos h), so right is (cos h, −sin h).
+    const dx = target.x - (view.x + view.vx * lateralLead);
+    const dz = target.z - (view.z + view.vz * lateralLead);
+    const across = dx * Math.cos(view.heading) - dz * Math.sin(view.heading);
     if (Math.abs(across) > deadband) out.moveX = across > 0 ? 1 : -1;
 
     // Strokes push along the nose. Positive error: the aim is left of the nose (toward −X facing −Z).
     const error = wrap(aim - view.heading) - view.yawRate * yawDamping;
-    const current = rideCurrent && view.flow.wet ? view.flow.speed : 0;
-    const wantsPush = Math.max(view.speed, current) < targetSpeed;
+    // Progress toward the aim, not speed: an eddy that carries the raft back upstream, or a
+    // current across the river, is no reason to rest the arms (#624: a racer sat 90 s in one).
+    const aimX = -Math.sin(aim);
+    const aimZ = -Math.cos(aim);
+    const made = view.vx * aimX + view.vz * aimZ;
+    const current = rideCurrent && view.flow.wet ? view.flow.speed * (view.flow.dirX * aimX + view.flow.dirZ * aimZ) : 0;
+    const wantsPush = Math.max(made, current) < targetSpeed;
     if (since >= strokeEvery && wantsPush) since = 0;
     if (since >= strokeFrames) return;
 
@@ -130,18 +177,26 @@ export function raftPolicy(options: RaftPilotOptions = {}): PilotPolicy {
   };
 }
 
-/** Paddles when it must: rides the current, holds short of hazards. */
+/**
+ * The cautious paddler's pace over the defaults: an easy 2 m/s, counting the current (#617 C). A
+ * stroke every 70 frames holds about 4 m/s at most; under 3 the cautious paddler strokes on almost
+ * every beat and is the racer, stroke for stroke.
+ */
+export const RAFT_CAUTIOUS_DEFAULTS: Readonly<RaftPilotOptions> = Object.freeze({ targetSpeed: 2, takePortage: true });
+
+/** Paddles when it must: an easy pace, rides the current, holds short of hazards. */
 export function raftCautiousPolicy(options: RaftPilotOptions = {}): PilotPolicy {
-  return raftPolicy(options);
+  return raftPolicy({ ...RAFT_CAUTIOUS_DEFAULTS, ...options });
 }
 
-/** Paddles all the way at a stamina-draining rhythm, ignores the current and the hazards. */
+/**
+ * Paddles every beat and through the hazards. Its rhythm stays the default 70
+ * frames, the fastest stamina sustains (cost 15, 20 / s after a 0.4 s pause): at 45 it ran dry
+ * within 8 s and could not even turn the nose off a bank; a higher target or a longer look ahead
+ * only crashed it into the banks more (#617 C).
+ */
 export const RAFT_RACER_DEFAULTS: Readonly<RaftPilotOptions> = Object.freeze({
-  lookahead: 18,
-  targetSpeed: 12,
-  strokeEvery: 45,
-  strokeFrames: 1,
-  rideCurrent: false,
+  targetSpeed: 6,
   margin: null,
 });
 
@@ -168,7 +223,8 @@ export function raftNovicePolicy(options: RaftNoviceOptions = {}): PilotPolicy {
   const missChance = options.missChance ?? 0.2;
   const slipChance = options.slipChance ?? 0.003;
   const slipFrames = Math.max(1, Math.floor(options.slipFrames ?? 20));
-  const decide = raftPolicy({ deadband: 1.2, ...options });
+  // The novice paddles like the cautious pilot but does not know the river: no portage.
+  const decide = raftPolicy({ ...RAFT_CAUTIOUS_DEFAULTS, deadband: 1.2, takePortage: false, ...options });
   const blank = (): PilotCommand => ({ moveX: 0, moveY: 0, buttons: 0, yaw: 0, pitch: 0, paddleL: 0, paddleR: 0 });
   const ring: PilotCommand[] = Array.from({ length: reaction + 1 }, blank);
   let head = 0;

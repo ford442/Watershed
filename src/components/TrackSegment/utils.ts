@@ -155,12 +155,6 @@ export const createRockPayload = ({
 /** Signed hash in [-1, 1) — not smooth despite the name; callers smooth it with sines. */
 export const smoothNoise = (seed: number): number => sinHash(seed * 12.9898) * 2 - 1;
 
-export const SLOT_CANYON_STRATA = {
-  bedrockColor: new THREE.Color('#5b2f1f'),
-  sedimentaryColor: new THREE.Color('#8f4d2d'),
-  graniteColor: new THREE.Color('#bf7444'),
-} as const;
-
 export const hasFiniteCoordinates = (
   point: { x: number; y: number; z: number } | null | undefined
 ): point is { x: number; y: number; z: number } =>

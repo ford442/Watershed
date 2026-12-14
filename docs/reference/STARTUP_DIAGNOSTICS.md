@@ -1,100 +1,32 @@
 # Watershed Startup Diagnostics and Solutions
 
 ## Issue Summary
-The game loads successfully but displays a blank/white 3D scene due to **WebGL shader compilation errors**.
 
-## Root Cause Analysis
+The failure this page was written for (February 2026) was a game that loaded but drew a blank 3D scene, with `Shader Error … VALIDATE_STATUS false` and `useProgram: program not valid` flooding the console. The cause was string-patched GLSL (`onBeforeCompile` injections) failing to compile. That class of failure cannot occur any more: every material is a NodeMaterial built from TSL on three's `WebGPURenderer` (#609), and `scripts/check-no-glsl.mjs` (in `pnpm typecheck`) keeps `ShaderMaterial` and `onBeforeCompile` out of `src/`. What is left to diagnose at startup is below.
 
-### Confirmed Issues from Browser Console
+## What a failed boot looks like now
 
-```
-THREE.BufferGeometry.computeBoundingSphere(): Computed radius is NaN
-THREE.THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false  
-WebGL: INVALID_OPERATION: useProgram: program not valid
-```
+| Symptom | Meaning | Where it is handled |
+|---------|---------|---------------------|
+| Static "graphics unsupported" screen, no Canvas | The boot probe could not get a WebGL2 context at all (`unsupported` tier) | `GraphicsUnsupported.tsx` ([`RENDERER.md`](./RENDERER.md#boot-time-graphics-negotiation)) |
+| Persistent **Safe Graphics Mode** badge | Only the relaxed probe succeeded (`degraded` tier), or the previous boot of the tab failed and quality was clamped to `low` | `SafeGraphicsBadge.tsx`, `bootCrashGuard.ts` |
+| Error screen from the `ErrorBoundary` after the loader | `createGameRenderer` threw `RendererUnavailableError`: neither native WebGPU nor `WebGPURenderer`'s WebGL2 backend could start. The next boot of the tab records `renderer-throw` and keeps `?renderer=auto` on WebGL2 | `RendererBoot.tsx`, [`RENDERER_CONTRACT.md`](./RENDERER_CONTRACT.md) |
+| "Graphics paused — recovering…" toast | A WebGL context or WebGPU device was lost mid-run; the Canvas remounts | `gpuLossRecovery.ts`; simulate with `?debugGpuLoss=1` |
+| A material host throws `A material host ran before loadNodeMaterials() resolved` | A scene object was built before the renderer factory finished awaiting the node modules; there is no fallback material | `src/materials/nodeMaterials.ts` (`requireNodeMaterials`) |
 
-### Primary Issue: Shader Validation Failures
+`?debug=1` shows which renderer was produced and why `auto` chose it (the debug panel's Renderer section).
 
-The custom shader modifications in two files are failing to compile:
+## Secondary Issue: Geometry Creation with Invalid Values
 
-1. **src/utils/RiverShader.ts** - Material extension for wetness/moss/caustics
-2. **src/components/FlowingWater.tsx** - Water surface shader
+When path generation fails or returns invalid values, geometry creation in `TrackSegment/` can produce NaN values in buffer attributes, causing `THREE.BufferGeometry.computeBoundingSphere(): Computed radius is NaN`.
 
-### Secondary Issue: Geometry Creation with Invalid Values
+### Likely causes
 
-When path generation fails or returns invalid values, geometry creation in `TrackSegment/` can produce NaN values in buffer attributes, causing the "Computed radius is NaN" error.
-
-## Detailed Findings
-
-### 1. App Initialization Status
-✅ **Working:**
-- React app mounts successfully
-- Canvas creates with WebGL2  
-- Assets load (textures at 100%)
-- UI overlay displays correctly
-- Physics engine initializes
-- Error boundaries in place
-
-❌ **Failing:**
-- Shader compilation
-- 3D scene rendering (blank screen behind UI)
-- Material creation for terrain
-
-### 2. Component Status
-
-| Component | Status | Notes |
-|-----------|--------|-------|
-| index.tsx | ✅ Working | Entry point loads |
-| App.tsx | ✅ Working | Canvas setup complete |
-| Experience.tsx | ✅ Working | Scene composition OK |
-| RunnerVehicle | ✅ Working | Physics initialized |
-| TrackManager.tsx | ✅ Working | Textures load successfully |
-| TrackSegment/ | ⚠️ Partial | Geometry creates but shaders may fail |
-| RiverShader.ts | ❌ Failing | Shader validation error |
-| FlowingWater.tsx | ❌ Failing | Shader validation error |
-
-### 3. Console Log Analysis
-
-**Successful Steps:**
-```
-[index.tsx] Starting application...
-[App] WebGL context test: SUCCESS
-[Canvas] Created successfully
-[Canvas] Renderer: WebGLRenderer
-[Canvas] WebGL Version: WebGL2
-[TrackManager] Textures loaded: {colorMap: true, normalMap: true, ...}
-[TrackSegment 0] Rendering - active: true, has rockMaterial: true
-```
-
-**Failure Point:**
-```
-THREE.BufferGeometry.computeBoundingSphere(): Computed radius is NaN
-THREE.THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false
-WebGL: INVALID_OPERATION: useProgram: program not valid (repeated 50+ times)
-```
-
-## Potential Root Causes
-
-### A. Shader Syntax Issues
-The shader injection code uses string replacement to modify GLSL. Potential issues:
-- **Missing semicolons or brackets** in injected code
-- **Variable name conflicts** between injected and existing shader variables
-- **Include order issues** - replacing includes in wrong order
-- **Precision qualifiers** missing for some variables
-- **Incompatibility with Three.js shader chunks** in newer versions
-
-### B. Geometry/Buffer Issues
 - `pathLength` could be 0 or NaN if curve points are invalid
-- `Math.floor(pathLength)` on line 674 could result in 0 segments
+- `Math.floor(pathLength)` could result in 0 segments
 - Buffer attribute calculations might produce NaN if divisions by zero occur
 
-### C. Material Initialization Timing
-- Material `onBeforeCompile` might be called before uniforms are ready
-- Race condition between texture loading and material creation
-
-## Recommended Fixes
-
-### Priority 1: Add Defensive Checks to Geometry Creation
+### Defensive checks
 
 **File: `src/components/TrackSegment/`** (hooks + `TrackSegmentMeshes.tsx`)
 
@@ -117,58 +49,13 @@ const canyonGeometry = useMemo(() => {
 }, [segmentPath, pathLength, canyonWidth, waterWidth, active, segmentId]);
 ```
 
-### Priority 2: Add Try-Catch to Shader Compilation
-
-**File: src/components/FlowingWater.tsx**
-
-```javascript
-mat.onBeforeCompile = (shader) => {
-    try {
-        shader.uniforms.time = { value: 0 };
-        // ... all shader modifications
-
-        mat.userData.shader = shader;
-    } catch (error) {
-        console.error('[FlowingWater] Shader compilation error:', error);
-        console.error('Shader vertex:', shader.vertexShader?.substring(0, 500));
-        console.error('Shader fragment:', shader.fragmentShader?.substring(0, 500));
-    }
-};
-```
-
-### Priority 3: Validate Shader Injection Points
-
-Check that all `shader.vertexShader.replace()` and `shader.fragmentShader.replace()` calls actually find their targets:
-
-```javascript
-const replaced = shader.fragmentShader.replace(
-    '#include <map_fragment>',
-    `/* injection here */`
-);
-
-if (replaced === shader.fragmentShader) {
-    console.warn('[Shader] Failed to find #include <map_fragment>');
-}
-shader.fragmentShader = replaced;
-```
-
-### Priority 4: Add Precision Qualifiers
-
-GLSL ES requires precision qualifiers. Add to fragment shader injections:
-
-```glsl
-#ifdef GL_ES
-precision mediump float;
-#endif
-```
-
 ## Testing Checklist
 
 After applying fixes:
 
 - [ ] Build completes without errors
 - [ ] Dev server starts without warnings
-- [ ] Browser console shows no shader errors
+- [ ] Browser console shows no renderer or node-material errors
 - [ ] 3D scene renders (not blank)
 - [ ] Player spawns in correct position
 - [ ] Track segments generate
@@ -178,11 +65,9 @@ After applying fixes:
 
 ## Prevention Strategies
 
-### 1. Shader Development
-- Always wrap `onBeforeCompile` in try-catch
-- Log shader source on compilation failure
-- Test shaders in isolation before integrating
-- Use shader linting tools
+### 1. Materials
+- Build every material through its host under `src/materials/` (TSL / NodeMaterial); do not add `ShaderMaterial` or `onBeforeCompile` — the typecheck guard fails on both
+- A TSL build error propagates to the caller by design: read it, do not wrap it in a fallback
 
 ### 2. Geometry Creation
 - Validate all input parameters before BufferGeometry creation
@@ -192,13 +77,12 @@ After applying fixes:
 
 ### 3. Error Handling
 - Keep ErrorBoundary in place
-- Add specific error states for shader failures
 - Display helpful error messages to user
-- Implement fallback materials for failed shaders
+- Record why a boot failed (`bootCrashGuard`) so the next one can start safer
 
 ### 4. Development Workflow
 - Test in multiple browsers (Chrome, Firefox, Safari)
-- Check WebGL1 and WebGL2 compatibility
+- Check the WebGL2 backend (`?renderer=webgl`) as well as native WebGPU
 - Monitor console for warnings
 - Use React DevTools to check component state
 
@@ -206,16 +90,16 @@ After applying fixes:
 
 ```bash
 # Start dev server
-npm start
+pnpm start
 
 # Build and check for errors
-npm run build
+pnpm build
 
 # Run visual regression test (needs `pnpm preview --host 127.0.0.1 --port 4173` running)
 WATERSHED_URL=http://127.0.0.1:4173 pnpm test:visual-smoke
 
-# Check for shader syntax
-grep -n "onBeforeCompile" src/**/*.{js,jsx}
+# Confirm no GLSL materials crept back into src/
+node scripts/check-no-glsl.mjs
 ```
 
 ## Known Working Configuration
@@ -237,11 +121,9 @@ grep -n "onBeforeCompile" src/**/*.{js,jsx}
 
 ## Additional Notes
 
-The application architecture is sound - all components exist, imports are valid, and the overall structure is correct. The issue is purely a runtime shader compilation failure that prevents rendering. Once the shader issues are resolved, the game should run normally.
-
-The UI, loading system, error boundaries, and control systems all work correctly. The problem is isolated to the 3D rendering layer.
+The application architecture is sound - all components exist, imports are valid, and the overall structure is correct. For renderer startup the pages to read are [`RENDERER.md`](./RENDERER.md) (boot negotiation, the boot-crash guard, GPU loss recovery) and [`RENDERER_CONTRACT.md`](./RENDERER_CONTRACT.md).
 
 ---
 
 **Created**: 2026-02-09  
-**Status**: Diagnostic Complete - Awaiting Fix Implementation
+**Revised**: the GLSL shader-compile diagnosis is retired with the GLSL path (#609 / #576).

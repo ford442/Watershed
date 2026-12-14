@@ -66,10 +66,10 @@ function tintedRadialMaterial(
     return vec4(nd(tint), fade.mul(nd(alpha)).mul(shimmer));
   })();
   material.userData['uniforms'] = { time, tint, colorBase: tint, opacity: alpha };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createRainbowNodeMaterial(init: {
   opacity: number;
   sunDirection: THREE.Vector3;
@@ -107,10 +107,10 @@ export function createRainbowNodeMaterial(init: {
     return vec4(rainbow, alpha);
   })();
   material.userData['uniforms'] = { time, opacity, sunDirection };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createPondFogNodeMaterial(init: {
   opacity?: number;
   tintColor: THREE.Color;
@@ -132,10 +132,10 @@ export function createPondFogNodeMaterial(init: {
     return vec4(nd(tintColor), bank.mul(edgeFade).mul(nd(opacity)));
   })();
   material.userData['uniforms'] = { time, opacity, tintColor };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createSplashBowWaveNodeMaterial(): MeshBasicNodeMaterial {
   const time = uniform(0);
   const material = new MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide });
@@ -152,10 +152,10 @@ export function createSplashBowWaveNodeMaterial(): MeshBasicNodeMaterial {
     return vec4(vec3(0.667, 0.867, 1.0), alpha);
   })();
   material.userData['uniforms'] = { time };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createWaterfallSheetNodeMaterial(init: {
   flowSpeed: number;
   baseOpacity: number;
@@ -204,10 +204,10 @@ export function createWaterfallSheetNodeMaterial(init: {
     deepColor,
     foamColor,
   };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createWaterfallPlumeNodeMaterial(init: {
   intensity: number;
   colorBase: THREE.Color;
@@ -227,10 +227,10 @@ export function createWaterfallPlumeNodeMaterial(init: {
     return vec4(nd(colorBase), alpha);
   })();
   material.userData['uniforms'] = { time, intensity, colorBase };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createWaterfallFoamNodeMaterial(init: {
   flowSpeed: number;
   churnBoost: number;
@@ -260,10 +260,10 @@ export function createWaterfallFoamNodeMaterial(init: {
     return vec4(nd(colorBase), alpha);
   })();
   material.userData['uniforms'] = { time, flowSpeed, churnBoost, colorBase };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createSunShaftNodeMaterial(init: {
   flowSpeed: number;
   shaftOpacity: number;
@@ -309,10 +309,10 @@ export function createSunShaftNodeMaterial(init: {
     overcastBlend,
     sunDirection: uniform(new THREE.Vector3(0.1, 1, 0.05).normalize()),
   };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createSunShaftMoteNodeMaterial(init: {
   colorBase: THREE.Color;
   opacity: number;
@@ -356,22 +356,20 @@ export function createSunShaftMoteNodeMaterial(init: {
     return vec4(nd(colorBase), core.mul(twinkle).mul(nd(opacity)));
   })();
   material.userData['uniforms'] = { time, flowSpeed, colorBase, opacity, sunFacing };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
 /**
- * The node twin of `createMistMaterial`'s GLSL, term for term: a camera-facing
- * quad per instance, scaled by `instanceScale` and a per-instance hash,
+ * A camera-facing quad per instance, scaled by `instanceScale` and a per-instance hash,
  * drifting with the flow, pushed aside by the player, pulsing, darkened by a
  * storm and tinted at sunset.
  *
- * The GLSL reads the instance centre off `instanceMatrix[3]` and treats it as a
- * world position (no `modelMatrix`). Here instancing has already run when
- * `positionNode` is evaluated, so the centre is `positionLocal −
+ * The instance centre is a world position (no `modelMatrix`). Instancing has
+ * already run when `positionNode` is evaluated, so the centre is `positionLocal −
  * positionGeometry` — exact because Mist.tsx's instance matrices are
  * translations only — and the world-space result goes back through
- * `modelWorldMatrixInverse` so the model transform cancels as it does in GLSL.
+ * `modelWorldMatrixInverse` so the model transform cancels.
+ * @public
  */
 export function createMistNodeMaterial(init: { colorBase: THREE.Color; flowSpeed?: number; isSlotCanyon?: boolean }): MeshBasicNodeMaterial {
   const time = uniform(0);
@@ -397,7 +395,7 @@ export function createMistNodeMaterial(init: { colorBase: THREE.Color; flowSpeed
     blending: THREE.NormalBlending,
   });
   material.positionNode = Fn(() => {
-    // Rows 0 and 1 of the view matrix — GLSL's (viewMatrix[0][r], viewMatrix[1][r],
+    // Rows 0 and 1 of the view matrix — (viewMatrix[0][r], viewMatrix[1][r],
     // viewMatrix[2][r]): the camera's right and up in world space. `v * M` is
     // `transpose(M) * v`, which picks a row.
     const viewRight = vec4(1, 0, 0, 0).mul(cameraViewMatrix).xyz;
@@ -445,7 +443,7 @@ export function createMistNodeMaterial(init: { colorBase: THREE.Color; flowSpeed
     const finalColor = mix(tinted, tinted.mul(0.55), nd(stormBlend));
     return vec4(finalColor, alpha.mul(vertexAlpha).mul(columnBoost));
   })();
-  // Mist.tsx pokes these by name every frame, whichever backend built the material.
+  // Mist.tsx pokes these by name every frame.
   material.userData['uniforms'] = {
     time,
     colorBase,
@@ -457,20 +455,22 @@ export function createMistNodeMaterial(init: { colorBase: THREE.Color; flowSpeed
     tintStrength,
     stormBlend,
   };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createFireflyNodeMaterial(init: { colorBase: THREE.Color }): MeshBasicNodeMaterial {
   const mat = tintedRadialMaterial(init.colorBase, 0.8, THREE.AdditiveBlending);
   mat.userData['uniforms'].colorBase = mat.userData['uniforms'].tint;
   return mat;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createCanyonDustNodeMaterial(init: { colorBase: THREE.Color }): MeshBasicNodeMaterial {
   return tintedRadialMaterial(init.colorBase, 0.1, THREE.AdditiveBlending, THREE.DoubleSide);
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function createRockFoamNodeMaterial(init: {
   colorBase: THREE.Color;
   flowSpeed: number;
@@ -493,6 +493,5 @@ export function createRockFoamNodeMaterial(init: {
     return vec4(nd(colorBase), mask.mul(foam).mul(0.6));
   })();
   material.userData['uniforms'] = { time, flowSpeed, colorBase };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }

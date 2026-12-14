@@ -57,6 +57,7 @@ describe('useScreenshotApi (#521 C2)', () => {
         'getSpawnPoints',
         'getSplitChecksums',
         'getSplits',
+        'getVehicleEvents',
         'isScriptedReady',
         'setQuality',
         'setRenderScale',

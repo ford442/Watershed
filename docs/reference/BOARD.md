@@ -17,10 +17,8 @@ Status lives in the issues. Only the remainder table below is hand-written.
 
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
-| #610 | P1 | Content: logJam, iceBridge and flashFlood end to end — sim, telegraph, authoring, baselines (only damRelease ships today) |  |
-| #611 | P2 | Progression & Workshop: River Stones + cosmetic unlocks, schema-driven Workshop timeline, in-browser headless Verify river (#597 remainder) |  |
-| #612 | P2 | Director mode: deterministic offline replay → WebCodecs + mediabunny MP4 export with camera rails |  |
-| #613 | P2 | Native audio: river voice — a C++ granular/Minnaert water synth in an AudioWorklet wasm, driven by SWE flow stats |  |
+| #623 | P0 | Main green: GLSL god-ray parity blackout + perf-trace live-phase timeout, fatal stale native tree, clang-tidy ratchet, one adapter for three internals |  |
+| #624 | P2 | Gameplay: raft capsize → swim → reboard / portage on SimCore + a routed delta tide (C++ downstream stage, ABI bump), ghost codec v+1 |  |
 
 <!-- board:issues:end -->
 
@@ -60,4 +58,4 @@ IndexedDB store and installable offline shell (#597 E), the headless raft and ru
 | `noImplicitOverride`, `noPropertyAccessFromIndexSignature` | global, `tsconfig.json` | — |
 | Module size | no `src` module over 550 lines (tests excluded) | `scripts/check-systems-layout.mjs` |
 | Native build tree / compile DB | `pnpm typecheck:native`: no `emscripten/build*` older than the emcc pin; DB flags match `CMakeLists.txt` | [`WASM.md`](../../WASM.md) |
-| GLSL vs TSL per-host mismatch | `maxMismatch` per scene in `src/debug/hostParity.ts` (lower only) | [`RENDERER.md`](./RENDERER.md#per-host-parity-555-a2) |
+| No GLSL materials | `scripts/check-no-glsl.mjs` in `pnpm typecheck`: no `ShaderMaterial` / `onBeforeCompile` in non-test `src/`, empty `ALLOWED` | [`RENDERER.md`](./RENDERER.md#materials-256-path-a) |

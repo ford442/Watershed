@@ -4,13 +4,13 @@
  */
 
 import type { ActiveRendererBackend, RendererDiagnostics, RendererPreference } from './types';
+import { isNativeWebGpuBackend } from './threeInternals';
 
 const _diagnostics: RendererDiagnostics = {
   preference: 'auto',
   activeBackend: 'webgl',
   rendererName: 'WebGLRenderer',
   webgpuAvailable: false,
-  materialBackend: 'tsl',
   rendererApiReason: null,
 };
 
@@ -34,11 +34,12 @@ export function subscribeRendererDiagnostics(fn: Listener): () => void {
 export function detectActiveBackend(renderer: {
   isWebGLRenderer?: boolean;
   isWebGPURenderer?: boolean;
-  backend?: { isWebGPUBackend?: boolean };
+  /** Read through `isNativeWebGpuBackend` (threeInternals.ts). */
+  backend?: { isWebGPUBackend?: boolean } | null;
 }): ActiveRendererBackend {
   if (renderer.isWebGLRenderer) return 'webgl';
   if (renderer.isWebGPURenderer) {
-    return renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl2-fallback';
+    return isNativeWebGpuBackend(renderer) ? 'webgpu' : 'webgl2-fallback';
   }
   return 'webgl';
 }

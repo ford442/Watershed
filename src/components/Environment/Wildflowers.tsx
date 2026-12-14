@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getBiomePalette } from '../../configs/BiomePalettes';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { isAutumnLike } from '../../configs/biomes';
 import type { FlowerPlacement, WildflowersProps } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
@@ -147,7 +146,7 @@ function createFlowerMaterial(variant: FlowerVariant): THREE.Material {
     side: THREE.DoubleSide,
     vertexColors: true,
   });
-  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, {
+  return createVegetationSurfaceMaterial(mat, {
     plantHeight: spec.plantHeight,
     windStrength: spec.windStrength,
     windSpeed: spec.windSpeed,

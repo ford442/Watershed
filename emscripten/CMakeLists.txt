@@ -20,6 +20,15 @@ set(COMPUTE_SOURCES
 add_library(watershed_compute STATIC ${COMPUTE_SOURCES})
 target_include_directories(watershed_compute PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
+# The river voice: a second wasm module (watershed_voice.wasm), standalone (no
+# glue, no imports), instantiated inside an AudioWorkletGlobalScope. Its own
+# ABI (voice_abi.def → voice_abi_generated.h, voiceAbi.generated.ts); it shares
+# common.h and simdf32.h with the compute TUs but links none of them, so the
+# worklet carries ~16 kB instead of the solver. Host builds link the same core
+# into the host smoke and the voice fuzzer.
+add_library(watershed_voice_core STATIC river_voice.cpp)
+target_include_directories(watershed_voice_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+
 # One ABI source (#575): abi.def declares every export; scripts/gen-abi.mjs
 # generates abi_generated.h (these wrappers and constants), the TS table and
 # the WASM.md reference from it. --check runs before anything compiles, on
@@ -36,6 +45,7 @@ if(WATERSHED_NODE)
         VERBATIM
     )
     add_dependencies(watershed_compute abi_check)
+    add_dependencies(watershed_voice_core abi_check)
 else()
     message(WARNING "node not found: skipping gen-abi --check (abi.def vs the headers). Install Node to build with the ABI check.")
 endif()
@@ -68,6 +78,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     list(APPEND WATERSHED_WARNINGS -Wconversion)
 endif()
 target_compile_options(watershed_compute PRIVATE ${WATERSHED_WARNINGS})
+target_compile_options(watershed_voice_core PRIVATE ${WATERSHED_WARNINGS})
 
 if(EMSCRIPTEN)
     add_executable(watershed_native bindings.cpp)
@@ -135,6 +146,7 @@ if(EMSCRIPTEN)
         # A failed check is a named abort.
         target_compile_definitions(watershed_compute PRIVATE _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE)
         target_compile_definitions(watershed_native PRIVATE _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE)
+        set(EM_VOICE_COMPILE_FLAGS ${EM_COMPILE_FLAGS} -fno-exceptions -fno-rtti)
     else()
         # Every TU, bindings.cpp included, is -fno-rtti / -fno-exceptions:
         # the C ABI (#467) has no Embind typeid to match, so nothing needs RTTI.
@@ -174,6 +186,7 @@ if(EMSCRIPTEN)
             -fno-exceptions
             -fno-rtti
         )
+        set(EM_VOICE_COMPILE_FLAGS ${EM_COMPILE_FLAGS} -fno-exceptions -fno-rtti)
     endif()
 
     # Fixed 16 MB heap, no growth. The live data is ~1 MB at most: the
@@ -247,6 +260,50 @@ if(EMSCRIPTEN)
     set_target_properties(watershed_native PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${WATERSHED_OUTPUT_DIR}"
     )
+
+    # watershed_voice.wasm — the river voice for the AudioWorklet (WASM.md,
+    # watershed_voice). Same FP model and language as watershed_native (the
+    # host smoke and the shipped module compute the same buffer: voice_digest.h).
+    # STANDALONE_WASM with no entry: no JS glue and no imports at all, so the
+    # worklet instantiates it with an empty import object — there is no
+    # emscripten runtime in an AudioWorkletGlobalScope to lean on. The heap is
+    # fixed and tiny: one voice is ~4 KiB of state, the frame and output
+    # buffers ~1.3 KiB; 256 KiB holds that, 16 KiB of stack and the static
+    # data many times over. No growth (a view the worklet makes once stays
+    # valid), emmalloc, a failed malloc returns NULL (createVoice → 0, the
+    # worklet stays silent).
+    add_executable(watershed_voice voice_bindings.cpp)
+    target_link_libraries(watershed_voice PRIVATE watershed_voice_core)
+    target_compile_options(watershed_voice_core PRIVATE ${EM_VOICE_COMPILE_FLAGS})
+    target_compile_options(watershed_voice PRIVATE ${EM_VOICE_COMPILE_FLAGS} ${WATERSHED_WARNINGS})
+    set_target_properties(watershed_voice PROPERTIES SUFFIX ".wasm")
+    # Debug keeps the name section and DWARF but no ASSERTIONS: they pull in
+    # stdio, and a module with WASI imports could not stand in for the shipped
+    # one in the worklet. (No libc++ hardening for the same reason; the host
+    # sanitizer and fuzz builds bounds-check this TU instead.)
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        target_link_options(watershed_voice PRIVATE "SHELL:-O0 -g3 -s ASSERTIONS=0")
+    else()
+        target_link_options(watershed_voice PRIVATE "SHELL:-O3" "SHELL:-flto")
+    endif()
+    target_link_options(watershed_voice PRIVATE
+        "SHELL:-s STANDALONE_WASM=1"
+        "SHELL:--no-entry"
+        "SHELL:-s STRICT=1"
+        "SHELL:-s FILESYSTEM=0"
+        "SHELL:-s SUPPORT_LONGJMP=0"
+        "SHELL:-s MALLOC=emmalloc"
+        "SHELL:-s ALLOW_MEMORY_GROWTH=0"
+        "SHELL:-s ABORTING_MALLOC=0"
+        "SHELL:-s INITIAL_MEMORY=256KB"
+        "SHELL:-s STACK_SIZE=16KB"
+        "SHELL:--emit-symbol-map"
+    )
+    set(WATERSHED_VOICE_OUTPUT_DIR "${CMAKE_SOURCE_DIR}/../src/systems/audio/riverVoice"
+        CACHE PATH "Directory for watershed_voice.wasm")
+    set_target_properties(watershed_voice PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${WATERSHED_VOICE_OUTPUT_DIR}"
+    )
 else()
     # Native host build — clangd / host smoke. No -s flags, no -ffast-math.
     # -ffp-contract=off keeps FMA contraction out of the golden path so
@@ -260,8 +317,9 @@ else()
     # digest (native_digest.h) pins that both compute the same bits.
     set(WATERSHED_HOST_LANG -fno-exceptions -fno-rtti)
     add_executable(watershed_host_smoke host_smoke.cpp)
-    target_link_libraries(watershed_host_smoke PRIVATE watershed_compute)
+    target_link_libraries(watershed_host_smoke PRIVATE watershed_compute watershed_voice_core)
     target_compile_options(watershed_compute PRIVATE -O2 -ffp-contract=off ${WATERSHED_HOST_LANG})
+    target_compile_options(watershed_voice_core PRIVATE -O2 -ffp-contract=off ${WATERSHED_HOST_LANG})
     # Host-only instrumentation (#575 D): the dry-front clamp probe in host_smoke.
     # It records, never writes the field: the digest is unchanged with it on.
     target_compile_definitions(watershed_compute PUBLIC WATERSHED_SWE_DIAGNOSTICS=1)
@@ -280,6 +338,7 @@ else()
         set(WATERSHED_SAN_FLAGS -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -g
             -D_GLIBCXX_ASSERTIONS)
         target_compile_options(watershed_compute PRIVATE ${WATERSHED_SAN_FLAGS})
+        target_compile_options(watershed_voice_core PRIVATE ${WATERSHED_SAN_FLAGS})
         target_compile_options(watershed_host_smoke PRIVATE ${WATERSHED_SAN_FLAGS})
         target_link_options(watershed_host_smoke PRIVATE ${WATERSHED_SAN_FLAGS})
     endif()
@@ -288,10 +347,17 @@ else()
             message(FATAL_ERROR "WATERSHED_FUZZ needs clang (libFuzzer): -DCMAKE_CXX_COMPILER=clang++")
         endif()
         target_compile_options(watershed_compute PRIVATE -fsanitize=fuzzer-no-link)
+        target_compile_options(watershed_voice_core PRIVATE -fsanitize=fuzzer-no-link)
         # One target per entry-point family (#502); pnpm test:native:fuzz runs each.
-        foreach(fuzz_target swe chores forces routing)
-            add_executable(watershed_${fuzz_target}_fuzz ${fuzz_target}_fuzz.cpp)
-            target_link_libraries(watershed_${fuzz_target}_fuzz PRIVATE watershed_compute)
+        # voice is the river voice's module (river_voice_fuzz.cpp).
+        foreach(fuzz_target swe chores forces routing voice)
+            if(fuzz_target STREQUAL "voice")
+                add_executable(watershed_voice_fuzz river_voice_fuzz.cpp)
+                target_link_libraries(watershed_voice_fuzz PRIVATE watershed_voice_core)
+            else()
+                add_executable(watershed_${fuzz_target}_fuzz ${fuzz_target}_fuzz.cpp)
+                target_link_libraries(watershed_${fuzz_target}_fuzz PRIVATE watershed_compute)
+            endif()
             target_compile_options(watershed_${fuzz_target}_fuzz PRIVATE
                 -O1 -ffp-contract=off ${WATERSHED_HOST_LANG} -fsanitize=fuzzer ${WATERSHED_SAN_FLAGS} ${WATERSHED_WARNINGS})
             target_link_options(watershed_${fuzz_target}_fuzz PRIVATE -fsanitize=fuzzer ${WATERSHED_SAN_FLAGS})

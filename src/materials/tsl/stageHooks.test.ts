@@ -65,7 +65,7 @@ describe('stageHooks against the real three r185 bundle', () => {
   });
 });
 
-describe('the foliage and critter twins edit where their GLSL hosts do', () => {
+describe('the foliage and critter node materials edit the right stage', () => {
   type Hooked = THREE.Material & { preInstancePositionNode?: unknown; diffuseColorPostNode?: unknown };
 
   it('wind, flap and swim run before instancing', () => {
@@ -82,7 +82,7 @@ describe('the foliage and critter twins edit where their GLSL hosts do', () => {
     }
   });
 
-  it('the rock terms edit the resolved diffuse colour and keep every RockShader uniform', () => {
+  it('the rock terms edit the resolved diffuse colour and keep every rock uniform', () => {
     const rock = createRockNodeMaterial(new THREE.MeshStandardMaterial(), { mossStrength: 0.45 }) as Hooked;
     expect(rock.diffuseColorPostNode).toBeTruthy();
     const uniforms = rock.userData['uniforms'] as Record<string, { value: unknown }>;
@@ -95,7 +95,7 @@ describe('the foliage and critter twins edit where their GLSL hosts do', () => {
     expect(uniforms['uMossStrength'].value).toBe(0.45);
   });
 
-  it('carries the source look the GLSL host draws with', () => {
+  it('carries the source look onto the node material', () => {
     const normalMap = new THREE.Texture();
     const rock = createRockNodeMaterial(new THREE.MeshStandardMaterial({ normalMap, roughness: 0.7 }));
     expect(rock.normalMap).toBe(normalMap);

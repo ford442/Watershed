@@ -21,3 +21,14 @@ export const DEFAULT_FORECAST_INPUTS = {
   snowpackIndex: 0.65,
   damReleaseSchedule: DAM_RELEASE_SCHEDULE,
 } as const;
+
+/**
+ * The tide's balance knob (#624 B). `amplitude` scales every authored map
+ * tide (`LevelData.tide.amplitude`): 1 is as authored, 0 is no tide — the
+ * router then never holds a downstream edge and the SWE step is exactly the
+ * pre-tide one. `pnpm campaign --set tide.amplitude=0` (report/tunables.ts)
+ * writes it; the router reads it when a run's chain is built.
+ */
+export const TIDE = {
+  amplitude: 1,
+};

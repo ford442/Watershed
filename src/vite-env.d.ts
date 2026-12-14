@@ -35,6 +35,8 @@ interface Window {
     getSplitChecksums: () => Array<string | null>;
     /** The run's hazard log so far (hazardLog.ts): each phase change and hit on the ghost clock. */
     getHazardLog: () => Array<{ hazardId: string; event: string; tMs: number }>;
+    /** The run's vehicle-mode transitions so far (#624 C): capsize, swim, reboard, portage, on the step clock. */
+    getVehicleEvents: () => Array<{ step: number; mode: string }>;
     /** This run so far as a `.wsghost` JSON string (`?replay=`-able), or null before the first sample. */
     getGhostFile: () => string | null;
     /** Runner pose / speed / segment plus the script and hub clocks. */

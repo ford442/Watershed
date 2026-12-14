@@ -16,7 +16,9 @@ export const RAFT_RNG_SEED = 0x6e0183eb;
 
 // Per-step scratch (#503 B).
 // run-state: scratch — written before every read, inside one call
-export const _euler = new THREE.Euler();
+// Heading first (#617 A): with three's default XYZ order a level raft turned past 90° from −Z
+// decomposes to x = z = π, which the tipping check read as capsized and reset.
+export const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 // run-state: scratch — written before every read, inside one call
 export const _quat = new THREE.Quaternion();
 // run-state: scratch — written before every read, inside one call

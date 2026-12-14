@@ -30,7 +30,7 @@ The project uses a hybrid architecture to achieve high performance and realism w
 
 *   **UI and Orchestration:** [React](https://react.dev/) with [React Three Fiber (R3F)](https://docs.pmnd.rs/react-three-fiber/getting-started/introduction) for rendering 3D scenes.
 *   **Physics:** [Rapier](https://rapier.rs/) running in a Web Worker, compiled to Wasm for near-native performance. This keeps the main thread free from heavy physics calculations.
-*   **Water simulation:** Nonlinear shallow-water (C++ WASM, ABI 6+) displaces `FlowingWater`; gameplay forces sample the same `(η,u,w)` field. Live materials are GLSL (`ShaderMaterial` / `onBeforeCompile`); `?material=tsl` opts into NodeMaterial hosts under WebGL2. gpu-chores adopt the renderer session `GPUDevice` and never request a second one. SWE runs on C++ WASM, or, opt-in with `?swe=wgsl`, on its WGSL twin (`swe.wgsl`, [#435](https://github.com/ford442/Watershed/issues/435)) on a native-WebGPU boot — one backend per session. The default stays WASM on every renderer, so ghosts and splits always come from the solver replays use (#594 D.2b).
+*   **Water simulation:** Nonlinear shallow-water (C++ WASM, ABI 6+) displaces `FlowingWater`; gameplay forces sample the same `(η,u,w)` field. Every material is a NodeMaterial (TSL) on three's `WebGPURenderer` — native WebGPU where a hardware adapter passes the probe, its WebGL2 backend otherwise; there is no GLSL path. gpu-chores adopt the renderer session `GPUDevice` and never request a second one. SWE runs on C++ WASM, or, opt-in with `?swe=wgsl`, on its WGSL twin (`swe.wgsl`, [#435](https://github.com/ford442/Watershed/issues/435)) on a native-WebGPU boot — one backend per session. The default stays WASM on every renderer, so ghosts and splits always come from the solver replays use (#594 D.2b).
 
 ## Later picture
 
@@ -54,7 +54,7 @@ For detailed information on the game's level design, including segment configura
 
 Shipped foundation (do not treat as TODO): map-driven treadmill / `ChunkManager`, typed `src/` surface, Rapier+WASM worker default-on, WebGL quality contract without remounting Rapier, gpu-chores on the session device, nonlinear SWE (ABI 6, wetting/drying, bed *pointer*), ghost league Phase C (splits / results / rival), TSL opt-in for water/river/canyon.
 
-Previous board (closed — do not pick): [#369](https://github.com/ford442/Watershed/issues/369)–[#375](https://github.com/ford442/Watershed/issues/375). #374 Phase 1 (nonlinear SWE) landed; Phase 2–3 continued as #385 / #386. #370 WebGPU-required boot stays closed until leftover GLSL is gone.
+Previous board (closed — do not pick): [#369](https://github.com/ford442/Watershed/issues/369)–[#375](https://github.com/ford442/Watershed/issues/375). #374 Phase 1 (nonlinear SWE) landed; Phase 2–3 continued as #385 / #386. #370 WebGPU-required boot stays closed.
 
 Previous board (closed — do not pick): [#385](https://github.com/ford442/Watershed/issues/385)–[#391](https://github.com/ford442/Watershed/issues/391). #385 bathymetry, #386 one field, #387 TSL inventory, #388 hygiene (leftovers → #396 / #397), #389 `hydroEvents[]` source terms, #390 SIMD + particle SoA, #391 drainage-basin epic (successor [#399](https://github.com/ford442/Watershed/issues/399)).
 

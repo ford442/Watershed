@@ -16,8 +16,7 @@
  *     become a few thousand draws on the renderer #594 D makes the default;
  *   - multi-draw of one-instance items costs the GPU more than instancing for
  *     small, many-times-repeated meshes, which is what decorations are;
- *   - every flora shader (GLSL `VegetationShader` / `TreeShader` /
- *     `RockShader`, and their TSL twins) reads `instanceMatrix` under
+ *   - every flora material (the vegetation / tree / rock node materials) reads `instanceMatrix` under
  *     `USE_INSTANCING`; an instanced pool keeps all of them as they are.
  *
  * Layout: blocks are kept contiguous, in treadmill order *from the camera*:

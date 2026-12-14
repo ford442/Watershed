@@ -89,8 +89,8 @@ describe('ghostCodec', () => {
   });
 
   it('stores the 15-float v4 stride (7 pose + 8 input)', () => {
-    // v5 (#522 A) is a file-level addition: the payload layout stays v4.
-    expect(GHOST_CODEC_VERSION).toBe(5);
+    // v5 (#522 A) and v6 (#624 C) are file-level additions: the payload layout stays v4.
+    expect(GHOST_CODEC_VERSION).toBe(6);
     expect(GHOST_PAYLOAD_LAYOUT).toBe(4);
     expect(GHOST_FLOATS_PER_SAMPLE).toBe(15);
     expect(GHOST_BYTES_PER_SAMPLE).toBe(60);

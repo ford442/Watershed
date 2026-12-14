@@ -33,6 +33,8 @@ export const canyonAutumn: BiomePalette = {
   // Canyon
   rockBaseColor: '#8B7355',
   rockMossColor: '#6A5838',
+  wallWaterlineTint: '#5e5038',
+  wallRimColor: '#d0b088',
   weatheringIntensity: 0.9,
 
   // Vegetation - Autumn golds and rusts

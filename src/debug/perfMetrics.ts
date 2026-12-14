@@ -20,6 +20,10 @@ export interface PerfMetrics {
   geometries: number;
   /** Number of textures alive on the GPU */
   textures: number;
+  /** Live GPU programs (node pipelines, `programCount.ts`); null where the renderer does not list them. */
+  programs: number | null;
+  /** Render targets bound and not disposed (`liveRenderTargets.ts`); null before the monitor installs. */
+  renderTargets: number | null;
   /** Average frame time in milliseconds over last 30 frames */
   frameTimeMs: number;
   /** Derived FPS from frameTimeMs */
@@ -39,6 +43,8 @@ const _metrics: PerfMetrics = {
   triangles: 0,
   geometries: 0,
   textures: 0,
+  programs: null,
+  renderTargets: null,
   frameTimeMs: 0,
   fps: 0,
   memoryMB: 0,

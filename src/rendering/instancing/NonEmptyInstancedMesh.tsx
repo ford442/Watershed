@@ -9,11 +9,9 @@ type InstancedMeshProps = ThreeElements['instancedMesh'];
 /**
  * `<instancedMesh>` that never reaches a renderer with zero instances.
  *
- * three r168's node pipeline cannot compile a zero-count InstancedMesh, and one
+ * three's node pipeline cannot compile a zero-count InstancedMesh, and one
  * such frame poisons that object's program for good — see
- * [`useHideWhileEmpty`](../hooks/useHideWhileEmpty.ts) for the mechanism. The
- * classic `WebGLRenderer` never cared, which is why this is invisible on
- * `?material=glsl`.
+ * [`useHideWhileEmpty`](../hooks/useHideWhileEmpty.ts) for the mechanism.
  *
  * Two layers, because instance counts arrive two different ways: an empty layer
  * is not mounted at all, and a pooled layer that empties at runtime is hidden

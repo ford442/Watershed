@@ -3,7 +3,7 @@
 import type { Cells, CubicMetres, CubicMetresPerSecond, F32, Kilograms, Metres, MetresPerSecond, MetresPerSecondSquared, ParticleSoA, PerSecond, Ptr, Radians, Seconds, SquareMetres, U32, U8, WsStatus } from './wasmUnits';
 
 /** ws_getVersion() of the binary this table describes; the loader requires exactly this. */
-export const WASM_ABI_VERSION = 18;
+export const WASM_ABI_VERSION = 19;
 
 /** The call did what it says. */
 export const WS_OK = 1;
@@ -23,6 +23,10 @@ export const WATER_FORCE_MAX_SAMPLES = 65536;
 export const PARTICLE_SOA_PLANES = 9;
 /** Reservoirs per routed segment: storage holds nSeg * ROUTING_SUBREACHES floats. */
 export const ROUTING_SUBREACHES = 4;
+/** Largest tide amplitude (m) routingDownstreamStage honours; level.schema.json's maximum (ABI 19). */
+export const ROUTING_TIDE_MAX_AMPLITUDE = 3;
+/** Shortest tidal period (h); a shorter one is no tide (ABI 19). */
+export const ROUTING_TIDE_MIN_PERIOD_HOURS = 1;
 /** Largest applySWEEvent radius (m); past it the call returns WS_BAD_ARG. */
 export const SWE_EVENT_MAX_RADIUS = 80;
 /** Largest applySWEEvent strength; past it WS_BAD_ARG. */
@@ -75,6 +79,14 @@ export interface WatershedNativeExports {
    */
   stepShallowWaterInflow(hPtr: Ptr<F32>, uPtr: Ptr<F32>, wPtr: Ptr<F32>, bPtr: Ptr<F32>, width: Cells, height: Cells, dt: Seconds, g: MetresPerSecondSquared, dx: Metres, H: Metres, edgeEta: Metres): Seconds;
   /**
+   * stepShallowWaterInflow with the downstream (−Z, row-0) edge held at the tide stage downEta (ABI 19).
+   *
+   * @param bPtr 0 = flat
+   * @param edgeEta routed stage, the h datum
+   * @param downEta tide stage, the h datum; clamped to [-0.9 H, 2 H]
+   */
+  stepShallowWaterTidal(hPtr: Ptr<F32>, uPtr: Ptr<F32>, wPtr: Ptr<F32>, bPtr: Ptr<F32>, width: Cells, height: Cells, dt: Seconds, g: MetresPerSecondSquared, dx: Metres, H: Metres, edgeEta: Metres, downEta: Metres): Seconds;
+  /**
    * Authored hydro source term: kind 0 inflow, 1 vortex, 2 braid, 3 roughness, 4 surge.
    * Radius / strength / dt past SWE_EVENT_MAX_* return WS_BAD_ARG (ABI 18).
    *
@@ -125,6 +137,15 @@ export interface WatershedNativeExports {
   routeReachTravelTime(lengthsPtr: Ptr<F32>, slopesPtr: Ptr<F32>, widthsPtr: Ptr<F32>, nSeg: number, Q: CubicMetresPerSecond, lagPtr: Ptr<F32>): WsStatus;
   /** Routed discharge -> edge stage η (m) and inflow speed (m/s). Qref maps to exactly (0, 0). */
   routedEdgeState(Q: CubicMetresPerSecond, Qref: CubicMetresPerSecond, H: Metres, g: MetresPerSecondSquared): RoutedEdge;
+  /**
+   * Tide stage (m, the h datum) at the chain's mouth at hourOfDay (ABI 19). Amplitude 0 is exactly 0.
+   *
+   * @param hourOfDay hours since midnight, any real
+   * @param amplitude half the tidal range; clamped to ROUTING_TIDE_MAX_AMPLITUDE
+   * @param periodHours hours per cycle; below ROUTING_TIDE_MIN_PERIOD_HOURS is no tide
+   * @param phaseHour hour of high water
+   */
+  routingDownstreamStage(hourOfDay: number, amplitude: Metres, periodHours: number, phaseHour: number): Metres;
   /**
    * min, max, mean of count floats into out3.
    *
@@ -205,6 +226,7 @@ export const WASM_ABI = {
   computeWaterForcesBatch: { arity: 14 },
   stepShallowWater: { arity: 10 },
   stepShallowWaterInflow: { arity: 11 },
+  stepShallowWaterTidal: { arity: 12 },
   applySWEEvent: { arity: 16 },
   scrollShallowWater: { arity: 11 },
   reserveShallowWaterScratch: { arity: 2 },
@@ -215,6 +237,7 @@ export const WASM_ABI = {
   routeReachSteady: { arity: 7 },
   routeReachTravelTime: { arity: 6 },
   routedEdgeState: { arity: 5, out: { floats: 2, read: readRoutedEdge } },
+  routingDownstreamStage: { arity: 4 },
   reduceF32Grid: { arity: 3 },
   histogramF32: { arity: 5 },
   lumaHistogramU8: { arity: 3 },

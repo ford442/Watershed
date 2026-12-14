@@ -302,3 +302,64 @@ describe('ice-tube / overflow-pipe wall profile', () => {
     expect(peak(tubeGeo)).toBeLessThan(peak(openGeo));
   });
 });
+
+describe('segment-relative surfaces (visual brief, step 2)', () => {
+  /** The same 48 m straight run, `drop` metres further down the river. */
+  function contextAt(drop: number, overrides: Partial<GeometryBuildContext> = {}): GeometryBuildContext {
+    const path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -drop, 0),
+      new THREE.Vector3(0, -drop - 1, -16),
+      new THREE.Vector3(0, -drop - 2, -32),
+      new THREE.Vector3(0, -drop - 3, -48),
+    ]);
+    return makeContext({ segmentPath: path, ...overrides });
+  }
+
+  it.each([
+    ['floor', buildCanyonGeometry],
+    ['wall', buildWallShellGeometry],
+  ] as const)('%s normals face up into the channel, not down and away', (_name, build) => {
+    const geometry = build(contextAt(250))!;
+    const position = geometry.attributes['position']!;
+    const normal = geometry.attributes['normal']!;
+    let up = 0;
+    let inward = 0;
+    let sided = 0;
+    for (let i = 0; i < normal.count; i += 1) {
+      if (normal.getY(i) > 0) up += 1;
+      const x = position.getX(i);
+      if (Math.abs(x) > 9) {
+        sided += 1;
+        // A face on the left bank looks right (+X), on the right bank left (−X).
+        if (normal.getX(i) * Math.sign(x) < 0) inward += 1;
+      }
+    }
+    expect(up / normal.count).toBe(1);
+    expect(inward / sided).toBeGreaterThan(0.95);
+  });
+
+  it.each([
+    ['floor', buildCanyonGeometry],
+    ['wall', buildWallShellGeometry],
+  ] as const)('%s waterlineHeight does not depend on how far the river has descended', (_name, build) => {
+    const high = build(contextAt(0))!.attributes['waterlineHeight']!;
+    const low = build(contextAt(600))!.attributes['waterlineHeight']!;
+    expect(high.itemSize).toBe(1);
+    expect(low.count).toBe(high.count);
+    for (let i = 0; i < high.count; i += 1) expect(low.getX(i)).toBeCloseTo(high.getX(i), 4);
+  });
+
+  it('floor waterlineHeight is the height above the row\'s water surface', () => {
+    const geometry = buildCanyonGeometry(contextAt(400))!;
+    const height = geometry.attributes['waterlineHeight']!;
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i < height.count; i += 1) {
+      min = Math.min(min, height.getX(i));
+      max = Math.max(max, height.getX(i));
+    }
+    // The bed sits below the water, the banks climb well above it.
+    expect(min).toBeLessThan(0);
+    expect(max).toBeGreaterThan(5);
+  });
+});

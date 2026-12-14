@@ -27,17 +27,19 @@ GLSL) · #610 hazards · #611 stones / unlocks / Workshop timeline / Verify rive
 | #592 | closed correctly (green-main acceptance unverifiable) |
 | #593 | 1 missing, 1 partial (browser restart does not dispose the RunContext; `RunStoreBridge` split) — NONE |
 | #594 | ~14 missing/partial — #609 (z-fight check and program-count comparison only implied) |
-| #595 | ~12 missing/partial — visual water field, waterfall perf gate, indirect-draw cull, weather particles NONE |
+| #595 | ~12 missing/partial — visual water field and weather particles landed since (#595 C follow-up); waterfall perf gate (#592), indirect-draw cull (blocked on three) remain |
 | #596 | 4 missing/partial — Workshop Verify river #611; racer rival ghost, delta raft in replay smoke NONE |
 | #597 | ~19 missing — only the damRelease hazard and offline shell (E) landed; C packs, D.3/D.4, 24 h hazard track NONE |
 | #600 | closed correctly |
 
+**Update, GLSL-escape-hatch deletion:** the verdict counts above are as of `bafe5ed`. The deletion of the escape hatch (#609 item 6) and the #576 / #594 residue closed these rows, each marked LANDED below with its evidence: #576 B.2 (`maxMismatch`, moot: the parity gate is gone), B.3 (AA mapping), B.4 (knip ignore), D.4 (GPU-loss recovery in visual smoke), E.1–E.3 (dual hosts, JSM post path, `as unknown as` casts, the allowlist guard) and F.2 (`PARTICLES_*`); #594 E.1 and its `onBeforeCompile` acceptance row; and #574 C.3's "r178" residue. The warm-up gate row (#576 A.2) is unchanged.
+
 **Not covered by any open issue** (needs an issue before the next epic closes): #574 (pass classes
 out of `PostProcessingPipeline`, `GameHUD` split — both done by #608 — green-main run streak, F3
-render-target counter), #576 phase E residue (warm-up gate 5000 ms vs 1 s, AA mapping, 8
-`as unknown as` casts, device-lost smoke tests, `PARTICLES_*` removal), #577/#596 (rival ghost,
-delta raft replay smoke, 06:00/14:00 baselines), #593 D.3, #595 (water field, weather particles,
-indirect cull), #597/#578 C–D (pack pipeline, live SWE preview, TransformControls, `.wsprofile`,
+render-target counter), #576 phase E residue (warm-up gate 5000 ms vs 1 s, now 2000 ms measured; the AA mapping, 8
+`as unknown as` casts, device-lost smoke tests and `PARTICLES_*` removal landed with the GLSL deletion), #577/#596 (rival ghost,
+delta raft replay smoke, 06:00/14:00 baselines), #593 D.3, #595 (indirect cull; the water field and
+weather particles landed), #597/#578 C–D (pack pipeline, live SWE preview, TransformControls, `.wsprofile`,
 photo mode).
 
 
@@ -58,7 +60,7 @@ Verified against main @ bafe5ed (2026-12-09). "Open re-cut" = #608–#613. None 
 | B.4 `profile:spawn` compared in CI (report only) | LANDED | `.github/workflows/build.yml:433-439` (`perf_compare.mjs spawn`) | n/a |
 | C.1 `scripts/board.mjs` + `--check` in CI | LANDED | adef4f0, `scripts/board.mjs`, CI job "Board matches the issue list". That job FAILS on the latest main run (BOARD.md stale vs issue list). | NOT covered (BOARD.md needs regenerating) |
 | C.2 remainder table rewritten with owners | LANDED | `docs/reference/BOARD.md` remainder table (owners #592–#597; later re-cut as #608–#613) | n/a |
-| C.3 doc fixes (`getSegmentConfig`, R3F 9.4, `.jsx`/EffectComposer), delete browserslist, homepage, cspProbe | LANDED (one residue) | adef4f0. `package.json` has no browserslist or homepage; (planned: <src>/rendering/cspProbe.ts) is gone; CLAUDE.md and AGENTS.md no longer match the stale strings. Residue: "r178" is still cited in 4 files (`src/rendering/applyRendererContextOptions.ts`, `nodeLibraryBridge.ts`, `src/formats/reach.validate.ts`, `level.validate.ts`). | NOT covered (cosmetic; comment cleanup) |
+| C.3 doc fixes (`getSegmentConfig`, R3F 9.4, `.jsx`/EffectComposer), delete browserslist, homepage, cspProbe | LANDED | adef4f0. `package.json` has no browserslist or homepage; (planned: <src>/rendering/cspProbe.ts) is gone; CLAUDE.md and AGENTS.md no longer match the stale strings. The "r178" residue is gone: `applyRendererContextOptions.ts` and `nodeLibraryBridge.ts` no longer cite it, and the two `*.validate.ts` hits are generated `err178` identifiers, not comments. | n/a |
 | D.1 `placement.ts` split by family + header/reader | LANDED | 9cdbb55 (#579 split). `src/terrain/placement/{format,writer,rocks,vegetation,atmosphere,fauna,glacial,authored,frame,row,inputs}.ts`; `placement.ts` is now 153 lines | n/a |
 | D.2 `SettingsPanel` one component per page | LANDED | f1f0cc7, `src/ui/settingsPanel/` (`SettingsPanel.tsx` 134 lines). Path differs from the issue's (planned: <src>/ui/settings/). | n/a |
 | D.2 `DebugPanel` one component per section | LANDED | f1f0cc7, `src/components/debugPanel/` (`DebugPanel.tsx` 164 lines) | n/a |
@@ -72,7 +74,7 @@ Verified against main @ bafe5ed (2026-12-09). "Open re-cut" = #608–#613. None 
 | Acceptance: three consecutive green runs on main | MISSING | The last 8 main runs are all `failure`. The latest fails on Payload budget and Board check, and 6 browser jobs are skipped. | NOT covered |
 | Acceptance: PR run under 12 min | UNVERIFIABLE | Needs CI wall-time measurement | n/a |
 | Acceptance: placement/mesh goldens, input/replay smokes, campaign identical | UNVERIFIABLE | Needs a browser or CI run; the smokes are skipped on main right now | n/a |
-| Acceptance: RT-counter in F3 panel; preset change compiles 0 programs | PARTIAL | RT/texture counters go to the trace (`src/rendering/FrameWorkTimer.tsx`, "renderer textures") and are gated in `verification/perf_trace_smoke.mjs`. Not found in the F3 panel (`src/components/debugPanel/RendererSection.tsx`); the 0-program preset-change check was not found either. | NOT covered |
+| Acceptance: RT-counter in F3 panel; preset change compiles 0 programs | PARTIAL | RT/texture counters go to the trace (`src/rendering/FrameWorkTimer.tsx`, "renderer textures") and are gated in `verification/perf_trace_smoke.mjs`. Not found in the F3 panel (`src/components/debugPanel/RendererSection.tsx`); the 0-program preset-change check was not found either. **Update (#620):** F3's Renderer section lists programs, textures, render targets and geometries live (A.3); `pnpm test:perf-trace` walks the presets twice and lists what the second walk compiles — not 0 yet (18 on the meander), gated as a per-map ratchet (C.1). | #620 |
 | Acceptance: entry/boot JS under ceilings | MISSING (currently failing) | See A.1: the Payload budget step fails on main | NOT covered |
 
 ## #575 Native ABI
@@ -137,30 +139,30 @@ Checked against the working tree at HEAD (191 commits). Open re-cuts read: #609 
 
 | item | status | evidence | owner of remainder |
 |---|---|---|---|
-| A.1/A.2 programs 731 to at most 80 in first 3 s | LANDED | 7bf741c: 731 -> 46 (`src/rendering/sharedInstancePrograms.ts`); `verification/shader_warmup_report.mjs` gates `WARMUP_MAX_FIRST_RUN` default 80 on both backends | none |
-| A.2 warm-up under 1 s, gated | PARTIAL | The gate is `MAX_WARM_MS_TSL` = 5000 ms (`verification/shader_warmup_report.mjs:62`), not 1000. The measured value was not checked. | NOT covered |
+| A.1/A.2 programs 731 to at most 80 in first 3 s | LANDED | 7bf741c: 731 -> 46 (`src/rendering/sharedInstancePrograms.ts`); `verification/shader_warmup_report.mjs` gates `WARMUP_MAX_FIRST_RUN` default 80 (on the one node backend since the GLSL deletion; worst of `WARMUP_RUNS` boots) | none |
+| A.2 warm-up under 1 s, gated | LANDED (measured, not 1 s) | `verification/shader_warmup_report.mjs` gates `WARMUP_MAX_WARM_MS` default 2000 (was 5000). Measured on the one node backend, 3 boots under SwiftShader: compile step 1177 / 1225 / 1232 ms. 1000 ms is below what a CPU rasteriser links, so the gate sits at ~1.6x the worst run, with the reason written in the script header; run with `WARMUP_MAX_WARM_MS=1000` on a hardware GPU. | none |
 | A.3 warm the node post pipeline | LANDED | 7bf741c: `src/experience/shaderWarmupRun.ts` | none |
 | A.4 `three/webgpu` out of the entry via lazyModule | LANDED | The VFX node module is read from the lazy cache (`src/materials/vfx/createVfxMaterials.ts:19-30`, `getLoadedNodeMaterials`). | none |
 | A.4 lower the entry ceiling in `build-budget.json` | MISSING | `entryMaxBytes` is 795,000 (was 772,000). Acceptance "entry JS lower than today" is not met. | NOT covered |
 | B.1 canyon top-down fix and re-baseline `__material-tsl` | UNVERIFIABLE | Needs a GPU visual smoke. 1485c99 and c1732cb (#594 B.2) closed parity residues. | #609 item 1 |
 | B.2 rock albedo/normal, mist, stars, weather, critter flap | PARTIAL | c1732cb (#594 B.2) closed particle, VFX and fog residues. #609 still lists TSL canyon moss/caustics and dusk stars as open. | #609 item 1 |
-| B.2 every `maxMismatch` at most 2 % | MISSING | `src/debug/hostParity.ts`: rocks 0.025, vegetation 0.03; the other 8 scenes are at or under 0.01. | #609 item 1 ("parity to zero") |
-| B.3 one AA mapping (`msaa4` = 4 samples on both backends) | MISSING | `src/components/PostProcessingPipeline.tsx:570` sets `samples = 4` for GLSL only. The TSL tier still maps to SMAA. | NOT covered |
-| B.4 remove the knip ignore for `*NodeMaterial*.ts` | MISSING | `knip.json:28` still has `"src/materials/**/*NodeMaterial*.ts"`. | NOT covered |
-| C.1 TSL default in `resolveMaterialBackend` | MISSING | `src/rendering/materialBackend.ts:178` returns `{backend:'glsl', reason:'default-glsl'}`. | #609 item 2 |
+| B.2 every `maxMismatch` at most 2 % | LANDED (moot) | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). The parity gate (`pnpm test:post-parity`, `hostParity.ts`) is deleted: with one material language there is nothing to compare, so no `maxMismatch` remains. | n/a |
+| B.3 one AA mapping (`msaa4` = 4 samples on both backends) | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). `aaTierFor` is the one mapping (none / smaa / msaa4) and `aaSceneSamples` the one tier -> sample count: `msaa4` is the scene pass's `samples: 4` on native WebGPU and on the WebGL2 backend. Verified by unit tests (`nodeDriver.test.ts`, `postFrameParams.test.ts`) and a reading of three 0.185 (RENDERER.md, In-chain anti-aliasing); not measured on a GPU. | n/a |
+| B.4 remove the knip ignore for `*NodeMaterial*.ts` | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). `knip.json` no longer has the `src/materials/**/*NodeMaterial*.ts` ignore (the two parity-page entries went with their files). | n/a |
+| C.1 TSL default in `resolveMaterialBackend` | LANDED (moot) | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). `resolveMaterialBackend` and its module are deleted: there is no backend choice, TSL is the only material language and `?material=` is not read. | n/a |
 | C.2 TSL visual baselines primary | MISSING | Not flipped, because C.1 is not done. | #609 |
 | C.3 perf-trace on TSL within tolerance, GPU-box check | UNVERIFIABLE | Needs a GPU box. | #609 "Done when" |
 | D.1 app creates the WebGL2 context; canvas `antialias:false`, `depth:false` everywhere | MISSING | `src/rendering/deriveRendererContextOptions.ts:339` `EDITOR_ENVELOPE = {...CAPTURE_ENVELOPE, antialias:true}`; `depth` is still in the options (lines 74, 283). | #609 item 3 (generic "one context creation path"; the antialias/depth/alpha specifics are not listed) |
 | D.2 remove `GameRendererOptions.antialias`/`powerPreference` | MISSING | `src/rendering/createRenderer.ts:25-26,86-87`; `src/boot/RendererBoot.tsx:45-46` still pass them. | #609 item 3 |
 | D.3 `renderer:'auto'` and WebGL2 built from the probed context on init failure | MISSING | `src/rendering/createRenderer.ts:134` `forceWebGL = ... \|\| preference !== 'webgpu'`; no `auto` value. | #609 item 4 (auto only; the probed-context fallback is not listed) |
-| D.4 device-lost and context-lost recovery tested on both paths in visual smoke | PARTIAL | `src/rendering/gpuLossRecovery.ts` (2ad66a0) has the `WEBGL_lose_context` / device-destroy helper (`:89-103`), unit-tested. `verification/visual_smoke.mjs` does not call it. | NOT covered |
-| E.1 remove the 11 dual hosts, ESLint ban on `onBeforeCompile`/`ShaderMaterial` | MISSING | `scripts/glsl-hosts-allowlist.json` still lists 11 hosts; 27 non-test files use `onBeforeCompile`/`ShaderMaterial`. | #609 item 6 |
-| E.2 remove the JSM post path | MISSING | `PostProcessingPipeline.tsx` still dual. | #609 item 6 |
-| E.2 fix the 8 `as unknown as` casts in `nodePostPipeline.ts` | MISSING | Still 8 occurrences. | NOT covered |
-| E.3 delete `check-glsl-hosts.mjs` and its allowlist | MISSING | Both files exist. | #609 item 6 |
+| D.4 device-lost and context-lost recovery tested on both paths in visual smoke | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). `checkGpuLossRecovery` in `verification/visual_smoke.mjs` (`?debugGpuLoss=1`, `window.__watershed.loseGpu()`) forces a WebGL2 context loss and, when a hardware adapter exists, a native-WebGPU device loss, and requires a new canvas to draw frames again (`report.gpuLoss`). The device-loss leg is skipped on SwiftShader (CI); `VISUAL_REQUIRE_WEBGPU=1` turns the skip into a failure. Not run on a GPU box from here. | n/a |
+| E.1 remove the 11 dual hosts, ESLint ban on `onBeforeCompile`/`ShaderMaterial` | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). `git grep onBeforeCompile src` and `git grep ShaderMaterial src` are empty; `scripts/check-no-glsl.mjs` (in `pnpm typecheck`, empty `ALLOWED`) is a typecheck guard rather than the ESLint rule the issue named. | n/a |
+| E.2 remove the JSM post path | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). The node `RenderPipeline` is the only post chain; `PostProcessingPipeline.tsx` is 165 lines. | n/a |
+| E.2 fix the 8 `as unknown as` casts in `nodePostPipeline.ts` | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). `nodePostPipeline.ts` has none; the typed node wrappers are in `postNodes.ts`. | n/a |
+| E.3 delete `check-glsl-hosts.mjs` and its allowlist | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). `check-glsl-hosts.mjs` became `check-no-glsl.mjs`; `glsl-hosts-allowlist.json` is deleted. | n/a |
 | F.1 waterfall and splash as TSL `compute()`, one `ParticleField` interface, WASM path kept for WebGL2 | LANDED | f7aa103 (#595 A): `src/rendering/compute/particleCompute.ts` (`ParticleField`, `createParticleField`), `particleRecipes.ts`. Runs only when the node renderer is active, so only under `?material=tsl` today (`particleComputeGate.ts`). | none (default flip is #609) |
 | F.1 count scales with quality, 20,000 on High with WebGPU | PARTIAL | `WATERFALL_GPU_CAPACITY` = 4096 (`src/components/Environment/waterfallFlow.ts:18`). 20,000 is not reached. | NOT covered |
-| F.2 remove `PARTICLES_*` from the worker protocol on the WebGPU path | MISSING | `src/sim/simWorkerProtocol.ts:149` still defines it; `nativeParticles.ts`, `simParticles.ts` and `simWorkerCore.ts` still use it. | NOT covered |
+| F.2 remove `PARTICLES_*` from the worker protocol on the WebGPU path | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). `simWorkerProtocol.ts` has no `PARTICLES_*` members; `nativeParticles.ts` and `simParticles.ts` are deleted, and so is the CPU particle path (`?particles=cpu`). `particles.cpp` and its `abi.def` entries remain until an ABI bump retires them (see #595 A.2). | n/a |
 | Acceptance: fresh profile boots TSL, `auto` picks WebGPU | MISSING | See C.1 and D.3. | #609 |
 | Acceptance: no Canvas remount on quality change | LANDED | `src/rendering/RendererQualitySync.tsx` header. | none |
 | Acceptance: smokes, post-parity, wgsl green | UNVERIFIABLE | CI results are not visible offline. | none |
@@ -177,14 +179,14 @@ Checked against the working tree at HEAD (191 commits). Open re-cuts read: #609 
 | A.4 run-scoped state, interleave test | LANDED | f50a449 (#593): `src/sim/core/RunContext.ts`, `src/sim/headless/headless.interleave.campaign.test.ts` | none |
 | B.1 `createHeadlessRun` for all five maps, both vehicles, map hand-offs | PARTIAL | d1ff828: `src/sim/headless/createHeadlessRun.ts`; raft only on delta. The `performSeamlessMapHandoff` coverage was not found. | NOT covered |
 | B.2 one pin per map equal to the browser | PARTIAL | `src/sim/headless/browserPins.campaign.test.ts`: meander, delta, hydro pinned. Glacial and lumber are explicitly unpinned (their SWE water parts from the page's). | NOT covered |
-| B.2 `test:replay-smoke` gains the delta raft run | MISSING | `verification/replay_smoke.mjs` is runner/meander only. | NOT covered |
+| B.2 `test:replay-smoke` gains the delta raft run | PARTIAL | #617 A.3: `verification/replay_smoke.mjs` has a `delta-raft` run, opt-in (`REPLAY_SMOKE_RUNS=delta-raft`): the raft's browser replay is not yet deterministic (BALANCE.md, What it does not cover yet). | #617 A.3 |
 | B.3 campaign job under 5 min, report sim s per wall s | PARTIAL | `simPerWall` is in `RunReport` (`docs/reference/BALANCE.md:60`). The baselines step has `timeout-minutes: 10`; the BALANCE doc mentions a 600-run sweep. The CI time was not measured. | none |
 | C.1 `Pilot` interface over a player-visible observation | LANDED | 95b6d41, 7c1ec71: `src/sim/headless/pilots/pilot.ts` | none |
 | C.2 cautious / racer / novice, seeded noise | LANDED | 7c1ec71: `pilots/cautious.ts`, `racer.ts`, `novice.ts` | none |
 | C.3 pilot run exports a `.wsghost` that replays | LANDED | 7c1ec71: `src/sim/headless/report/pilotGhost.ts`; CLI `--ghosts` | none |
 | D.1 `RunReport` JSON | LANDED | 7c1ec71: `src/sim/headless/report/runReport.ts` | none |
 | D.2 baselines in `verification/campaign-baselines/`, CI fails on 5 % drift | LANDED | 7c1ec71 and d1ff828: 18 files (5 maps, vehicle-keyed); `.github/workflows/build.yml` "Balance baselines" step | none |
-| D.2 "CI fails when a map stops being finishable by cautious" | PARTIAL | Cautious baselines record `finished:false` for `lumber-runner-*` and `delta-raft-*` (all 3 pilots). The gate cannot fail on maps already unfinishable. | NOT covered |
+| D.2 "CI fails when a map stops being finishable by cautious" | LANDED | #617 D.3: `balanceRules` (`report/baseline.ts`) fails `pnpm campaign --baselines` on a cautious baseline with `finished:false` outside `CAUTIOUS_UNFINISHED_ALLOW` (empty, ceiling 0). Every cautious baseline finishes. | none |
 | D.3 CI posts report diff as a PR comment | PARTIAL | Written to `$GITHUB_STEP_SUMMARY` plus an uploaded `campaign-reports` artifact (build.yml). No PR comment. | NOT covered |
 | E.1 `pnpm campaign` with map/hour/pilot/seeds/assists/`--set`, worker_threads | LANDED | 7c1ec71: `scripts/campaign.mjs` (issue says `tools/campaign.mjs`); `--set` via `report/tunables.ts`. The assists flag was not checked. | none |
 | E.2 `--sweep hour=0..23` | LANDED | `scripts/campaign.mjs:111-113`; BALANCE.md has a hydro sweep. | none |
@@ -194,7 +196,7 @@ Checked against the working tree at HEAD (191 commits). Open re-cuts read: #609 
 | Accept: dependency guard covers both vehicles, no `useFrame` steps gameplay | LANDED | See A.1, A.2. | none |
 | Accept: headless pins for all five maps and delta raft equal browser | PARTIAL | See B.2. A raft probe fixture exists (`verification/fixtures/headless/delta_raft_probe.json`). | NOT covered |
 | Accept: two interleaved runs equal solo | LANDED | f50a449 | none |
-| Accept: cautious finishes every campaign map at 06:00 and 14:00 | MISSING | All baselines are at hour 18. `lumber` runner and `delta` raft are `finished:false` for cautious. | NOT covered |
+| Accept: cautious finishes every campaign map at 06:00 and 14:00 | LANDED | #617 D.1: baselines at 06, 14 and 18 for every map × vehicle × pilot (`<map>-<vehicle>-<pilot>-hHH.json`); every cautious run finishes. | none |
 | Accept: `--map meander --seeds 100` under 60 s on 4 cores | UNVERIFIABLE | Needs the 4-core runner and a timing run. | none |
 | Accept: pilot `.wsghost` replays in browser with identical splits | UNVERIFIABLE | The browser replay of a pilot ghost was not run. | none |
 | Accept: assisted runs key apart (`meander~a3:seed`) in reports/baselines | UNVERIFIABLE | Not checked in `RunReport`/baselines. | none |
@@ -276,37 +278,39 @@ Owner column: #609 = TSL/renderer re-cut, #610 = hazards, #611 = stones/unlocks/
 
 | item | status | evidence | owner of remainder |
 |---|---|---|---|
-| B.2 parity run per biome x preset, residue to threshold, report committed as baseline | PARTIAL | c1732cb (#594 B.2) closed particle/VFX/fog residues; `src/debug/hostParity.ts` still carries `maxMismatch` ratchet (BOARD.md l.52); no committed per-biome x preset parity report in `verification/baselines/` (only `visual-smoke`) | #609 item 1 (moss/caustics, dusk stars) |
+| B.2 parity run per biome x preset, residue to threshold, report committed as baseline | PARTIAL | c1732cb (#594 B.2) closed particle/VFX/fog residues; the `maxMismatch` ratchet lived in `hostParity.ts`, which is deleted with the parity gate (nothing is left to compare); no committed per-biome x preset parity report exists in `verification/baselines/` (only `visual-smoke`) | #609 item 1 (moss/caustics, dusk stars) |
 | B.3 TSL first-3s program count <= GLSL on every map (programCount.ts) | PARTIAL | 7bf741c (#576 A): 731 -> 46 programs on meander only; `verification/shader_warmup_report.mjs` gate is an absolute 80, meander only; GLSL comparison not enforced | #609 (indirectly; not named) |
-| C.1 `materialBackend` defaults to tsl, `?material=glsl` escape hatch recorded by bootCrashGuard | MISSING | `src/rendering/materialBackend.ts:178` returns `{backend:'glsl', reason:'default-glsl'}` | #609 item 2 |
+| C.1 `materialBackend` defaults to tsl, `?material=glsl` escape hatch recorded by bootCrashGuard | LANDED (moot) | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). The material-backend module and the escape hatch are deleted; a renderer that cannot start throws `RendererUnavailableError`, which the boot-crash guard records as `renderer-throw`. | n/a |
 | C.2 smoke + perf-trace baselines re-captured on TSL as the gate | MISSING | `verification/perf-baselines/meander.json` is a GLSL-path recording; only `__material-tsl` visual-smoke baselines exist as a secondary job (.github/workflows/build.yml) | #609 |
 | D.1 `createGameRenderer` builds WebGPURenderer only, one creation path | MISSING | `src/rendering/createRenderer.ts` still has `createWebGLRenderer` (l.115) as the default GLSL branch plus forceWebGL and native branches (l.130-194) | #609 item 3 |
 | D.2 WebGPU auto (adapter probe w/ timeout, `?renderer=webgl` forces WebGL2, stop persisting `webgl` on no-op) | MISSING | `createRenderer.ts:193` `persistRendererPreference('webgl')` still on no-op path; native only with `?material=tsl&renderer=webgpu` (RENDERER.md "Visual notes") | #609 item 4 |
 | D.2b gameplay SWE defaults to wasm-worker on every backend, `?swe=wgsl` opt-in | LANDED | 95e3d68; `src/systems/water/sweBackend.ts:43,84,93` (`default-wasm`, `wasm-worker`) | n/a |
 | D.3 `reversedDepthBuffer: true`, probe records EXT_clip_control, delete `LOGARITHMIC_DEPTH_BUFFER_ENABLED` | MISSING | `src/rendering/deriveRendererContextOptions.ts:111` constant still `false`, used at l.287; no `reversedDepthBuffer` in src (only a read in `instancing/instancePool.ts:417`); Z-fight screenshot check absent | #609 item 5 |
 | D.4 RENDERER_CONTRACT.md rewritten for one path; createRenderer.test.ts shrinks | MISSING | last touched bc6560e (#534 E); `createRenderer.test.ts` = 1033 lines (unchanged) | #609 |
-| E.1 remove 11 construction sites, GLSL post stack, hostParity.ts, allowlist/guard; PostProcessingPipeline < 300 lines | MISSING | `grep onBeforeCompile src` = 13 files; `src/utils/{River,Rock,Tree,Vegetation}Shader.ts` exist; `src/debug/hostParity.ts` 722 lines; `scripts/glsl-hosts-allowlist.json`, `check-glsl-hosts.mjs` exist; `PostProcessingPipeline.tsx` = 849 lines | #609 item 6 (+#608 splits the 849-line file) |
+| E.1 remove 11 construction sites, GLSL post stack, hostParity.ts, allowlist/guard; PostProcessingPipeline < 300 lines | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). Construction sites, `src/utils/{River,Rock,Tree,Vegetation}Shader.ts`, `hostParity.ts`, the allowlist and `check-glsl-hosts.mjs` are gone; `PostProcessingPipeline.tsx` is 165 lines. | n/a |
 | E.2 total JS goes down, delta recorded in BUILD_HYGIENE.md | MISSING | nothing deleted; bootJsMaxBytes 2,134,000 in `build-budget.json` | #609 |
 | Acceptance: fresh WebGPU Chrome boots native with no flags; both paths pass smoke | MISSING | see C.1/D.2 | #609 |
-| Acceptance: `git grep onBeforeCompile src` empty; `src/utils/*Shader.ts` gone | MISSING | 13 files match | #609 |
+| Acceptance: `git grep onBeforeCompile src` empty; `src/utils/*Shader.ts` gone | LANDED | Done by the GLSL-escape-hatch deletion (#609 item 6, with the #576 / #594 residue). No file under `src/` matches `onBeforeCompile` or `ShaderMaterial`; `src/utils/*Shader.ts` is gone. | n/a |
 | Acceptance: perf p95 <= GLSL baseline; program count <= 46 in first 3 s | UNVERIFIABLE | needs browser/GPU run; 46 measured at 7bf741c on SwiftShader meander (RENDERER.md) | n/a |
 | Acceptance: glacial_source seg 30+ z-fight screenshot over 120 frames | MISSING | no such harness/test found | #609 (implied by item 5; not stated) |
 
 ## #595 GPU compute (closed with 8 items missing/partial)
 
+**Update, visual water field (the #595 C follow-up):** the field, the weather particles, the waterfall sheet and the divergence-gated spray landed; the rows below are marked with their evidence. The GPU cull + indirect draw (B.2) is still open, now with the reason recorded (RENDERER.md, *Decoration pools*, "Not yet").
+
 | item | status | evidence | owner of remainder |
 |---|---|---|---|
-| A.1 TSL compute kernel (emit/integrate/collide/die) for waterfall, splash, weather, pillar-break | PARTIAL | f7aa103; `src/rendering/compute/particleCompute.ts`, `particleRecipes.ts` (waterfall, splash, rain splash, pillar dust). Weather rain/snow particles themselves not moved (only rain splash on the water plane). Gate `particleComputeGate.ts` requires node backend, so inactive by default (GLSL default) | #609 (making node default activates it); weather part NONE |
+| A.1 TSL compute kernel (emit/integrate/collide/die) for waterfall, splash, weather, pillar-break | LANDED | f7aa103; `src/rendering/compute/particleCompute.ts`, `particleRecipes.ts` (waterfall, splash, rain splash, pillar dust). Weather rain / snow moved by the #595 C follow-up: `createWeatherDropsGpu` / `createWeatherGpu` (columns led by the player, tracked landings → splash + field ring); the node renderer is the default since #609 | n/a |
 | A.2 retire `particles.cpp` ABI where gameplay doesn't read it | MISSING (deferred by design) | `emscripten/abi.def:290-327` still has particle entries; RENDERER.md "particles.cpp inventory (A.2)" keeps them until GLSL is deleted | #609 item 6 (implicit; no explicit abi bump item) |
-| A.3 waterfall p95 improves on perf-trace gate; 400 cap raised per High | PARTIAL | f7aa103; RENDERER.md l.533 "Counts (A.3, provisional)": High x3 = 1200/1800 on segment 14; no perf-trace gate on waterfall segment (`verification/perf-baselines/meander.json` is meander only) | NONE |
+| A.3 waterfall p95 improves on perf-trace gate; 400 cap raised per High | PARTIAL | f7aa103; RENDERER.md "Counts (A.3, provisional)": High x3 = 1200/1800 on segment 14; the #595 C follow-up adds the 20 000-slot sheet on High / Ultra with native WebGPU (`waterfallFlow.ts`, ×24 / ×34, droplets √(3/density)). No perf-trace gate on a waterfall segment and no GPU box in CI, so the ≥ 55 FPS at capacity is unmeasured | #592 (GPU runner) |
 | B.1 BatchedMesh per material family per biome | MISSING (replaced) | 43c54ba, 5419fd2, 20f6197 landed treadmill-wide InstancedMesh pools instead (`src/rendering/instancing/instancePool.ts`, comment l.12: BatchedMesh draws per-instance on WebGPU r185); zero BatchedMesh use in src | n/a (documented deviation) |
-| B.2 GPU frustum/distance cull + LOD in compute -> indirect draw (WebGPU); CPU cull per batch on WebGL2 | PARTIAL | CPU prefix cull per camera landed (43c54ba, `instancePool.ts`); compute/indirect cull + per-instance LOD marked "Not yet" in RENDERER.md l.~565 | NONE |
+| B.2 GPU frustum/distance cull + LOD in compute -> indirect draw (WebGPU); CPU cull per batch on WebGL2 | PARTIAL (blocked) | CPU prefix cull per camera landed (43c54ba, `instancePool.ts`). Compute/indirect cull deferred with the reason in RENDERER.md (*Decoration pools*, "Not yet"): r185 submits compute at once while nested shadow / reflector passes run mid-list, so a shared culled buffer is overwritten before the outer pass reads it, and per-camera buffers need per-camera geometry three does not bind | NONE (needs per-pass indirect state in three) |
 | B.3 draw calls on meander seg 10 drop >= 50% | LANDED (loosely) | f53a6d2 + c9d958e (counter `main/renderer draw calls`), c3d3b58 (shadows once/frame); `verification/perf-baselines/meander.json`: p50 269.5 -> 104.5 (-61%), p95 699 -> 346 (-51%), whole-meander not seg 10, SwiftShader local run | n/a |
-| C.0 reuse swe.wgsl/WgslSweSim as visual-field kernel | MISSING | `swe.wgsl` still only the gameplay-opt-in twin (`?swe=wgsl`) | NONE |
-| C.1 (planned: <src>/materials/water/visualField.ts) fine GPU field | MISSING | file absent (`ls src/materials/water`: WaterNodeMaterial, createWaterMaterial, waterUniformSpec) | NONE |
-| C.2 FlowingWater node material samples the visual field | MISSING | no visualField references in src | NONE |
-| C.3 camera-proximity turbulence in the visual field (not a uniform) | PARTIAL | only a `cameraHeight` uniform in `src/materials/water/WaterNodeMaterial.ts:147,186` (the "uniform hack" the issue excludes) | NONE |
-| C.4 contract test: digests identical with visual field on/off | MISSING | no visual field exists | NONE |
+| C.0 reuse swe.wgsl/WgslSweSim as visual-field kernel | MISSING (replaced) | The field has its own TSL kernel (`waterField.ts`): a wave / foam / spray step forced by the SWE frame, not a second SWE solve, so it runs on the WebGL2 backend too (fragment ping-pong) | n/a (documented deviation) |
+| C.1 (planned: <src>/materials/water/visualField.ts) fine GPU field | LANDED | `src/rendering/compute/waterField.ts` (compute + fragment drivers), `waterFieldCore.ts` (budget, window, CPU reference), host `components/VisualWaterField.tsx`; 512² on High / Ultra native WebGPU, 256² on Medium and WebGL2, off on Low | n/a |
+| C.2 FlowingWater node material samples the visual field | LANDED | `materials/water/waterNodeColor.ts`: field normals + advected foam inside its window (`fieldMap` uniforms, `components/waterUniforms.ts`) | n/a |
+| C.3 camera-proximity turbulence in the visual field (not a uniform) | PARTIAL | The field's chop is flow- and divergence-driven in the field itself and the window follows the camera at 2× the resolution on High; the old `cameraHeight` uniform was replaced by the per-vertex `nearSurfaceTurbulence` term (visual brief C.1) | NONE |
+| C.4 contract test: digests identical with visual field on/off | LANDED | `pnpm test:replay-smoke` replays the ghost once more with `?waterField=0` (splits, SWE checksums, hazard log must match); `check-dependency-direction.mjs` bans sim layers from importing `rendering/compute/waterField*`; kernel parity in `pnpm test:particle-compute` (`waterFieldParity.ts`) | n/a |
 | Acceptance: no gameplay numbers change | LANDED | 95e3d68 keeps WASM gameplay field; campaign baselines unchanged | n/a |
 | Acceptance: High perf-trace p95 improves on waterfall and meander vs #594 baseline; Low CPU fallback holds 60 FPS | UNVERIFIABLE | SwiftShader/CI numbers only, no GPU; #594 baseline never existed | n/a |
 | Acceptance: visual-smoke baselines updated once with side-by-side | UNVERIFIABLE | PR artefact, not in repo | n/a |
@@ -318,7 +322,7 @@ Owner column: #609 = TSL/renderer re-cut, #610 = hazards, #611 = stones/unlocks/
 | A.4 run owns its RunContext; two interleaved maps equal solo runs | LANDED | f50a449 (#593); `src/sim/headless/headless.interleave.campaign.test.ts` | n/a |
 | B.1 glacial, lumber, delta + raft on delta + performSeamlessMapHandoff chain headless | PARTIAL | 7c1ec71, d1ff828; baselines for 5 maps x runner and delta raft in `verification/campaign-baselines/` (18 files); `src/sim/headless/raft.campaign.test.ts`. No `performSeamlessMapHandoff` chain test found | NONE |
 | B.2 one scripted pin per map equal to browser (splits, positions, 4 SWE checksums) | LANDED | d1ff828; `src/sim/headless/browserPins.campaign.test.ts` | n/a |
-| B.2b `test:replay-smoke` gains the delta raft run | MISSING | `verification/replay_smoke.mjs` runs only `map=meander` (l.197) | NONE |
+| B.2b `test:replay-smoke` gains the delta raft run | PARTIAL | #617 A.3: `verification/replay_smoke.mjs` `RUN_CASES.delta-raft`, opt-in until the raft's browser replay is deterministic | #617 A.3 |
 | B.3 campaign CI < 5 min; sim-s per wall-s per map | PARTIAL | `simPerWall` reported (`src/sim/headless/campaign/campaignJob.ts:60,103`); CI job at `.github/workflows/build.yml:457`; job duration UNVERIFIABLE offline | n/a |
 | C.1 Pilot observation type limited to player-perceivable data + dependency rule | LANDED | 7c1ec71; `src/sim/headless/pilots/pilot.ts`; `scripts/check-dependency-direction.mjs` "pilot observation" rule (l.42-44, 101) | n/a |
 | C.2 racer, novice (seeded noise), raft pilot | LANDED | 7c1ec71, d1ff828; `pilots/racer.ts`, `novice.ts`, `raft.ts` | n/a |
@@ -364,6 +368,6 @@ Owner column: #609 = TSL/renderer re-cut, #610 = hazards, #611 = stones/unlocks/
 
 ## Summary
 - #594: 12 MISSING + 2 PARTIAL (of 15 rows; 1 landed D.2b, 1 unverifiable). Almost all covered by #609, except the glacial_source z-fight check (implied) and per-GLSL program-count comparison.
-- #595: 8 MISSING/PARTIAL rows (A.1, A.2, A.3, B.2, C.0-C.4); everything in C and weather/indirect-cull has NO open owner. B.1 deliberately replaced BatchedMesh with pooled InstancedMesh.
+- #595: 8 MISSING/PARTIAL rows (A.1, A.2, A.3, B.2, C.0-C.4) at audit time; the #595 C follow-up landed A.1 (weather), C.1, C.2 and C.4, and replaced C.0 by its own kernel. Open: A.2 (ABI bump), A.3 (GPU perf gate, #592), B.2 (indirect cull, blocked on three), C.3. B.1 deliberately replaced BatchedMesh with pooled InstancedMesh.
 - #596: 5 missing/partial (B.1 handoff chain, B.2b replay-smoke delta raft, D.3 PR diff comment, F.1 Verify river -> #611, F.2 rival pilot ghost).
 - #597: B, C, D, F, G all missing; only A, E landed. Not covered by any open issue: C.1-C.3 (packs, PARSE_GLB, texture sets), D.3, D.4, 24 h hazard timeline track (partly #611), >=2 hazards per map, caption cue (partly #610).

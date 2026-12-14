@@ -26,6 +26,7 @@ export const settingsPanel = {
   'settings.audio.master': 'Master',
   'settings.audio.music': 'Music',
   'settings.audio.sfx': 'SFX',
+  'settings.audio.river': 'River',
   'settings.audio.volume': '{channel} Volume',
 
   'settings.controls.section': 'Controls',
@@ -48,6 +49,7 @@ export const settingsPanel = {
   'settings.action.sprint': 'Sprint',
   'settings.action.brake': 'Brake / Slide',
   'settings.action.dodge': 'Dodge',
+  'settings.action.stroke': 'Swim stroke',
 
   'settings.input.mouseLeft': 'Left Click',
   'settings.input.mouseMiddle': 'Middle Click',
@@ -128,7 +130,7 @@ export const settingsPanel = {
   'settings.hold.section': "Hold or toggle",
   'settings.hold.sprint': "Sprint",
   'settings.hold.brake': "Brake",
-  'settings.hold.paddle': "Paddle",
+  'settings.hold.paddle': "Paddle and climb aboard",
   'settings.hold.hold': "Hold",
   'settings.hold.toggle': "Toggle",
   'settings.hold.note': "Toggle: one press turns it on, the next press turns it off. Not an assist — runs stay comparable.",

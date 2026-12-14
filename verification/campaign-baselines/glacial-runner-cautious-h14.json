@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "spec": {
+    "map": "glacial",
+    "pilot": "cautious",
+    "vehicle": "runner",
+    "seedIndex": 0,
+    "launchHour": 14,
+    "conditions": {
+      "temperature": 0,
+      "snowpackIndex": 0.3
+    },
+    "quality": "medium",
+    "obstacleColliders": true,
+    "maxDeaths": 5,
+    "maxFrames": 60000,
+    "stallSec": 90
+  },
+  "expect": {
+    "finished": true,
+    "stop": "finished",
+    "timeSec": 154.5,
+    "finishSegment": 17,
+    "furthestSegment": 14,
+    "deaths": 2,
+    "deathsBySegment": {
+      "2": 1,
+      "9": 1
+    },
+    "respawns": 2,
+    "hazards": {
+      "telegraphed": 1,
+      "activated": 1,
+      "hits": 0,
+      "survived": 1
+    }
+  },
+  "tolerance": {
+    "timePct": 5
+  }
+}

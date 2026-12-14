@@ -33,7 +33,7 @@ describe('WatershedWasm — module exports', () => {
   it('describes ABI 18: finite or refused, one ABI source (#575)', () => {
     // The loader requires exactly this version (no floor since #533); both the
     // C++ and the TS number are generated from abi.def (wasmAbi.generated.test.ts).
-    expect(WASM_ABI_VERSION).toBe(18);
+    expect(WASM_ABI_VERSION).toBe(19);
   });
 
   it('mirrors C++ PARTICLE_SOA_PLANES (px…scale)', () => {
@@ -253,6 +253,7 @@ function buildMockModule(): WatershedNativeModule {
     // Not exercised here; present because the bound module always has them.
     // Statuses are WS_OK (1); the step reports the dt it was given (ABI 17).
     stepShallowWaterInflow: (...a: number[]) => a[6],
+    stepShallowWaterTidal: (...a: number[]) => a[6],
     scrollShallowWater: () => 1,
     reserveShallowWaterScratch() {},
     routeReach: () => 1,
@@ -260,6 +261,7 @@ function buildMockModule(): WatershedNativeModule {
     routeReachSteady: () => 1,
     routeReachTravelTime: () => 1,
     routedEdgeState: () => ({ eta: 0, speed: 0 }),
+    routingDownstreamStage: () => 0,
     reduceF32Grid: () => 1,
     histogramF32: () => 1,
     lumaHistogramU8: () => 1,

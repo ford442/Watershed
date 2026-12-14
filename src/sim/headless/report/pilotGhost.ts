@@ -18,6 +18,7 @@ import { getCurrentGhostPayload, getGhostElapsedMs } from '../../../systems/ghos
 import { currentRunFairness } from '../../../systems/ghost/raceFairness';
 import { getRecordedSplits } from '../../../systems/ghost/SplitRecorder';
 import { getRecordedHazardLog } from '../../../systems/hazards/hazardLog';
+import { getRecordedVehicleEvents } from '../../../vehicles/vehicleModeRun';
 import { getActiveConditions } from '../../../systems/journey/runSession';
 import { getProceduralBaseSeed } from '../../../utils/runContext';
 import type { HeadlessRun } from '../createHeadlessRun';
@@ -43,6 +44,7 @@ export function pilotGhostJson(run: HeadlessRun, pilot: string): string | null {
         vehicle: run.vehicle,
         conditions: getActiveConditions(),
         hazards: getRecordedHazardLog(),
+        vehicleEvents: getRecordedVehicleEvents(run.ctx.run),
       },
     );
     const file = JSON.parse(json) as PilotGhostFile;

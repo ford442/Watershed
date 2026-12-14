@@ -5,6 +5,8 @@
  * Adjust these values to iterate on momentum, drifting, wall riding, and boost feel.
  */
 
+import { RAFT } from './game';
+
 export const VEHICLE_TUNING = {
   // ===========================================================================
   // 1. Momentum & General Feel
@@ -54,6 +56,12 @@ export const VEHICLE_TUNING = {
 
   linearDampingAir: 0.35,
   linearDampingWater: 2.2,
+  /**
+   * The raft's damping afloat. Water drag (forces.cpp, at the raft's body / model mass ratio) is
+   * what slows a raft; this is a settle on top. At `linearDampingWater` (2.2) a floating raft in
+   * the delta's 0.3 m/s current went nowhere (#617 A).
+   */
+  raftLinearDampingWater: RAFT.LINEAR_DAMPING,
   angularDampingAir: 0.9,
   angularDampingWater: 2.5,
 

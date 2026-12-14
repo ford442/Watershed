@@ -20,6 +20,7 @@
 #include "fuzz_input.h"
 #include "routing.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -98,6 +99,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     if (kind != Kind::Raw) {
         require(std::isfinite(edge.eta) && std::isfinite(edge.speed), "routedEdgeState is non-finite");
     }
+    // ABI 19: the tide at the mouth is finite and bounded by its (clamped) amplitude, whatever it is fed.
+    const float amplitude = value(0.f, 4.f);
+    const float tide = routingDownstreamStage(value(-48.f, 48.f), amplitude, value(0.f, 30.f), value(-12.f, 36.f));
+    require(std::isfinite(tide), "routingDownstreamStage is non-finite");
+    const float bound = std::isfinite(amplitude) && amplitude > 0.f ? std::min(amplitude, ROUTING_TIDE_MAX_AMPLITUDE) : 0.f;
+    require(std::abs(tide) <= bound, "routingDownstreamStage left [-amplitude, amplitude]");
     if (valid && kind != Kind::Raw) {
         for (float v : storage) require(v == 7.f || (std::isfinite(v) && v >= 0.f), "routing storage left [0, inf)");
         // Outflow is only finite, not >= 0: it is the volume balance

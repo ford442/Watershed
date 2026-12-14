@@ -32,7 +32,6 @@
  * Canvas, which guarantees that). gpu-chores share the same device and still
  * never step water.
  */
-import { canEnableNativeWebgpu } from '../../rendering/nativeWebgpuGate';
 import { getSessionGpuDevice } from '../../rendering/gpuChores/device';
 import { isScriptedInputMode } from '../../input/scriptedRun';
 import { currentSearch } from '../../config/queryFlags';
@@ -45,7 +44,6 @@ export type SweBackendReason =
   | 'query-wasm'
   /** `?swe=wgsl` on a native-WebGPU device that meets the kernels' limits. */
   | 'query-wgsl'
-  | 'gate-closed'
   | 'no-webgpu-device'
   | 'device-limits'
   | 'wgsl-init-failed'
@@ -60,8 +58,6 @@ export interface SweBackendDecision {
 }
 
 export interface SweBackendInputs {
-  /** `canEnableNativeWebgpu()` — residual GLSL gone and post ported. */
-  nativeWebgpuGate: boolean;
   /** The session device the renderer registered; null on a WebGL2 backend. */
   device: Pick<GPUDevice, 'limits'> | null;
   /**
@@ -92,7 +88,6 @@ export function chooseSweSimBackend(inputs: SweBackendInputs): SweBackendDecisio
   if (requested === 'wasm') return wasmStepper(inputs, params, 'query-wasm');
   if (requested !== 'wgsl') return wasmStepper(inputs, params, 'default-wasm');
   // `?swe=wgsl` — honoured only where the twin can actually run.
-  if (!inputs.nativeWebgpuGate) return wasmStepper(inputs, params, 'gate-closed');
   if (!inputs.device) return wasmStepper(inputs, params, 'no-webgpu-device');
   const limits = inputs.device.limits;
   if (limits.maxStorageBuffersPerShaderStage < WGSL_STORAGE_BUFFERS || limits.maxComputeWorkgroupSizeX < 64) {
@@ -112,7 +107,6 @@ export function resolveSweSimBackend(): SweSimBackend {
 export function resolveSweSimBackendDecision(): SweBackendDecision {
   if (!resolved) {
     resolved = chooseSweSimBackend({
-      nativeWebgpuGate: canEnableNativeWebgpu(),
       device: getSessionGpuDevice(),
       search: currentSearch(),
       workerAvailable: typeof Worker === 'function',

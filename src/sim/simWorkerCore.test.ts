@@ -47,6 +47,7 @@ const REACH = {
   lengths: Float32Array.of(100, 100),
   slopes: Float32Array.of(0.01, 0.01),
   widths: Float32Array.of(20, 20),
+  tides: [null, null],
 } as never;
 const FORECAST = { temperature: 8, snowpackIndex: 0.65, damReleaseSchedule: [] };
 const STEP: SimStepPayload = { dt: 1 / 60, g: 9.80665, H: 1, originX: 0, originZ: 0, events: [] };
@@ -146,5 +147,43 @@ describe('simWorkerCore bed plane (#467)', () => {
     step(c, [{ kind: 2, cx: 1, cz: 1, radius: 1, strength: 0.5, dt: 1 / 60 }]);
     step(c, [{ kind: 0, cx: 1, cz: 1, radius: 1, strength: 0.5, dt: 1 / 60 }]);
     expect(frames(out).map((f) => f.bed)).toEqual([true, true, false, true, false]);
+  });
+});
+
+describe('simWorkerCore river voice feed', () => {
+  const LISTENER = { x: 1.5, z: 1, fx: 0, fz: -1, vx: 0, vz: 0, heightAboveSheet: 1.6 };
+  const fakePort = () => ({ postMessage: vi.fn(), close: vi.fn() });
+  const connect = (c: ReturnType<typeof core>['c'], port: ReturnType<typeof fakePort>) =>
+    c.handle({ type: 'CONNECT_VOICE', port: port as unknown as MessagePort });
+
+  it('posts one 64-float VoiceFrame per step that carries a listener', () => {
+    const { c } = core();
+    const port = fakePort();
+    connect(c, port);
+    c.handle({ type: 'STEP', gridId: 1, surface: [], input: STEP, listener: LISTENER });
+    c.handle({ type: 'STEP', gridId: 1, surface: [], input: STEP });
+    expect(port.postMessage).toHaveBeenCalledTimes(1);
+    const frame = port.postMessage.mock.calls[0]![0] as Float32Array;
+    expect(frame).toBeInstanceOf(Float32Array);
+    expect(frame.length).toBe(64);
+    expect(frame[0]).toBeCloseTo(1 / 60, 6);
+    expect(frame.every(Number.isFinite)).toBe(true);
+  });
+
+  it('closes the port on DISCONNECT_VOICE, on a reconnect and on dispose', () => {
+    const { c } = core();
+    const a = fakePort();
+    const b = fakePort();
+    connect(c, a);
+    connect(c, b);
+    expect(a.close).toHaveBeenCalledTimes(1);
+    c.handle({ type: 'DISCONNECT_VOICE' });
+    expect(b.close).toHaveBeenCalledTimes(1);
+    c.handle({ type: 'STEP', gridId: 1, surface: [], input: STEP, listener: LISTENER });
+    expect(b.postMessage).not.toHaveBeenCalled();
+    const d = fakePort();
+    connect(c, d);
+    c.dispose();
+    expect(d.close).toHaveBeenCalledTimes(1);
   });
 });

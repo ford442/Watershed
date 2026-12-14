@@ -1,6 +1,7 @@
 /**
- * CP1 · GPU — draw calls, triangles, GPU geometries / textures (#559 C,
- * from `DebugPanel.tsx`).
+ * CP1 · GPU — draw calls and triangles per frame (#559 C, from
+ * `DebugPanel.tsx`). What the renderer holds (programs, textures, render
+ * targets, geometries) is RendererSection's "Resources" block (#620 A.3).
  */
 import React from 'react';
 import type { PerfMetrics } from '../../debug/perfMetrics';
@@ -21,16 +22,6 @@ export function GpuSection({ metrics }: { metrics: Readonly<PerfMetrics> }) {
       <MetricRow
         label="Triangles"
         value={metrics.triangles === 0 ? '—' : metrics.triangles.toLocaleString()}
-        t="ok"
-      />
-      <MetricRow
-        label="Geometries (GPU)"
-        value={metrics.geometries === 0 ? '—' : String(metrics.geometries)}
-        t="ok"
-      />
-      <MetricRow
-        label="Textures (GPU)"
-        value={metrics.textures === 0 ? '—' : String(metrics.textures)}
         t="ok"
       />
     </>

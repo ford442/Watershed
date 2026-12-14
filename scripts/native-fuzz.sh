@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run every libFuzzer target (#467, #502): swe, chores, forces (+ particles),
-# routing — FUZZ_SECONDS each (default 60), under ASan + UBSan.
+# routing, voice (the river voice) — FUZZ_SECONDS each (default 60), under ASan + UBSan.
 #
 #   pnpm test:native:fuzz
 #   FUZZ_SECONDS=600 FUZZ_TARGETS="chores routing" pnpm test:native:fuzz
@@ -20,7 +20,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/emscripten/build-fuzz"
 SEEDS="$ROOT/emscripten/fuzz-seeds"
-TARGETS="${FUZZ_TARGETS:-swe chores forces routing}"
+TARGETS="${FUZZ_TARGETS:-swe chores forces routing voice}"
 SECONDS_EACH="${FUZZ_SECONDS:-60}"
 
 cmake -S "$ROOT/emscripten" -B "$BUILD" -DWATERSHED_FUZZ=ON -DCMAKE_CXX_COMPILER="${CXX_FUZZ:-clang++}" >/dev/null

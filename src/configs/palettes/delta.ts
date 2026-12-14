@@ -33,6 +33,8 @@ export const delta: BiomePalette = {
   // Canyon — low sandy banks
   rockBaseColor: '#9A9A78',
   rockMossColor: '#5A7A50',
+  wallWaterlineTint: '#56603e',
+  wallRimColor: '#d8c09a',
   weatheringIntensity: 0.85,
 
   // Vegetation — marsh greens

@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import type { RootState } from '@react-three/fiber';
 import type { BiomeDecorationTransform, FoliageProps } from './types';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
@@ -94,7 +93,7 @@ function createBushMaterial(): THREE.Material {
     roughness: 0.9,
     metalness: 0,
   });
-  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 1.2, windStrength: 0.024, windSpeed: 1.2 });
+  return createVegetationSurfaceMaterial(mat, { plantHeight: 1.2, windStrength: 0.024, windSpeed: 1.2 });
 }
 
 function createGrassMaterial(): THREE.Material {
@@ -104,7 +103,7 @@ function createGrassMaterial(): THREE.Material {
     metalness: 0,
     side: THREE.DoubleSide,
   });
-  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 1.0, windStrength: 0.05, windSpeed: 2.5 });
+  return createVegetationSurfaceMaterial(mat, { plantHeight: 1.0, windStrength: 0.05, windSpeed: 2.5 });
 }
 
 function createPlantMaterial(): THREE.Material {
@@ -114,7 +113,7 @@ function createPlantMaterial(): THREE.Material {
     metalness: 0,
     side: THREE.DoubleSide,
   });
-  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 0.4, windStrength: 0.012, windSpeed: 1.5 });
+  return createVegetationSurfaceMaterial(mat, { plantHeight: 0.4, windStrength: 0.012, windSpeed: 1.5 });
 }
 
 const updateWind = (material: THREE.Material, state: RootState) =>

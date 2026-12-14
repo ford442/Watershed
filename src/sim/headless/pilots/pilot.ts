@@ -27,6 +27,9 @@ import { useGameStore } from '../../../systems/GameState';
 import { getLiveHazards, type LiveHazard } from '../../../systems/hazards/hazardLive';
 import type { HeadlessRun } from '../createHeadlessRun';
 import type { HeadlessInput } from '../stepHeadless';
+import { getVehicleModeView } from '../../../vehicles/vehicleModeRun';
+import { VEHICLE_MODE_TUNING } from '../../../vehicles/vehicleMode';
+import type { VehicleMode } from '../../../systems/vehicle/vehicleModeTypes';
 
 /** The water at the hull, as a player feels it (drag, spray, the bank they stand on). */
 export interface PilotFlow {
@@ -39,6 +42,25 @@ export interface PilotFlow {
   dirZ: number;
   /** Water depth at the hull, m. */
   depth: number;
+}
+
+/**
+ * The raft's vehicle mode as the HUD shows it (#624 C): the capsize warning, a portage on offer,
+ * and, in the water, where the hull is from the swimmer and whether the climb would start. A
+ * runner run reads `raft` and nothing on offer.
+ */
+export interface PilotRaftMode {
+  mode: VehicleMode;
+  capsizeWarning: boolean;
+  /** Seconds the portage on offer costs, or null with none on offer. */
+  portageSeconds: number | null;
+  /** In the water (swimming or climbing aboard): the body fields are the swimmer's. */
+  inWater: boolean;
+  /** Hull − swimmer, horizontal (m); 0 aboard. */
+  toRaftX: number;
+  toRaftZ: number;
+  /** Within the climb's reach of the hull. */
+  nearRaft: boolean;
 }
 
 /** What a policy sees this frame: a player's observation. Fields are rewritten in place before every call. */
@@ -69,6 +91,8 @@ export interface PilotView {
   readonly flow: PilotFlow;
   /** The HUD's hazards: phase, countdown, anchor, reach (`getLiveHazards()`). */
   hazards: readonly LiveHazard[];
+  /** The raft's mode line (#624 C). */
+  readonly raftMode: PilotRaftMode;
 }
 
 /** What a policy writes: one frame of the controls (the raft reads the paddles, the runner the rest). */
@@ -101,6 +125,25 @@ export function yawToward(dx: number, dz: number): number {
   return Math.atan2(-dx, -dz);
 }
 
+/** The HUD's mode line into `out`: the run's `vehicle-mode` slot, and the swimmer against the hull. */
+function fillRaftMode(out: PilotRaftMode, run: HeadlessRun, swimmer: { translation(): { x: number; z: number } } | null): void {
+  const mv = run.swimmer ? getVehicleModeView(VEHICLE_MODE_TUNING.CLIMB_SEC) : null;
+  out.mode = mv?.mode ?? 'raft';
+  out.capsizeWarning = mv?.capsizeWarning ?? false;
+  out.portageSeconds = mv?.offer ? mv.offer.seconds : null;
+  out.nearRaft = mv?.nearRaft ?? false;
+  out.inWater = swimmer !== null;
+  if (swimmer) {
+    const s = swimmer.translation();
+    const r = run.body.translation();
+    out.toRaftX = r.x - s.x;
+    out.toRaftZ = r.z - s.z;
+  } else {
+    out.toRaftX = 0;
+    out.toRaftZ = 0;
+  }
+}
+
 /** Build a pilot over `run` from `policy`. */
 export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy): Pilot {
   const view: PilotView = {
@@ -115,6 +158,7 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
     frames: [],
     flow: { wet: false, speed: 0, dirX: 0, dirZ: 0, depth: 0 },
     hazards: [],
+    raftMode: { mode: 'raft', capsizeWarning: false, portageSeconds: null, inWater: false, toRaftX: 0, toRaftZ: 0, nearRaft: false },
   };
   const command: PilotCommand = { moveX: 0, moveY: 0, buttons: 0, yaw: 0, pitch: 0 };
   const look: [number, number] = [0, 0];
@@ -122,8 +166,11 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
   const source: InputSource = {
     id: 'scripted',
     poll(out: InputDeviceScratch) {
-      const p = run.body.translation();
-      const v = run.body.linvel();
+      // In the water the player is the swimmer: where they are, how they move; the hull is a mark.
+      const swimmer = run.swimmer?.swimmer() ?? null;
+      const p = (swimmer ?? run.body).translation();
+      const v = (swimmer ?? run.body).linvel();
+      fillRaftMode(view.raftMode, run, swimmer);
       const store = useGameStore.getState();
       view.x = p.x;
       view.y = p.y;

@@ -12,9 +12,9 @@
  * entering-cell inflow) and the water forces (FORCES from the main thread;
  * HULL over a MessagePort from the Rapier worker — hullLinkProtocol.ts).
  *
- * Phase C (one module per session): splash / waterfall particle integrate
- * (PARTICLES_*) and the heightfield chores (CHORES) run here too, so a WebGL
- * session never instantiates `watershed_native` on the main thread.
+ * Phase C (one module per session): the heightfield chores (CHORES) run here
+ * too, so a WebGL session never instantiates `watershed_native` on the main
+ * thread.
  *
  * #487 Phase B: a treadmill segment's meshes are built here (BUILD_TILE →
  * TILE): the WASM terrain tile plus the TS mesh builders, posted back as
@@ -65,6 +65,23 @@ export interface SimRoute {
   advance?: number;
 }
 
+/**
+ * Where the river voice listens from, on a STEP (riverVoiceFrame.ts): the camera's
+ * XZ, heading and velocity, and its height over the still-water sheet (the main
+ * thread knows the sheet; the worker subtracts η). Present only while a voice is
+ * connected (CONNECT_VOICE); the worker then posts a VoiceFrame on that port after
+ * the step.
+ */
+export interface SimVoiceListener {
+  x: number;
+  z: number;
+  fx: number;
+  fz: number;
+  vx: number;
+  vz: number;
+  heightAboveSheet: number;
+}
+
 /** What cells entering on a SCROLL take. */
 export type SimScrollFill =
   | { kind: 'inflow'; inflow: SweInflow }
@@ -111,7 +128,14 @@ export type SimWorkerCommand =
       fill: SimScrollFill;
       origin?: { x: number; z: number };
     }
-  | { type: 'STEP'; gridId: number; surface: SurfaceOps; input: SimStepPayload; route?: SimRoute }
+  | {
+      type: 'STEP';
+      gridId: number;
+      surface: SurfaceOps;
+      input: SimStepPayload;
+      route?: SimRoute;
+      listener?: SimVoiceListener;
+    }
   | { type: 'RETURN_FRAME'; buffer: ArrayBuffer }
   | { type: 'DISPOSE_GRID'; gridId: number }
   /**
@@ -145,49 +169,14 @@ export type SimWorkerCommand =
     }
   /** One end of the Rapier worker's hull link (hullLinkProtocol.ts). */
   | { type: 'CONNECT_PHYSICS'; port: MessagePort }
-  /** A particle SoA (`allocateParticleSoA`) owned by one main-thread system. */
-  | { type: 'PARTICLES_ALLOC'; poolId: number; capacity: number }
-  | {
-      type: 'PARTICLES_INIT_WATERFALL';
-      poolId: number;
-      active: number;
-      width: number;
-      height: number;
-      depthZ: number;
-      fanSpreadRad: number;
-      seed: number;
-    }
   /**
-   * Waterfall state lives in the worker. `out` is transferred and comes back
-   * holding px | py | pz | scale, `count` floats each.
+   * One end of the river voice's frame channel; the other is the AudioWorklet's
+   * (riverVoiceWorklet.ts). After each STEP that carries a listener the worker
+   * posts a VoiceFrame (VOICE_FRAME_FLOATS floats) on it — straight to the audio
+   * thread, never through the page. A second CONNECT_VOICE replaces the first.
    */
-  | {
-      type: 'PARTICLES_STEP_WATERFALL';
-      poolId: number;
-      seq: number;
-      active: number;
-      dt: number;
-      width: number;
-      height: number;
-      depthZ: number;
-      out: ArrayBuffer;
-    }
-  /**
-   * Splash state lives on the main thread (spawn stays TS): `planes` carries
-   * px | py | pz | vx | vy | vz | life | maxLife, `count` floats each, and comes
-   * back stepped in place.
-   */
-  | {
-      type: 'PARTICLES_STEP_SPLASH';
-      poolId: number;
-      seq: number;
-      count: number;
-      dt: number;
-      gravityY: number;
-      damp: number;
-      planes: ArrayBuffer;
-    }
-  | { type: 'PARTICLES_FREE'; poolId: number }
+  | { type: 'CONNECT_VOICE'; port: MessagePort }
+  | { type: 'DISCONNECT_VOICE' }
   /** Heightfield chore summary (gpuChores/heightfieldSummary.ts) of grid `gridId`'s live h. */
   | { type: 'CHORES'; seq: number; gridId: number; thumbWidth: number; thumbHeight: number }
   /** Build a segment's canyon / collision / wall / water meshes on the worker's terrain tile (#487 B). */
@@ -198,17 +187,6 @@ export type SimWorkerCommand =
    * a `?trace=1` page aligns the worker's clock from the start.
    */
   | { type: 'TRACE_CONNECT'; port: MessagePort };
-
-/** Planes per particle on the wire (SPLASH_WIRE_PLANES for splash, WATERFALL_WIRE_PLANES for waterfall). */
-export const SPLASH_WIRE_PLANES = 8;
-export const WATERFALL_WIRE_PLANES = 4;
-
-export interface SimParticleResult {
-  poolId: number;
-  seq: number;
-  count: number;
-  buffer: ArrayBuffer;
-}
 
 export interface SimTileResult {
   seq: number;
@@ -238,7 +216,6 @@ export type SimWorkerResponse =
   | { type: 'READY'; abi: number }
   | { type: 'FRAME'; frame: SimFrame }
   | ({ type: 'FORCES' } & SimForceResult)
-  | ({ type: 'PARTICLES' } & SimParticleResult)
   /** `summary` is null when `gridId` is not the live grid. */
   | { type: 'CHORES'; seq: number; summary: HeightfieldSummary | null }
   | ({ type: 'TILE' } & SimTileResult)

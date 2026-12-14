@@ -100,6 +100,8 @@ Per-run: one value per run, made on first read, gone with the run.
 | `floating-platforms` | `systems/pools/FloatingObjectRegistry.ts` | Floating platform body handles | Floating objects | Runner ground ray |
 | `pillar-fragments` | `systems/pools/PillarFragmentRegistry.ts` | Live pillar debris count | Pillar breaks | Pillar breaks |
 | `runner-auto-jump` | `vehicles/RunnerVehicle/hooks/runnerStep/applyInput.ts` | Which gap the auto-jump assist last took | Runner step | Runner step |
+| `vehicle-mode` | `vehicles/vehicleModeRun.ts` | The raft's mode machine (raft / capsizing / swimming / reboarding / portage), its `vehicleEvents` log, breath + cold, the portage offer (#624) | `vehicle-swimmer` system | Raft step, HUD, captions, `.wsghost`, run report |
+| `vehicle-aboard` | `systems/vehicle/vehicleAboard.ts` | Whether the player is on the raft (#624): the tuner's boost / drift act only aboard | `vehicle-swimmer` system | `vehicle-tuner` system |
 
 ## What stays per session
 
@@ -121,6 +123,15 @@ declared, one of:
 Settings, comfort and access stay per session: they are the player's, not the
 run's. What a run *takes* from them at its start (the sticky assist bits) is
 per run.
+
+## Restart
+
+PauseMenu's RESTART no longer reloads the page. `useGamePhase.handleRestart` unmounts the world, then
+(next frame) `ui/restartRun.ts` → `sim/core/browserRestart.ts` disposes the browser run and carries the
+graphics settings across; `runEpoch` remounts `Experience` / `SettingsSync` on the new run (their mount
+effects re-attach the listeners) and the same run starts again. `browserRestart.test.ts`: N restarts leave
+`liveRunCount()`, the slot count and the bus's `listenerCount()` where the first run had them. A `?replay=`
+pin (`run-overrides`) lives in the run, so a restart of a replay is a plain run.
 
 ## Not done yet
 

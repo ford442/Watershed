@@ -3,12 +3,24 @@ import { qualityToEffects } from '../../systems/settings/settingsDerive';
 import { createNodePostPipeline, nodePostStructureKey, type NodePostStructure } from './nodePostPipeline';
 import { DEFAULT_POST_TUNING, computePostFrameParams, createPostSmoothedState } from './postFrameParams';
 
-const made = vi.hoisted(() => ({ bloom: 0, ao: 0, smaa: 0, disposed: 0 }));
+const made = vi.hoisted(() => ({ bloom: 0, ao: 0, smaa: 0, disposed: 0, passOptions: [] as Array<{ samples?: number } | undefined> }));
+
+// The stub `pass` is a bare proxy node: record the options the scene pass is built with.
+vi.mock('three/tsl', async (importOriginal) => {
+  const real = await importOriginal<typeof import('three/tsl')>();
+  return {
+    ...real,
+    pass: (...args: unknown[]) => {
+      made.passOptions.push(args[2] as { samples?: number } | undefined);
+      return (real.pass as (...a: unknown[]) => unknown)(...args);
+    },
+  };
+});
 
 vi.mock('three/examples/jsm/tsl/display/SMAANode.js', () => ({
   smaa: () => {
     made.smaa += 1;
-    return { dispose: () => (made.disposed += 1) };
+    return { nodeType: 'vec4', dispose: () => (made.disposed += 1) };
   },
 }));
 
@@ -19,7 +31,7 @@ vi.mock('three/examples/jsm/tsl/display/BloomNode.js', () => ({
   },
 }));
 vi.mock('three/examples/jsm/tsl/display/DenoiseNode.js', () => ({
-  denoise: () => ({ r: {}, dispose: () => (made.disposed += 1) }),
+  denoise: () => ({ nodeType: 'vec4', r: {}, dispose: () => (made.disposed += 1) }),
 }));
 vi.mock('three/examples/jsm/tsl/display/GTAONode.js', () => ({
   ao: () => {
@@ -44,6 +56,7 @@ beforeEach(() => {
   made.ao = 0;
   made.smaa = 0;
   made.disposed = 0;
+  made.passOptions.length = 0;
 });
 
 describe('createNodePostPipeline', () => {
@@ -105,6 +118,7 @@ describe('createNodePostPipeline', () => {
   it('keys structures stably', () => {
     expect(nodePostStructureKey(ALL)).toBe('1111-');
     expect(nodePostStructureKey({ bloom: false, ssao: true, godRays: false, chromatic: true, aa: 'smaa' })).toBe('0101S');
+    expect(nodePostStructureKey({ ...ALL, aa: 'msaa4' })).toBe('1111M');
   });
 
   it('switches SMAA live by rebuilding the graph, with exactly one output transform', () => {
@@ -120,5 +134,31 @@ describe('createNodePostPipeline', () => {
 
     expect(post.setStructure(ALL)).toBe(true);
     expect(post.pipeline.outputColorTransform).toBe(true);
+  });
+
+  it('multisamples the scene pass for msaa4 only, with no SMAA and one output transform', () => {
+    const msaa = makePipeline({ ...ALL, aa: 'msaa4' });
+    expect(made.passOptions).toEqual([{ samples: 4 }]);
+    expect(msaa.samples).toBe(4);
+    expect(made.smaa).toBe(0);
+    expect(msaa.pipeline.outputColorTransform).toBe(true);
+
+    for (const aa of ['none', 'smaa'] as const) {
+      made.passOptions.length = 0;
+      const post = makePipeline({ ...ALL, aa });
+      expect(made.passOptions).toEqual([{ samples: 0 }]);
+      expect(post.samples).toBe(0);
+    }
+  });
+
+  it('moves between the non-multisampled tiers in place, and refuses a change of sample count', () => {
+    const post = makePipeline();
+    expect(post.setStructure({ ...ALL, aa: 'smaa' })).toBe(true);
+    expect(post.setStructure(ALL)).toBe(true);
+    expect(() => post.setStructure({ ...ALL, aa: 'msaa4' })).toThrow(/new pipeline/);
+
+    const msaa = makePipeline({ ...ALL, aa: 'msaa4' });
+    expect(msaa.setStructure({ ...ALL, aa: 'msaa4', bloom: false })).toBe(true);
+    expect(() => msaa.setStructure({ ...ALL, aa: 'smaa' })).toThrow(/new pipeline/);
   });
 });

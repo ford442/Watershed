@@ -7,7 +7,6 @@ import {
   resolveSweSimBackend,
   resolveSweSimBackendDecision,
 } from './sweBackend';
-import * as gate from '../../rendering/nativeWebgpuGate';
 import * as chores from '../../rendering/gpuChores/device';
 import * as queryFlags from '../../config/queryFlags';
 
@@ -17,25 +16,25 @@ const device = (limits: Partial<GPUSupportedLimits> = {}) => ({
 
 describe('chooseSweSimBackend', () => {
   it('keeps the gameplay field on WASM on a native-WebGPU device unless ?swe=wgsl asks (#594 D.2b)', () => {
-    expect(chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true })).toEqual({
+    expect(chooseSweSimBackend({ device: device(), workerAvailable: true })).toEqual({
       backend: 'wasm-worker',
       reason: 'default-wasm',
     });
-    expect(chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: false })).toEqual({
+    expect(chooseSweSimBackend({ device: device(), workerAvailable: false })).toEqual({
       backend: 'wasm-main',
       reason: 'no-worker',
     });
   });
 
-  it('runs the WGSL twin on ?swe=wgsl, a native-WebGPU device and an open gate', () => {
+  it('runs the WGSL twin on ?swe=wgsl, a native-WebGPU device', () => {
     expect(
-      chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true, search: '?swe=wgsl' }),
+      chooseSweSimBackend({ device: device(), workerAvailable: true, search: '?swe=wgsl' }),
     ).toEqual({ backend: 'wgsl', reason: 'query-wgsl' });
   });
 
   it('keeps WASM — in the sim worker — when ?swe=wgsl lands on a WebGL2 session (no registered device)', () => {
     expect(
-      chooseSweSimBackend({ nativeWebgpuGate: true, device: null, workerAvailable: true, search: '?swe=wgsl' }),
+      chooseSweSimBackend({ device: null, workerAvailable: true, search: '?swe=wgsl' }),
     ).toEqual({
       backend: 'wasm-worker',
       reason: 'no-webgpu-device',
@@ -44,9 +43,9 @@ describe('chooseSweSimBackend', () => {
 
   it('steps WASM on the main thread under ?simWorker=0 or without Worker', () => {
     expect(
-      chooseSweSimBackend({ nativeWebgpuGate: true, device: null, workerAvailable: true, search: '?simWorker=0' }),
+      chooseSweSimBackend({ device: null, workerAvailable: true, search: '?simWorker=0' }),
     ).toEqual({ backend: 'wasm-main', reason: 'sim-worker-off' });
-    expect(chooseSweSimBackend({ nativeWebgpuGate: true, device: null, workerAvailable: false })).toEqual({
+    expect(chooseSweSimBackend({ device: null, workerAvailable: false })).toEqual({
       backend: 'wasm-main',
       reason: 'no-worker',
     });
@@ -56,7 +55,6 @@ describe('chooseSweSimBackend', () => {
     for (const search of ['?input=script:/run.json', '?replay=./run.wsghost']) {
       expect(
         chooseSweSimBackend({
-          nativeWebgpuGate: true,
           device: device(),
           workerAvailable: true,
           search: `${search}&swe=wgsl`,
@@ -70,20 +68,13 @@ describe('chooseSweSimBackend', () => {
 
   it('never moves the WGSL twin into the worker — it needs the renderer’s device', () => {
     expect(
-      chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true, search: '?swe=wgsl&simWorker=1' }),
+      chooseSweSimBackend({ device: device(), workerAvailable: true, search: '?swe=wgsl&simWorker=1' }),
     ).toEqual({ backend: 'wgsl', reason: 'query-wgsl' });
-  });
-
-  it('keeps WASM while the native gate is closed, even with a device', () => {
-    expect(
-      chooseSweSimBackend({ nativeWebgpuGate: false, device: device(), workerAvailable: true, search: '?swe=wgsl' }).reason,
-    ).toBe('gate-closed');
   });
 
   it('keeps WASM on a device below the kernels’ limits', () => {
     expect(
       chooseSweSimBackend({
-        nativeWebgpuGate: true,
         device: device({ maxStorageBuffersPerShaderStage: 2 }),
         workerAvailable: true,
         search: '?swe=wgsl',
@@ -91,7 +82,6 @@ describe('chooseSweSimBackend', () => {
     ).toBe('device-limits');
     expect(
       chooseSweSimBackend({
-        nativeWebgpuGate: true,
         device: device({ maxComputeWorkgroupSizeX: 32 }),
         workerAvailable: true,
         search: '?swe=wgsl',
@@ -101,11 +91,10 @@ describe('chooseSweSimBackend', () => {
 
   it('honours ?swe=wasm for A/B checks, with ?simWorker=0 still choosing the thread', () => {
     expect(
-      chooseSweSimBackend({ nativeWebgpuGate: true, device: device(), workerAvailable: true, search: '?swe=wasm' }),
+      chooseSweSimBackend({ device: device(), workerAvailable: true, search: '?swe=wasm' }),
     ).toEqual({ backend: 'wasm-worker', reason: 'query-wasm' });
     expect(
       chooseSweSimBackend({
-        nativeWebgpuGate: true,
         device: device(),
         workerAvailable: true,
         search: '?swe=wasm&simWorker=0',
@@ -139,7 +128,6 @@ describe('resolveSweSimBackend', () => {
 
   it('decides once per session — a device appearing later does not switch solvers', () => {
     const getDevice = vi.spyOn(chores, 'getSessionGpuDevice').mockReturnValue(null);
-    vi.spyOn(gate, 'canEnableNativeWebgpu').mockReturnValue(true);
     expect(resolveSweSimBackend()).toBe('wasm-main');
     getDevice.mockReturnValue(device() as unknown as GPUDevice);
     expect(resolveSweSimBackend()).toBe('wasm-main');
@@ -147,13 +135,11 @@ describe('resolveSweSimBackend', () => {
 
   it('keeps WASM on a native-WebGPU session with no ?swe=wgsl', () => {
     vi.spyOn(chores, 'getSessionGpuDevice').mockReturnValue(device() as unknown as GPUDevice);
-    vi.spyOn(gate, 'canEnableNativeWebgpu').mockReturnValue(true);
     expect(resolveSweSimBackendDecision()).toEqual({ backend: 'wasm-main', reason: 'no-worker' });
   });
 
   it('picks WGSL on a native-WebGPU session under ?swe=wgsl, and can be demoted before anything steps', () => {
     vi.spyOn(chores, 'getSessionGpuDevice').mockReturnValue(device() as unknown as GPUDevice);
-    vi.spyOn(gate, 'canEnableNativeWebgpu').mockReturnValue(true);
     vi.spyOn(queryFlags, 'currentSearch').mockReturnValue('?swe=wgsl');
     expect(resolveSweSimBackendDecision()).toEqual({ backend: 'wgsl', reason: 'query-wgsl' });
     demoteSweSimBackendToWasm();

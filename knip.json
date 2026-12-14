@@ -3,8 +3,6 @@
   "entry": [
     "src/**/*.test.{ts,tsx}",
     "src/**/*.perf.test.{ts,tsx}",
-    "src/debug/postParity.ts",
-    "src/debug/hostParity.ts",
     "src/systems/water/sweParity.ts",
     "src/rendering/compute/particleParity.ts",
     "scripts/generate-sounds.mjs",
@@ -25,13 +23,16 @@
     "emscripten/build-host-asan/watershed_host_smoke"
   ],
   "ignoreIssues": {
-    "src/materials/**/*NodeMaterial*.ts": [
-      "exports"
-    ],
     "src/rendering/compute/particleRecipes.ts": [
       "exports"
     ],
+    "src/rendering/compute/weatherRecipes.ts": [
+      "exports"
+    ],
     "src/systems/water/wasmAbi.generated.ts": [
+      "exports"
+    ],
+    "src/systems/audio/riverVoice/voiceAbi.generated.ts": [
       "exports"
     ]
   }

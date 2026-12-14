@@ -16,7 +16,7 @@ import { mapRegistryIds } from '../../../maps/registry';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { loadHeadlessNative } from '../nativeNode';
 import { isPilotName, isSeededPilot, PILOT_NAMES } from '../pilots/registry';
-import { baselineName, baselineOf, compareToBaseline, type Baseline } from '../report/baseline';
+import { balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseline, type Baseline } from '../report/baseline';
 import { runReport, type RunReport, type RunSpec } from '../report/runReport';
 import { applyTunables, readTunable } from '../report/tunables';
 import { campaignVehicles, defaultHeadlessVehicle } from '../vehicle';
@@ -40,7 +40,7 @@ export function checkOverrides(overrides: Record<string, number>): Record<string
 
 export const campaignMaps = mapRegistryIds;
 export const campaignPilots = (): string[] => [...PILOT_NAMES];
-export { isPilotName, isSeededPilot, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };
+export { isPilotName, isSeededPilot, balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };
 export type { Baseline, RunReport, RunSpec };
 
 /** One row of the summary: a (map, vehicle, pilot, hour) cell over its seeds. */
@@ -55,6 +55,9 @@ export interface SummaryRow {
   medianTimeSec: number | null;
   bestTimeSec: number | null;
   deaths: number;
+  /** Raft capsizes and portages taken over the cell's runs (#624 C); 0 on the runner. */
+  capsizes: number;
+  portages: number;
   /** "segment×count" for the deadliest segments, most first. */
   deadliest: string;
   simPerWall: number;
@@ -99,6 +102,8 @@ export function summarize(reports: RunReport[]): SummaryRow[] {
       medianTimeSec: median(times),
       bestTimeSec: times.length ? Math.min(...times) : null,
       deaths: list.reduce((n, r) => n + r.deaths.length, 0),
+      capsizes: list.reduce((n, r) => n + (r.vehicleModes?.capsizes ?? 0), 0),
+      portages: list.reduce((n, r) => n + (r.vehicleModes?.portages ?? 0), 0),
       deadliest,
       simPerWall: wall > 0 ? Math.round((sim / (wall / 1000)) * 10) / 10 : 0,
     });
@@ -123,7 +128,7 @@ const clock = (sec: number | null): string => {
 
 /** The summary as a Markdown table (what the terminal prints and the CI posts). */
 export function summaryTable(rows: SummaryRow[]): string {
-  const head = ['map', 'vehicle', 'pilot', 'hour', 'finish', 'median', 'best', 'deaths', 'deadliest segments', 'sim×'];
+  const head = ['map', 'vehicle', 'pilot', 'hour', 'finish', 'median', 'best', 'deaths', 'capsizes', 'portages', 'deadliest segments', 'sim×'];
   const body = rows.map((r) => [
     r.map,
     r.vehicle,
@@ -133,6 +138,8 @@ export function summaryTable(rows: SummaryRow[]): string {
     clock(r.medianTimeSec),
     clock(r.bestTimeSec),
     String(r.deaths),
+    r.vehicle === 'raft' ? String(r.capsizes) : '—',
+    r.vehicle === 'raft' ? String(r.portages) : '—',
     r.deadliest || '—',
     `${r.simPerWall}`,
   ]);

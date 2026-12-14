@@ -35,6 +35,7 @@ namespace native_digest {
 // Expected digests. The TS driver parses these lines; keep the format.
 inline constexpr uint32_t kSweDigest = 0x495055dbu;
 inline constexpr uint32_t kRoutingDigest = 0x1538e102u;
+inline constexpr uint32_t kTideDigest = 0x912fa109u;
 
 struct Fnv {
     uint32_t h = 0x811c9dc5u;
@@ -147,6 +148,51 @@ inline uint32_t routingDigest() {
         f.add(e.eta);
         f.add(e.speed);
     }
+    return f.h;
+}
+
+/**
+ * The tide (ABI 19): the mouth stage over two days in half hours, then the
+ * sweDigest field (same seed) stepped 30 times with the tidal stepper, the
+ * downstream edge following that stage, alternating with the inflow stepper.
+ * libm-free on both sides (the stage is a polynomial; the step is the SWE's
+ * own arithmetic), so it is checked on every host. A separate digest: the two
+ * above did not change when the tide arrived.
+ */
+inline uint32_t tideDigest() {
+    Fnv f;
+    for (int k = -48; k <= 48; ++k) {
+        f.add(routingDownstreamStage(0.5f * static_cast<float>(k), 0.75f, 12.5f, 3.f));
+    }
+    constexpr int W = 40;
+    constexpr int Z = 24;
+    constexpr auto N = static_cast<std::size_t>(W * Z);
+    constexpr float kDx = 0.5f;
+    constexpr float kG = 9.80665f;
+    constexpr float kH = 1.f;
+    std::vector<float> h(N), u(N), w(N), b(N);
+    uint32_t s = 0x9e3779b9u;
+    for (std::size_t i = 0; i < N; ++i) {
+        const uint32_t r = xorshift(s);
+        b[i] = static_cast<float>(r & 0xffu) * 0x1p-9f;
+        h[i] = (static_cast<float>((r >> 8) & 0xfffu) - 2048.f) * 0x1p-14f;
+        u[i] = (static_cast<float>((r >> 20) & 0x3ffu) - 512.f) * 0x1p-9f;
+        w[i] = (static_cast<float>(xorshift(s) & 0x3ffu) - 512.f) * 0x1p-9f;
+    }
+    reserveShallowWaterScratch(W, Z);
+    for (int k = 0; k < 30; ++k) {
+        const float tide = routingDownstreamStage(0.5f * static_cast<float>(k), 0.75f, 12.5f, 3.f);
+        if (k % 3 == 2) {
+            (void)stepShallowWaterInflow(at(h), at(u), at(w), at(b), W, Z, 0.02f, kG, kDx, kH, 0.15f);
+        } else {
+            (void)stepShallowWaterTidal(at(h), at(u), at(w), at(b), W, Z, 0.02f, kG, kDx, kH, 0.15f, tide);
+        }
+    }
+    const float consumed = stepShallowWaterTidal(at(h), at(u), at(w), at(b), W, Z, 0.375f, kG, kDx, kH, 0.15f, -0.5f);
+    f.add(consumed);
+    f.add(h);
+    f.add(u);
+    f.add(w);
     return f.h;
 }
 

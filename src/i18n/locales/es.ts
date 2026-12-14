@@ -8,6 +8,10 @@
  */
 
 import type { LocaleCatalog } from '../i18n';
+import { esJourney } from './es.journey';
+import { esHistory } from './es.history';
+import { esPhoto } from './es.photo';
+import { esRaftHud } from './es.raftHud';
 
 export const es = {
   "biome.canyonAutumn": "CAÑÓN EN OTOÑO",
@@ -298,6 +302,8 @@ export const es = {
   "pause.yesLabel": "Sí, reiniciar",
   "results.copied": "¡COPIADO!",
   "results.copyLink": "COPIAR ENLACE",
+  "results.director": "DIRECTOR",
+  "results.directorTitle": "Repite el recorrido con cámaras de cine y expórtalo en MP4",
   "results.copyLinkTitle": "El enlace compite con este fantasma a la misma hora: aloja el archivo exportado junto al juego",
   "results.copySplits": "COPIAR PARCIALES",
   "results.differentRiver": "{label} bajó otro río",
@@ -338,6 +344,7 @@ export const es = {
   "settings.action.backward": "Retroceder",
   "settings.action.brake": "Frenar / Deslizar",
   "settings.action.dodge": "Esquivar",
+  "settings.action.stroke": "Brazada",
   "settings.action.forward": "Avanzar",
   "settings.action.jump": "Saltar",
   "settings.action.leftward": "Lateral izquierda",
@@ -345,6 +352,7 @@ export const es = {
   "settings.action.sprint": "Esprintar",
   "settings.audio.master": "General",
   "settings.audio.music": "Música",
+  "settings.audio.river": "Río",
   "settings.audio.section": "Audio",
   "settings.audio.sfx": "Efectos",
   "settings.audio.volume": "Volumen: {channel}",
@@ -456,6 +464,12 @@ export const es = {
   "caption.flashFlood.telegraph": "Riada en {seconds} s",
   "caption.hardLanding": "Aterrizaje brusco",
   "caption.hazardHit": "Golpe: empapado y helado",
+  "caption.hazardHit.flashFlood": "Arrastrado por la riada: empapado y helado",
+  "caption.hazardHit.iceBridge": "Golpe de hielo: empapado y helado",
+  "caption.hazardHit.logJam": "Golpe de un tronco",
+  "caption.iceCrack": "El hielo cruje",
+  "caption.logGroan": "El atasco de troncos gime",
+  "caption.stormThunder": "Trueno",
   "caption.iceBridge.active": "El puente de hielo se derrumba",
   "caption.iceBridge.telegraph": "El puente de hielo cruje",
   "caption.impact": "Impacto",
@@ -463,6 +477,11 @@ export const es = {
   "caption.logJam.active": "Bajan troncos",
   "caption.logJam.telegraph": "El atasco de troncos cede",
   "caption.raftTip": "La balsa ha volcado",
+  "caption.raftCapsizeCue": "La balsa se está volcando",
+  "caption.raftReboard": "De vuelta en la balsa",
+  "caption.portageOffer": "Porteo adelante: Salta para cargar la balsa ({seconds} s)",
+  "caption.portageStart": "Cargando la balsa",
+  "caption.portageEnd": "La balsa vuelve al agua",
   "caption.region": "Subtítulos",
   "platform.region": "Actualizaciones del juego",
   "platform.update.ready": "Hay una nueva versión de Watershed lista.",
@@ -510,10 +529,18 @@ export const es = {
   "settings.hold.brake": "Frenar",
   "settings.hold.hold": "Mantener",
   "settings.hold.note": "Alternar: una pulsación lo activa y la siguiente lo desactiva. No es una asistencia: los recorridos siguen siendo comparables.",
-  "settings.hold.paddle": "Remar",
+  "settings.hold.paddle": "Remar y subir a bordo",
   "settings.hold.section": "Mantener o alternar",
   "settings.hold.sprint": "Sprint",
   "settings.hold.toggle": "Alternar",
   "settings.page.access": "Accesibilidad",
   "settings.page.assist": "Asistencia",
+  "menu.journey": "TRAVESÍA",
+  "menu.journey.aria": "Abrir la Travesía: Piedras de río y desbloqueos",
+  "results.stones": {"one": "+{count} Piedra de río", "many": "+{count} Piedras de río", "other": "+{count} Piedras de río"},
+  "results.stonesBalance": "Saldo de la Travesía: {count}",
+  ...esJourney,
+  ...esHistory,
+  ...esPhoto,
+  ...esRaftHud,
 } as const satisfies LocaleCatalog;

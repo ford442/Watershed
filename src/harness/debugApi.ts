@@ -13,9 +13,9 @@ import { getSegmentFlowSpeed, getSegmentSlipperiness } from '../systems/water/se
 import { isTraceRecording, startTrace, stopTrace } from '../debug/trace/traceControl';
 import type { PerfettoTrace } from '../debug/trace/exportPerfetto';
 import { getFrameRenderInfo, type FrameRenderInfo } from '../rendering/frameRenderInfo';
-import { readGlslEscapeHatch, type GlslEscapeHatchTally } from '../rendering/glslEscapeHatch';
 import { getRendererDiagnostics } from '../rendering/rendererState';
 import type { RendererDiagnostics } from '../rendering/types';
+import { readRendererProgramLabels, readRendererResources, type RendererResources } from '../rendering/rendererResources';
 
 export interface WatershedDebugApi {
   readonly physicsDebug: DebugTaps['physicsDebug'];
@@ -31,10 +31,12 @@ export interface WatershedDebugApi {
   readonly slipperiness: number;
   /** The last completed frame's `renderer.info` over every pass (rendering/frameRenderInfo.ts), copied. */
   readonly renderInfo: FrameRenderInfo;
-  /** The live renderer: class, graphics API and why, material backend (rendering/rendererState.ts), copied. */
+  /** The live renderer: class, graphics API and why (rendering/rendererState.ts), copied. */
   readonly renderer: RendererDiagnostics;
-  /** How often this device booted the legacy GLSL escape hatch, and why (#609). */
-  glslEscapeHatch(): GlslEscapeHatchTally;
+  /** What the scene renderer holds now: programs, textures, geometries (#620 A.2); null before its Canvas mounts. */
+  readonly rendererResources: RendererResources | null;
+  /** The live programs' labels (`programCount.ts`), one per program; null where they are not listed. */
+  readonly rendererPrograms: string[] | null;
   /** `?debugGpuLoss` only: force a context / device loss; null when not armed. */
   loseGpu(): string | null;
   /**
@@ -69,7 +71,8 @@ export function createDebugApi(): WatershedDebugApi {
     get slipperiness() { return getSegmentSlipperiness(); },
     get renderInfo() { return { ...getFrameRenderInfo() }; },
     get renderer() { return { ...getRendererDiagnostics() }; },
-    glslEscapeHatch: readGlslEscapeHatch,
+    get rendererResources() { return readRendererResources(); },
+    get rendererPrograms() { return readRendererProgramLabels(); },
     loseGpu() {
       return getDebugTap('loseGpu')?.() ?? null;
     },

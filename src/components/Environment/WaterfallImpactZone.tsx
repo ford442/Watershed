@@ -2,12 +2,11 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { WaterfallImpactZoneProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import {
   createWaterfallFoamMaterial,
   createWaterfallPlumeMaterial,
 } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
 
 const MAX_DROPLETS = 180;
@@ -36,7 +35,7 @@ export default function WaterfallImpactZone({
   const plumeGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
   const plumeMaterial = useMemo(
     () =>
-      createWaterfallPlumeMaterial(resolveMaterialBackend().backend, {
+      createWaterfallPlumeMaterial({
         intensity,
         colorBase: new THREE.Color('#d8eff8'),
       }),
@@ -46,7 +45,7 @@ export default function WaterfallImpactZone({
   const foamGeometry = useMemo(() => new THREE.CircleGeometry(Math.max(2.5, width * 0.42), 40), [width]);
   const foamMaterial = useMemo(
     () =>
-      createWaterfallFoamMaterial(resolveMaterialBackend().backend, {
+      createWaterfallFoamMaterial({
         flowSpeed,
         churnBoost: intensity,
         colorBase: new THREE.Color('#eefcff'),

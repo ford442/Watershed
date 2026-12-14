@@ -1,8 +1,7 @@
 /**
  * waterNodeColor — the fragment graph of the TSL water material
  * (WaterNodeMaterial split): foam, depth tint, fresnel, caustics, planar
- * reflection, specular, god rays and alpha, line-for-line with the GLSL
- * fragment in flowingWaterGlsl.ts.
+ * reflection, specular, god rays and alpha, all from the WATER_SHADER constants.
  */
 
 import {
@@ -14,6 +13,7 @@ import {
   float,
   length,
   max,
+  min,
   mix,
   normalize,
   pow,
@@ -52,7 +52,7 @@ export function buildColorNode(
   const worldPos = surface.vWorldPos;
   const worldXZ = worldPos.xz;
 
-  // --- simulated surface field (GLSL: sweFlowMap block in main()) ---
+  // --- simulated surface field (the sweFlowMap block) ---
   // RGBA = (u, w, depth, div). Cell (i, j) is centred at origin + (i, j) * cellSize, hence
   // the half-texel shift. Sampled unconditionally and gated by sweMask.
   const sweWindowMask = buildSweWindowMask(u);
@@ -79,7 +79,35 @@ export function buildColorNode(
     dot(worldXZ, streakDir).negate(),
   );
 
-  const normalN = normalize(surface.vNormal);
+  // --- visual water field (#595 C): (h, h_prev, foam, spray) on a fine camera window ---
+  // Texel (i, j) is centred at origin + (i, j) * cellSize, as the SWE's. The fine height's
+  // gradient perturbs the normal (chop round rocks, rain rings); its advected foam replaces
+  // the fbm foam below. fieldMask is 0 off the window and while no field runs (Low).
+  const fieldCell = nd(u.fieldCellSize);
+  const fieldN = nd(u.fieldGridSize);
+  const fieldLocal = worldXZ.sub(nd(u.fieldOrigin)).div(fieldCell);
+  const fieldLast = fieldN.sub(1);
+  const fieldEdge = min(
+    min(fieldLocal.x, fieldLocal.y),
+    min(fieldLast.sub(fieldLocal.x), fieldLast.sub(fieldLocal.y)),
+  );
+  const fieldMask = smoothstep(float(0), float(WATER_SHADER.FIELD_WINDOW_FEATHER_CELLS), fieldEdge).mul(
+    step(float(0.5), nd(u.fieldEnabled)),
+  );
+  const fieldUv = clamp(fieldLocal.add(0.5).div(fieldN), vec2(0, 0), vec2(1, 1));
+  const fieldTexel = float(1).div(fieldN);
+  const fieldMap = nd(u.fieldMap);
+  const fieldHere = fieldMap.sample(fieldUv);
+  const fieldH = (dx: number, dz: number) =>
+    fieldMap.sample(fieldUv.add(vec2(fieldTexel.mul(dx), fieldTexel.mul(dz)))).x;
+  const fieldSlopeScale = float(WATER_SHADER.FIELD_NORMAL_STRENGTH).div(fieldCell.mul(2)).mul(fieldMask);
+  const fieldTilt = vec3(
+    fieldH(-1, 0).sub(fieldH(1, 0)).mul(fieldSlopeScale),
+    float(0),
+    fieldH(0, -1).sub(fieldH(0, 1)).mul(fieldSlopeScale),
+  );
+
+  const normalN = normalize(normalize(surface.vNormal).add(fieldTilt));
   const viewDirN = normalize(surface.vViewDir);
   const wave = surface.vWave;
   const current = surface.vCurrent;
@@ -129,7 +157,23 @@ export function buildColorNode(
   // --- edge foam ---
   const edgeDist = abs(uv().x.sub(0.5));
   const normalSteep = float(1).sub(abs(dot(normalN, vec3(0, 1, 0))));
+  // Clumped (visual brief C.2): a slow, low-frequency mask gathers the bank foam
+  // into rafts and lanes instead of an even band.
+  const edgeClump = smoothstep(
+    float(0.3),
+    float(0.7),
+    fbm2(
+      worldXZ
+        .mul(WATER_SHADER.EDGE_FOAM_CLUMP_SCALE)
+        .add(vec2(time.mul(flowSpeed).mul(0.02), time.mul(flowSpeed).mul(-0.06))),
+    ),
+  );
+  const edgeClumpGain = float(1 - WATER_SHADER.EDGE_FOAM_CLUMP_CONTRAST * 0.5).add(
+    edgeClump.mul(WATER_SHADER.EDGE_FOAM_CLUMP_CONTRAST),
+  );
   const meshEdgeFoam = smoothstep(float(WATER_SHADER.EDGE_FOAM_WIDTH), float(0), edgeDist)
+    .mul(WATER_SHADER.EDGE_FOAM_DENSITY)
+    .mul(edgeClumpGain)
     .mul(float(0.6).add(streakNoise.mul(0.4)))
     .mul(float(1).add(normalSteep.mul(3.5)))
     .mul(float(1).add(rapidsBoost.sub(1).mul(0.5)));
@@ -137,6 +181,8 @@ export function buildColorNode(
   // stays as the far-field fallback (sweMask = 0 outside / on low).
   const sweBank = float(1).sub(smoothstep(float(0), float(WATER_SHADER.SWE_WET_BAND), sweFlow.z));
   const sweBankFoam = sweBank
+    .mul(WATER_SHADER.EDGE_FOAM_DENSITY)
+    .mul(edgeClumpGain)
     .mul(float(0.6).add(streakNoise.mul(0.4)))
     .mul(WATER_SHADER.FOAM_INTENSITY)
     .mul(float(1).add(rapidsBoost.sub(1).mul(0.5)));
@@ -156,8 +202,12 @@ export function buildColorNode(
 
   // Glassy pond/delta water suppresses the rough-water foam terms.
   const pondCalm = mix(float(1), float(WATER_SHADER.POND_CALM_MULTIPLIER), isPond);
-  const foamStreak = foamStreakBase.add(foamStreakVortex).mul(pondCalm);
-  const edgeFoam = edgeFoamBase.mul(mix(float(1), float(0.6), isPond));
+  const foamStreak = foamStreakBase.mul(pondCalm);
+  const foamVortex = foamStreakVortex.mul(pondCalm);
+  // Inside the field window its own bank foam advects off the contour, so the static band thins.
+  const edgeFoam = edgeFoamBase
+    .mul(mix(float(1), float(0.6), isPond))
+    .mul(mix(float(1), float(WATER_SHADER.FIELD_BANK_KEEP), fieldMask.mul(sweMask)));
   const eddyFoam = eddyFoamBase.mul(pondCalm);
   const bubbleLines = bubbleLinesBase.mul(pondCalm);
   // Hydraulic-jump foam: positive horizontal divergence of the simulated velocity.
@@ -194,8 +244,18 @@ export function buildColorNode(
     .mul(pondCalm);
   const wakeDisplacement = wakeMask.mul(wave).mul(0.15);
 
+  // Field foam (advected, decaying, piled up where the flow converges) replaces the fbm
+  // body foam inside the window; the streak noise only breaks up its edge.
+  const fieldFoam = fieldHere.z
+    .mul(WATER_SHADER.FIELD_FOAM_INTENSITY)
+    .mul(float(0.75).add(streakNoise.mul(0.25)))
+    .mul(pondCalm);
+  const bodyFoam = mix(foamStreak.add(eddyFoam).add(bubbleLines).add(jumpFoam), fieldFoam, fieldMask);
+
+  // Camera-height turbulence (C.1): the water right under a low camera churns whiter.
+  const turbulenceFoam = float(1).add(surface.vTurbulence.mul(WATER_SHADER.NEAR_TURB_FOAM).mul(pondCalm));
   const foam = clamp(
-    clamp(foamStreak.add(edgeFoam).add(wakeFoam).add(eddyFoam).add(bubbleLines).add(jumpFoam), float(0), float(1)).mul(
+    clamp(bodyFoam.add(foamVortex).add(edgeFoam).add(wakeFoam).mul(turbulenceFoam), float(0), float(1)).mul(
       float(1).add(slushiness.mul(0.85)),
     ),
     float(0),
@@ -235,10 +295,9 @@ export function buildColorNode(
   let col = mix(litWater, foamColor, foam);
 
   // --- planar reflection from the WaterReflection RT ---
-  // GLSL derives the sample UV from `vReflectionUv` (the clip position of the
-  // displaced vertex). Re-projecting the interpolated world position lands on the
-  // same fragment and avoids depending on framebuffer-origin conventions, which
-  // differ between the WebGL2 and native WebGPU backends.
+  // The sample UV comes from re-projecting the interpolated world position, which
+  // avoids depending on framebuffer-origin conventions that differ between the
+  // WebGL2 and native WebGPU backends.
   const reflectionTexture = nd(u.reflectionTexture);
   const reflectionScale = nd(u.reflectionScale);
   const reflectionStrength = nd(u.reflectionStrength);
@@ -253,8 +312,7 @@ export function buildColorNode(
       vec2(max(float(0.001), reflectionScale.sub(0.001))),
     ),
   ).rgb;
-  // GLSL guards with `if (reflectionStrength > 0.001)`; the mask keeps the same
-  // cutoff without a branch (strength already scales the mix).
+  // Strength already scales the mix, so no branch is needed.
   const reflectionMix = fresnel
     .mul(reflectionStrength)
     .mul(float(1).sub(foam.mul(0.55)))

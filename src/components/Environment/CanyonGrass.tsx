@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import type { BiomeDecorationProps, PlacementTransform } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
@@ -39,7 +38,7 @@ function createCanyonGrassMaterial(): THREE.Material {
     side: THREE.DoubleSide,
     vertexColors: true,
   });
-  return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, { plantHeight: 0.65, windStrength: 0.05, windSpeed: 1.3 });
+  return createVegetationSurfaceMaterial(mat, { plantHeight: 0.65, windStrength: 0.05, windSpeed: 1.3 });
 }
 
 /** Every segment's canyon grass shares one draw; wind is advanced once per frame for the pool (#595 B.1). */

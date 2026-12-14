@@ -3,7 +3,6 @@ import { Suspense, useEffect } from 'react';
 import { BiomeProvider, BiomeTransition } from './systems/biome/BiomeSystem';
 import { LODProvider, PerformanceMonitor } from './systems/lod/LODManager';
 import { SunPositionProvider } from './systems/lighting/SunPositionSystem';
-import PerfCheckpointMonitor from './debug/PerfCheckpointMonitor';
 import FrameWorkTimer from './rendering/FrameWorkTimer';
 import RendererDiagnosticsMonitor from './rendering/RendererDiagnosticsMonitor';
 import BootAssetPreloader from './components/BootAssetPreloader';
@@ -15,6 +14,8 @@ import { initShelfLaunchScoringListener } from './systems/score/LaunchScoringSes
 import { initLaunchRewardListener } from './systems/score/launchRewards';
 import { initSplitRecordingListener } from './systems/ghost/SplitRecorder';
 import { initRunFinishListener } from './systems/ghost/runFinish';
+import { initStoneTallyListener } from './systems/journey/finishStones';
+import { initHistoryTally } from './systems/history/historyBoot';
 import { loadRivalGhostFromUrl } from './systems/ghost/rivalGhostUrl';
 import { getActiveMapId } from './utils/runContext';
 import { useSettingsStore } from './systems/settings/useSettingsStore';
@@ -25,6 +26,8 @@ import { queryFlags } from './config/queryFlags';
 
 // `?debug=1` only: stats.js stays out of the boot path.
 const DebugStats = lazyComponent(() => import('./harness/DebugStats')).Component;
+// The DebugPanel's renderer / heap sampler: `?debug=1` only, so not in the entry.
+const PerfCheckpointMonitor = lazyComponent(() => import('./debug/PerfCheckpointMonitor')).Component;
 
 export type { ExperienceProps, InnerExperienceProps, VehicleType, RendererPreference };
 
@@ -58,6 +61,8 @@ export default function Experience({
     initLaunchRewardListener();
     initSplitRecordingListener();
     initRunFinishListener();
+    initStoneTallyListener();
+    initHistoryTally();
     void loadRivalGhostFromUrl(getActiveMapId(mapId ?? null));
   }, [mapId]);
 
@@ -92,7 +97,11 @@ export default function Experience({
               <ShaderWarmup worldEnabled={worldEnabled} />
               <PerformanceMonitor visible={import.meta.env.DEV} />
               <RendererDiagnosticsMonitor preference={rendererPreference} />
-              {debug.debugEnabled && <PerfCheckpointMonitor />}
+              {debug.debugEnabled && (
+                <Suspense fallback={null}>
+                  <PerfCheckpointMonitor />
+                </Suspense>
+              )}
             </SunPositionProvider>
           </BiomeProvider>
         </LODProvider>

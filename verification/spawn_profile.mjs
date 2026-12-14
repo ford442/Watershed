@@ -35,7 +35,7 @@
  *   SPAWN_QUALITIES   comma list of med,high (default both)
  *   SPAWN_APPENDS     segments appended after boot (default 26)
  *   SPAWN_SETTLE_MS   idle after boot before the first append (default 6000)
- *   SPAWN_EXTRA_QUERY extra query, e.g. simWorker=0 or material=tsl
+ *   SPAWN_EXTRA_QUERY extra query, e.g. simWorker=0
  *   SPAWN_GATE=1      exit 1 when a High-run mount overlaps a longtask > SPAWN_MAX_LONGTASK_MS (default 50)
  */
 import puppeteer from 'puppeteer';

@@ -7,6 +7,7 @@
  */
 
 import type { EditorSegmentConfig } from './editorSegments';
+import { HAZARD_MIN_TELEGRAPH_SECONDS } from '../systems/hazards/hazardTypes';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -91,6 +92,33 @@ export function validateEditorLevel(
         field: `segments[${seg.index}].meanderAmount`,
         autoFixable: true,
         suggestion: 'Negative meander amount may cause unexpected path curvature.',
+      });
+    }
+
+    // A hazard must warn for at least the fairness minimum (#522 acceptance); the runtime
+    // would clamp it up, so the river the author tests would not be the one they wrote.
+    if (seg.hazardKind && seg.hazardTelegraph !== undefined && seg.hazardTelegraph < HAZARD_MIN_TELEGRAPH_SECONDS) {
+      errors.push({
+        type: 'error',
+        code: 'HAZARD_TELEGRAPH_SHORT',
+        message: `Segment ${seg.index}: the hazard warns for ${seg.hazardTelegraph} s, under the ${HAZARD_MIN_TELEGRAPH_SECONDS} s minimum.`,
+        segmentId: segId,
+        field: `segments[${seg.index}].hazardTelegraph`,
+        autoFixable: true,
+        suggestion: `Give the player at least ${HAZARD_MIN_TELEGRAPH_SECONDS} s of telegraph.`,
+      });
+    }
+
+    // A load trigger that never builds strain past zero seconds is an instant collapse.
+    if (seg.hazardKind && seg.hazardTrigger === 'load' && seg.hazardTriggerSeconds === 0) {
+      warnings.push({
+        type: 'warning',
+        code: 'HAZARD_LOAD_INSTANT',
+        message: `Segment ${seg.index}: the load trigger gives way the moment the player is within its distance.`,
+        segmentId: segId,
+        field: `segments[${seg.index}].hazardTriggerSeconds`,
+        autoFixable: false,
+        suggestion: 'Give the span a second or two of strain so the melt hour can change when it fails.',
       });
     }
 

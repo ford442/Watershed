@@ -1,4 +1,3 @@
-import type { MaterialBackend } from './materialBackend';
 import type { RendererApiReason } from './rendererApi';
 
 /**
@@ -16,8 +15,6 @@ export interface RendererDiagnostics {
   activeBackend: ActiveRendererBackend;
   rendererName: string;
   webgpuAvailable: boolean;
-  /** Material implementation actually in use ('glsl' legacy, 'tsl' NodeMaterial). */
-  materialBackend: MaterialBackend;
-  /** Why the node renderer is on native WebGPU or WebGL2 (`rendererApi.ts`); null on GLSL. */
+  /** Why the node renderer is on native WebGPU or WebGL2 (`rendererApi.ts`); null until the renderer has decided. */
   rendererApiReason: RendererApiReason | null;
 }

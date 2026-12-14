@@ -2,15 +2,10 @@ import * as THREE from 'three';
 
 import {
   createGameRenderer,
-  MaterialBackendFallbackError,
   nativeWebGPURendererParameters,
+  RendererUnavailableError,
   type GameRenderer,
 } from './createRenderer';
-import {
-  getSessionMaterialBackend,
-  resetSessionMaterialBackend,
-  resolveMaterialBackend,
-} from './materialBackend';
 import {
   CAPTURE_ENVELOPE,
   DEGRADED_ENVELOPE,
@@ -22,14 +17,9 @@ import {
   deriveRendererContextOptions,
   toContextAttributes,
 } from './deriveRendererContextOptions';
-import { createRiverMaterial, type RiverShaderProgram } from '../utils/RiverShader';
-import { createCanyonMaterial } from '../materials/CanyonMaterial';
-import { createRiverNodeMaterial } from '../materials/RiverNodeMaterial';
 import { createWaterMaterial } from '../materials/water/createWaterMaterial';
 import { getRendererDiagnostics } from './rendererState';
 import { resetSessionRendererApi } from './rendererApi';
-import { readGlslEscapeHatch, resetGlslEscapeHatchSession } from './glslEscapeHatch';
-import { resetStoreForTests } from '../systems/persistence/store';
 
 /**
  * jsdom has no `navigator.gpu`. Native WebGPU tests install one whose adapter
@@ -47,21 +37,14 @@ function removeNavigatorGpu() {
   Reflect.deleteProperty(navigator, 'gpu');
 }
 
-vi.mock('./rendererConfig', () => ({
-  persistRendererPreference: vi.fn(),
-}));
-
-// A fallback pins the session to glsl; one test's fallback must not leak.
 afterEach(() => {
-  resetSessionMaterialBackend();
   resetSessionRendererApi();
-  resetGlslEscapeHatchSession();
   removeNavigatorGpu();
 });
 
 // ---------------------------------------------------------------------------
 // jsdom has no native WebGL context. Provide a minimal fake context so
-// THREE.WebGLRenderer can be instantiated and exercised in unit tests.
+// the node renderer double (a WebGLRenderer subclass) can be instantiated.
 // This is test scaffolding only; it does not change renderer behavior.
 // ---------------------------------------------------------------------------
 
@@ -196,7 +179,7 @@ function createMockWebGLContext(canvas: HTMLCanvasElement): WebGLRenderingContex
       if (p === WEBGL_CONSTANTS['VERSION']) return 'WebGL 1.0 (Mock)';
       if (p === WEBGL_CONSTANTS['VENDOR']) return 'Mock Vendor';
       if (p === WEBGL_CONSTANTS['RENDERER']) return 'Mock Renderer';
-      if (p === WEBGL_CONSTANTS['SHADING_LANGUAGE_VERSION']) return 'WebGL GLSL ES 1.0 (Mock)';
+      if (p === WEBGL_CONSTANTS['SHADING_LANGUAGE_VERSION']) return 'WebGL ES 3.0 (Mock)';
       if (p === WEBGL_CONSTANTS['MAX_COMBINED_TEXTURE_IMAGE_UNITS']) return 8;
       if (p === WEBGL_CONSTANTS['MAX_TEXTURE_IMAGE_UNITS']) return 8;
       if (p === WEBGL_CONSTANTS['MAX_VERTEX_TEXTURE_IMAGE_UNITS']) return 4;
@@ -307,11 +290,10 @@ type LooseGetContext = (
 ) => RenderingContext | GPUCanvasContext | null;
 
 /**
- * Brand flags three sets on every renderer at runtime (and the node renderer's
- * backend) — @types/three does not declare them on WebGLRenderer.
+ * Brand flags three sets on the node renderer and its backend at runtime —
+ * @types/three does not declare them on WebGLRenderer.
  */
 interface RendererBrand {
-  isWebGLRenderer?: boolean;
   isWebGPURenderer?: boolean;
   backend?: { isWebGPUBackend?: boolean; capabilities?: { getUniformBufferLimit(): number } };
 }
@@ -344,37 +326,45 @@ afterAll(() => {
 // Tests
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+/** Every context request a canvas receives, and the context it answered with. */
+function recordContextRequests(canvas: HTMLCanvasElement, grant = true) {
+  const calls: Array<{ type: string; options: unknown }> = [];
+  const spy = vi
+    .spyOn(canvas, 'getContext')
+    .mockImplementation(((type: string, options?: unknown) => {
+      calls.push({ type, options });
+      return grant ? (createMockWebGLContext(canvas) as unknown as RenderingContext) : null;
+    }) as typeof canvas.getContext);
+  return { calls, spy };
+}
+
+async function lastNodeParameters() {
+  const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
+    WebGPURenderer: { lastParameters: Record<string, unknown> | null };
+  };
+  return WebGPURenderer.lastParameters;
+}
+
+async function resetLastNodeParameters() {
+  const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
+    WebGPURenderer: { lastParameters: Record<string, unknown> | null };
+  };
+  WebGPURenderer.lastParameters = null;
+}
+
+async function nodeRendererInit() {
+  const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
+    WebGPURenderer: { prototype: { init(): Promise<void> } };
+  };
+  return WebGPURenderer.prototype;
+}
+
 describe('createGameRenderer', () => {
   const canvasProps = { canvas: document.createElement('canvas') };
-
-  it('builds the GLSL renderer with three\'s HDR output, which the post chain\'s setEffects needs (#534 E)', async () => {
-    const renderer = await createGameRenderer(canvasProps, { preference: 'webgl', materialBackend: 'glsl' });
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    // r185 logs "setEffects() requires outputBufferType set to HalfFloatType" otherwise.
-    renderer.setEffects([]);
-    expect(error).not.toHaveBeenCalled();
-    error.mockRestore();
-    renderer.dispose();
-  });
-
-  it('returns WebGLRenderer on the GLSL escape hatch', async () => {
-    const renderer = await createGameRenderer(canvasProps, { preference: 'webgl', materialBackend: 'glsl' });
-    expect(brandOf(renderer).isWebGLRenderer).toBe(true);
-    expect(brandOf(renderer).isWebGPURenderer).toBeFalsy();
-    renderer.dispose();
-  });
-
-  it('ignores ?renderer=webgpu on GLSL, without persisting webgl over it (#609)', async () => {
-    const { persistRendererPreference } = await import('./rendererConfig');
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    installNavigatorGpu();
-    const renderer = await createGameRenderer(canvasProps, { preference: 'webgpu', materialBackend: 'glsl' });
-    expect(brandOf(renderer).isWebGLRenderer).toBe(true);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('ignored on the GLSL material backend'));
-    expect(persistRendererPreference).not.toHaveBeenCalled();
-    warnSpy.mockRestore();
-    renderer.dispose();
-  });
 
   it('applies quality-derived tone mapping and color space at setup', async () => {
     const contextOptions = deriveRendererContextOptions('high');
@@ -392,28 +382,44 @@ describe('createGameRenderer', () => {
     renderer.dispose();
   });
 
-  it('forwards the derived context attributes to the GL context request', async () => {
-    const requested: Array<Record<string, unknown>> = [];
-    const canvas = document.createElement('canvas');
-    const spy = vi
-      .spyOn(canvas, 'getContext')
-      .mockImplementation(((type: string, options?: unknown) => {
-        if (typeof options === 'object' && options !== null) {
-          requested.push(options as Record<string, unknown>);
-        }
-        return createMockWebGLContext(canvas) as unknown as RenderingContext;
-      }) as typeof canvas.getContext);
-
-    const contextOptions = deriveRendererContextOptions('high');
-    const renderer = await createGameRenderer({ canvas }, {
+  it('keeps PCF shadow maps on for low quality, at the smallest size (#574 E.2)', async () => {
+    const contextOptions = deriveRendererContextOptions('low');
+    const renderer = await createGameRenderer(canvasProps, {
       preference: 'webgl',
       contextOptions,
     });
+    expect(renderer.shadowMap.enabled).toBe(true);
+    expect(renderer.shadowMap.type).toBe(THREE.PCFShadowMap);
+    expect(getRendererShadowMapSize(renderer)).toBe(512);
+    renderer.dispose();
+  });
 
-    expect(requested.length).toBeGreaterThan(0);
-    // THREE r185 builds its own attribute object; these are the entries it
-    // forwards from the constructor parameters we pass.
-    expect(requested[0]).toMatchObject({
+  it('applies tone mapping and shadow settings to the node renderer', async () => {
+    const contextOptions = deriveRendererContextOptions('high');
+    const renderer = await createGameRenderer(
+      { canvas: document.createElement('canvas') },
+      { preference: 'webgl', contextOptions }
+    );
+
+    expect(brandOf(renderer).isWebGPURenderer).toBe(true);
+    expect(contextOptions.outputColorSpace).toBeDefined();
+    expect(renderer.outputColorSpace).toBe(contextOptions.outputColorSpace);
+    expect(renderer.toneMapping).toBe(contextOptions.toneMapping);
+    expect(getRendererShadowMapSize(renderer)).toBe(contextOptions.shadowMapSize);
+    renderer.dispose();
+  });
+
+  it('forwards the derived context attributes to the GL context request', async () => {
+    const canvas = document.createElement('canvas');
+    const { calls, spy } = recordContextRequests(canvas);
+
+    const renderer = await createGameRenderer(
+      { canvas },
+      { preference: 'webgl', contextOptions: deriveRendererContextOptions('high') }
+    );
+
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls[0].options).toMatchObject({
       antialias: false,
       depth: true,
       stencil: false,
@@ -427,33 +433,32 @@ describe('createGameRenderer', () => {
   });
 
   it('forwards the negotiated envelope, so a degraded machine gets a context', async () => {
-    const seen: Array<Record<string, unknown>> = [];
-    const canvas = document.createElement('canvas');
-    const spy = vi
-      .spyOn(canvas, 'getContext')
-      .mockImplementation(((type: string, options?: unknown) => {
-        if (typeof options === 'object' && options !== null) {
-          seen.push(options as Record<string, unknown>);
-        }
-        return createMockWebGLContext(canvas) as unknown as RenderingContext;
-      }) as typeof canvas.getContext);
-
     // Both envelopes that relax the caveat check: the degraded player machine
     // the probe landed on, and the capture harness that pins its own.
-    const degraded = await createGameRenderer({ canvas }, {
-      preference: 'webgl',
-      contextOptions: deriveRendererContextOptions('low', { envelope: DEGRADED_ENVELOPE }),
-    });
-    const captured = await createGameRenderer({ canvas }, {
-      preference: 'webgl',
-      contextOptions: deriveRendererContextOptions('ultra', { envelope: CAPTURE_ENVELOPE }),
-    });
+    const degradedCanvas = document.createElement('canvas');
+    const degradedRequests = recordContextRequests(degradedCanvas);
+    const degraded = await createGameRenderer(
+      { canvas: degradedCanvas },
+      { preference: 'webgl', contextOptions: deriveRendererContextOptions('low', { envelope: DEGRADED_ENVELOPE }) }
+    );
+
+    const capturedCanvas = document.createElement('canvas');
+    const capturedRequests = recordContextRequests(capturedCanvas);
+    const captured = await createGameRenderer(
+      { canvas: capturedCanvas },
+      { preference: 'webgl', contextOptions: deriveRendererContextOptions('ultra', { envelope: CAPTURE_ENVELOPE }) }
+    );
 
     // Visual smoke / CI run headless Chromium on SwiftShader: if either of these
     // requested the caveat check, the harness would get no context at all.
-    expect(seen.every((attrs) => attrs['failIfMajorPerformanceCaveat'] === false)).toBe(true);
+    const seen = [...degradedRequests.calls, ...capturedRequests.calls];
+    expect(seen).toHaveLength(2);
+    expect(
+      seen.every((call) => (call.options as Record<string, unknown>)['failIfMajorPerformanceCaveat'] === false)
+    ).toBe(true);
 
-    spy.mockRestore();
+    degradedRequests.spy.mockRestore();
+    capturedRequests.spy.mockRestore();
     degraded.dispose();
     captured.dispose();
   });
@@ -462,24 +467,16 @@ describe('createGameRenderer', () => {
     // The probe's whole value is that a green probe means a green renderer. If
     // these two attribute objects can drift apart, a probe can pass while the
     // real context request fails — the bug, with extra latency.
-    const seen: Array<Record<string, unknown>> = [];
     const canvas = document.createElement('canvas');
-    const spy = vi
-      .spyOn(canvas, 'getContext')
-      .mockImplementation(((type: string, options?: unknown) => {
-        if (typeof options === 'object' && options !== null) {
-          seen.push(options as Record<string, unknown>);
-        }
-        return createMockWebGLContext(canvas) as unknown as RenderingContext;
-      }) as typeof canvas.getContext);
+    const { calls, spy } = recordContextRequests(canvas);
 
-    const renderer = await createGameRenderer({ canvas }, {
-      preference: 'webgl',
-      contextOptions: deriveRendererContextOptions('high', { envelope: HARDWARE_ENVELOPE }),
-    });
+    const renderer = await createGameRenderer(
+      { canvas },
+      { preference: 'webgl', contextOptions: deriveRendererContextOptions('high', { envelope: HARDWARE_ENVELOPE }) }
+    );
 
     const probed = rendererContextAttributesFor(HARDWARE_ENVELOPE);
-    const requested = seen[0];
+    const requested = calls[0].options as Record<string, unknown>;
     for (const key of [
       'depth',
       'stencil',
@@ -496,16 +493,8 @@ describe('createGameRenderer', () => {
   });
 
   it('does not let the contract clobber the caller preserveDrawingBuffer', async () => {
-    const seen: Array<Record<string, unknown>> = [];
     const canvas = document.createElement('canvas');
-    const spy = vi
-      .spyOn(canvas, 'getContext')
-      .mockImplementation(((type: string, options?: unknown) => {
-        if (typeof options === 'object' && options !== null) {
-          seen.push(options as Record<string, unknown>);
-        }
-        return createMockWebGLContext(canvas) as unknown as RenderingContext;
-      }) as typeof canvas.getContext);
+    const { calls, spy } = recordContextRequests(canvas);
 
     const renderer = await createGameRenderer(
       { canvas, preserveDrawingBuffer: true },
@@ -515,138 +504,31 @@ describe('createGameRenderer', () => {
     // ?screenshot=1 sets this on the Canvas side; the derived attributes are
     // spread after canvasProps, so they must not carry a preserveDrawingBuffer
     // of their own.
-    expect(seen[0]?.['preserveDrawingBuffer']).toBe(true);
+    expect((calls[0].options as Record<string, unknown>)['preserveDrawingBuffer']).toBe(true);
 
     spy.mockRestore();
     renderer.dispose();
   });
-
-  it('keeps PCF shadow maps on for low quality, at the smallest size (#574 E.2)', async () => {
-    const contextOptions = deriveRendererContextOptions('low');
-    const renderer = await createGameRenderer(canvasProps, {
-      preference: 'webgl',
-      contextOptions,
-    });
-    expect(renderer.shadowMap.enabled).toBe(true);
-    expect(renderer.shadowMap.type).toBe(THREE.PCFShadowMap);
-    expect(getRendererShadowMapSize(renderer)).toBe(512);
-    renderer.dispose();
-  });
 });
 
-describe('createGameRenderer legacy material pipeline guard', () => {
+describe('createGameRenderer renderer ladder (#609)', () => {
   /**
-   * Regression guard for PRs #252 and #253.
-   *
-   * The production pipeline uses legacy GLSL materials (RiverShader's
-   * MeshStandardMaterial.onBeforeCompile, CanyonMaterial's ShaderMaterial, and
-   * GLSL post-processing). These materials crash when routed through a
-   * WebGPURenderer / NodeMaterial pipeline ("c is not a constructor" in
-   * setupLightsNode, "Cannot read properties of undefined (reading 'replace')"
-   * during shader compile).
-   *
-   * This test locks the escape-hatch contract (#609): on the GLSL material
-   * backend, createGameRenderer MUST return a THREE.WebGLRenderer for every
-   * renderer preference, and the legacy materials MUST be preparable against
-   * that renderer without throwing a NodeMaterial-incompatibility error.
-   *
-   * The default (`tsl`) is covered by its own block below — legacy GLSL
-   * materials never travel that path.
+   * 1. The node renderer (`WebGPURenderer`) is the only renderer.
+   * 2. Its graphics API comes from `decideRendererApi`: native WebGPU for
+   *    `auto` on a hardware adapter or for `?renderer=webgpu`, WebGL2 for
+   *    `?renderer=webgl` — and native only while `canEnableNativeWebgpu()`.
+   * 3. Where neither starts, `RendererUnavailableError` — there is no classic
+   *    renderer to fall back to.
    */
 
-  function createSceneWithMaterials(materials: THREE.Material[]) {
-    const scene = new THREE.Scene();
-    const geometry = new THREE.BoxGeometry(1, 1, 1);
-    for (const material of materials) {
-      scene.add(new THREE.Mesh(geometry, material));
-    }
-    return scene;
-  }
-
-  function buildProductionMaterials() {
-    const riverMaterial = createRiverMaterial();
-    const canyonMaterial = createCanyonMaterial();
-    const riverNodeMaterial = createRiverNodeMaterial();
-
-    expect(riverMaterial).toBeInstanceOf(THREE.MeshStandardMaterial);
-    expect(canyonMaterial).toBeInstanceOf(THREE.ShaderMaterial);
-    expect(riverNodeMaterial.type).toBe('MeshStandardNodeMaterial');
-
-    // Trigger RiverShader's onBeforeCompile manually; this is where the GLSL
-    // injection happens. It must complete without throwing.
-    const mockShader = {
-      uniforms: {},
-      vertexShader: '#include <begin_vertex>\nvoid main() {}',
-      fragmentShader:
-        '#include <map_fragment>\n#include <color_fragment>\n#include <roughnessmap_fragment>\nvoid main() {}',
-    };
-    // The installed handler takes a RiverShaderProgram and ignores the renderer.
-    const onBeforeCompile = riverMaterial.onBeforeCompile as (shader: RiverShaderProgram) => void;
-    expect(() => onBeforeCompile(mockShader)).not.toThrow();
-
-    return { riverMaterial, canyonMaterial, riverNodeMaterial };
-  }
-
-  describe.each(['auto', 'webgl', 'webgpu'] as const)('preference: %s', (preference) => {
-    it('returns a THREE.WebGLRenderer (not WebGPURenderer)', async () => {
-      const renderer = await createGameRenderer(
-        { canvas: document.createElement('canvas') },
-        { preference, materialBackend: 'glsl' }
-      );
-
-      expect(brandOf(renderer).isWebGLRenderer).toBe(true);
-      expect(brandOf(renderer).isWebGPURenderer).toBeFalsy();
-
-      renderer.dispose();
-    });
-
-    it('compiles legacy GLSL materials without NodeMaterial-incompatibility error', async () => {
-      const renderer = await createGameRenderer(
-        { canvas: document.createElement('canvas') },
-        { preference, materialBackend: 'glsl' }
-      );
-
-      const materials = buildProductionMaterials();
-      const legacyScene = createSceneWithMaterials([
-        materials.riverMaterial,
-        materials.canyonMaterial,
-      ]);
-      const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
-
-      // Legacy GLSL materials are the production path guarded by PRs #252/#253.
-      // This fails loudly if createGameRenderer is reverted to return a
-      // WebGPURenderer while onBeforeCompile / ShaderMaterial are still in use.
-      expect(() => renderer.compile(legacyScene, camera)).not.toThrow();
-
-      renderer.dispose();
-    });
-  });
-});
-
-describe('createGameRenderer material backend routing (#256 path A)', () => {
-  /**
-   * #609 contract:
-   *
-   *   1. Omitting `materialBackend` builds the node renderer (WebGPURenderer).
-   *   2. Its graphics API comes from `decideRendererApi`: native WebGPU for
-   *      `auto` on a hardware adapter or for `?renderer=webgpu`, WebGL2 for
-   *      `?renderer=webgl` — and native only while `canEnableNativeWebgpu()`.
-   *   3. `materialBackend: 'glsl'` is the escape hatch: classic WebGLRenderer,
-   *      counted unless the surface is a tool.
-   */
-
-  beforeEach(() => {
-    resetStoreForTests();
-    localStorage.clear();
-  });
-
-  it('defaults to the node renderer when no backend is given (#609)', async () => {
+  it('builds the node renderer on its WebGL2 backend for ?renderer=webgl', async () => {
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
       { preference: 'webgl' }
     );
 
     expect(brandOf(renderer).isWebGPURenderer).toBe(true);
+    // forceWebGL: WebGL2 on the wire, node materials above it.
     expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(false);
     renderer.dispose();
   });
@@ -679,69 +561,38 @@ describe('createGameRenderer material backend routing (#256 path A)', () => {
     renderer.dispose();
   });
 
-  it('counts a game GLSL boot once per session, and never a tool Canvas', async () => {
-    const tool = await createGameRenderer(
+  it('negotiates native WebGPU for ?renderer=webgpu when navigator.gpu exists (epic #434 C)', async () => {
+    installNavigatorGpu();
+    const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'glsl', surface: 'tool' }
+      { preference: 'webgpu' }
     );
-    expect(readGlslEscapeHatch().total).toBe(0);
-    tool.dispose();
 
-    for (let i = 0; i < 2; i++) {
-      const game = await createGameRenderer(
-        { canvas: document.createElement('canvas') },
-        { preference: 'webgl', materialBackend: 'glsl' }
-      );
-      game.dispose();
-    }
-    const tally = readGlslEscapeHatch();
-    expect(tally.total).toBe(1);
-    // jsdom has no WebGL2RenderingContext: the requested decision is `unsupported`.
-    expect(tally.lastReason).toBe('unsupported');
+    expect(brandOf(renderer).isWebGPURenderer).toBe(true);
+    // forceWebGL: false — the renderer, not the gate, now picks the backend.
+    expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(true);
+    renderer.dispose();
   });
 
-  it('counts a GLSL backend handed in under ?material=tsl as the stored choice', async () => {
-    // The debug panel's GLSL pick, with the URL still asking for TSL, on a
-    // browser that could run the node renderer (jsdom has no WebGL2 class).
-    window.history.replaceState(null, '', '/?material=tsl');
-    vi.stubGlobal('WebGL2RenderingContext', class {});
-    try {
-      const renderer = await createGameRenderer(
-        { canvas: document.createElement('canvas') },
-        { preference: 'webgl', materialBackend: 'glsl' }
-      );
-      renderer.dispose();
-    } finally {
-      vi.unstubAllGlobals();
-      window.history.replaceState(null, '', '/');
-    }
-    expect(readGlslEscapeHatch().lastReason).toBe('stored-glsl');
-  });
-
-  it('leaves the game diagnostics alone when a tool Canvas builds GLSL', async () => {
-    const game = await createGameRenderer({ canvas: document.createElement('canvas') }, { preference: 'webgl' });
-    expect(getRendererDiagnostics().materialBackend).toBe('tsl');
-    const reason = getRendererDiagnostics().rendererApiReason;
-
-    const tool = await createGameRenderer(
+  it('keeps a WebGL2 backend for ?renderer=webgpu where navigator.gpu is missing', async () => {
+    removeNavigatorGpu();
+    const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'glsl', surface: 'tool' }
+      { preference: 'webgpu' }
     );
-    expect(getRendererDiagnostics().materialBackend).toBe('tsl');
-    expect(getRendererDiagnostics().rendererApiReason).toBe(reason);
-    tool.dispose();
-    game.dispose();
+
+    expect(brandOf(renderer).isWebGPURenderer).toBe(true);
+    expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(false);
+    expect(getRendererDiagnostics().rendererApiReason).toBe('query-webgpu-no-gpu');
+    renderer.dispose();
   });
 
   it("turns reversed-Z back off when three's own WebGL2 fallback takes the native rung", async () => {
     installNavigatorGpu();
     const setReversedDepth = vi.fn();
-    const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
-      WebGPURenderer: { prototype: { init(): Promise<void> } };
-    };
     // What r185 does when WebGPU fails inside init(): a WebGLBackend built from
     // the same parameters, which applies reversedDepthBuffer via EXT_clip_control.
-    const initSpy = vi.spyOn(WebGPURenderer.prototype, 'init').mockImplementationOnce(async function (this: object) {
+    const initSpy = vi.spyOn(await nodeRendererInit(), 'init').mockImplementationOnce(async function (this: object) {
       Object.assign(this, {
         reversedDepthBuffer: true,
         backend: { isWebGPUBackend: false, isWebGLBackend: true, state: { setReversedDepth } },
@@ -750,7 +601,7 @@ describe('createGameRenderer material backend routing (#256 path A)', () => {
     try {
       const renderer = await createGameRenderer(
         { canvas: document.createElement('canvas') },
-        { preference: 'webgpu', materialBackend: 'tsl' }
+        { preference: 'webgpu' }
       );
       expect((renderer as GameRenderer & { reversedDepthBuffer?: boolean }).reversedDepthBuffer).toBe(false);
       expect(setReversedDepth).toHaveBeenCalledWith(false);
@@ -760,32 +611,10 @@ describe('createGameRenderer material backend routing (#256 path A)', () => {
     }
   });
 
-  it('keeps the classic renderer for an explicit glsl backend', async () => {
-    const renderer = await createGameRenderer(
-      { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'glsl' }
-    );
-
-    expect(brandOf(renderer).isWebGPURenderer).toBeFalsy();
-    renderer.dispose();
-  });
-
-  it('selects the node renderer with a WebGL2 backend for tsl + webgl', async () => {
-    const renderer = await createGameRenderer(
-      { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'tsl' }
-    );
-
-    expect(brandOf(renderer).isWebGPURenderer).toBe(true);
-    // forceWebGL: WebGL2 on the wire, node materials above it.
-    expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(false);
-    renderer.dispose();
-  });
-
   it('builds one program per material for every InstancedMesh on the node renderer (#576 A.1)', async () => {
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'tsl' }
+      { preference: 'webgl' }
     );
     // sharedInstancePrograms.ts: no instance-matrix uniform block fits, so the
     // matrices are instanced attributes and the source is shared across meshes.
@@ -793,71 +622,14 @@ describe('createGameRenderer material backend routing (#256 path A)', () => {
     renderer.dispose();
   });
 
-  it('negotiates native WebGPU for tsl + webgpu once the gate is open (epic #434 C)', async () => {
-    installNavigatorGpu();
-    const renderer = await createGameRenderer(
-      { canvas: document.createElement('canvas') },
-      { preference: 'webgpu', materialBackend: 'tsl' }
-    );
-
-    expect(brandOf(renderer).isWebGPURenderer).toBe(true);
-    // forceWebGL: false — the renderer, not the gate, now picks the backend.
-    expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(true);
-    renderer.dispose();
-  });
-
-  it('keeps a WebGL2 backend for tsl + webgpu if the native gate closes again', async () => {
-    installNavigatorGpu();
-    const gate = await import('./nativeWebgpuGate');
-    const spy = vi.spyOn(gate, 'canEnableNativeWebgpu').mockReturnValue(false);
-    try {
-      const renderer = await createGameRenderer(
-        { canvas: document.createElement('canvas') },
-        { preference: 'webgpu', materialBackend: 'tsl' }
-      );
-
-      expect(brandOf(renderer).isWebGPURenderer).toBe(true);
-      expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(false);
-      renderer.dispose();
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it('publishes the material backend it actually produced', async () => {
-    const renderer = await createGameRenderer(
-      { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'tsl' }
-    );
-
-    expect(getRendererDiagnostics().materialBackend).toBe('tsl');
-    renderer.dispose();
-  });
-
-  it('applies tone mapping and shadow settings to the node renderer too', async () => {
-    const contextOptions = deriveRendererContextOptions('high');
-    const renderer = await createGameRenderer(
-      { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'tsl', contextOptions }
-    );
-
-    // Not the WebGLRenderer fallback, which would apply the same options.
-    expect(brandOf(renderer).isWebGPURenderer).toBe(true);
-    expect(contextOptions.outputColorSpace).toBeDefined();
-    expect(renderer.outputColorSpace).toBe(contextOptions.outputColorSpace);
-    expect(renderer.toneMapping).toBe(contextOptions.toneMapping);
-    expect(getRendererShadowMapSize(renderer)).toBe(contextOptions.shadowMapSize);
-    renderer.dispose();
-  });
-
   it('pairs the TSL water material with the node renderer', async () => {
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'tsl' }
+      { preference: 'webgl' }
     );
 
+    // createGameRenderer has awaited the node modules, so the host is synchronous.
     const water = createWaterMaterial({
-      backend: 'tsl',
       init: {
         flowSpeed: 1.2,
         waterColor: '#2a6f8a',
@@ -865,66 +637,176 @@ describe('createGameRenderer material backend routing (#256 path A)', () => {
         foamColor: '#ffffff',
         edgeHighlight: '#9fe8ff',
       },
-      glsl: {
-        vertexShader: 'void main() { gl_Position = vec4(position, 1.0); }',
-        fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
-        defines: {},
-      },
     });
 
-    expect(water.backend).toBe('tsl');
     expect(water.material.type).toBe('MeshBasicNodeMaterial');
     expect(brandOf(renderer).isWebGPURenderer).toBe(true);
 
     // NOTE: node materials cannot be *compiled* in jsdom — the test double for
-    // WebGPURenderer is a classic WebGLRenderer, which has no node pipeline (the
-    // very reason this migration exists). Real compilation is covered by the
-    // ?material=tsl visual smoke run on a GPU.
+    // WebGPURenderer is a classic WebGLRenderer, which has no node pipeline.
+    // Real compilation is covered by the visual smoke run on a GPU.
     const scene = new THREE.Scene();
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), water.material));
     expect(scene.children).toHaveLength(1);
 
     renderer.dispose();
   });
+
+  describe('when no node renderer can start', () => {
+    let warnSpy: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      warnSpy.mockRestore();
+    });
+
+    it('throws RendererUnavailableError when the WebGL2 context is refused, building no renderer', async () => {
+      await resetLastNodeParameters();
+      const canvas = document.createElement('canvas');
+      const { calls, spy } = recordContextRequests(canvas, false);
+
+      await expect(
+        createGameRenderer({ canvas }, {
+          preference: 'webgl',
+          contextOptions: deriveRendererContextOptions('high'),
+        })
+      ).rejects.toBeInstanceOf(RendererUnavailableError);
+
+      // One request, the probed attributes; nothing retried with other attributes.
+      expect(calls).toHaveLength(1);
+      expect(calls[0].type).toBe('webgl2');
+      expect(await lastNodeParameters()).toBeNull();
+
+      spy.mockRestore();
+    });
+
+    it('throws RendererUnavailableError when the node renderer fails to init, after handing it the probed context', async () => {
+      const initSpy = vi.spyOn(await nodeRendererInit(), 'init').mockRejectedValueOnce(new Error('init failed'));
+      const canvas = document.createElement('canvas');
+      const { calls, spy } = recordContextRequests(canvas);
+
+      await expect(
+        createGameRenderer({ canvas }, {
+          preference: 'webgl',
+          contextOptions: deriveRendererContextOptions('high'),
+        })
+      ).rejects.toBeInstanceOf(RendererUnavailableError);
+
+      // One context on this canvas, ever, and it is the one the node renderer got.
+      expect(calls).toHaveLength(1);
+      expect((await lastNodeParameters())?.['context']).toBe(spy.mock.results[0].value);
+      expect(warnSpy).toHaveBeenCalledWith('[Renderer] WebGPURenderer initialization failed', expect.any(Error));
+
+      initSpy.mockRestore();
+      spy.mockRestore();
+    });
+
+    it('drops from native WebGPU to the WebGL2 backend, on the probed context, when native init fails', async () => {
+      installNavigatorGpu();
+      const initSpy = vi.spyOn(await nodeRendererInit(), 'init').mockRejectedValueOnce(new Error('no device'));
+      const canvas = document.createElement('canvas');
+      const { calls, spy } = recordContextRequests(canvas);
+
+      const renderer = await createGameRenderer({ canvas }, {
+        preference: 'webgpu',
+        contextOptions: deriveRendererContextOptions('high', { envelope: HARDWARE_ENVELOPE }),
+      });
+
+      expect(brandOf(renderer).isWebGPURenderer).toBe(true);
+      expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(false);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Native WebGPU did not start'));
+      // The WebGL2 rung asks with the probed attributes and hands that context over
+      // (the test double's native attempt also touches the canvas, hence the last call).
+      const params = await lastNodeParameters();
+      expect(calls.at(-1)?.options).toEqual(rendererContextAttributesFor(HARDWARE_ENVELOPE));
+      expect(params?.['forceWebGL']).toBe(true);
+      expect(params?.['context']).toBe(spy.mock.results.at(-1)?.value);
+
+      initSpy.mockRestore();
+      spy.mockRestore();
+      renderer.dispose();
+    });
+
+    it('throws RendererUnavailableError when native WebGPU and its WebGL2 fallback both fail', async () => {
+      installNavigatorGpu();
+      const initSpy = vi.spyOn(await nodeRendererInit(), 'init').mockRejectedValue(new Error('init failed'));
+
+      await expect(
+        createGameRenderer(
+          { canvas: document.createElement('canvas') },
+          { preference: 'webgpu' }
+        )
+      ).rejects.toBeInstanceOf(RendererUnavailableError);
+      expect(initSpy).toHaveBeenCalledTimes(2);
+
+      initSpy.mockRestore();
+    });
+  });
+
+  describe('surface', () => {
+    it('records the API decision and registers the GPU device for a game Canvas', async () => {
+      const device = await import('./gpuChores/device');
+      const register = vi.spyOn(device, 'registerSessionGpuDevice');
+
+      const game = await createGameRenderer(
+        { canvas: document.createElement('canvas') },
+        { preference: 'webgl' }
+      );
+
+      expect(getRendererDiagnostics().rendererApiReason).toBe('query-webgl');
+      expect(register).toHaveBeenCalledTimes(1);
+
+      register.mockRestore();
+      game.dispose();
+    });
+
+    it("leaves the game's diagnostics and shared GPU device alone when a tool Canvas builds", async () => {
+      const device = await import('./gpuChores/device');
+      const game = await createGameRenderer(
+        { canvas: document.createElement('canvas') },
+        { preference: 'webgl' }
+      );
+      const before = { ...getRendererDiagnostics() };
+      const register = vi.spyOn(device, 'registerSessionGpuDevice');
+
+      // `auto` with no navigator.gpu would record a different reason (`auto-no-gpu`).
+      const tool = await createGameRenderer(
+        { canvas: document.createElement('canvas') },
+        { preference: 'auto', surface: 'tool' }
+      );
+
+      expect(brandOf(tool).isWebGPURenderer).toBe(true);
+      expect(getRendererDiagnostics()).toEqual(before);
+      expect(getRendererDiagnostics().rendererApiReason).toBe('query-webgl');
+      expect(register).not.toHaveBeenCalled();
+
+      register.mockRestore();
+      tool.dispose();
+      game.dispose();
+    });
+  });
 });
 
 describe('node renderer honors the boot graphics contract', () => {
   /**
-   * The probe tests `rendererContextAttributesFor(envelope)` — the object
-   * THREE.WebGLRenderer requests. The node WebGL2 backend builds its own (no
-   * power preference, no caveat flag, antialias from its sample count), so the
-   * TSL path must create the probed context itself and hand it over.
+   * The probe tests `rendererContextAttributesFor(envelope)`. The node WebGL2
+   * backend would build its own attribute object (no power preference, no
+   * caveat flag, antialias from its sample count), so the context is created
+   * here from the probed attributes and handed over.
    */
-  function recordContextRequests(canvas: HTMLCanvasElement, grant = true) {
-    const calls: Array<{ type: string; options: unknown }> = [];
-    const spy = vi
-      .spyOn(canvas, 'getContext')
-      .mockImplementation(((type: string, options?: unknown) => {
-        calls.push({ type, options });
-        return grant ? (createMockWebGLContext(canvas) as unknown as RenderingContext) : null;
-      }) as typeof canvas.getContext);
-    return { calls, spy };
-  }
-
-  async function lastNodeParameters() {
-    const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
-      WebGPURenderer: { lastParameters: Record<string, unknown> | null };
-    };
-    return WebGPURenderer.lastParameters;
-  }
 
   it.each([
     ['hardware', HARDWARE_ENVELOPE],
     ['safe', DEGRADED_ENVELOPE],
   ] as const)(
-    'creates the TSL WebGL2 context once, with the probed %s attributes',
+    'creates the WebGL2 context once, with the probed %s attributes',
     async (_label, envelope) => {
       const canvas = document.createElement('canvas');
       const { calls, spy } = recordContextRequests(canvas);
 
       const renderer = await createGameRenderer({ canvas }, {
         preference: 'webgl',
-        materialBackend: 'tsl',
         contextOptions: deriveRendererContextOptions('high', { envelope }),
       });
 
@@ -938,38 +820,14 @@ describe('node renderer honors the boot graphics contract', () => {
       expect(params?.['context']).toBe(spy.mock.results[0].value);
       expect(params?.['forceWebGL']).toBe(true);
       expect(params?.['trackTimestamp']).toBe(true);
+      expect(params?.['reversedDepthBuffer']).toBe(false);
 
       spy.mockRestore();
       renderer.dispose();
     }
   );
 
-  it('asks for the same object the classic WebGLRenderer path asks for', async () => {
-    const contextOptions = deriveRendererContextOptions('medium', { envelope: HARDWARE_ENVELOPE });
-
-    const glslCanvas = document.createElement('canvas');
-    const glsl = recordContextRequests(glslCanvas);
-    const classic = await createGameRenderer(
-      { canvas: glslCanvas },
-      { preference: 'webgl', contextOptions }
-    );
-
-    const tslCanvas = document.createElement('canvas');
-    const tsl = recordContextRequests(tslCanvas);
-    const node = await createGameRenderer(
-      { canvas: tslCanvas },
-      { preference: 'webgl', contextOptions, materialBackend: 'tsl' }
-    );
-
-    expect(tsl.calls[0].options).toEqual(glsl.calls[0].options);
-
-    glsl.spy.mockRestore();
-    tsl.spy.mockRestore();
-    classic.dispose();
-    node.dispose();
-  });
-
-  it('carries capture mode preserveDrawingBuffer into the TSL context', async () => {
+  it('carries capture mode preserveDrawingBuffer into the WebGL2 context', async () => {
     const canvas = document.createElement('canvas');
     const { calls, spy } = recordContextRequests(canvas);
 
@@ -977,7 +835,6 @@ describe('node renderer honors the boot graphics contract', () => {
       { canvas, preserveDrawingBuffer: true },
       {
         preference: 'webgl',
-        materialBackend: 'tsl',
         contextOptions: deriveRendererContextOptions('ultra', { envelope: CAPTURE_ENVELOPE }),
       }
     );
@@ -991,119 +848,11 @@ describe('node renderer honors the boot graphics contract', () => {
     renderer.dispose();
   });
 
-  it('falls back to the classic renderer when the probed context is refused', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const canvas = document.createElement('canvas');
-    const { calls, spy } = recordContextRequests(canvas, false);
-
-    // The classic renderer's own request (same attributes) is the one that
-    // throws — the error bootCrashGuard records — and no node renderer is built.
-    await expect(
-      createGameRenderer({ canvas }, {
-        preference: 'webgl',
-        materialBackend: 'tsl',
-        contextOptions: deriveRendererContextOptions('high'),
-      })
-    ).rejects.toThrow();
-    // [0] ours, [1] the classic renderer's identical request, [2] THREE's own
-    // bare request that only classifies the error message.
-    expect(calls[1].options).toEqual(calls[0].options);
-    expect(calls.slice(2).every((call) => call.options === undefined)).toBe(true);
-
-    spy.mockRestore();
-    warnSpy.mockRestore();
-  });
-
-  it('reuses the probed context when the node renderer fails after creating it', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
-      WebGPURenderer: { prototype: { init(): Promise<void> } };
-    };
-    const initSpy = vi
-      .spyOn(WebGPURenderer.prototype, 'init')
-      .mockRejectedValueOnce(new Error('init failed'));
-    const canvas = document.createElement('canvas');
-    const { calls, spy } = recordContextRequests(canvas);
-
-    const renderer = await createGameRenderer({ canvas }, {
-      preference: 'webgl',
-      materialBackend: 'tsl',
-      contextOptions: deriveRendererContextOptions('high'),
-    });
-
-    expect(brandOf(renderer).isWebGPURenderer).toBeFalsy();
-    // One context on this canvas, ever: the classic fallback was handed it.
-    expect(calls).toHaveLength(1);
-    expect(renderer.getContext()).toBe(spy.mock.results[0].value);
-    // ...and still clears opaque, although THREE read alpha: true off it.
-    expect(renderer.getClearAlpha()).toBe(1);
-
-    initSpy.mockRestore();
-    spy.mockRestore();
-    warnSpy.mockRestore();
-    renderer.dispose();
-  });
-
-  async function failNodeInitOnce() {
-    const { WebGPURenderer } = (await import('three/webgpu')) as unknown as {
-      WebGPURenderer: { prototype: { init(): Promise<void> } };
-    };
-    return vi.spyOn(WebGPURenderer.prototype, 'init').mockRejectedValueOnce(new Error('init failed'));
-  }
-
-  it('pins the session to glsl when the node renderer fails, so every host builds GLSL', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const initSpy = await failNodeInitOnce();
-
-    const renderer = await createGameRenderer(
-      { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'tsl', contextOptions: deriveRendererContextOptions('high') }
-    );
-
-    expect(brandOf(renderer).isWebGPURenderer).toBeFalsy();
-    expect(getSessionMaterialBackend()).toEqual({ backend: 'glsl', reason: 'renderer-fallback' });
-    // The hosts' own resolution: URL / storage still say tsl, the pin wins.
-    expect(resolveMaterialBackend({ search: '?material=tsl', nodeRendererSupported: true }).backend).toBe('glsl');
-    expect(getRendererDiagnostics().materialBackend).toBe('glsl');
-
-    // A remount in the same session does not retry the node renderer.
-    const remount = await createGameRenderer(
-      { canvas: document.createElement('canvas') },
-      { preference: 'webgl', materialBackend: 'tsl' }
-    );
-    expect(brandOf(remount).isWebGPURenderer).toBeFalsy();
-    expect(initSpy).toHaveBeenCalledTimes(1);
-
-    initSpy.mockRestore();
-    warnSpy.mockRestore();
-    renderer.dispose();
-    remount.dispose();
-  });
-
-  it('throws for a remount when a host already resolved tsl before the fallback', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const initSpy = await failNodeInitOnce();
-    // A material host, resolving from the live URL / storage (nothing injected but the stored flag).
-    expect(resolveMaterialBackend({ stored: 'tsl', nodeRendererSupported: true }).backend).toBe('tsl');
-
-    await expect(
-      createGameRenderer(
-        { canvas: document.createElement('canvas') },
-        { preference: 'webgl', materialBackend: 'tsl' }
-      )
-    ).rejects.toBeInstanceOf(MaterialBackendFallbackError);
-    expect(getSessionMaterialBackend()?.backend).toBe('glsl');
-
-    initSpy.mockRestore();
-    warnSpy.mockRestore();
-  });
-
   it('configures native WebGPU explicitly: premultiplied alpha, adapter power preference, reversed-Z', async () => {
     installNavigatorGpu();
     const canvas = document.createElement('canvas');
     const renderer = await createGameRenderer({ canvas }, {
       preference: 'webgpu',
-      materialBackend: 'tsl',
       contextOptions: deriveRendererContextOptions('high', { envelope: HARDWARE_ENVELOPE }),
     });
 

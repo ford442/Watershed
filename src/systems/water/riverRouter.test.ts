@@ -37,6 +37,7 @@ const REACH: RoutingReach = {
   lengths: Float32Array.of(100, 100, 100),
   slopes: Float32Array.of(0.03, 0.03, 0.03),
   widths: Float32Array.of(10, 10, 10),
+  tides: [null, null, null],
 };
 
 describe('RiverRouter.setWeather', () => {

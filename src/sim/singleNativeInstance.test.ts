@@ -64,7 +64,7 @@ describe('one watershed_native per session', () => {
     expect(callers).toEqual([
       // Debug harness, mounted only behind its explicit test flag (VehicleMount).
       'components/WasmWaterForceTest.tsx',
-      // The particle owner: `wasm-main` / failed handshake only (nativeOwner.test.ts).
+      // The HUD's native-init probe: `wasm-main` / failed handshake only (nativeOwner.test.ts).
       'sim/nativeOwner.ts',
       // `loadMainWasm`: `wasm-main`, a failed handshake, or a failed WGSL init.
       'systems/water/WaterForceSystem.tsx',
@@ -86,10 +86,16 @@ describe('one watershed_native per session', () => {
       .filter((f) => /\bloadWatershedNative(?:WithRetry)?\s*\(/.test(f.code))
       .map((f) => f.rel)
       .sort();
-    expect(loaderUsers).toEqual(['sim/workerWasm.ts', 'systems/water/wasmLoader.ts']);
+    expect(loaderUsers).toEqual([
+      'sim/workerWasm.ts',
+      'systems/water/wasmLoader.ts',
+      // No session's instance: the Workshop's Verify river (#611 B) runs the headless harness in a
+      // worker of its own, made on a click and terminated with its answer, like the Node harness.
+      'workshop/verify/verifyRiver.worker.ts',
+    ]);
   });
 
-  it('the sim worker graph holds the particle and chore kernels it now runs', () => {
+  it('the sim worker graph holds the chore kernels it runs', () => {
     const reachable = [...moduleGraph(srcDir, resolve(srcDir, 'sim/simWorker.ts')).files.keys()]
       .map((f) => relative(srcDir, f));
     expect(reachable).toContain('rendering/gpuChores/watershedHost.ts');

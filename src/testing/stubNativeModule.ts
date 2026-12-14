@@ -3,11 +3,9 @@ import { vi } from 'vitest';
 import type { WatershedNativeModule } from '../systems/water/wasmAbi';
 import { packSurfaceFieldStub } from './sweSurfacePack';
 
-const PLANES = 9;
-
 /**
- * A heap-backed stand-in for `watershed_native`'s particle and chore exports:
- * JS emulations of particles.cpp / chores.cpp shapes, plus the SWE stubs a
+ * A heap-backed stand-in for `watershed_native`'s chore exports:
+ * JS emulations of chores.cpp shapes, plus the SWE stubs a
  * grid needs. `order` records the chore calls (`op@srcPtr`).
  */
 export function stubNativeModule() {
@@ -20,7 +18,6 @@ export function stubNativeModule() {
     next += count;
     return ptr;
   };
-  const plane = (base: number, index: number, cap: number) => (base >> 2) + index * cap;
   const order: string[] = [];
   const mod = {
     HEAPF32: heap,
@@ -34,33 +31,6 @@ export function stubNativeModule() {
     scrollShallowWater: vi.fn(() => 1),
     packSurfaceField: vi.fn(packSurfaceFieldStub(heap)),
     reserveShallowWaterScratch: vi.fn(),
-    allocateParticleSoA: vi.fn((cap: number) => alloc(PLANES * cap)),
-    freeParticleSoA: vi.fn(),
-    initWaterfallParticles: vi.fn((base: number, cap: number, active: number, _w: number, height: number) => {
-      for (let i = 0; i < active; i += 1) {
-        heap[plane(base, 0, cap) + i] = i;
-        heap[plane(base, 1, cap) + i] = height;
-        heap[plane(base, 2, cap) + i] = -i;
-        heap[plane(base, 8, cap) + i] = 0.5;
-      }
-      return 99;
-    }),
-    // Falls one unit per second; the seed counts steps.
-    stepWaterfallParticles: vi.fn((base: number, cap: number, active: number, dt: number, _w: number, _h: number, _d: number, seed: number) => {
-      for (let i = 0; i < active; i += 1) heap[plane(base, 1, cap) + i] -= dt;
-      return seed + 1;
-    }),
-    // particles.cpp's splash step, in JS.
-    stepSplashParticles: vi.fn((base: number, cap: number, count: number, dt: number, g: number, damp: number) => {
-      const p = (k: number, i: number) => plane(base, k, cap) + i;
-      for (let i = 0; i < count; i += 1) {
-        for (let a = 0; a < 3; a += 1) heap[p(a, i)] += heap[p(3 + a, i)] * dt;
-        heap[p(4, i)] += g * dt;
-        for (let a = 3; a < 6; a += 1) heap[p(a, i)] *= damp;
-        heap[p(6, i)] += dt;
-        if (heap[p(6, i)] >= heap[p(7, i)]) heap[p(6, i)] = -1;
-      }
-    }),
     reduceF32Grid: vi.fn((src: number, count: number, out: number) => {
       order.push(`reduce@${src}`);
       const v = heap.subarray(src >> 2, (src >> 2) + count);

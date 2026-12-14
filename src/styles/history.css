@@ -1,0 +1,119 @@
+/* ==========================================================================
+   History screen (src/ui/HistoryPanel.tsx, #578). Shares the Journey panel's chrome.
+   ========================================================================== */
+.history-maps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.history-line {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: #e5e7eb;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-strong {
+  font-weight: 800;
+  color: #f5e6c4;
+}
+
+.history-note {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  color: #b6bfcc;
+}
+
+.history-trend-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 9rem;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 0.5rem;
+}
+
+.history-trend-line {
+  stroke: #4fd1c7;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.history-trend-dot {
+  fill: #4fd1c7;
+  stroke: #4fd1c7;
+  stroke-width: 2;
+}
+
+.history-trend-dot.is-assisted {
+  fill: transparent;
+}
+
+.history-trend-dot.is-best {
+  fill: #f5e6c4;
+  stroke: #f5e6c4;
+}
+
+.history-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.history-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  padding: 0.25rem 0.125rem;
+  border-radius: 0.375rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: #b6bfcc;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.history-cell.has-deaths {
+  /* heat 0..1 = this segment's wipeouts over the worst segment's */
+  background: rgba(255, 120, 90, calc(0.25 + 0.65 * var(--heat, 0)));
+  color: #fff;
+}
+
+.history-cell.is-worst {
+  outline: 2px solid #f5e6c4;
+}
+
+.history-cell-count {
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.history-cell-index {
+  font-size: 0.625rem;
+  opacity: 0.8;
+}
+
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-table th,
+.history-table td {
+  padding: 0.375rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.history-table thead th {
+  color: #b6bfcc;
+  font-weight: 600;
+}

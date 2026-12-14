@@ -12,6 +12,13 @@
  *     fallback is passed in by the vehicle / component that owns it, never imported;
  *   - math/ is a leaf: it imports nothing from src/;
  *   - constants/ imports only constants/ and configs/.
+ *   - director/ (Director mode: cinematic cameras, the MP4 export) is presentation
+ *     over a replay: no layer the sim steps (systems/, physics/, sim/, vehicles/,
+ *     terrain/) may import it, so a camera can never feed the run it films.
+ *   - the visual water field (#595 C, `rendering/compute/waterField*`) is render
+ *     state forced by the SWE, never read back: no layer the sim steps may import
+ *     it, so gameplay is byte-identical with the field on or off (the replay
+ *     smoke's `?waterField=0` replay checks the same at run time).
  *
  * Every edge counts — static, dynamic `import()`, `export … from` and
  * `import type` (a type import still couples the layers' contracts). Tests,
@@ -22,8 +29,9 @@
  * experience/: it builds a run out of the sim, the vehicle step, the treadmill and
  * the water, so it may import any layer (and the Zustand store the sim's systems
  * still use) and is exempt from the sim rules below. The reverse is the rule: it
- * is Node-only (fs, the shipped wasm, Rapier -compat), so no module outside it —
- * app code, the sim, a component — may import it; only tests and itself.
+ * was built for Node (fs, the shipped wasm, Rapier -compat), so no module outside
+ * it — app code, the sim, a component — may import it; only tests, itself and the
+ * entries in HEADLESS_IMPORTERS (each with its reason).
  *
  * Headless sim (#556 A, #577 A.1). The gameplay step must run in Node with no React app
  * (the headless campaign), so the modules SimCore steps — everything under
@@ -54,10 +62,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = join(root, 'src');
 
 const RULES = [
-  { from: 'terrain', banned: ['components', 'vehicles', 'experience', 'hooks', 'ui'] },
-  { from: 'systems', banned: ['components', 'vehicles'] },
-  { from: 'physics', banned: ['components', 'vehicles', 'experience'] },
-  { from: 'sim', banned: ['components', 'vehicles', 'experience'] },
+  { from: 'terrain', banned: ['components', 'vehicles', 'experience', 'hooks', 'ui', 'director'] },
+  { from: 'systems', banned: ['components', 'vehicles', 'director'] },
+  { from: 'physics', banned: ['components', 'vehicles', 'experience', 'director'] },
+  { from: 'sim', banned: ['components', 'vehicles', 'experience', 'director'] },
+  { from: 'vehicles', banned: ['director'] },
   { from: 'assets', banned: ['components', 'vehicles', 'experience', 'ui'] },
   { from: 'math', onlyWithin: ['math'] },
   { from: 'constants', onlyWithin: ['constants', 'configs'] },
@@ -191,10 +200,36 @@ for (const file of walk(srcDir)) {
 
 const relOf = (abs) => relative(root, abs).split('\\').join('/');
 
+/** The visual water field's modules (#595 C): render-only, never imported by a layer the sim steps. */
+const WATER_FIELD_MODULE = /^src\/rendering\/compute\/waterField[^/]*\.ts$/;
+const SIM_LAYERS = ['systems', 'physics', 'sim', 'vehicles', 'terrain'];
+for (const file of walk(srcDir)) {
+  const rel = relOf(file);
+  if (isExempt(rel) || !SIM_LAYERS.includes(layerOf(file) ?? '')) continue;
+  for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+    const spec = m[1] ?? m[2];
+    if (!spec.startsWith('.')) continue;
+    if (WATER_FIELD_MODULE.test(relOf(resolveRelative(file, spec)))) {
+      violations.push(`${rel}: '${spec}' (the visual water field is render-only: no sim layer may import it)`);
+    }
+  }
+}
+
+/**
+ * App modules allowed to import the harness, and why. Each runs it off the main thread and
+ * hands it what Node would read from disk (the WASM module); nativeNode.ts stays Node-only.
+ */
+const HEADLESS_IMPORTERS = new Map([
+  [
+    'src/workshop/verify/verifyRiver.worker.ts',
+    "Verify river (#611 B): the novice pilot over the Workshop's draft in a worker, on the WASM the worker loads itself",
+  ],
+]);
+
 // The Node-only campaign harness is imported by tests alone (any layer, every edge kind).
 for (const file of walk(srcDir)) {
   const rel = relOf(file);
-  if (isExempt(rel) || rel.startsWith(HEADLESS_DIR)) continue;
+  if (isExempt(rel) || rel.startsWith(HEADLESS_DIR) || HEADLESS_IMPORTERS.has(rel)) continue;
   for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
     const spec = m[1] ?? m[2];
     if (!spec.startsWith('.')) continue;

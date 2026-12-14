@@ -30,12 +30,19 @@ export const InputButton = {
   DODGE: 8,
   INTERACT: 16,
   PAUSE: 32,
+  /** A swim stroke (#624 A): the rebindable `stroke` action; the raft paddles stroke too. */
+  STROKE: 64,
+  /**
+   * Climb aboard (#624 A): every source sets it with JUMP (the jump key climbs), and the hub
+   * latches it under the raft's toggle setting (holdToggle.ts), so a ghost carries the result.
+   */
+  CLIMB: 128,
 } as const;
 
 export type InputButtonBit = (typeof InputButton)[keyof typeof InputButton];
 
 /** Every defined bit. Anything outside this mask is dropped on encode. */
-export const INPUT_BUTTON_MASK = 0x3f;
+export const INPUT_BUTTON_MASK = 0xff;
 
 /** Widest bitfield a float32 slot carries exactly (2^24 − 1). */
 export const INPUT_BUTTON_SLOT_MAX = 0xffffff;

@@ -8,6 +8,10 @@
  */
 
 import type { LocaleCatalog } from '../i18n';
+import { frJourney } from './fr.journey';
+import { frHistory } from './fr.history';
+import { frPhoto } from './fr.photo';
+import { frRaftHud } from './fr.raftHud';
 
 export const fr = {
   "biome.canyonAutumn": "CANYON EN AUTOMNE",
@@ -298,6 +302,8 @@ export const fr = {
   "pause.yesLabel": "Oui, recommencer",
   "results.copied": "COPIÉ !",
   "results.copyLink": "COPIER LE LIEN",
+  "results.director": "RÉALISATEUR",
+  "results.directorTitle": "Rejouer la descente en caméras de cinéma et l'exporter en MP4",
   "results.copyLinkTitle": "Le lien affronte ce fantôme à la même heure — hébergez le fichier exporté à côté du jeu",
   "results.copySplits": "COPIER LES TEMPS",
   "results.differentRiver": "{label} a descendu une autre rivière",
@@ -338,6 +344,7 @@ export const fr = {
   "settings.action.backward": "Reculer",
   "settings.action.brake": "Freiner / Glisser",
   "settings.action.dodge": "Esquiver",
+  "settings.action.stroke": "Brasse",
   "settings.action.forward": "Avancer",
   "settings.action.jump": "Sauter",
   "settings.action.leftward": "Pas à gauche",
@@ -345,6 +352,7 @@ export const fr = {
   "settings.action.sprint": "Sprinter",
   "settings.audio.master": "Général",
   "settings.audio.music": "Musique",
+  "settings.audio.river": "Rivière",
   "settings.audio.section": "Audio",
   "settings.audio.sfx": "Effets",
   "settings.audio.volume": "Volume : {channel}",
@@ -456,6 +464,12 @@ export const fr = {
   "caption.flashFlood.telegraph": "Crue éclair dans {seconds} s",
   "caption.hardLanding": "Réception brutale",
   "caption.hazardHit": "Touché : trempé et gelé",
+  "caption.hazardHit.flashFlood": "Pris par la crue : trempé et gelé",
+  "caption.hazardHit.iceBridge": "Touché par la glace : trempé et gelé",
+  "caption.hazardHit.logJam": "Heurté par un tronc",
+  "caption.iceCrack": "La glace craque",
+  "caption.logGroan": "L'embâcle gémit",
+  "caption.stormThunder": "Tonnerre",
   "caption.iceBridge.active": "Le pont de glace s’effondre",
   "caption.iceBridge.telegraph": "Le pont de glace craque",
   "caption.impact": "Impact",
@@ -463,6 +477,11 @@ export const fr = {
   "caption.logJam.active": "Des troncs descendent",
   "caption.logJam.telegraph": "L’embâcle de troncs cède",
   "caption.raftTip": "Radeau chaviré",
+  "caption.raftCapsizeCue": "Le radeau bascule",
+  "caption.raftReboard": "De retour sur le radeau",
+  "caption.portageOffer": "Portage devant : Sauter pour porter le radeau ({seconds} s)",
+  "caption.portageStart": "Portage du radeau",
+  "caption.portageEnd": "Radeau remis à l'eau",
   "caption.region": "Sous-titres",
   "platform.region": "Mises à jour du jeu",
   "platform.update.ready": "Une nouvelle version de Watershed est prête.",
@@ -510,10 +529,18 @@ export const fr = {
   "settings.hold.brake": "Freiner",
   "settings.hold.hold": "Maintenir",
   "settings.hold.note": "Basculer : un appui l’active, le suivant le désactive. Ce n’est pas une aide : les descentes restent comparables.",
-  "settings.hold.paddle": "Pagayer",
+  "settings.hold.paddle": "Pagayer et remonter à bord",
   "settings.hold.section": "Maintenir ou basculer",
   "settings.hold.sprint": "Sprint",
   "settings.hold.toggle": "Basculer",
   "settings.page.access": "Accessibilité",
   "settings.page.assist": "Assistance",
+  "menu.journey": "PÉRIPLE",
+  "menu.journey.aria": "Ouvrir le Périple : Pierres de rivière et déblocages",
+  "results.stones": {"one": "+{count} Pierre de rivière", "many": "+{count} Pierres de rivière", "other": "+{count} Pierres de rivière"},
+  "results.stonesBalance": "Solde du Périple : {count}",
+  ...frJourney,
+  ...frHistory,
+  ...frPhoto,
+  ...frRaftHud,
 } as const satisfies LocaleCatalog;

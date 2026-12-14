@@ -22,11 +22,14 @@
  * order (registry.contract.test.ts keeps a shipped map from overlapping two).
  */
 import type { SimContext } from '../../sim/core/SimCore';
+import { fnv1a32 } from '../../math/hash';
+import { createRng } from '../../math/random';
 import { gameEvents } from '../events/GameEvents';
-import { shockRunSurvival, getRunMap } from '../journey/runSession';
+import { getActiveConditions, shockRunSurvival, getRunMap } from '../journey/runSession';
 import { getSegmentFrame, getSegmentFramesVersion, resolveSegmentAnchor } from '../map/segmentFrames';
 import {
   createHazardRuntime,
+  hazardPhaseLength,
   hazardPhaseSecondsLeft,
   hazardReleaseDischarge,
   resetHazardRuntime,
@@ -35,6 +38,8 @@ import {
   type HazardStepInput,
 } from './hazardLifecycle';
 import { isHazardLiveAtHour } from './hazardHours';
+import { DEBRIS_STRIDE, planDebris, poseDebris, type DebrisPlan } from './hazardDebris';
+import { buildDownstreamPath, type DownstreamPath } from './hazardPath';
 import {
   publishHazardRelease,
   publishLiveHazards,
@@ -43,6 +48,7 @@ import {
   type LiveRelease,
 } from './hazardLive';
 import {
+  HAZARD_DEFAULT_ACTIVE_SECONDS,
   HAZARD_DEFAULT_RADIUS,
   HAZARD_DEFAULT_TELEGRAPH_SECONDS,
   HAZARD_MIN_TELEGRAPH_SECONDS,
@@ -50,6 +56,15 @@ import {
 } from './hazardTypes';
 import { parseHazards } from './parseHazards';
 import { initHazardLogListener } from './hazardLog';
+import { headDischargeAtHour, ROUTING_NOMINAL_DISCHARGE, type RoutingForecast } from '../water/riverRouter';
+import { DEFAULT_FORECAST_INPUTS } from '../../constants/forecast';
+import { launchWeatherOf } from '../weather/weatherScript';
+
+/** The day the run's router spins up on (sweHostRouting's `runRoutingForecast`, without the store it reads). */
+function runForecast(): RoutingForecast {
+  const { temperature, snowpackIndex, weatherScript } = getActiveConditions();
+  return { ...DEFAULT_FORECAST_INPUTS, temperature, snowpackIndex, weather: launchWeatherOf(weatherScript) };
+}
 
 interface HazardSlot {
   rt: HazardRuntime;
@@ -57,7 +72,14 @@ interface HazardSlot {
   anchor: [number, number, number] | null;
   /** What the page reads of this hazard while it is up (hazardLive); one object for the run. */
   live: LiveHazard;
+  /** A debris hazard's centreline from its anchor down its reach; null off the treadmill / for the other kinds. */
+  path: DownstreamPath | null;
+  /** The seeded plan of its pieces, drawn when it arms (#610); null before, and after a reset. */
+  plan: DebrisPlan | null;
 }
+
+/** Metres of path past a debris hazard's reach, so a piece at the edge is still on it. */
+const DEBRIS_PATH_MARGIN = 12;
 
 function liveOf(rt: HazardRuntime): LiveHazard {
   const c = rt.config;
@@ -70,6 +92,7 @@ function liveOf(rt: HazardRuntime): LiveHazard {
     anchor: null,
     radius: c.radius ?? HAZARD_DEFAULT_RADIUS,
     stage: c.release ? c.release.stage : null,
+    ...(c.debris ? { debris: { count: c.debris.count, data: new Float32Array(c.debris.count * DEBRIS_STRIDE) } } : {}),
   };
 }
 
@@ -90,7 +113,9 @@ export function createHazardStepper(): HazardStepper {
   let source: unknown = undefined;
   let slots: HazardSlot[] = [];
   let framesVersion = -1;
-  const input: HazardStepInput = { live: false, distance: null, stage: null, reachable: true };
+  const input: HazardStepInput = { live: false, distance: null, stage: null, flow: null, reachable: true };
+  /** The day the router routes (melt, launch weather): read once a run, for a `load` trigger's melt term. */
+  let forecast: RoutingForecast | null = null;
   const releaseScratch: LiveRelease = { segmentIndex: 0, discharge: 0 };
 
   function syncSlots(): HazardSlot[] {
@@ -99,7 +124,7 @@ export function createHazardStepper(): HazardStepper {
       source = raw;
       slots = parseHazards(raw).map((config) => {
         const rt = createHazardRuntime(config);
-        return { rt, anchor: null, live: liveOf(rt) };
+        return { rt, anchor: null, live: liveOf(rt), path: null, plan: null };
       });
       framesVersion = -1;
       resetHazardLive();
@@ -115,6 +140,9 @@ export function createHazardStepper(): HazardStepper {
       const c = slot.rt.config;
       const frame = getSegmentFrame(c.segmentIndex);
       slot.anchor = frame ? resolveSegmentAnchor(frame, { t: c.centerT ?? 0.5, lateral: c.lateralOffset ?? 0 }) : null;
+      slot.path = c.debris
+        ? buildDownstreamPath(getSegmentFrame, c.segmentIndex, c.centerT ?? 0.5, (c.radius ?? HAZARD_DEFAULT_RADIUS) + DEBRIS_PATH_MARGIN)
+        : null;
     }
   }
 
@@ -125,6 +153,7 @@ export function createHazardStepper(): HazardStepper {
       const { rt, live } = slot;
       if (!isUp(rt)) continue;
       live.secondsLeft = hazardPhaseSecondsLeft(rt);
+      live.phaseSeconds = hazardPhaseLength(rt);
       if (live.anchor !== slot.anchor) {
         live.anchor = slot.anchor;
         changed = true;
@@ -156,15 +185,44 @@ export function createHazardStepper(): HazardStepper {
         input.distance = anchor && v.posOk ? Math.hypot(v.x - anchor[0], v.z - anchor[2]) : null;
         input.stage =
           anchor && rt.phase === 'armed' && c.trigger.type === 'stage' ? ctx.water.stageAt(anchor[0], anchor[2]) : null;
+        // A span under load fails sooner on a melt hour: the head hydrograph at this sim instant.
+        if (rt.phase === 'armed' && c.trigger.type === 'load') {
+          forecast ??= runForecast();
+          input.flow = headDischargeAtHour(ctx.water.launchHour + ctx.time / 3600, forecast) / ROUTING_NOMINAL_DISCHARGE;
+        } else {
+          input.flow = null;
+        }
         // A release reaches the player once its water has: the stage under them
         // is up. No field there (Low quality, off the window): the radius decides.
         input.reachable = true;
-        if (rt.phase === 'active' && c.release && v.posOk && input.distance !== null && input.distance <= (c.radius ?? HAZARD_DEFAULT_RADIUS)) {
+        if (c.debris && slot.plan && slot.path) {
+          // Debris reaches the player only by overlapping them (#610): the jam holds and the
+          // span hangs until the hazard turns active, then the pieces go by the sim clock.
+          const active = rt.phase === 'active';
+          const reached = poseDebris(
+            slot.plan,
+            c.debris,
+            slot.path,
+            active ? rt.phaseTime + dt : -1,
+            c.radius ?? HAZARD_DEFAULT_RADIUS,
+            v.posOk ? v.x : 1e9,
+            v.posOk ? v.z : 1e9,
+            slot.live.debris!.data,
+          );
+          input.reachable = reached;
+        } else if (rt.phase === 'active' && c.release && v.posOk && input.distance !== null && input.distance <= (c.radius ?? HAZARD_DEFAULT_RADIUS)) {
           const here = ctx.water.stageAt(v.x, v.z);
           input.reachable = here === null || here >= c.release.stage * HAZARD_RELEASE_REACH_FRACTION;
         }
 
         const event = stepHazard(rt, input, dt);
+        if (event === 'armed' && c.debris && slot.path) {
+          // The pieces are drawn once, from one draw of the run's stream and the hazard's id, so
+          // the jam the player sees while it telegraphs is the one that lets go.
+          const stream = createRng((fnv1a32(c.id) ^ Math.floor(ctx.rng() * 0x1_0000_0000)) >>> 0);
+          slot.plan = planDebris(c.kind, c.debris, c.activeSeconds ?? HAZARD_DEFAULT_ACTIVE_SECONDS, stream);
+          poseDebris(slot.plan, c.debris, slot.path, -1, c.radius ?? HAZARD_DEFAULT_RADIUS, 1e9, 1e9, slot.live.debris!.data);
+        }
         if (event === null) continue;
         if (event !== 'hit') {
           changed = true;
@@ -200,7 +258,11 @@ export function createHazardStepper(): HazardStepper {
         resetHazardRuntime(slot.rt);
         slot.live.phase = 'armed';
         slot.live.secondsLeft = null;
+        slot.live.phaseSeconds = null;
+        slot.plan = null;
+        slot.live.debris?.data.fill(0);
       }
+      forecast = null;
       resetHazardLive();
     },
   };

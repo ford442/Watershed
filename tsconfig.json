@@ -1,4 +1,5 @@
 {
+  "//": "The Node campaign harness (src/sim/headless/) and the one app module that runs it, the Workshop's Verify river worker (#611 B, reached only through `new URL(…)`), are typechecked with the tests by tsconfig.test.json (pnpm typecheck:test), not in this program or its strict-buffers / exact-optional ratchets.",
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
@@ -28,6 +29,7 @@
     "src/**/__tests__/**",
     "src/testing/**",
     "src/sim/headless/**",
+    "src/workshop/verify/verifyRiver.worker.ts",
     "src/setupTests.ts"
   ]
 }

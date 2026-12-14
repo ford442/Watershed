@@ -42,14 +42,23 @@ export function getInputScriptUrl(search: string = currentSearch()): string | nu
 }
 
 /**
+ * `?director=saved`: the ghost the results screen stored for Director mode
+ * (`'watershed.director.ghost'` in the device store) rather than a file at a URL.
+ */
+export const DIRECTOR_SAVED_GHOST = 'saved';
+
+/**
  * `?replay=<ghost-url>` → the ghost file's URL, else null. Same-origin only
  * (like `?ghost=`): a replay plays a run's recorded inputs, so it must come
- * from where the game is served.
+ * from where the game is served. A Director page (`?director=<ghost-url>|saved`,
+ * src/director/) is a replay too: its source is returned here, so the
+ * autostart, the input track and the scripted clock are the replay's own.
+ * `saved` (`DIRECTOR_SAVED_GHOST`) passes through as itself.
  */
 export function getReplayGhostUrl(search: string = currentSearch()): string | null {
-  const value = new URLSearchParams(search).get('replay');
-  if (!value) return null;
-  if (typeof window === 'undefined') return value;
+  const params = new URLSearchParams(search);
+  const value = params.get('replay') ?? params.get('director');
+  if (!value || value === DIRECTOR_SAVED_GHOST || typeof window === 'undefined') return value || null;
   try {
     const url = new URL(value, window.location.href);
     return url.origin === window.location.origin ? url.href : null;

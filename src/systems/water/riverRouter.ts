@@ -10,8 +10,12 @@
  * discharge at the player's segment sets the window's upstream edge
  * (`SweStepInput.edgeEta` → stepShallowWaterInflow / swe.wgsl).
  *
+ * On a segment flagged `tidal` the window's downstream edge also follows the
+ * map's tide (#624 B): `downstreamStage(k)`, routing.cpp's stage at the run's
+ * hour, held by stepShallowWaterTidal.
+ *
  * This module is plumbing only: heap arrays, the hydrograph sample, and the
- * clock. The routing step and the stage rating live in C++ — never in TS.
+ * clock. The routing step, the stage rating and the tide live in C++ — never in TS.
  *
  * Time: the router runs in real seconds from launch. It is spun up over the
  * hours before launch so the river the player meets already carries what left
@@ -20,7 +24,7 @@
 import { computeFlowRate } from '../map/flowForecast';
 import { weatherFlowRateDelta, type RunWeather } from '../map/weatherInflow';
 import type { RoutingReach } from '../map/routingReach';
-import { DEFAULT_FORECAST_INPUTS } from '../../constants/forecast';
+import { DEFAULT_FORECAST_INPUTS, TIDE } from '../../constants/forecast';
 import type { SweInflow } from './sweScroll';
 import { ROUTING_SUBREACHES, allocateGrids, heapF32, type CubicMetresPerSecond, type F32, type Metres, type MetresPerSecondSquared, type Ptr, type RoutedEdge, type Seconds, type WatershedNativeModule } from './wasmAbi';
 
@@ -114,6 +118,13 @@ export interface RiverRouter {
   dischargeInto(k: number): CubicMetresPerSecond;
   /** Upstream-edge state for a window in chain segment `k`, relative to ROUTING_NOMINAL_DISCHARGE. */
   edgeState(k: number, H: Metres, g: MetresPerSecondSquared): RoutedEdge;
+  /**
+   * Tide stage (m about the still water) at chain segment `k`'s mouth at the
+   * run's hour (#624 B), or undefined where the downstream edge stays
+   * transmissive: `k` not tidal, or no tide at all (an authored amplitude, or
+   * the `tide.amplitude` scale, of 0). The stage itself is routing.cpp's.
+   */
+  downstreamStage(k: number): Metres | undefined;
   /** Kinematic travel time (s) from the head to segment `k`'s outflow at the nominal discharge. */
   lag(k: number): Seconds;
   /** The weather the next `advance` routes (the director's, once per step). */
@@ -206,6 +217,9 @@ export function createRiverRouter(
     releaseQ = 0;
   };
   const routeLateral = typeof wasm.routeReachLateral === 'function' ? wasm.routeReachLateral.bind(wasm) : null;
+  // The tide scale is read once per chain: a run's tide is fixed from launch (report/tunables.ts writes it before).
+  const tideScale = Number.isFinite(TIDE.amplitude) ? Math.max(0, TIDE.amplitude) : 0;
+  const tideStage = typeof wasm.routingDownstreamStage === 'function' ? wasm.routingDownstreamStage.bind(wasm) : null;
 
   return {
     reach,
@@ -257,6 +271,13 @@ export function createRiverRouter(
       if (disposed) return { eta: 0, speed: 0 };
       return wasm.routedEdgeState(this.dischargeInto(k), ROUTING_NOMINAL_DISCHARGE, H, g);
     },
+    downstreamStage(k) {
+      if (disposed || !tideStage) return undefined;
+      const tide = reach.tides[clampK(k)];
+      const amplitude = tide ? tide.amplitude * tideScale : 0;
+      if (!tide || !(amplitude > 0)) return undefined;
+      return tideStage(launchHour + elapsed / 3600, amplitude, tide.periodHours, tide.phaseHour);
+    },
     lag(k) {
       return disposed ? 0 : lagView[clampK(k)];
     },
@@ -292,20 +313,31 @@ export function createRiverRouter(
   };
 }
 
+/** The routed edges of the SWE window in one chain segment (see routedEdgeInflow). */
+export interface RoutedEdges {
+  edgeEta: number;
+  inflow: SweInflow;
+  /** The tide stage at the downstream edge (#624 B); absent where that edge is transmissive. */
+  downEta?: number;
+}
+
 /**
  * Routed state at chain segment `k` as the SWE window uses it: the upstream
- * edge stage, and the (η, u, w) an entering cell takes. Null without a router
- * or off the chain. Shared by the main-thread frame (wasm-main / wgsl) and the
- * sim worker (wasm-worker), so both derive the edge with the same code.
+ * edge stage, the (η, u, w) an entering cell takes, and on a tidal segment the
+ * downstream (tide) stage. Null without a router or off the chain. Shared by
+ * the main-thread frame (wasm-main / wgsl) and the sim worker (wasm-worker),
+ * so both derive the edges with the same code.
  */
 export function routedEdgeInflow(
   router: RiverRouter | null,
   k: number | null,
   H: number,
   g: number,
-): { edgeEta: number; inflow: SweInflow } | null {
+): RoutedEdges | null {
   if (!router || k === null) return null;
   const edge = router.edgeState(k, H, g);
   // Downstream is −Z: the routed wave arrives moving toward −Z.
-  return { edgeEta: edge.eta, inflow: { eta: edge.eta, u: 0, w: -edge.speed } };
+  const inflow = { eta: edge.eta, u: 0, w: -edge.speed };
+  const downEta = router.downstreamStage(k);
+  return downEta === undefined ? { edgeEta: edge.eta, inflow } : { edgeEta: edge.eta, inflow, downEta };
 }

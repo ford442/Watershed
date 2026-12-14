@@ -153,10 +153,53 @@ function routingDigest(): number {
   return f.h;
 }
 
+/** native_digest.h `tideDigest` (ABI 19): the mouth stage over two days, then the tidal stepper. */
+function tideDigest(): number {
+  const f = new Fnv();
+  for (let k = -48; k <= 48; k += 1) f.float(wasm.routingDownstreamStage(0.5 * k, 0.75, 12.5, 3));
+  const W = 40;
+  const Z = 24;
+  const N = W * Z;
+  const dx = 0.5;
+  const g = 9.80665;
+  const H = 1;
+  const [h, u, w, b] = [block(N), block(N), block(N), block(N)];
+  let s = 0x9e3779b9;
+  const next = () => {
+    s = (s ^ (s << 13)) >>> 0;
+    s = (s ^ (s >>> 17)) >>> 0;
+    s = (s ^ (s << 5)) >>> 0;
+    return s;
+  };
+  const hv = h.view();
+  const uv = u.view();
+  const wv = w.view();
+  const bv = b.view();
+  for (let i = 0; i < N; i += 1) {
+    const r = next();
+    bv[i] = (r & 0xff) * 2 ** -9;
+    hv[i] = (((r >>> 8) & 0xfff) - 2048) * 2 ** -14;
+    uv[i] = (((r >>> 20) & 0x3ff) - 512) * 2 ** -9;
+    wv[i] = ((next() & 0x3ff) - 512) * 2 ** -9;
+  }
+  wasm.reserveShallowWaterScratch(W, Z);
+  for (let k = 0; k < 30; k += 1) {
+    const tide = wasm.routingDownstreamStage(0.5 * k, 0.75, 12.5, 3);
+    if (k % 3 === 2) wasm.stepShallowWaterInflow(h.ptr, u.ptr, w.ptr, b.ptr, W, Z, 0.02, g, dx, H, 0.15);
+    else wasm.stepShallowWaterTidal(h.ptr, u.ptr, w.ptr, b.ptr, W, Z, 0.02, g, dx, H, 0.15, tide);
+  }
+  const consumed = wasm.stepShallowWaterTidal(h.ptr, u.ptr, w.ptr, b.ptr, W, Z, 0.375, g, dx, H, 0.15, -0.5);
+  f.float(consumed);
+  for (const p of [h, u, w]) f.floats(p.view());
+  for (const p of [h, u, w, b]) p.free();
+  return f.h;
+}
+
 describe('shipped wasm == host build, bit for bit (native_digest.h)', () => {
   it.each([
     ['SWE step / inflow step / events / scroll', 'kSweDigest', sweDigest],
     ['routing: steady, routed + lateral steps, travel time, edge state', 'kRoutingDigest', routingDigest],
+    ['tide: mouth stage over two days, tidal + inflow steps (ABI 19)', 'kTideDigest', tideDigest],
   ] as const)('%s', (_label, name, digest) => {
     expect(hex(digest())).toBe(hex(expected(name)));
   });

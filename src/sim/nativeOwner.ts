@@ -1,48 +1,21 @@
 /**
- * nativeOwner — where this session's one `watershed_native` lives, for the
- * systems that only borrow it (splash / waterfall particles).
+ * nativeOwner — the HUD's view of this session's one `watershed_native`
+ * (`probeNativeStatus`), and how a load failure is classified (`failedStatus`).
  *
- * - `wasm-worker`: the sim worker's module. Callers post to it; nothing on
- *   this thread instantiates the binary.
+ * - `wasm-worker`: the sim worker's module; nothing on this thread
+ *   instantiates the binary.
  * - `wasm-main` (`?simWorker=0`, no Worker, or a worker whose handshake
  *   failed): the main-thread module (`getWasm`, shared with WaterForceSystem).
- * - `wgsl`: none. A native-WebGPU session steps the WGSL twin and integrates
- *   particles in JS; it does not load WASM to move sprites.
+ * - `wgsl`: none. A native-WebGPU session steps the WGSL twin.
  *
  * Besides WaterForceSystem's own `wasm-main` path, this is the only place
  * that may call `getWasm()` (singleNativeInstance.test.ts).
  */
-import { isWasmHeapExhaustedError, type WatershedNativeModule } from '../systems/water/wasmAbi';
+import { isWasmHeapExhaustedError } from '../systems/water/wasmAbi';
 import { getWasm, isWasmInitTimeoutError, isWasmProvenanceMismatchError } from '../systems/water/wasmLoader';
 import { resolveSweSimBackendDecision } from '../systems/water/sweBackend';
 import { trapFunctionOf } from '../systems/water/wasmTrapMarker';
-import { getSimWorkerProxy, type SimWorkerProxy } from './createSimWorkerProxy';
-
-export type NativeOwner =
-  | { kind: 'worker'; proxy: SimWorkerProxy }
-  | { kind: 'main'; wasm: WatershedNativeModule }
-  | { kind: 'none' };
-
-const NONE: NativeOwner = { kind: 'none' };
-
-export async function resolveNativeOwner(): Promise<NativeOwner> {
-  if (resolveSweSimBackendDecision().backend === 'wgsl') return NONE;
-  if (resolveSweSimBackendDecision().backend === 'wasm-worker') {
-    try {
-      const proxy = await getSimWorkerProxy();
-      // A worker that died mid-session is not replaced by a second module.
-      return proxy.failed ? NONE : { kind: 'worker', proxy };
-    } catch {
-      // Handshake failed: the session demotes to the main-thread module
-      // (WaterForceSystem does the same, and getWasm is shared).
-    }
-  }
-  try {
-    return { kind: 'main', wasm: await getWasm() };
-  } catch {
-    return NONE;
-  }
-}
+import { getSimWorkerProxy } from './createSimWorkerProxy';
 
 export type NativeStatus =
   | { status: 'loading' }

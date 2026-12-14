@@ -84,7 +84,6 @@ interface Mounted {
   erosionVersion: number;
   slipperiness: number;
   body: RAPIER.RigidBody | null;
-  poolFloor: RAPIER.RigidBody | null;
 }
 
 export class SegmentWorld {
@@ -112,7 +111,7 @@ export class SegmentWorld {
   mount(segment: SegmentData, slipperiness: number): void {
     this.unmount(segment.id);
     const built = buildSegmentMeshBuffers(segmentBuildContext(segment));
-    const entry: Mounted = { segment, built, erosionVersion: 0, slipperiness, body: null, poolFloor: null };
+    const entry: Mounted = { segment, built, erosionVersion: 0, slipperiness, body: null };
     this.mounted.set(segment.id, entry);
     if (built.bed) registerSegmentErosion(segment.id, built.bed, null);
     this.publish(entry, built);
@@ -157,9 +156,7 @@ export class SegmentWorld {
 
   private removeBodies(entry: Mounted): void {
     if (entry.body) this.world.removeRigidBody(entry.body);
-    if (entry.poolFloor) this.world.removeRigidBody(entry.poolFloor);
     entry.body = null;
-    entry.poolFloor = null;
   }
 
   /** Bed + collider for `meshes` (the segment's live hull). */
@@ -194,38 +191,10 @@ export class SegmentWorld {
       }
       entry.body = body;
     }
-
-    // The pool / splash safety box (absolute y = -8), as TrackSegmentCollisionMeshes mounts it.
-    if (segment.type === 'splash' || segment.type === 'pond') {
-      const canyon = meshes.canyon?.attributes['position'].array;
-      if (canyon) {
-        const center = boundsCenter(canyon);
-        const { rapier, world } = this;
-        const body = world.createRigidBody(rapier.RigidBodyDesc.fixed());
-        const desc = rapier.ColliderDesc.cuboid(60, 0.5, 60).setTranslation(center.x, -8, center.z);
-        const collider = world.createCollider(desc, body);
-        collider.setFriction(0.9);
-        collider.setRestitution(0.1);
-        entry.poolFloor = body;
-      }
-    }
+    // Ponds and splash pools have no extra floor: the trimesh carries the pool bed, as on the
+    // page and in the raft's Rapier worker (#617 A removed the absolute-y = -8 safety box).
   }
 }
-
-function boundsCenter(positions: Float32Array): { x: number; z: number } {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  for (let i = 0; i + 2 < positions.length; i += 3) {
-    minX = Math.min(minX, positions[i]);
-    maxX = Math.max(maxX, positions[i]);
-    minZ = Math.min(minZ, positions[i + 2]);
-    maxZ = Math.max(maxZ, positions[i + 2]);
-  }
-  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
-}
-
 
 /**
  * The page's static obstacle colliders, as plain calls (#556 C).

@@ -1,5 +1,6 @@
 /**
- * routing.h — 1D channel routing along the campaign chain (ABI 10, additive; lateral inflow ABI 14).
+ * routing.h — 1D channel routing along the campaign chain (ABI 10, additive; lateral inflow ABI 14;
+ * the tide at the mouth ABI 19).
  *
  * The SWE window is ~24 m of river. Upstream of it sits the rest of the basin
  * (glacial → lumber → meander → hydro → delta), which this module reduces to
@@ -123,5 +124,27 @@ struct RoutedEdge {
  * at rest. eta is clamped to [−0.9 H, 2 H].
  */
 [[nodiscard]] RoutedEdge routedEdgeState(float Q, float Qref, float H, float g);
+
+/**
+ * The tide at the chain's mouth (ABI 19): the stage (m, the swe.h `h` datum)
+ * the sea holds the river's downstream end at, `hourOfDay` hours after
+ * midnight, for a tide of `amplitude` metres either side of mean level, one
+ * cycle every `periodHours`, high water at `phaseHour`:
+ *
+ *     eta = amplitude · cos(2π (hourOfDay − phaseHour) / periodHours)
+ *
+ * The SWE window holds its downstream edge at this stage on a tidal segment
+ * (stepShallowWaterTidal, swe.h): a high tide backs the river up and slows it,
+ * a low tide drains it. The chain itself is kinematic — information only runs
+ * downstream — so the tide is a boundary of the window, never a term of
+ * routeReach: it changes no discharge, only where the water stands.
+ *
+ * The cosine is a fixed polynomial (no libm transcendental), so the host and
+ * the wasm agree bit for bit. Amplitude ≤ 0, a period under
+ * ROUTING_TIDE_MIN_PERIOD_HOURS, or any non-finite argument is exactly 0: a
+ * map without a tide never moves. Amplitude is clamped to
+ * ROUTING_TIDE_MAX_AMPLITUDE (abi.def). |eta| ≤ amplitude.
+ */
+[[nodiscard]] float routingDownstreamStage(float hourOfDay, float amplitude, float periodHours, float phaseHour);
 
 #endif  // WATERSHED_ROUTING_H

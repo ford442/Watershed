@@ -67,6 +67,19 @@ export async function runHydroScenarios(kit: ParityKit): Promise<void> {
     pair.dispose();
   });
 
+  // Tide (ABI 19): stepShallowWaterTidal vs swe.wgsl with tideActive. The
+  // downstream edge is one stage too; a high tide must back up the estuary row
+  // on both backends alike, and a low one drain it.
+  for (const downEta of [0.35, -0.35]) {
+    const name = `tide: ${downEta > 0 ? 'high' : 'low'} water at the downstream edge under a routed inflow`;
+    await scenario(name, async () => {
+      const pair = await makePair(32, 24, 0.75, (_x, z) => ({ b: 0.01 * z, h: 0 }));
+      await stepBoth(pair, 90, { ...base, dt: 1 / 60, edgeEta: 0.2, downEta });
+      record(name, pair);
+      pair.dispose();
+    });
+  }
+
   // #397 gate through the boundary: hydro 06:00 vs 14:00 with no hydroEvents,
   // only the routed edge, on both backends, and the two must agree.
   const edgeSteppers: Record<'wasm' | 'wgsl', HydroEdgeStepper> = {

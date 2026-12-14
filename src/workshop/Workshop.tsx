@@ -18,7 +18,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { Grid } from '@react-three/drei';
 import { WorkshopOrbitControls } from './viewportPrimitives';
 import { SegmentInspector } from './SegmentInspector';
 import { BiomeSelector } from './BiomeSelector';
@@ -42,6 +41,10 @@ import { saveRiverFile } from './saveRiverFile';
 import { selectSegments, useWorkshop, useWorkshopHistory, workshopStore } from './workshopStore';
 import { useHistoryInput } from './useHistoryInput';
 import { createBlankRiver, levelFromCampaignMap, listStartFromMaps } from './workshopTemplates';
+import { RiverTimeline } from './timeline/RiverTimeline';
+import { setSegmentValue } from './schemaForm/segmentPatch';
+import { useVerifyRiver } from './verify/useVerifyRiver';
+import { VerifyStatus } from './verify/VerifyStatus';
 
 /**
  * The editor Canvas honours the same renderer contract as the game Canvas
@@ -196,6 +199,14 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
     workshopStore.getState().updateSegment(updated.index, updates, { coalesce: `seg:${updated.index}:${keys.join(',')}` });
   }, []);
 
+  const handleFieldChange = useCallback((position: number, path: readonly string[], value: unknown) => {
+    workshopStore
+      .getState()
+      .editLevel((l) => setSegmentValue(l, position, path, value), { coalesce: `field:${position}:${path.join('.')}` });
+  }, []);
+
+  const { state: verifyState, verify } = useVerifyRiver();
+
   const handleNavigateToField = useCallback((field: string) => {
     const match = field.match(/segments\[(\d+)\]/);
     if (match) workshopStore.getState().selectSegment(parseInt(match[1], 10));
@@ -231,6 +242,14 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
     setNotice(null);
     onTestRun(river);
   }, [onTestRun, validDraft]);
+
+  const handleVerify = useCallback(() => {
+    const draft = workshopStore.getState().level;
+    const river = validDraft();
+    if (!river || !draft) return;
+    setNotice(null);
+    verify(river.level, draft);
+  }, [validDraft, verify]);
 
   const handleSave = useCallback(() => {
     const river = validDraft();
@@ -326,6 +345,15 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
         >
           ▶ Test run
         </button>
+        <button
+          type="button"
+          style={{ ...toolbarButtonStyle, ...(hasErrors || verifyState.status === 'running' ? disabledStyle : {}) }}
+          disabled={hasErrors || verifyState.status === 'running'}
+          onClick={handleVerify}
+          title="Run the river headless with the novice pilot and mark where it falls and finishes"
+        >
+          {verifyState.status === 'running' ? 'Verifying…' : '✓ Verify river'}
+        </button>
         <button type="button" style={{ ...toolbarButtonStyle, ...(hasErrors ? disabledStyle : {}) }} disabled={hasErrors} onClick={handleShare}>
           Share
         </button>
@@ -352,9 +380,10 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
           onBlur={() => store.endGesture()}
         >
           <SegmentInspector
+            level={level}
             segment={currentSegment}
-            totalSegments={segments.length}
             onChange={handleSegmentChange}
+            onFieldChange={handleFieldChange}
             onSelectSegment={(i) => store.selectSegment(i)}
             errors={validationResult.errors}
           />
@@ -387,29 +416,15 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
                 createGameRenderer(props, {
                   preference: 'webgl',
                   contextOptions: EDITOR_CONTEXT_OPTIONS,
-                  // drei's <Grid> is a ShaderMaterial, which the node renderer
-                  // cannot draw: the Workshop stays on WebGLRenderer until it
-                  // has a node grid (the GLSL deletion's last non-game Canvas).
-                  materialBackend: 'glsl',
                   surface: 'tool',
                 })
               }
             >
               <ambientLight intensity={0.5} />
               <directionalLight position={[10, 20, 10]} intensity={1} />
-              <Grid
-                position={[0, -5, 0]}
-                args={[200, 200]}
-                cellSize={10}
-                cellThickness={0.5}
-                cellColor="#333"
-                sectionSize={50}
-                sectionThickness={1}
-                sectionColor="#444"
-                fadeDistance={400}
-                fadeStrength={1}
-                infiniteGrid
-              />
+              {/* Plain line grids: the node renderer draws LineBasicMaterial, not drei's shader grid. */}
+              <gridHelper args={[2000, 200, '#333', '#333']} position={[0, -5, 0]} />
+              <gridHelper args={[2000, 40, '#444', '#444']} position={[0, -5, 0]} />
               <PathVisualizer
                 waypoints={waypoints}
                 segments={segments}
@@ -424,6 +439,13 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
               <CameraMemory />
             </Canvas>
           </div>
+
+          <VerifyStatus state={verifyState} level={level} />
+          <RiverTimeline
+            level={level}
+            selectedIndex={selectedSegmentIndex}
+            verify={verifyState.status === 'done' ? { result: verifyState.result, stale: verifyState.level !== level } : null}
+          />
 
           {showErrors && (
             <div className="workshop-errors">

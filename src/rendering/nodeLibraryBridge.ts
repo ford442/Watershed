@@ -18,7 +18,7 @@
  * minifier renames the class, so production builds logged `NodeMaterial:
  * Material "…" is not compatible.` and swapped in a blank `NodeMaterial`.
  *
- * SINCE r178 BOTH ARE FIXED UPSTREAM. `three.module.js` and `three.webgpu.js`
+ * BOTH ARE FIXED UPSTREAM (three 0.185). `three.module.js` and `three.webgpu.js`
  * import one shared `three.core.js`, so the light classes are identical, and
  * `StandardNodeLibrary` registers materials by their type strings. The bridge
  * therefore bridges nothing on a healthy r185 renderer — `nodeLibraryBridge

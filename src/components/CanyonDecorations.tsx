@@ -5,7 +5,6 @@ import type { BiomeDecorationTransform, CanyonDecorationsProps } from './Environ
 import { PooledInstances } from '../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../rendering/instancing/instancePoolTypes';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../rendering/materialBackend';
 import { registerWorkerCollider, unregisterWorkerCollider } from '../physics/workerColliderRegistry';
 import { hullSpecFromGeometry } from '../physics/colliderSpecsFromThree';
 import { createRng } from '../math/random';
@@ -88,9 +87,8 @@ function buildHangingGrowthGeometry(): THREE.BufferGeometry {
     }
     positions.needsUpdate = true;
     geo.computeVertexNormals();
-    // The material has `vertexColors`; without a colour attribute GLSL read
-    // whatever the attribute slot last held and TSL read zero. White leaves the
-    // material colour × the instance colour.
+    // The material has `vertexColors`; without a colour attribute the shader
+    // reads zero. White leaves the material colour × the instance colour.
     geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(positions.count * 3).fill(1), 3));
     return geo;
 }
@@ -111,7 +109,7 @@ function createHangingGrowthMaterial(): THREE.Material {
         vertexColors: true,
         side: THREE.DoubleSide,
     });
-    return createVegetationSurfaceMaterial(resolveMaterialBackend().backend, mat, {
+    return createVegetationSurfaceMaterial(mat, {
         plantHeight: HANGING_GROWTH_LENGTH,
         windStrength: 0.045 * HANGING_GROWTH_LENGTH,
         windSpeed: 0.55,

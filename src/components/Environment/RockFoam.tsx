@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { BiomeDecorationProps } from './types';
-import { resolveMaterialBackend } from '../../rendering/materialBackend';
 import { createRockFoamMaterial } from '../../materials/vfx/createVfxMaterials';
-import { materialUniformBag } from '../../materials/dual/materialUniformBag';
+import { materialUniformBag } from '../../materials/materialUniformBag';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 
@@ -13,7 +12,7 @@ const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
 const buildFoamGeometry = () => new THREE.PlaneGeometry(1, 1);
 
 function createFoamMaterial(flowSpeed: number): THREE.Material {
-  return createRockFoamMaterial(resolveMaterialBackend().backend, {
+  return createRockFoamMaterial({
     flowSpeed,
     colorBase: new THREE.Color('#d8f0f4'),
   });

@@ -10,7 +10,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DebugStageController } from '../debug/debugStages';
 import { initPersistence, hydrateStoreForRun } from '../systems/persistence/persistenceBootstrap';
-import { rehydrateSettings } from '../systems/settings/useSettingsStore';
 import { getActiveRunKey, getActiveMapId, setVehicleChoice } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
 import type { MapRegistryId } from '../maps/registry';
@@ -21,13 +20,26 @@ import { initRunSession } from '../systems/journey/runSession';
 import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { resolveInitialVehicle } from '../experience/hooks/useInnerExperience';
 import { prefetchRaftVehicle } from '../vehicles/raftVehicleChunk';
+import { rehydrateSettings } from '../systems/settings/useSettingsStore';
+import { lazyModule } from '../utils/lazyModule';
 import { isScriptedInputMode } from '../input/scriptedRun';
 import { onPauseRequest } from '../input/pauseBus';
 import { useInputStore } from '../input/InputHub';
 import { isTouchInputMode } from '../input/touchMode';
 import { stopHaptics } from '../input/haptics';
 import { queryFlags } from '../config/queryFlags';
+import { restartRun } from './restartRun';
 import type { LevelData } from '../systems/map/MapSystem.types';
+
+/** Spawns a raft run's Rapier worker thread at Start (rapierWorkerSpawn.ts); lazy, preloaded with the raft. */
+const raftWorkerSpawn = lazyModule(() => import('../physics/rapierWorkerSpawn'));
+
+/** A raft run's worker thread starts now, while the menu is idle: spawned at the mount it would wait out the world mount. */
+function prewarmRaftWorker(): void {
+  const spawn = raftWorkerSpawn.get();
+  if (spawn) spawn.prewarmRaftWorker();
+  else void raftWorkerSpawn.load().then((m) => m.prewarmRaftWorker(), () => {});
+}
 
 /** Game phase determines which overlays are visible */
 export type GamePhase = 'menu' | 'playing' | 'paused';
@@ -71,6 +83,16 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   /** Heavy Physics/track mount — deferred after Start so the menu can unmount first. */
   const [worldEnabled, setWorldEnabled] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The Journey screen (#611) over the start menu. */
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  /** The History screen (#578) over the start menu. */
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** Bumps each restart; Experience / SettingsSync remount under it, on the new run (A.1). */
+  const [runEpoch, setRunEpoch] = useState(0);
+  const [restartPending, setRestartPending] = useState(false);
+  const lastStartRef = useRef<{ mapId: MapRegistryId; options?: StartOptions } | null>(null);
+  /** Photo mode (E.1) over the paused run. */
+  const [photoOpen, setPhotoOpen] = useState(false);
   const settingsOpenRef = useRef(settingsOpen);
   useEffect(() => {
     settingsOpenRef.current = settingsOpen;
@@ -80,7 +102,9 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const [selectedMapId, setSelectedMapId] = useState<MapRegistryId>(bootMapId);
   // The raft is its own chunk: a map that starts on it fetches it while the menu is up.
   useEffect(() => {
-    if (resolveInitialVehicle(selectedMapId) === 'raft') prefetchRaftVehicle();
+    if (resolveInitialVehicle(selectedMapId) !== 'raft') return;
+    prefetchRaftVehicle();
+    void raftWorkerSpawn.load().catch(() => {});
   }, [selectedMapId]);
   const [activeLaunchHour, setActiveLaunchHour] = useState(() => getLaunchHour());
   // The River Workshop (src/workshop/, lazy): `?editor=1` opens it at boot.
@@ -210,6 +234,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   const handleStart = useCallback<StartRun>(
     (mapId = selectedMapId, options) => {
+      lastStartRef.current = { mapId, options };
       // Before the run key is read: a player's river keys its own bests.
       setActiveUserRiver(options?.userRiver ?? null);
       // Absent (Enter, Daily River, replay) keeps the menu's pick for this map.
@@ -228,6 +253,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
       hydrateStoreForRun(getActiveRunKey(mapId));
       setActiveLaunchHour(options?.launchHour ?? getLaunchHour());
       setPhase('playing');
+      if (resolveInitialVehicle(mapId) === 'raft') prewarmRaftWorker();
       if (isTouchInputMode()) void import('../input/handheld').then((m) => m.tryLockLandscape());
       // Defer world mount by two frames so StartMenu can unmount and paint
       // before Rapier + 7 track segments block the main thread.
@@ -242,11 +268,36 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   );
 
   const handleResume = useCallback(() => {
+    setPhotoOpen(false);
     setPhase('playing');
     requestPointerLockSafely();
   }, [requestPointerLockSafely]);
 
+  /** Restart: unmount the world, drop the run, make a fresh one and start the same run again. */
+  const handleRestart = useCallback(() => {
+    if (!lastStartRef.current) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    stopHaptics();
+    setPhotoOpen(false);
+    setWorldEnabled(false);
+    setRestartPending(true);
+  }, []);
+
+  useEffect(() => {
+    if (!restartPending || worldEnabled) return undefined;
+    // After the world's unmount has painted: nothing still holds the old run's slots.
+    const frame = requestAnimationFrame(() => {
+      const last = lastStartRef.current;
+      restartRun();
+      setRunEpoch((n) => n + 1);
+      setRestartPending(false);
+      if (last) handleStart(last.mapId, last.options);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [handleStart, restartPending, worldEnabled]);
+
   const backToMenu = useCallback(() => {
+    setPhotoOpen(false);
     setWorldEnabled(false);
     setPhase('menu');
     if (returnToWorkshopRef.current) {
@@ -286,7 +337,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   // Enter starts from the menu with the selected map.
   useEffect(() => {
-    if (phase !== 'menu' || workshop.open) return;
+    if (phase !== 'menu' || workshop.open || journeyOpen || historyOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       if (e.key === 'Enter') {
@@ -297,18 +348,26 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [bootReady, handleStart, phase, selectedMapId, workshop.open]);
+  }, [bootReady, handleStart, historyOpen, journeyOpen, phase, selectedMapId, workshop.open]);
 
   return {
     phase,
     worldEnabled,
     settingsOpen,
     setSettingsOpen,
+    photoOpen,
+    setPhotoOpen,
+    journeyOpen,
+    setJourneyOpen,
+    historyOpen,
+    setHistoryOpen,
     selectedMapId,
     activeLaunchHour,
     handleSelectMap,
     handleStart,
     handleResume,
+    handleRestart,
+    runEpoch,
     handleQuit,
     handleReturnToMenu,
     workshop,

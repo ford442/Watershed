@@ -8,19 +8,15 @@ import { effectsForLODQuality } from '../systems/settings/settingsDerive';
 import type { VehicleRigidBodyRef } from '../experience/types';
 import type { WebGPURenderer } from 'three/webgpu';
 import {
-  aaTierFor,
   computePostFrameParams,
-  godRaysAllowed,
   createPostSmoothedState,
   type PostQualityLevel,
   type PostTuning,
 } from './postProcessing/postFrameParams';
 import { getComfort } from '../systems/settings/comfortRuntime';
-import { createComposerDriver, type PostDriver } from './postProcessing/composerDriver';
-import { createNodeDriver } from './postProcessing/nodeDriver';
+import { createNodeDriver, initialNodeStructure, type PostDriver } from './postProcessing/nodeDriver';
 import { gameEvents } from '../systems/events/GameEvents';
 import type { NodePostStructure } from './postProcessing/nodePostPipeline';
-import { smaaPassModule, ssaoPassModule } from './postProcessing/composerPassModules';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
 
 /** `renderer.render` with the post chain, per frame (#559 D); the passes nest inside. */
@@ -46,19 +42,13 @@ function isNodeRenderer(gl: unknown): gl is WebGPURenderer {
 }
 
 /**
- * PostProcessingPipeline — one post stack per renderer, never two.
- *
- * - `THREE.WebGLRenderer` (default GLSL product path): three's output effects
- *   (`renderer.setEffects`, HalfFloat output buffer).
- * - Node `WebGPURenderer` (`?material=tsl`, WebGL2 or native WebGPU backend):
- *   three's node `RenderPipeline`, built in `postProcessing/nodePostPipeline.ts`.
- *
- * Both drivers read the same per-frame parameters (`computePostFrameParams`),
- * so the two paths render the same post set from the same inputs.
+ * PostProcessingPipeline — the one post stack: three's node `RenderPipeline`,
+ * built in `postProcessing/nodePostPipeline.ts`, driven by the per-frame
+ * parameters of `computePostFrameParams`.
  *
  * Renders from a priority-1 `useFrame`, so R3F skips its default gl.render().
- * If no driver can be built, the frame falls back to a plain scene render
- * rather than presenting nothing.
+ * Needs the node renderer (`createGameRenderer` builds nothing else) with
+ * `loadNodePost()` resolved.
  */
 export function PostProcessingPipeline({
   quality = 'high',
@@ -77,6 +67,7 @@ export function PostProcessingPipeline({
   chromaticMaxOffset = 0.002,
 }: PostProcessingPipelineProps) {
   const { gl, scene, camera, size } = useThree();
+  if (!isNodeRenderer(gl)) throw new Error('[Post] PostProcessingPipeline needs the node renderer (WebGPURenderer).');
   const renderScale = useRenderScale();
   const { config } = useLOD();
   const timeOfDay = useBiomeTimeOfDay();
@@ -112,68 +103,18 @@ export function PostProcessingPipeline({
     });
   }, []);
 
-  // Listen for weather changes — desaturates and softens the scene under
-  // overcast/storm, and tightens the vignette for stormy drama.
-
   // Initial node-graph structure only; later changes rebuild in place via
-  // setStructure, so they must not recreate the driver.
-  const initialStructure = useRef<NodePostStructure>({
-    bloom: effectPresence.bloom,
-    ssao: effectPresence.ssao,
-    godRays: godRaysAllowed({ effectPresence, quality, enableGodRays: config.enableGodRays }),
-    chromatic: effectPresence.chromaticAberration,
-    aa: aaTierFor(quality) === 'none' ? 'none' : 'smaa',
-  });
+  // the driver, so they must not recreate it.
+  const initialStructure = useRef<NodePostStructure>(
+    initialNodeStructure({ effectPresence, quality, enableGodRays: config.enableGodRays }),
+  );
 
-  // Construction size only — the JSM driver follows later CSS-size and DPR
-  // changes through setSize (three resizes each target's depth texture to match
-  // on the next bind), so a resize never rebuilds it. The node driver sizes
-  // itself from the renderer.
-  const constructionSize = useRef({ width: size.width, height: size.height });
+  const driver = useMemo((): PostDriver => createNodeDriver(gl, scene, camera, initialStructure.current), [gl, scene, camera]);
 
-  // Start fetching the preset-gated passes at mount, a frame ahead of the first apply() that
-  // builds them. Only the GLSL composer uses them; the node pipeline has its own SSAO/SMAA.
-  const wantsSsao = effectPresence.ssao;
-  const wantsSmaa = aaTierFor(quality) === 'smaa';
-  useEffect(() => {
-    if (isNodeRenderer(gl)) return;
-    if (wantsSsao) void ssaoPassModule.load().catch(() => {});
-    if (wantsSmaa) void smaaPassModule.load().catch(() => {});
-  }, [gl, wantsSsao, wantsSmaa]);
-
-  // tuning seeds construction only; per-frame values flow through apply(). Read
-  // through a ref so a tuning change does not rebuild the driver, while a rebuild
-  // (new gl / scene / camera) still seeds from the tuning of that render.
-  const tuningRef = useRef(tuning);
-  tuningRef.current = tuning;
-  const driver = useMemo((): PostDriver | null => {
-    if (!gl || !scene || !camera) return null;
-    if (isNodeRenderer(gl)) {
-      return createNodeDriver(gl, scene, camera, initialStructure.current);
-    }
-    const { width, height } = constructionSize.current;
-    return createComposerDriver(gl, scene, camera, width, height, tuningRef.current);
-  }, [gl, scene, camera]);
-
-  // Follow CSS size and the stable DPR ceiling. Render scale changes the active
-  // scene viewport and never resizes the renderer-owned post targets.
-  const dpr = useThree((s) => s.viewport.dpr);
-  useEffect(() => {
-    if (!driver) return;
-    driver.setSize(size.width, size.height, dpr);
-  }, [size.width, size.height, dpr, driver]);
-
-  useEffect(() => () => driver?.dispose(), [driver]);
+  useEffect(() => () => driver.dispose(), [driver]);
 
   // Main render loop — priority 1 tells R3F to skip default gl.render()
   useFrame((state, delta) => {
-    if (!driver) {
-      const traced = traceStart();
-      gl.render(scene, camera);
-      traceEnd(RENDER_SPAN, traced);
-      return;
-    }
-
     // Decay boost
     boostRef.current.active = Math.max(0, boostRef.current.active - delta * 1.2);
 

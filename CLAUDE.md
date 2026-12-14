@@ -14,20 +14,20 @@ pnpm test:perf     # wall-time / heap budgets (*.perf.test.ts), its own CI step
 pnpm test:campaign # whole runs through SimCore in Node, no browser (src/sim/headless, #556 B), its own CI job
 pnpm campaign      # the balance lab (#577): maps × vehicles × pilots × hours over worker threads → finish / time / deaths table; --baselines is the CI gate (docs/reference/BALANCE.md)
 pnpm lint          # ESLint (flat config, TS + react-hooks + R3F rules)
-pnpm typecheck     # tsc --noEmit + the strict-buffers and exact-optional ratchets + the layout/dependency-direction/GLSL/typecheck-surface/orphan/tracked-junk guards + knip (unused files / exports / deps)
+pnpm typecheck     # tsc --noEmit + the strict-buffers and exact-optional ratchets + the layout/dependency-direction/no-GLSL/typecheck-surface/orphan/tracked-junk guards + knip (unused files / exports / deps)
 pnpm typecheck:native # emscripten/build tree + compile DB match the pinned emcc and CMake's Release flags (clean checkout: nothing to check)
 pnpm typecheck:test  # tsc over the tests too (tsconfig.test.json; tsconfig.json has no vitest globals)
 pnpm build         # production build → build/ (hidden sourcemaps → build-sourcemaps/); no emcc needed — ships the committed WASM pair
 pnpm build:full    # build:wasm, then build — the deploy path (build_and_patch.py); needs the pinned emcc
-pnpm build:wasm    # rebuild public/watershed_native.* — needs emcc 4.0.23 (`bash scripts/emsdk-pinned.sh`)
+pnpm build:wasm    # rebuild public/watershed_native.* + the river voice (src/systems/audio/riverVoice/watershed_voice.wasm) — needs emcc 4.0.23 (`bash scripts/emsdk-pinned.sh`)
 pnpm build:assets  # assets/src/<pack>/*.glb → public/packs/<pack>/ (meshopt + baked LODs + manifest); `pnpm build` runs it first
 pnpm build:icons   # assets/icons/icon.svg → public/icons/*.png (the install icons; committed)
 pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src/ builds to
 ```
 
 > Requires WebGL 2.0. The build targets `es2022` (`build.target` in `vite.config.ts`; syntax floor Chrome 94). The production renderer is three's `WebGPURenderer` with NodeMaterial/TSL
-> materials (#609): native WebGPU where a hardware adapter passes the probe (`?renderer=auto`), its WebGL2 backend otherwise (`?renderer=webgl` forces it). `?material=glsl` is the
-> one-release escape hatch onto the legacy GLSL `WebGLRenderer` path (counted) — see [`docs/reference/RENDERER.md`](./docs/reference/RENDERER.md).
+> materials (#609): native WebGPU where a hardware adapter passes the probe (`?renderer=auto`), its WebGL2 backend otherwise (`?renderer=webgl` forces it). There is no GLSL / `WebGLRenderer` path:
+> when neither node backend starts, boot throws `RendererUnavailableError` — see [`docs/reference/RENDERER.md`](./docs/reference/RENDERER.md).
 
 ---
 
@@ -39,7 +39,7 @@ pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src
 | 3D rendering | Three.js 0.185 + React Three Fiber 9.8 |
 | Physics | Rapier 0.19 (WASM) via @react-three/rapier |
 | Build | Vite 7 |
-| Shaders | NodeMaterial/TSL by default (#609); legacy GLSL (`onBeforeCompile` / `ShaderMaterial`) only behind the one-release `?material=glsl` escape hatch |
+| Shaders | NodeMaterial / TSL only (#609); no `ShaderMaterial` or `onBeforeCompile` in `src/` (`scripts/check-no-glsl.mjs`) |
 | Package manager | pnpm only (`packageManager`, `preinstall` guard) |
 | Saved data / offline | IndexedDB via idb-keyval (`systems/persistence/store.ts`); vite-plugin-pwa `injectManifest` + Workbox service worker (`platform/`) — [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md) |
 
@@ -54,8 +54,10 @@ src/
 ├── App.tsx                      # Composition only (#521 C): boot → MenuShell → Experience
 ├── boot/                        # useRendererBoot (probe, envelope, crash guard, quality clamps) + RendererBoot (Canvas)
 ├── ui/                          # useGamePhase (menu / playing / paused, map pick) + MenuShell (loader, menus, options)
-├── harness/                     # Dev / test only, lazy behind their flags: dev toggles + overlays, ?replay= / ?river= autostart, the ?screenshot=1 harness API
+├── harness/                     # Dev / test only, lazy behind their flags: dev toggles + overlays, ?replay= / ?river= autostart, the ?screenshot=1 harness API (which also starts Director mode)
+├── director/                    # Director mode (lazy, off the precache): `?director=<ghost>` replays a run from cinematic cameras (chase / drone / water / flyby / auto / rails) and exports a 1080p60 MP4 (WebCodecs + mediabunny, OfflineAudioContext soundtrack) — docs/reference/DIRECTOR.md
 ├── workshop/                    # River Workshop (lazy chunk, StartMenu → RIVER WORKSHOP; ?editor=1 opens it at boot): workshopStore (zustand + zundo undo/redo, LevelData as truth), editorSegments, inspector / biome / path / validation panels
+│                                #   timeline/ (segments × biome / hazards / weather / gameplay / verify, drag-reorder), schemaForm/ (inspector fields derived from level.schema.json), verify/ (Verify river: headless novice in a worker, #611 B)
 ├── i18n/                        # ★ t() / useT() over typed catalogs (#566): en/*.ts is the key source (entry), locales/<id>.json lazy; format.ts on Intl. ESLint bans JSX literals in components/ + ui/
 ├── config/queryFlags.ts         # ★ The only reader of the query string (queryFlags / queryParam / editQuery); ESLint bans location.search elsewhere
 ├── platform/                    # Installable offline shell (#597 E): sw.ts (the service worker → build/sw.js), swRoutes / swPolicy (pure), lazy registration + update notice (startPlatform → serviceWorker), installPrompt (Start menu INSTALL)
@@ -75,7 +77,7 @@ src/
 ├── components/
 │   ├── TrackManager.tsx         # ★ Chunk treadmill (map-driven via MapSystem)
 │   ├── TrackSegment/            # ★ Canyon chunk geometry + decorations
-│   ├── FlowingWater.tsx         # ★ Water surface shader (GLSL)
+│   ├── FlowingWater.tsx         # ★ Water surface (TSL node material)
 │   ├── EnhancedSky.tsx          # Biome sky + fog (useBiome)
 │   ├── WaterReflection.tsx      # Planar reflection pass
 │   ├── ReactiveAudio.tsx        # Biome/speed-reactive audio
@@ -105,6 +107,7 @@ src/
 │   ├── biome/BiomeSystem.tsx    # Biome look only: per-provider store (useBiomeStore / useBiomeSelector / useBiomeId / useBiomeTimeOfDay) + useBiomeSetters
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
 │   ├── gameplay/                # ★ GameplayProfile per segment (flow cap, surface, cold, wind) — gameplay never reads a palette (#521 B)
+│   ├── journey/                 # River Stones + unlocks (#611 A): stones.ts (pure: run → stones), journeyLedger (STORE_KEYS.journey), cosmetics / skyVariants, cosmeticsRuntime; cosmetic or access only, never stats
 │   ├── lod/LODManager.tsx       # LOD budgets + adaptive quality (render scale, then preset)
 │   ├── lumber/trestleSpan.ts    # Breakable trestle deck (forecast + hydroEvents)
 │   ├── water/SplashSystem.tsx   # Splash particles + SWE disturbance
@@ -114,6 +117,7 @@ src/
 │   ├── water/riverRouter.ts     # Launch-hour discharge routed down the campaign chain → SWE upstream-edge stage
 │   ├── map/routingReach.ts      # Campaign chain as (length, slope, width) per segment for the routing
 │   ├── audio/AudioSystem.ts     # AudioManager facade over soundLibrary / sfxVoices / ambientBed / audioMix / acousticRouting / synthBuffers
+│   ├── audio/riverVoice/        # The river's voice (#613): watershed_voice.wasm (C++, emscripten/river_voice.cpp) on an AudioWorklet, fed VoiceFrames by the sim worker
 │   ├── audio/wetnessMuffle.ts / water/wasmLoader.ts (+ wasmAbi.ts)
 │   ├── vehicle/VehicleSystem.ts # Friction table, impact tracker, raft steer (the old class hierarchy is gone)
 │   └── …
@@ -121,13 +125,13 @@ src/
 ├── maps/                        # Authored map JSON + registry.ts
 ├── configs/                     # biomes.ts (BiomeId, WATER_PROFILES, HUD labels), BiomePalettes.ts, TrackBiomes.ts
 ├── constants/                   # game.ts, weather.ts, waterFlow.ts, …
-├── hooks/                       # useShaderLoader, useVehicleTunerSim, … (no barrel)
-├── materials/                   # CanyonMaterial + backend hosts below
-│   ├── water/                   # ★ Water material host (GLSL | TSL) + node material
-│   ├── river/ canyon/           # Surface hosts routing GLSL vs TSL (#256 path A)
+├── hooks/                       # useVehicleTunerSim, … (no barrel)
+├── materials/                   # Node materials + the hosts the scene calls (`requireNodeMaterials()`, nodeMaterials.ts)
+│   ├── water/                   # ★ Water material host + node material
+│   ├── river/ canyon/           # Surface hosts (RiverNodeMaterial / CanyonNodeMaterial, #256 path A)
 │   └── tsl/                     # Shared TSL noise helpers
 ├── rendering/                   # createRenderer, gpuChores, WireframeDebug, rendererConfig
-│   └── compute/                 # GPU particle fields (#595 A): one TSL kernel (emit / integrate / collide / die), bursts + CPU reference, draw materials; node renderer only
+│   └── compute/                 # GPU particle fields (#595 A): one TSL kernel (emit / integrate / collide / die / spray gate), bursts + CPU reference, draw materials; the visual water field (#595 C); node renderer only
 ├── physics/                     # Rapier worker proxy, collider registry (worker world = streamed level)
 ├── sim/                         # Sim worker (#455): SWE step, river router, water forces — proxy, protocol, SimFrame, hull link
 │   ├── core/SimCore.ts          # ★ The one fixed-step gameplay clock + system registry (#521 A); ticked by experience/SimCoreTick
@@ -138,7 +142,7 @@ src/
 ├── terrain/terrainTile.ts       # Canyon floor as a tile of planes — the one canyon-profile source (#487; TS-only since ABI 16)
 ├── terrain/segmentMeshBuild.ts  # Segment meshes as buffers, three-free — built on the sim worker for treadmill appends (#487 B)
 ├── terrain/placement.ts         # Segment props as one packed buffer, heights from sampleTile — rides BUILD_TILE with the meshes (#487 D); entry + step order, the format / writer / category families in placement/ (#559 C)
-├── utils/                       # RiverShader.ts, levelValidator, reachValidator
+├── utils/                       # levelValidator, reachValidator, …
 └── formats/                     # level.schema.json, reach.schema.json
 ```
 
@@ -208,11 +212,11 @@ In `Experience.tsx` / `InnerExperience.tsx`, switch `vehicleType` via props or U
 
 ### Water Shader (`FlowingWater.tsx`)
 
-Built by `createWaterMaterial` (`src/materials/water/`), which picks the GLSL `ShaderMaterial` or the TSL node material per `?material=`. Two-layer fbm foam, Fresnel highlight, depth gradient, current streaks. Uniforms: `time`, `flowSpeed`, `waterColor`, `deepColor`, `foamColor`, `edgeHighlight`.
+Built by `createWaterMaterial` (`src/materials/water/`) as the TSL node material. Two-layer fbm foam, Fresnel highlight, depth gradient, current streaks. Uniforms: `time`, `flowSpeed`, `waterColor`, `deepColor`, `foamColor`, `edgeHighlight`.
 
-### Material Extensions (`RiverShader.ts`)
+### River Surface Graph (`RiverNodeMaterial.ts`)
 
-`extendRiverMaterial(mat)` injects: **wetness** (darken surfaces near Y=0.5), **moss** (green on upward slopes), **caustics** (animated light patterns below water).
+`copyStandardPropsToRiverMaterial(source, options)` (`src/materials/RiverNodeMaterial.ts`, reached through the `createRiverSurfaceMaterial` host) copies a `MeshStandardMaterial` onto a `MeshStandardNodeMaterial` and adds the river graph: **wetness** (darken surfaces near Y=0.5), **moss** (green on upward slopes), **caustics** (animated light patterns below water), plus triplanar / parallax albedo, cracks and stratification.
 
 ---
 
@@ -230,8 +234,9 @@ Built by `createWaterMaterial` (`src/materials/water/`), which picks the GLSL `S
 | R | Open restart confirmation |
 | Arrow keys | Same as WASD (movement alternates, not rebindable) |
 | F3 | Movement readout: position, speed, live key/mouse input (`?debug=1` opens it at boot). Shift+F3 / its button records a 10 s trace on `?debug=1` / `?trace=1` |
-| Gamepad (standard mapping) | Left stick move · right stick look · A jump · RB sprint · LB brake · X dodge · LT/RT raft paddles (analog) · Start pause. Menus: d-pad/stick + A/B/Start. Rebind in Options → General |
+| Gamepad (standard mapping) | Left stick move · right stick look · A jump · RB sprint · LB brake · X dodge · B swim stroke · LT/RT raft paddles (analog) · Start pause. Menus: d-pad/stick + A/B/Start. Rebind in Options → General |
 | Touch (`(pointer: coarse)` or `?input=touch`) | Left half floating stick · right half look-drag · JUMP · pause · raft: L/R paddle buttons. Left-handed layout in Options → Comfort & Devices |
+| Raft overboard (#624) | After a capsize: V / pad B / a paddle (Q, E, triggers, touch paddle buttons) is a swim stroke; Jump (W / Space, pad A, touch JUMP) near the raft climbs aboard (hold, or toggle with the paddle setting), and takes a portage when one is offered |
 | `F` `G` `P` `O` `N` | Developer toggles (collider draw, wireframes, snapshots, night) — **`?debug=1` only**; production never binds them |
 
 **Comfort & Devices** (Options page, `useSettingsStore` v2): FOV 70–110, sprint FOV kick, camera shake %, vignette, speed blur / chromatic, reduced motion (`system` follows `prefers-reduced-motion`, which turns shake, FOV kick and speed effects off), left-handed touch, vibration + strength, gamepad dead zone + response curve. Consumers read the live, cached `getComfort()` (`systems/settings/comfortRuntime.ts`) — no re-render, no per-frame allocation.
@@ -266,29 +271,38 @@ Maps (authored segment sequences) require a stable visual baseline to test again
 ### Step 1 — Debug baseline
 Debug artifacts listed above are resolved. If a regression is spotted, fix it before writing maps.
 
-### Step 2 — Terrain visual quality (2–4 hours)
-The canyon walls currently use a U-shaped extrusion + Rock031 PBR textures. The texture tiling is uniform (4×8 repeat). To get closer to the concept art:
-- Add **vertex color variation** to the upper canyon walls (darker, more saturated at the waterline; lighter/tan at the rim)
-- Introduce **secondary UV channel** or triplanar projection to break up tiling
-- Add **moss/lichen vertex color bands** at the waterline (already supported by `extendRiverMaterial`)
-- The `RiverShader.ts` moss effect needs the terrain mesh to pass correct world normals — verify this is wired correctly in `TrackSegment/`
+### Step 2 — Terrain visual quality ✅ (mostly; owner sign-off pending)
+The floor and wall shade by **segment-relative height**: both builders write a `waterlineHeight`
+attribute (floor: height above the row's water surface; wall: its `relY` convention), and the river
+surface graph reads it (`heightAttribute`, option sets in `src/materials/river/surfaceRecipes.ts`). The
+river descends hundreds of metres, so the old world-Y waterline only lined up on the first segments.
+- **Waterline → rim grade** — ✅ the floor's vertex palette, plus a TSL grade on the wall against per-biome stops
+  (`wallWaterlineTint` / `wallRimColor` in `BiomePalette`; strengths in `ROCK_SHADER.GRADE_*`)
+- **Triplanar / secondary UV** — ✅ `uv2` + triplanar blend in `RiverNodeMaterial.ts`
+- **Moss / lichen** — ✅ the wall's `mossMask` bands, plus a splash-zone band on floor and wall (normal · up × height band × noise, biome `rockMossColor`)
+- **World normals** — ✅ fixed: the treadmill mirrors `planeGrid` along Z, so every floor / wall normal pointed down and away;
+  both builders now flip the winding (`flipTriangleWinding`), and `geometryBuilders.test.ts` pins up / inward normals
+- **Wet band** — ✅ darker, glossier (`WET_ROUGHNESS_DROP`) just above the waterline, lifted by the SWE window's stage
+  (`components/TrackSegment/hooks/sweStageRise.ts`: wets fast, dries slowly), so a dam release wets the walls
 
-### Step 3 — Water visual quality (1–2 hours)
-The water shader is solid. Two tweaks to match the concept:
-- Increase foam density near canyon walls (the mesh-edge foam is `edgeFoam` / `EDGE_FOAM_WIDTH` in `FlowingWater.tsx`; inside the SWE window it cross-fades to the solver's wet/dry contour — see `sweFlowMap` in `docs/reference/RENDERER.md`)
-- Add a very slight camera-height turbulence (wave amplitude scales with camera proximity to water surface)
+### Step 3 — Water visual quality ✅ (owner sign-off pending)
+- **Edge foam** — ✅ denser and clumped (`EDGE_FOAM_DENSITY`, `EDGE_FOAM_CLUMP_*` in `WATER_SHADER`), on the mesh edge and the SWE wet/dry contour alike
+- **Camera-height turbulence** — ✅ per vertex in `waterNodeSurface.ts`: amplitude and foam grow with 1 / (camera height above that vertex's surface),
+  clamped (`NEAR_TURB_*`), faded with horizontal distance; the `nearSurfaceTurbulence` gain is 0 under reduced motion
+
+**Reference board:** `concepts/concepts.md` maps each biome to a mood frame and a `20_biome_*` pose in
+`verification/visual_smoke.mjs` (`pnpm test:visual-smoke:biomes`, opt-in; a pose gates once the owner commits its PNG).
 
 ### Step 4 — Post-processing / atmosphere ✅ (mostly)
-Shipped in `PostProcessingPipeline.tsx`, but **not** via `@react-three/postprocessing`: on
-the `?material=glsl` escape hatch the stack is three's own HDR output (`renderer.setEffects` over a HalfFloat output buffer, JSM passes; #534 E); on the default node renderer it is three's node `RenderPipeline`
-(`src/components/postProcessing/nodePostPipeline.ts`, same passes, same per-frame params). Neither `@react-three/postprocessing` nor the standalone
+Shipped in `PostProcessingPipeline.tsx`, but **not** via `@react-three/postprocessing`: the one chain is three's node `RenderPipeline`
+(`src/components/postProcessing/nodePostPipeline.ts`, per-frame params in `postFrameParams.ts`). Neither `@react-three/postprocessing` nor the standalone
 `postprocessing` package is a dependency — both were dead weight (zero imports) and have been removed,
 along with the `vendor-post` `manualChunks` bucket in `vite.config.ts`.
-- **Bloom** — ✅ `UnrealBloomPass`
-- **Vignette** — ✅ `VignetteShader`
-- **ChromaticAberration** (subtle, speed-triggered) — ✅ custom `ChromaticAberrationShader`
-- **God rays** — ✅ `VolumetricGodRays`
-- **SSAO** — ✅ three's own `SSAOPass` (JSM) / GTAO (node), gated by `EffectPresence.ssao` (`settingsDerive.ts`) — off on Low/Medium, on at High
+- **Bloom** — ✅ three's `BloomNode`
+- **Vignette** — ✅ TSL, in `nodePostPipeline.ts`
+- **ChromaticAberration** (subtle, speed-triggered) — ✅ custom TSL radial split
+- **God rays** — ✅ TSL march over the scene depth
+- **SSAO** — ✅ three's GTAO, gated by `EffectPresence.ssao` (`settingsDerive.ts`) — off on Low/Medium, on at High
 
 ### Step 5 — Map-driven TrackManager ✅
 `systems/map/MapSystem.ts` + authored JSON in `src/maps/` feed `TrackManager` via `maps/registry.ts`. Change `ACTIVE_MAP_ID` or `?map=glacial` to swap maps without editing TrackManager.
@@ -322,16 +336,17 @@ pnpm campaign --baselines         # every map × cautious / racer / novice vs ve
 pnpm lint                         # ESLint — CI runs it with --max-warnings 0: no errors, no warnings
 pnpm typecheck                    # tsc + repo layout / tracked-junk guards + knip
 pnpm typecheck:test               # tsc over test files (tsconfig.test.json)
-pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm preview`); includes the 390×844 touch layout (10_touch_layout)
+pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm preview`); includes the 390×844 touch layout (10_touch_layout) and a GPU-loss gate (`?debugGpuLoss=1`: forced WebGL2 context loss, plus a native-WebGPU device loss when a hardware adapter exists — `VISUAL_REQUIRE_WEBGPU=1` fails instead of skipping — must end with a new canvas drawing again)
+pnpm test:warmup-report           # boot shader warm-up: programs the first 3 s of a run still compiled (`WARMUP_RUNS` boots, worst-run gate; needs `pnpm preview`)
 pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic (needs `pnpm preview`)
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
-pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice: identical splits + SWE checksums (needs `pnpm preview`)
+pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)
+pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)
 pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless Chromium WebGPU)
-pnpm test:particle-compute        # GPU particle kernel on WebGPU + the WebGL2 node backend vs its CPU reference, every particle material drawn (headless Chromium)
-pnpm test:visual-smoke:glsl       # the same gate on the `?material=glsl` escape hatch (needs `pnpm preview`)
+pnpm test:particle-compute        # GPU particle kernel + the visual water field's drivers on WebGPU + the WebGL2 node backend vs their CPU references, every particle material drawn (headless Chromium)
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
-pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/ (needs `pnpm preview`)
+pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles; PERF_TRACE_MAPS=<map>|all for the other maps (needs `pnpm preview`)
 ```
 
 **One timeline** (#559 D, [`docs/reference/TRACE.md`](./docs/reference/TRACE.md)): `?trace=1` records from boot, and on `?debug=1` F3 → **Record 10 s trace** (Shift+F3) downloads `watershed-<build>.trace.json` for ui.perfetto.dev. It covers main-thread frame phases, every SimSystem, the post passes, segment mounts, and the sim / Rapier workers aligned to one clock, plus GPU and heap counters. Instrument with `traceName` / `traceStart` / `traceEnd` from `src/debug/trace/traceProbe.ts`. Intern the name at module scope; when not recording, a probe is a null check.
@@ -381,11 +396,11 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/experience/InnerExperience.tsx` | Track, vehicle, lighting, post-processing |
 | `src/components/TrackManager.tsx` | Segment pool, map-driven generation |
 | `src/components/TrackSegment/` | Canyon geometry, decoration placement |
-| `src/components/FlowingWater.tsx` | Water shader uniforms and GLSL |
-| `src/materials/water/createWaterMaterial.ts` | Water material host — picks GLSL vs TSL backend |
-| `src/rendering/materialBackend.ts` | `?material=tsl\|glsl` resolution: TSL default, GLSL escape hatch (#609) |
+| `src/components/FlowingWater.tsx` | Water shader uniforms |
+| `src/materials/water/createWaterMaterial.ts` | Water material host (TSL node material) |
+| `src/materials/nodeMaterials.ts` | `loadNodeMaterials()` (awaited by the renderer factory) and `requireNodeMaterials()`, which every material host calls and which throws if the load has not resolved; a TSL build error propagates, there is no fallback |
+| `src/rendering/createRenderer.ts` | `createGameRenderer`: native WebGPU → `WebGPURenderer` on WebGL2 → `RendererUnavailableError` (no `WebGLRenderer` rung); `surface: 'tool'` (the Workshop's Canvas) leaves diagnostics and the session GPU device alone |
 | `src/rendering/rendererApi.ts` | WebGPU auto: adapter probe (timeout, fallback-adapter reject), crash-guard / capture rules, reversed-Z on native WebGPU (#609) |
-| `src/rendering/glslEscapeHatch.ts` | Device counter of GLSL boots, by reason — the evidence for deleting the escape hatch |
 | `src/rendering/deriveRendererContextOptions.ts` | Quality → DPR/shadows (live half); Canvas remount key |
 | `src/rendering/renderScale.ts` | Adaptive render-scale valve (0.5–1.0 × `dprMax`), frame-time driven |
 | `src/rendering/probeGraphicsCapability.ts` | Boot graphics negotiation — tier + frozen context envelope |
@@ -401,15 +416,22 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/rendering/sceneLightPool.tsx` | Fixed scene light count — segment content borrows pooled lights so a mount never recompiles every lit program (#487 B) |
 | `src/utils/lazyModule.ts` / `lazyComponent.ts` | Entry-chunk budget tools: a dynamic import with a sync `get()`, and `React.lazy` + `preload()`; `build-budget.json` gates entry and boot JS |
 | `src/assets/AssetRegistry.ts` / `scripts/build-assets.mjs` | Authored meshes: prop id → pack, primitive fallback until it lands; sources in `assets/src/`, output in `public/packs/` (`docs/reference/ASSET_PACKS.md`) |
-| `src/rendering/compute/particleCompute.ts` | GPU particle field (#595 A): one TSL compute kernel; bursts / ring slots / CPU reference in `particleBursts.ts`, each host's fields + burst shapes in `particleRecipes.ts` (lazy, node-material cache), gate in `particleComputeGate.ts` (`?particles=cpu` keeps the CPU path) |
-| `src/utils/RiverShader.ts` | Wetness/moss/caustics injection |
+| `src/rendering/compute/particleCompute.ts` | GPU particle field (#595 A): one TSL compute kernel; bursts / ring slots / the CPU reference the parity tests check against in `particleBursts.ts`, each host's fields + burst shapes in `particleRecipes.ts` (lazy, node-material cache), gate in `particleComputeGate.ts` (compute-capable node renderer + loaded modules; the CPU / WASM particle path and `?particles=cpu` are gone) |
+| `src/rendering/compute/waterField.ts` / `waterFieldCore.ts` | Visual water field (#595 C): a fine (h, foam, spray) window stepped once per SWE frame (compute on native WebGPU, fragment ping-pong on WebGL2; 512² High / Ultra native, 256² Medium and WebGL2, off on Low, `?waterField=0`), its CPU reference, budget and window. Host `components/VisualWaterField.tsx` (lazy) publishes `waterFieldSnapshot.ts` for the water material and gates wall spray on it. Render-only: sim layers may not import it (dependency guard), and the replay smoke replays with it off (RENDERER.md, *Visual water field*) |
+| `emscripten/river_voice.cpp` / `src/systems/audio/riverVoice/` | River voice (#613): the DSP core (own `voice_abi.def`, standalone wasm, no imports, fixed heap), the worklet loader, mix + caption duck; `src/sim/riverVoiceFrame.ts` builds the 64-float VoiceFrame on the sim worker (WASM.md, *watershed_voice*) |
+| `src/materials/RiverNodeMaterial.ts` | River surface graph: wetness / moss / caustics / triplanar / stratification (`copyStandardPropsToRiverMaterial`) |
 | `src/components/EnhancedSky.tsx` | Sky, fog biome transitions via the biome store (`useBiomeStore` / `useBiomeId`) |
 | `src/vehicles/RunnerVehicle/` | Movement, camera, jump (default vehicle) |
 | `src/vehicles/RaftVehicle/` | Raft buoyancy / paddle |
-| `src/components/PostProcessingPipeline.tsx` | Live post-processing stack |
+| `src/components/PostProcessingPipeline.tsx` | Live post-processing stack (the node `RenderPipeline`; `nodePostPipeline.ts`, `aaTierFor` → none / smaa / msaa4) |
 | `src/systems/map/MapSystem.ts` | Chunk interfaces, JSON maps, spawn calc |
 | `src/maps/registry.ts` | Active map switch point |
 | `src/workshop/Workshop.tsx` / `workshopStore.ts` | River Workshop (player river editor): one lazy chunk (`workshopMaxBytes`), undo/redo store |
+| `src/workshop/timeline/RiverTimeline.tsx` / `timelineOps.ts` | Workshop timeline: one column per segment, rows per track, pointer drag + Alt+Arrow reorder; ops remap hazards / hydro events / checkpoints / respawn on move, add, duplicate, delete |
+| `src/workshop/schemaForm/` | Inspector fields generated from `level.schema.json` (the precompiled validator exports its schema; `scripts/compile-validators.mjs`), errors mapped per field |
+| `src/workshop/verify/verifyRiver.worker.ts` | Verify river: `runReport` (novice) on the edited river in a lazy, non-precached worker — the one page module that imports `sim/headless/` |
+| `src/systems/journey/stones.ts` / `unlocks.ts` | River Stones per run (splits, hazards survived, no assists, daily streak) and the unlock catalog; the Journey screen is `src/ui/JourneyPanel.tsx` |
+| `src/director/DirectorStage.tsx` / `exportRun.ts` | Director mode: the stage on the R3F frame loop (camera lent for the render, restored bit for bit — `cameraSwap.ts`), the offline 60 Hz export loop; `docs/reference/DIRECTOR.md` |
 | `src/systems/map/riverShare.ts` | `#river=` share link + `.wsriver` v2 (deflate) envelope; lazy (fflate) |
 | `src/systems/persistence/store.ts` | Saved data: one IndexedDB namespace (`STORE_KEYS`), sync reads from the boot snapshot, one-time migration from `localStorage`, fallback to it |
 | `src/platform/sw.ts` / `scripts/precache-plan.mjs` | Service worker (Workbox, `injectManifest`) and what it precaches: the boot path + every lazy chunk a default player reaches, not the opt-in GPU backends (`precacheMaxBytes`) |

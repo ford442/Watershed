@@ -223,6 +223,22 @@
       "strength": 1.8
     }
   ],
+  "hazards": [
+    {
+      "id": "meander-flash-flood",
+      "kind": "flashFlood",
+      "segmentIndex": 15,
+      "centerT": 0.5,
+      "hours": [17, 18, 19],
+      "armDistance": 240,
+      "radius": 55,
+      "trigger": { "type": "proximity", "distance": 140 },
+      "telegraphSeconds": 6,
+      "activeSeconds": 16,
+      "release": { "discharge": 70, "rampSeconds": 1.5, "stage": 1.0 },
+      "consequence": { "wetness": 0.8, "chill": 0.25 }
+    }
+  ],
   "spawns": {
     "start": {
       "position": [0, -4, -10],

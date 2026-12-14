@@ -1,12 +1,11 @@
 /**
- * Node twins of the foliage `onBeforeCompile` hosts — TreeShader.ts,
- * VegetationShader.ts, RockShader.ts — term for term (#555 A.2).
+ * Node materials for the foliage surfaces — tree, vegetation, rock (#555 A.2).
  *
- * The GLSL wind edits `transformed` after `begin_vertex`, i.e. in the mesh's
- * own space before `instanceMatrix`, and seeds its phase off the instance
- * origin (`instanceMatrix[3]`); `setPreInstancePosition` is that stage here.
- * The rock terms edit `diffuseColor` after `color_fragment` (so the instance
- * colour is in the seed and under the moss); `setDiffuseColorPost` is that.
+ * The wind edits the vertex position in the mesh's own space before
+ * `instanceMatrix`, and seeds its phase off the instance origin;
+ * `setPreInstancePosition` is that stage. The rock terms edit `diffuseColor`
+ * after the vertex / instance colour is applied (so the instance colour is in
+ * the seed and under the moss); `setDiffuseColorPost` is that.
  */
 import * as THREE from 'three';
 import type { MeshStandardNodeMaterial, Node, NodeBuilder } from 'three/webgpu';
@@ -42,9 +41,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import type { TreeShaderOptions } from '../../utils/TreeShader';
-import type { VegetationShaderOptions } from '../../utils/VegetationShader';
-import type { RockShaderOptions } from '../../utils/RockShader';
+import type { RockShaderOptions, TreeShaderOptions, VegetationShaderOptions } from './foliageOptions';
 import { WATER_LEVEL } from '../../constants/game';
 import { valueNoise } from '../tsl/noise';
 import { copyStandard } from '../tsl/copyMaterial';
@@ -56,9 +53,8 @@ const nd = (u: { value: unknown }): NodeHandle => u as unknown as NodeHandle;
 const nv = (u: { value: unknown }): Vec3Node => u as unknown as Vec3Node;
 
 /**
- * A float vertex attribute the GLSL hosts declare unconditionally: a geometry
- * without it reads 0 there (a disabled attribute array), and 0 here — without
- * the node builder's missing-attribute warning.
+ * A float vertex attribute the foliage graphs read unconditionally: a geometry
+ * without it reads 0, without the node builder's missing-attribute warning.
  */
 function optionalFloat(name: string): FloatNode {
   return Fn((builder: NodeBuilder) =>
@@ -73,7 +69,7 @@ function optionalVec2(name: string): Vec2Node {
 }
 
 // ---------------------------------------------------------------------------
-// TreeShader
+// Tree
 // ---------------------------------------------------------------------------
 
 export function createTreeNodeMaterial(
@@ -131,7 +127,7 @@ export function createTreeNodeMaterial(
   const leafShape = lc.x.mul(lc.x).div(0.22 * 0.22).add(lc.y.mul(lc.y).div(0.5 * 0.5));
   material.maskNode = isFoliageCard.greaterThan(0.5).and(leafShape.greaterThan(float(1).sub(serration))).not();
 
-  // Fresnel backlight / translucency for foliage (GLSL: raw vNormal · vViewPosition).
+  // Fresnel backlight / translucency for foliage (raw view-space normal · view direction).
   const treeFresnel = pow(
     float(1).sub(max(dot(normalViewGeometry, normalize(positionView.negate())), 0)),
     2,
@@ -156,10 +152,10 @@ export function createTreeNodeMaterial(
     uRustleStrength: rustleStrength,
     uPlayerPos,
   };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function updateTreeNodeMaterial(
   material: THREE.Material,
   time: number,
@@ -176,7 +172,7 @@ export function updateTreeNodeMaterial(
 }
 
 // ---------------------------------------------------------------------------
-// VegetationShader
+// Vegetation
 // ---------------------------------------------------------------------------
 
 export function createVegetationNodeMaterial(
@@ -219,10 +215,10 @@ export function createVegetationNodeMaterial(
 
   material.userData['vegetationShader'] = options;
   material.userData['uniforms'] = { uTime, uWindStrength: windStrength, uWindSpeed: windSpeed, uPlantHeight: plantHeight };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }
 
+/** @public — reached through the lazy `nodeMaterials` namespace. */
 export function updateVegetationNodeMaterial(
   material: THREE.Material,
   time: number,
@@ -235,10 +231,10 @@ export function updateVegetationNodeMaterial(
 }
 
 // ---------------------------------------------------------------------------
-// RockShader
+// Rock
 // ---------------------------------------------------------------------------
 
-/** RockShader `rockFbm`: three octaves, lacunarity 2.02. */
+/** Rock fbm: three octaves, lacunarity 2.02. */
 const rockFbm = Fn(([p]: [Vec2Node]) => {
   const n0 = valueNoise(p);
   const n1 = valueNoise(p.mul(2.02));
@@ -266,7 +262,7 @@ export function createRockNodeMaterial(
 
   const material = copyStandard(source);
 
-  // GLSL vRockNormal: the instanced geometry normal in world space, unflipped.
+  // The instanced geometry normal in world space, unflipped.
   const N = normalWorldGeometry;
   const wp = positionWorld;
   const heightAboveWater = wp.y.sub(nd(waterLevel));
@@ -311,7 +307,7 @@ export function createRockNodeMaterial(
   })();
   setDiffuseColorPost(material, rockColor as unknown as Node);
 
-  // Fresnel rim (GLSL: the world normal against the view-space vViewPosition, as written).
+  // Fresnel rim (the world normal against the view-space position, as written).
   const rockFresnel = pow(float(1).sub(max(dot(normalize(N), normalize(positionView.negate())), 0)), 3);
   material.emissiveNode = materialEmissive.add(nv(rimColor).mul(rockFresnel).mul(nd(rimStrength)));
 
@@ -332,6 +328,5 @@ export function createRockNodeMaterial(
     uRimStrength: rimStrength,
     uRimColor: rimColor,
   };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }

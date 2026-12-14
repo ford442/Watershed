@@ -23,6 +23,8 @@
 #include "swe.h"
 #include "particles.h"
 #include "routing.h"
+#include "river_voice.h"
+#include "voice_digest.h"
 
 #include <cmath>
 #include <cstdio>
@@ -31,6 +33,7 @@
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <vector>
 
@@ -1035,6 +1038,99 @@ int main() {
         }
     }
 
+    // 8j. The tide (ABI 19): the mouth stage is a bounded cosine, exactly 0
+    //     without a tide; the tidal step at a zero stage over still water is
+    //     the inflow step bit for bit; a high tide backs the river up and slows
+    //     it, a low tide speeds it.
+    {
+        // Stage: zero tides, the cycle's shape, the bounds, non-finite input.
+        bool zero = true, bounded = true, symmetric = true;
+        for (int k = -96; k <= 96; ++k) {
+            const float hour = 0.25f * static_cast<float>(k);
+            zero = zero && routingDownstreamStage(hour, 0.f, 12.5f, 3.f) == 0.f &&
+                   routingDownstreamStage(hour, -1.f, 12.5f, 3.f) == 0.f &&
+                   routingDownstreamStage(hour, 1.f, 0.5f, 3.f) == 0.f;
+            const float eta = routingDownstreamStage(hour, 0.8f, 12.5f, 3.f);
+            bounded = bounded && std::abs(eta) <= 0.8f;
+            // cos is even about high water.
+            const float mirror = routingDownstreamStage(6.f - hour, 0.8f, 12.5f, 3.f);
+            symmetric = symmetric && std::abs(eta - mirror) < 1e-5f;
+        }
+        check(zero, "tide: amplitude <= 0 or a period under the minimum is exactly 0");
+        check(bounded, "tide: |stage| <= amplitude");
+        check(symmetric, "tide: the cycle is even about high water");
+        checkClose(routingDownstreamStage(3.f, 0.8f, 12.5f, 3.f), 0.8f, 1e-6f, "tide: high water at the phase hour");
+        checkClose(routingDownstreamStage(9.25f, 0.8f, 12.5f, 3.f), -0.8f, 1e-6f, "tide: low water half a period on");
+        checkClose(routingDownstreamStage(3.f + 12.5f * 3.f, 0.8f, 12.5f, 3.f), 0.8f, 1e-5f,
+                   "tide: periodic over days");
+        check(std::abs(routingDownstreamStage(6.125f, 0.8f, 12.5f, 3.f)) < 1e-6f, "tide: mean level a quarter on");
+        checkClose(routingDownstreamStage(3.f, 99.f, 12.5f, 3.f), ROUTING_TIDE_MAX_AMPLITUDE, 1e-6f,
+                   "tide: amplitude clamped to ROUTING_TIDE_MAX_AMPLITUDE");
+        const float kNaNf = std::numeric_limits<float>::quiet_NaN();
+        const float kInff = std::numeric_limits<float>::infinity();
+        check(routingDownstreamStage(kNaNf, 1.f, 12.5f, 3.f) == 0.f && routingDownstreamStage(1.f, kInff, 12.5f, 3.f) == 0.f &&
+                  routingDownstreamStage(1.f, 1.f, kNaNf, 3.f) == 0.f && routingDownstreamStage(3e38f, 1.f, 12.5f, -3e38f) == 0.f,
+              "tide: non-finite input is no tide");
+
+        auto P3 = [](std::vector<float>& v) { return reinterpret_cast<uintptr_t>(v.data()); };
+        // Lake at rest, stage 0 at both edges: the tidal step is the inflow step, bit for bit.
+        {
+            std::vector<float> h(n, 0.f), u(n, 0.f), w(n, 0.f), b(n, 0.f);
+            for (std::size_t z = 0; z < kHeight; ++z)
+                for (std::size_t x = 0; x < kWidth; ++x)
+                    b[z * kWidth + x] = x < 3 ? 1.6f : 0.25f * static_cast<float>((x + 2 * z) % 3);
+            for (std::size_t i = 0; i < n; ++i)
+                if (b[i] > kH) h[i] = b[i] - kH;
+            std::vector<float> hI = h, uI = u, wI = w;
+            for (int t = 0; t < 300; ++t) {
+                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), P3(b), kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f, 0.f);
+                (void)stepShallowWaterInflow(P3(hI), P3(uI), P3(wI), P3(b), kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f);
+            }
+            bool same = true;
+            for (std::size_t i = 0; i < n; ++i) same = same && h[i] == hI[i] && u[i] == uI[i] && w[i] == wI[i];
+            check(same, "tide: stage 0 over still water is the inflow step bit for bit");
+        }
+        // A river runs through the window (routed stage at the top); the sea at the bottom.
+        const auto run = [&](float downEta, std::vector<float>& h, std::vector<float>& w) {
+            std::vector<float> u(n, 0.f);
+            h.assign(n, 0.f);
+            w.assign(n, 0.f);
+            for (int t = 0; t < 900; ++t)
+                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), 0, kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.2f,
+                                            downEta);
+        };
+        std::vector<float> hHigh, wHigh, hLow, wLow, hMid, wMid;
+        run(0.3f, hHigh, wHigh);
+        run(-0.3f, hLow, wLow);
+        run(0.f, hMid, wMid);
+        const int mid = kWidth / 2;
+        const auto meanRow = [&](const std::vector<float>& v, std::size_t z) {
+            float s = 0.f;
+            for (std::size_t x = 0; x < kWidth; ++x) s += v[z * kWidth + x];
+            return s / static_cast<float>(kWidth);
+        };
+        check(meanRow(hHigh, 0) > meanRow(hMid, 0) + 0.1f, "tide: high water raises the estuary row");
+        check(meanRow(hLow, 0) < meanRow(hMid, 0) - 0.1f, "tide: low water lowers it");
+        // Downstream is −Z: a slower river is a w closer to (or above) zero.
+        const float wH = meanRow(wHigh, kHeight / 4), wM = meanRow(wMid, kHeight / 4), wL = meanRow(wLow, kHeight / 4);
+        check(wH > wM && wM > wL, "tide: high water slows the river, low water speeds it");
+        check(wL < 0.f, "tide: at low water the river runs downstream (−Z)");
+        bool finite = true;
+        for (std::size_t i = 0; i < n; ++i)
+            finite = finite && std::isfinite(hHigh[i]) && std::isfinite(wHigh[i]) && std::isfinite(hLow[i]);
+        check(finite, "tide: the field stays finite");
+        check(std::abs(hHigh[mid]) < 1.f, "tide: no runaway at the held edge");
+        // A stage past the clamp is held at 2 H, never more.
+        {
+            std::vector<float> h(n, 0.f), u(n, 0.f), w(n, 0.f);
+            for (int t = 0; t < 600; ++t)
+                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), 0, kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f, 50.f);
+            float hi = -1e9f;
+            for (float v : h) hi = std::max(hi, v);
+            check(std::isfinite(hi) && hi <= 2.f * kH + 0.5f, "tide: the stage clamp holds a surge to 2 H");
+        }
+    }
+
     // 8i. Surge front (applySWEEvent kind 4, ABI 14): a band across the whole
     //     window takes the stage step and the bore's downstream speed; it only
     //     raises, and cells off the band are untouched.
@@ -1472,15 +1568,177 @@ int main() {
     }
 
     // ------------------------------------------------------------------
+    // The river voice (river_voice.cpp, watershed_voice.wasm): the ABI's
+    // refusals, silence without frames, the Minnaert law, and that the SWE
+    // state — not a preset — is what changes the sound.
+    // ------------------------------------------------------------------
+    {
+        using Frame = std::array<float, VOICE_FRAME_FLOATS>;
+        const auto F = [](Frame& f) { return reinterpret_cast<uintptr_t>(f.data()); };
+        const auto P = [](std::vector<float>& v) { return reinterpret_cast<uintptr_t>(v.data()); };
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+
+        checkClose(minnaertFrequency(1e-3f), 3283.26f, 1e-4f, "voice: Minnaert 1 mm bubble ~3.28 kHz");
+        checkClose(minnaertFrequency(3e-3f), 1094.42f, 1e-4f, "voice: Minnaert 3 mm bubble ~1.09 kHz");
+
+        check(createVoice(4000.f, 1) == 0 && createVoice(400000.f, 1) == 0 && createVoice(nan, 1) == 0,
+              "voice: createVoice refuses a rate outside [8 kHz, 192 kHz] or NaN");
+        check(allocateVoiceBuffer(0) == 0 && allocateVoiceBuffer(VOICE_MAX_RENDER_FRAMES + 1) == 0,
+              "voice: allocateVoiceBuffer refuses an empty or oversized block");
+
+        const uintptr_t v = createVoice(48000.f, 7);
+        check(v != 0, "voice: createVoice at 48 kHz");
+        std::vector<float> L(512, 9.f), R(512, 9.f);
+        Frame f{};
+        requireRejected(pushVoiceFrame(0, F(f)), "voice: pushVoiceFrame null voice");
+        requireRejected(pushVoiceFrame(v, 0), "voice: pushVoiceFrame null frame");
+        requireRejected(renderVoice(0, P(L), P(R), 128), "voice: renderVoice null voice");
+        requireRejected(renderVoice(v, 0, P(R), 128), "voice: renderVoice null channel");
+        requireRejected(renderVoice(v, P(L), P(R), -1), "voice: renderVoice negative count");
+        check(renderVoice(v, P(L), P(R), VOICE_MAX_RENDER_FRAMES + 1) == WS_BAD_ARG,
+              "voice: renderVoice past VOICE_MAX_RENDER_FRAMES is WS_BAD_ARG");
+        check(L[0] == 9.f && R[0] == 9.f, "voice: a refused render writes nothing");
+        requireOk(renderVoice(v, P(L), P(R), 0), "voice: renderVoice 0 frames");
+
+        requireOk(renderVoice(v, P(L), P(R), 512), "voice: render before any frame");
+        check(std::all_of(L.begin(), L.end(), [](float x) { return x == 0.f; }) &&
+                  std::all_of(R.begin(), R.end(), [](float x) { return x == 0.f; }),
+              "voice: no frame yet is exact silence");
+
+        f[0] = nan;
+        requireRejected(pushVoiceFrame(v, F(f)), "voice: a NaN dt is WS_REJECTED");
+        f[0] = 1.f / 64.f;
+        f[VOICE_FRAME_HEADER + 3] = std::numeric_limits<float>::infinity();
+        requireRejected(pushVoiceFrame(v, F(f)), "voice: an infinite Froude number is WS_REJECTED");
+        f[VOICE_FRAME_HEADER + 3] = 101.f;
+        check(pushVoiceFrame(v, F(f)) == WS_BAD_ARG, "voice: a Froude number past 100 is WS_BAD_ARG");
+        f[VOICE_FRAME_HEADER + 3] = 0.f;
+        f[0] = 2.f;
+        check(pushVoiceFrame(v, F(f)) == WS_BAD_ARG, "voice: a dt past VOICE_FRAME_MAX_DT is WS_BAD_ARG");
+        requireOk(renderVoice(v, P(L), P(R), 512), "voice: render after refused frames");
+        check(std::all_of(L.begin(), L.end(), [](float x) { return x == 0.f; }),
+              "voice: refused frames leave the voice silent");
+        destroyVoice(v);
+        destroyVoice(0);
+
+        // One water, three states: the same voice fed the digest's pool,
+        // rapids and plunge frames for a second each. The Froude number tilts
+        // the turbulence bright, breaking fronts spawn bubbles, the louder side
+        // is the side with the white water.
+        struct Heard {
+            VoiceProbe probe;
+            double rmsL, rmsR;
+        };
+        const auto listen = [&](int k) {
+            const uintptr_t voice = createVoice(48000.f, 11);
+            Frame frame{};
+            std::vector<float> l(750), r(750);
+            double sl = 0.0, sr = 0.0;
+            for (int i = 0; i < 64; ++i) {
+                (void)voice_digest::frameAt(k, frame);
+                requireOk(pushVoiceFrame(voice, F(frame)), "voice: scenario frame");
+                requireOk(renderVoice(voice, P(l), P(r), 750), "voice: scenario render");
+                if (i < 32) continue;
+                for (std::size_t j = 0; j < l.size(); ++j) {
+                    sl += static_cast<double>(l[j]) * static_cast<double>(l[j]);
+                    sr += static_cast<double>(r[j]) * static_cast<double>(r[j]);
+                }
+            }
+            const Heard heard{probeVoice(voice), std::sqrt(sl / (32.0 * 750.0)), std::sqrt(sr / (32.0 * 750.0))};
+            destroyVoice(voice);
+            return heard;
+        };
+        const Heard pool = listen(10);
+        const Heard rapids = listen(45);
+        const Heard plunge = listen(65);
+        const auto tilt = [](const VoiceProbe& p, int side) {
+            const std::span<const float> t(p.turbulence);
+            const auto at = static_cast<std::size_t>(side * 4);
+            return (t[at + 2] + t[at + 3]) / (t[at] + t[at + 1] + 1e-6f);
+        };
+        check(tilt(rapids.probe, 0) > 2.f * tilt(pool.probe, 0),
+              "voice: supercritical rapids tilt the turbulence brighter than a pool");
+        check(pool.probe.bubblesSpawned == 0 && rapids.probe.bubblesSpawned > 100,
+              "voice: a still pool spawns no bubbles, breaking rapids spawn many");
+        check(pool.probe.grainDepth[0] > 0.5f && rapids.probe.grainDepth[0] < 0.2f,
+              "voice: deep sparse grains in a pool, dense shallow grains in rapids");
+        check(rapids.rmsL > 3.0 * pool.rmsL, "voice: rapids are louder than a pool");
+        check(plunge.rmsR > 1.5 * plunge.rmsL && rapids.rmsL > rapids.rmsR,
+              "voice: the side with the white water is the louder channel");
+        check(plunge.probe.bubbleRate[1] > plunge.probe.bubbleRate[0],
+              "voice: bubbles spawn on the plunge's breaking side");
+
+        // A worst-case frame: every field at the top of its range, every
+        // splash at once. The pool holds; every sample is finite and in [-1, 1].
+        {
+            const uintptr_t loud = createVoice(192000.f, 3);
+            Frame max{};
+            max[0] = 1.f;
+            max[1] = 1e6f;
+            max[2] = 1e-3f;
+            max[3] = 1e4f;
+            max[4] = 1e4f;
+            max[5] = -100.f;
+            max[6] = 1.f;
+            max[7] = 1000.f;
+            for (std::size_t b = 0; b < VOICE_BANDS; ++b) {
+                const std::size_t at = VOICE_FRAME_HEADER + b * VOICE_BAND_STRIDE;
+                max[at] = 1.f;
+                max[at + 1] = 100.f;
+                max[at + 2] = 100.f;
+                max[at + 3] = 100.f;
+                max[at + 4] = 1.f;
+                max[at + 5] = 100.f;
+                max[at + 6] = (b % 2) != 0 ? 1000.f : -1000.f;
+            }
+            std::vector<float> l(VOICE_MAX_RENDER_FRAMES), r(VOICE_MAX_RENDER_FRAMES);
+            bool bounded = true;
+            int most = 0;
+            for (int i = 0; i < 24; ++i) {
+                requireOk(pushVoiceFrame(loud, F(max)), "voice: the worst-case frame is in range");
+                requireOk(renderVoice(loud, P(l), P(r), VOICE_MAX_RENDER_FRAMES), "voice: worst-case render");
+                for (std::size_t j = 0; j < l.size(); ++j) {
+                    bounded = bounded && std::isfinite(l[j]) && std::isfinite(r[j]) && std::abs(l[j]) <= 1.f &&
+                              std::abs(r[j]) <= 1.f;
+                }
+                most = std::max(most, probeVoice(loud).activeBubbles);
+            }
+            check(bounded, "voice: every sample of the worst case is finite and in [-1, 1]");
+            check(most <= VOICE_MAX_BUBBLES && most > VOICE_MAX_BUBBLES / 2,
+                  "voice: the bubble pool fills under a splash storm and never overflows");
+            requireOk(resetVoice(loud), "voice: resetVoice");
+            requireOk(renderVoice(loud, P(l), P(r), 256), "voice: render after reset");
+            check(std::all_of(l.begin(), l.begin() + 256, [](float x) { return x == 0.f; }) &&
+                      probeVoice(loud).activeBubbles == 0,
+                  "voice: reset is silence now, the bubbles gone");
+            requireRejected(resetVoice(0), "voice: resetVoice null voice");
+            destroyVoice(loud);
+        }
+
+        // Same seed, same frames: the same bits; another seed: other noise.
+        {
+            std::vector<float> a, b, c, d;
+            (void)voice_digest::render(a, b);
+            (void)voice_digest::render(c, d);
+            check(a == c && b == d, "voice: one seed and one frame sequence render one buffer");
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Bit-exact digests (native_digest.h): the same numbers gate the shipped
     // wasm in nativeDigest.integration.test.ts, so host == wasm bit for bit.
     // ------------------------------------------------------------------
     {
         const uint32_t swe = native_digest::sweDigest();
         const uint32_t routing = native_digest::routingDigest();
+        const uint32_t tide = native_digest::tideDigest();
+        std::vector<float> voiceL, voiceR;
+        const uint32_t voice = voice_digest::render(voiceL, voiceR);
         if (std::getenv("WATERSHED_PRINT_DIGESTS") != nullptr) {
             std::printf("inline constexpr uint32_t kSweDigest = 0x%08xu;\n", swe);
             std::printf("inline constexpr uint32_t kRoutingDigest = 0x%08xu;\n", routing);
+            std::printf("inline constexpr uint32_t kTideDigest = 0x%08xu;\n", tide);
+            std::printf("inline constexpr uint32_t kVoiceDigest = 0x%08xu;  // voice_digest.h\n", voice);
         }
         const auto digest = [](uint32_t got, uint32_t want, const char* what) {
             if (got != want) {
@@ -1492,6 +1750,10 @@ int main() {
         // glibc's, which agrees with the wasm's musl on this scenario.
         // Elsewhere (macOS libm) only SWE is libm-free.
         digest(swe, native_digest::kSweDigest, "swe");
+        // The tide stage is a polynomial and the step is the SWE's own: libm-free.
+        digest(tide, native_digest::kTideDigest, "tide");
+        // The voice is libm-free (river_voice.h): checked on every host.
+        digest(voice, voice_digest::kVoiceDigest, "voice (voice_digest.h)");
 #if defined(__GLIBC__)
         digest(routing, native_digest::kRoutingDigest, "routing");
 #else

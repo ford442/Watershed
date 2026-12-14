@@ -2,7 +2,6 @@ import React, { useEffect, useId, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RigidBody, CuboidCollider, type RapierRigidBody } from '@react-three/rapier';
 import { createRockSurfaceMaterial } from '../materials/foliage/createFoliageSurfaceMaterial';
-import { resolveMaterialBackend } from '../rendering/materialBackend';
 import type { ObstacleSlot } from '../systems/pools/ObstaclePool';
 import type { PooledObstaclesProps } from './Environment/types';
 import { NonEmptyInstancedMesh } from '../rendering/instancing/NonEmptyInstancedMesh';
@@ -58,7 +57,7 @@ export default function PooledObstacles({ slots, rockMaterial }: PooledObstacles
   const pooledRockMaterial = useMemo(() => {
     if (!rockMaterial) return rockMaterial;
     const clone = rockMaterial.clone();
-    return createRockSurfaceMaterial(resolveMaterialBackend().backend, clone, {
+    return createRockSurfaceMaterial(clone, {
       mossStrength: 0.2,
       streakStrength: 0.35,
       bandStrength: 0.0,

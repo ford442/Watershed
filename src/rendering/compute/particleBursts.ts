@@ -92,6 +92,13 @@ export interface ParticleBurst {
   bob?: number;
   /** Die when falling (vy < 0) below the field's water plane. */
   collide?: boolean;
+  /**
+   * Spawn only where the step's gate passes (`ParticleGateWindow`, a visual
+   * water field's spray channel, #595 C B.3): each particle survives its
+   * spawn with probability smoothstep(lo, hi, spray) at its texel. Without a
+   * gate, or outside its window, a gated particle is dead on arrival.
+   */
+  gated?: boolean;
 }
 
 /** Field-wide step parameters (uniforms). */
@@ -105,9 +112,50 @@ export interface ParticleStepParams {
   waterY: number;
   /**
    * A waterfall chute: a particle below y = 0 re-enters at `height` at a fresh
-   * x / z inside the `width × depth` footprint, keeping its velocity.
+   * x / z inside the `width × depth` footprint, keeping its velocity. Every
+   * chute particle also drifts by (`driftX`, `driftZ`) m/s (field-local): the
+   * river's velocity at the lip carries the sheet (#595 C, B.1).
    */
-  chute: { width: number; height: number; depth: number } | null;
+  chute: { width: number; height: number; depth: number; driftX?: number; driftZ?: number } | null;
+}
+
+/**
+ * The window a gated field reads (#595 C B.3): a square of `size`² texels,
+ * texel (i, j) centred at origin + (i, j) · cellSize (the visual water
+ * field's layout), gated on its spray channel (w) with a smoothstep ramp.
+ */
+export interface ParticleGateWindow {
+  originX: number;
+  originZ: number;
+  cellSize: number;
+  size: number;
+  /** Spray (1/s) where spawns start to survive, and where all of them do. */
+  lo: number;
+  hi: number;
+}
+
+/** A gate as the CPU reference reads it: the spray channel, row-major (j · size + i). */
+export interface ParticleGateValues extends ParticleGateWindow {
+  spray: Float32Array;
+}
+
+/** The gate's scalars in f32, as the kernel's uniforms hold them (no division on the GPU). */
+export function particleGateUniforms(gate: ParticleGateWindow): {
+  originX: number;
+  originZ: number;
+  invCell: number;
+  size: number;
+  lo: number;
+  invSpan: number;
+} {
+  return {
+    originX: Math.fround(gate.originX),
+    originZ: Math.fround(gate.originZ),
+    invCell: Math.fround(1 / gate.cellSize),
+    size: Math.max(0, Math.floor(gate.size)),
+    lo: Math.fround(gate.lo),
+    invSpan: Math.fround(1 / Math.max(1e-6, gate.hi - gate.lo)),
+  };
 }
 
 // ── Random draws ──────────────────────────────────────────────────────────────
@@ -138,6 +186,7 @@ export const DRAW = {
   size: 8,
   rotation: 9,
   spin: 10,
+  gate: 11,
   chuteX: 0,
   chuteZ: 1,
 } as const;
@@ -163,7 +212,7 @@ export function burstSeed(unit: number): number {
  * | 6 | lifeMin | lifeMax | sizeMin | sizeMax |
  * | 7 | rotationMin | rotationMax | spinMin | spinMax |
  * | 8 | angleMin | angleMax | radialScaleX | radialScaleZ |
- * | 9 | drag | bob | 0 | 0 |
+ * | 9 | drag | bob | gated | 0 |
  */
 export function packBurst(
   out: Float32Array,
@@ -194,7 +243,7 @@ export function packBurst(
     burst.life[0], burst.life[1], burst.size[0], burst.size[1],
     rotation[0], rotation[1], spin[0], spin[1],
     angle[0], angle[1], scale[0], scale[1],
-    burst.drag ?? 0, burst.bob ?? 0, 0, 0,
+    burst.drag ?? 0, burst.bob ?? 0, burst.gated ? 1 : 0, 0,
   ];
   for (let i = 0; i < values.length; i += 1) out[offset + i] = values[i];
 }
@@ -308,47 +357,34 @@ export function stepParticleFieldReference(
   bursts: Float32Array,
   burstCount: number,
   params: ParticleStepParams,
+  gate: ParticleGateValues | null = null,
 ): void {
   const { posAge, velLife, look, phys } = state;
   const dt = f(params.dt);
   const frameSeed = params.frameSeed & SEED_MASK;
   const limit = Math.min(capacity, params.activeLimit);
   const stride = BURST_VEC4S * PARTICLE_PLANE_STRIDE;
+  const g = gate ? particleGateUniforms(gate) : null;
 
   for (let i = 0; i < capacity; i += 1) {
     const o = i * 4;
     if (i >= limit) continue;
 
     for (let b = 0; b < burstCount; b += 1) {
-      const B = (v: number, c: number) => bursts[b * stride + v * 4 + c];
-      const count = B(0, 3);
-      const rel = (i + capacity - B(1, 0)) % capacity;
+      const count = bursts[b * stride + 3];
+      const rel = (i + capacity - bursts[b * stride + 4]) % capacity;
       if (!(rel < count)) continue;
-      const seed = B(1, 1);
-      const r = (k: number) => particleRandom(seed, rel, k);
-      const angle = B(1, 2) === 1
-        ? mix(B(8, 0), B(8, 1), f(rel / count))
-        : mix(B(8, 0), B(8, 1), r(DRAW.angle));
-      const ca = f(Math.cos(angle));
-      const sa = f(Math.sin(angle));
-      const ringR = mix(B(2, 3), B(3, 3), r(DRAW.ring));
-      posAge[o] = f(f(B(0, 0) + mix(B(2, 0), B(3, 0), r(DRAW.offsetX))) + f(ca * ringR));
-      posAge[o + 1] = f(B(0, 1) + mix(B(2, 1), B(3, 1), r(DRAW.offsetY)));
-      posAge[o + 2] = f(f(B(0, 2) + mix(B(2, 2), B(3, 2), r(DRAW.offsetZ))) + f(sa * ringR));
-      posAge[o + 3] = 0;
-      const radial = mix(B(5, 0), B(5, 1), r(DRAW.radial));
-      velLife[o] = f(B(4, 0) + f(f(ca * radial) * B(8, 2)));
-      velLife[o + 1] = f(B(4, 1) + mix(B(5, 2), B(5, 3), r(DRAW.up)));
-      velLife[o + 2] = f(B(4, 2) + f(f(sa * radial) * B(8, 3)));
-      velLife[o + 3] = mix(B(6, 0), B(6, 1), r(DRAW.life));
-      look[o] = mix(B(6, 2), B(6, 3), r(DRAW.size));
-      look[o + 1] = mix(B(7, 0), B(7, 1), r(DRAW.rotation));
-      look[o + 2] = mix(B(7, 2), B(7, 3), r(DRAW.spin));
-      look[o + 3] = B(9, 1);
-      phys[o] = B(4, 3);
-      phys[o + 1] = B(9, 0);
-      phys[o + 2] = B(1, 3);
-      phys[o + 3] = 0;
+      spawnFromPacked(bursts, b * stride, rel, spawnScratch);
+      for (let c = 0; c < 4; c += 1) {
+        posAge[o + c] = spawnScratch[c];
+        velLife[o + c] = spawnScratch[4 + c];
+        look[o + c] = spawnScratch[8 + c];
+        phys[o + c] = spawnScratch[12 + c];
+      }
+      if (bursts[b * stride + 9 * 4 + 2] > 0.5) {
+        const keep = gatePasses(g, gate?.spray ?? null, posAge[o], posAge[o + 2], bursts[b * stride + 5], rel);
+        if (!keep) posAge[o + 3] = -1;
+      }
     }
 
     if (!(posAge[o + 3] >= 0)) continue;
@@ -357,6 +393,10 @@ export function stepParticleFieldReference(
     posAge[o] = f(posAge[o] + f(velLife[o] * dt));
     posAge[o + 1] = f(posAge[o + 1] + f(velLife[o + 1] * dt));
     posAge[o + 2] = f(posAge[o + 2] + f(velLife[o + 2] * dt));
+    if (params.chute) {
+      posAge[o] = f(posAge[o] + f(f(params.chute.driftX ?? 0) * dt));
+      posAge[o + 2] = f(posAge[o + 2] + f(f(params.chute.driftZ ?? 0) * dt));
+    }
     const decay = f(Math.exp(f(-f(phys[o + 1] * dt))));
     velLife[o] = f(velLife[o] * decay);
     velLife[o + 1] = f(f(velLife[o + 1] + f(phys[o] * dt)) * decay);
@@ -372,6 +412,97 @@ export function stepParticleFieldReference(
     const sank = phys[o + 2] > 0.5 && velLife[o + 1] < 0 && posAge[o + 1] < f(params.waterY);
     if (sank || posAge[o + 3] >= velLife[o + 3]) posAge[o + 3] = -1;
   }
+}
+
+/**
+ * Whether a gated spawn at (x, z) survives: the nearest texel's spray through
+ * the smoothstep ramp, against draw `DRAW.gate` of (burst seed, index).
+ */
+function gatePasses(
+  g: ReturnType<typeof particleGateUniforms> | null,
+  spray: Float32Array | null,
+  x: number,
+  z: number,
+  seed: number,
+  rel: number,
+): boolean {
+  if (!g || !spray || g.size < 1) return false;
+  const gx = Math.floor(f(f(f(x - g.originX) * g.invCell) + 0.5));
+  const gz = Math.floor(f(f(f(z - g.originZ) * g.invCell) + 0.5));
+  if (gx < 0 || gz < 0 || gx >= g.size || gz >= g.size) return false;
+  const t = Math.min(1, Math.max(0, f(f(spray[gz * g.size + gx] - g.lo) * g.invSpan)));
+  const ramp = f(f(t * t) * f(3 - f(2 * t)));
+  return particleRandom(seed, rel, DRAW.gate) < ramp;
+}
+
+/** One spawned slot: posAge, velLife, look, phys (16 floats). */
+const spawnScratch = new Float32Array(16);
+
+/**
+ * Particle `rel` of the burst packed at `bursts[base…]`, as the kernel's emit
+ * initialises it: `out` gets posAge, velLife, look and phys (16 floats).
+ */
+function spawnFromPacked(bursts: Float32Array, base: number, rel: number, out: Float32Array): void {
+  const B = (v: number, c: number) => bursts[base + v * 4 + c];
+  const count = B(0, 3);
+  const seed = B(1, 1);
+  const r = (k: number) => particleRandom(seed, rel, k);
+  const angle = B(1, 2) === 1
+    ? mix(B(8, 0), B(8, 1), f(rel / count))
+    : mix(B(8, 0), B(8, 1), r(DRAW.angle));
+  const ca = f(Math.cos(angle));
+  const sa = f(Math.sin(angle));
+  const ringR = mix(B(2, 3), B(3, 3), r(DRAW.ring));
+  out[0] = f(f(B(0, 0) + mix(B(2, 0), B(3, 0), r(DRAW.offsetX))) + f(ca * ringR));
+  out[1] = f(B(0, 1) + mix(B(2, 1), B(3, 1), r(DRAW.offsetY)));
+  out[2] = f(f(B(0, 2) + mix(B(2, 2), B(3, 2), r(DRAW.offsetZ))) + f(sa * ringR));
+  out[3] = 0;
+  const radial = mix(B(5, 0), B(5, 1), r(DRAW.radial));
+  out[4] = f(B(4, 0) + f(f(ca * radial) * B(8, 2)));
+  out[5] = f(B(4, 1) + mix(B(5, 2), B(5, 3), r(DRAW.up)));
+  out[6] = f(B(4, 2) + f(f(sa * radial) * B(8, 3)));
+  out[7] = mix(B(6, 0), B(6, 1), r(DRAW.life));
+  out[8] = mix(B(6, 2), B(6, 3), r(DRAW.size));
+  out[9] = mix(B(7, 0), B(7, 1), r(DRAW.rotation));
+  out[10] = mix(B(7, 2), B(7, 3), r(DRAW.spin));
+  out[11] = B(9, 1);
+  out[12] = B(4, 3);
+  out[13] = B(9, 0);
+  out[14] = B(1, 3);
+  out[15] = 0;
+}
+
+/** Where particle `rel` of `burst` under `seed` starts, how fast it goes and how long it lives. */
+export interface ParticleSpawn {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+}
+
+const packScratch = new Float32Array(BURST_VEC4S * PARTICLE_PLANE_STRIDE);
+
+/**
+ * Particle `rel` (0 ≤ rel < count) of `burst` emitted with `seed`, as the
+ * kernel spawns it (the draws are bit-exact; sin / cos may differ in the last
+ * bits on a GPU). A host predicts where a drop lands with it — the rain's
+ * splash and its ring on the water field land where the drop does.
+ */
+export function burstParticleSpawn(burst: ParticleBurst, seed: number, rel: number): ParticleSpawn {
+  packBurst(packScratch, 0, burst, 0, burst.count, seed);
+  spawnFromPacked(packScratch, 0, rel, spawnScratch);
+  return {
+    x: spawnScratch[0],
+    y: spawnScratch[1],
+    z: spawnScratch[2],
+    vx: spawnScratch[4],
+    vy: spawnScratch[5],
+    vz: spawnScratch[6],
+    life: spawnScratch[7],
+  };
 }
 
 /** `damp` applied once per 60 Hz frame (VFXParticle's `v *= 0.98`) as a rate. */

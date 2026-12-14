@@ -33,6 +33,8 @@ export const lumberFlume: BiomePalette = {
   // Wet bark / mossy timber canyon walls
   rockBaseColor: '#5a4a38',
   rockMossColor: '#2a5a2a',
+  wallWaterlineTint: '#3e5034',
+  wallRimColor: '#b8a888',
   weatheringIntensity: 0.85,
 
   // Dense forest floor

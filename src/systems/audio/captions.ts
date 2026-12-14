@@ -33,6 +33,10 @@ export const CAPTION_FOR_SOUND: Readonly<Record<string, { id: string; priority: 
   boost: { id: 'boost', priority: 1 },
   // The dam's horn (#578 A): its own line, beside the telegraph's countdown.
   dam_horn: { id: 'damHorn', priority: 2 },
+  // The other kinds' cues (#610).
+  log_groan: { id: 'logGroan', priority: 2 },
+  ice_crack: { id: 'iceCrack', priority: 2 },
+  flash_thunder: { id: 'stormThunder', priority: 2 },
 };
 
 /** Within this lateral share of the distance a sound reads as "ahead". */
@@ -97,10 +101,22 @@ export function startHazardCaptions(getListener: () => THREE.Object3D | null): (
       e.phase === 'telegraph' && e.warnSeconds !== undefined ? Math.round(e.warnSeconds) : undefined,
     );
   });
-  const offHit = gameEvents.on('hazard-hit', () => emitCaption('hazardHit', 0, 3));
+  const offHit = gameEvents.on('hazard-hit', (e) => emitCaption(`hazardHit.${e.kind}`, 0, 3));
+  // The raft's vehicle modes (#624 A): back aboard, a portage offered, begun and done.
+  const offMode = gameEvents.on('vehicle-mode', (e) => {
+    if (e.to === 'raft' && e.cause === 'climbed') emitCaption('raftReboard', 0, 2);
+    else if (e.to === 'portage') emitCaption('portageStart', 0, 2);
+    else if (e.to === 'raft' && e.cause === 'carried') emitCaption('portageEnd', 0, 2);
+  });
+  const offOffer = gameEvents.on('portage-offer', (e) => emitCaption('portageOffer', 0, 2, Math.round(e.seconds)));
+  // The capsize cue's sound is the hull's creak, which says nothing alone: the warning is the event.
+  const offCue = gameEvents.on('raft-capsize-cue', () => emitCaption('raftCapsizeCue', 0, 3));
   bridged = () => {
     offPhase();
     offHit();
+    offMode();
+    offOffer();
+    offCue();
     bridged = null;
   };
   return bridged;

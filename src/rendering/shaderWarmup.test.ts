@@ -8,26 +8,22 @@ import {
   type WarmupRenderer,
 } from './shaderWarmup';
 
-/** Records the state each compile ran under, the way WebGLPrograms reads it. */
+/** Records the state each compile ran under; the node renderer's pipeline cache is the program list. */
 function fakeRenderer() {
-  const seen: { target: THREE.WebGLRenderTarget | null; shadowEnabled: boolean; shadowType: THREE.ShadowMapType; materials: THREE.Material[] }[] = [];
-  let target: THREE.WebGLRenderTarget | null = null;
-  const programs: unknown[] = [];
-  const renderer: WarmupRenderer = {
+  const seen: { shadowEnabled: boolean; shadowType: THREE.ShadowMapType; materials: THREE.Material[] }[] = [];
+  const caches = new Map<unknown, unknown>();
+  const renderer: WarmupRenderer & { _pipelines: { caches: Map<unknown, unknown> } } = {
     shadowMap: { enabled: true, type: THREE.PCFShadowMap },
-    getRenderTarget: () => target,
-    setRenderTarget: (next) => {
-      target = next;
-    },
-    info: { programs },
+    isWebGPURenderer: true,
+    _pipelines: { caches },
     compileAsync: vi.fn(async (root: THREE.Object3D) => {
       const materials: THREE.Material[] = [];
       root.traverse((o) => {
         const m = (o as THREE.Mesh).material;
         if (m) materials.push(m as THREE.Material);
       });
-      seen.push({ target, shadowEnabled: renderer.shadowMap.enabled, shadowType: renderer.shadowMap.type, materials });
-      programs.push(...materials);
+      seen.push({ shadowEnabled: renderer.shadowMap.enabled, shadowType: renderer.shadowMap.type, materials });
+      for (const material of materials) caches.set(material, material);
       return root;
     }),
   };
@@ -40,21 +36,6 @@ const recipe = (id: string): ShaderWarmupRecipe => ({
 });
 
 describe('warmShaderPrograms', () => {
-  it('compiles into a target (the post chain\'s tone-map/colour-space variant), then restores the bound one', async () => {
-    const { renderer, seen } = fakeRenderer();
-    const bound = new THREE.WebGLRenderTarget(4, 4);
-    renderer.setRenderTarget?.(bound);
-    await warmShaderPrograms(renderer, {
-      targetScene: new THREE.Scene(),
-      camera: new THREE.PerspectiveCamera(),
-      recipes: [recipe('a')],
-      shadowModes: ['soft'],
-    });
-    expect(seen[0].target).not.toBeNull();
-    expect(seen[0].target).not.toBe(bound);
-    expect(renderer.getRenderTarget?.()).toBe(bound);
-  });
-
   it('builds fresh instances per shadow variant and restores the shadow state', async () => {
     const { renderer, seen } = fakeRenderer();
     const result = await warmShaderPrograms(renderer, {
@@ -101,18 +82,6 @@ describe('warmShaderPrograms', () => {
     result.dispose();
     result.dispose();
     expect(dispose).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not bind a WebGL target on the node renderer', async () => {
-    const { renderer, seen } = fakeRenderer();
-    renderer.isWebGPURenderer = true;
-    await warmShaderPrograms(renderer, {
-      targetScene: new THREE.Scene(),
-      camera: new THREE.PerspectiveCamera(),
-      recipes: [recipe('a')],
-      shadowModes: ['soft'],
-    });
-    expect(seen[0].target).toBeNull();
   });
 });
 

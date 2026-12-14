@@ -31,6 +31,13 @@ describe('hold / toggle (#558 D.1)', () => {
     expect(run(TOGGLE, [J, 0, J])).toEqual([J, 0, J]);
   });
 
+  it('the climb aboard follows the paddles: latched in toggle, held in hold (#624)', () => {
+    const C = InputButton.JUMP | InputButton.CLIMB;
+    expect(run(HOLD, [C, C, 0, C])).toEqual([C, C, 0, C]);
+    // Toggle: one press climbs (CLIMB stays up), the next lets go; JUMP itself stays a tap.
+    expect(run(TOGGLE, [C, 0, 0, C, 0])).toEqual([C, InputButton.CLIMB, InputButton.CLIMB, InputButton.JUMP, 0]);
+  });
+
   it('toggles an analog paddle past the press threshold', () => {
     const state = createHoldToggleState();
     const f = createInputFrame();

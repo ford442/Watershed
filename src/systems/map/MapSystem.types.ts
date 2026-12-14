@@ -144,6 +144,40 @@ export interface LevelSegment {
   hasBridge?: boolean;
   /** Optional vortex drain field (Hydro-Dam chamber / throat). */
   vortex?: VortexConfig;
+  /**
+   * The SWE window's downstream edge follows the map's `tide` on this segment
+   * (#624 B): the estuary's level, routingDownstreamStage at the run's hour.
+   */
+  tidal?: boolean;
+  /**
+   * An authored carry around this segment (#624 A): approaching it cues the
+   * portage, accepting it walks the raft along the bank on a fixed path at a
+   * known time cost (vehicles/vehicleMode.ts).
+   */
+  portage?: PortageConfig;
+}
+
+/** A portage span on one segment (#624 A). */
+export interface PortageConfig {
+  /** Carry starts at this fraction of the segment (0–1). */
+  startT: number;
+  /** And ends at this fraction of the segment (0–1, > startT). */
+  endT: number;
+  /** Seconds the carry costs, whatever the span's length. */
+  seconds: number;
+  /** Which bank the path runs on (−1 left, +1 right). */
+  side?: -1 | 1;
+}
+
+/**
+ * The map's tide at its mouth (#624 B): a cosine stage `amplitude` m about the
+ * still water, high water at `phaseHour`, every `periodHours`. Segments flagged
+ * `tidal` hold the SWE window's downstream edge at it.
+ */
+export interface LevelTide {
+  amplitude: number;
+  periodHours: number;
+  phaseHour: number;
 }
 
 export interface LevelSpawns {
@@ -178,6 +212,8 @@ export interface LevelData {
   hydroEvents?: HydroEventConfig[];
   /** Set-piece hazards that read the water (#522; systems/hazards/hazardTypes.ts). */
   hazards?: HazardConfig[];
+  /** The estuary's tide (#624 B); absent = no tide anywhere on the map. */
+  tide?: LevelTide;
   decorationPools?: Record<string, string[]>;
 }
 

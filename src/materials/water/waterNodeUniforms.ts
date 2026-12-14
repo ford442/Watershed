@@ -32,10 +32,10 @@ export const nd = <T extends Node>(u: T): T => u;
 /** Uniform-node record, `.value`-addressable exactly like THREE.IUniform. */
 export type WaterNodeUniforms = Record<WaterUniformName, { value: unknown }>;
 
-type WaterTextureUniformName = 'flowMap' | 'sweHeightMap' | 'sweFlowMap' | 'reflectionTexture';
+type WaterTextureUniformName = 'flowMap' | 'sweHeightMap' | 'sweFlowMap' | 'reflectionTexture' | 'fieldMap';
 type WaterColorUniformName = 'waterColor' | 'deepColor' | 'foamColor' | 'edgeHighlight';
 type WaterVec3UniformName = 'vehiclePos' | 'vehicleVelocity' | 'sunDir' | 'sunWorldPos' | 'vortexCenter';
-type WaterVec2UniformName = 'sweOrigin' | 'sweGridSize';
+type WaterVec2UniformName = 'sweOrigin' | 'sweGridSize' | 'fieldOrigin';
 
 /**
  * The same record as `WaterNodeUniforms`, typed per key by the node each uniform

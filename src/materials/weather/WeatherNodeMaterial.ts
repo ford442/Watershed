@@ -35,12 +35,12 @@ export interface WeatherParticleInit {
 }
 
 /**
- * The node twin of `createWeatherParticleMaterial`'s three GLSL layers, term for
- * term: rain and snow fall through a 30 m column over `cameraPos`, drift with
+ * The three weather layers: rain and snow fall through a 30 m column over `cameraPos`, drift with
  * the wind, wrap around the camera on a 50 × 60 m footprint and fade out at the
  * ground; splashes rise and shrink over their life. Drawn as point sprites on
  * the instanced quad (`materials/particles.ts`) — a `THREE.Points` draws one
  * pixel per particle on the node backends.
+ * @public
  */
 export function createWeatherParticleNodeMaterial(init: WeatherParticleInit): PointsNodeMaterial {
   const time = uniform(init.time ?? 0);
@@ -54,11 +54,11 @@ export function createWeatherParticleNodeMaterial(init: WeatherParticleInit): Po
     transparent: true,
     depthWrite: false,
     blending: init.kind === 'snow' ? THREE.NormalBlending : THREE.AdditiveBlending,
-    // The GLSL layers are ShaderMaterials: no fog. Node materials default to it.
+    // Weather layers draw through the fog rather than fading into it.
     fog: false,
   });
 
-  // GLSL's vAlpha: the ground fade (rain / snow) or the remaining life (splash).
+  // The per-particle alpha: the ground fade (rain / snow) or the remaining life (splash).
   let vertexAlpha: Node<'float'>;
 
   if (init.kind === 'splash') {
@@ -96,14 +96,17 @@ export function createWeatherParticleNodeMaterial(init: WeatherParticleInit): Po
 
   material.colorNode = Fn(() => {
     const p = uv().sub(vec2(0.5));
-    const d = init.kind === 'rain' ? p.x.abs().mul(0.15).add(p.y.abs().mul(1.8)) : length(p);
+    // Rain is a thin vertical streak: ~12 % of the sprite across (x), its full
+    // height down it (y). (The GLSL original weighted the axes the other way
+    // round, a horizontal dash as wide as the sprite.)
+    const d = init.kind === 'rain' ? p.x.abs().mul(6).add(p.y.abs().mul(0.15)) : length(p);
     const a =
       init.kind === 'rain'
         ? float(1).sub(smoothstep(float(0), float(0.5), d))
         : init.kind === 'snow'
           ? float(1).sub(smoothstep(float(0.2), float(0.5), d))
           : float(1).sub(smoothstep(float(0), float(0.45), d));
-    // GLSL discards below 0.05 — on the additive layers that also keeps the
+    // Discard below 0.05 — on the additive layers that also keeps the
     // quad's faint corners out of the frame.
     Discard(a.lessThan(0.05));
     const tint =
@@ -112,6 +115,5 @@ export function createWeatherParticleNodeMaterial(init: WeatherParticleInit): Po
   })();
 
   material.userData['uniforms'] = { time, fallSpeed, windX, windZ, cameraPos, globalAlpha };
-  material.userData['materialBackend'] = 'tsl';
   return material;
 }

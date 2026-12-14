@@ -161,6 +161,15 @@ export class AudioManager {
     return this.mix.sfx();
   }
 
+  /** River-voice channel (systems/audio/riverVoice): the SWE field's own sound. */
+  setRiverVolume(volume: number): void {
+    this.mix.setRiver(volume);
+  }
+
+  getRiverVolume(): number {
+    return this.mix.river();
+  }
+
   /**
    * SFX channel scaled by the live wetness muffle — what a one-shot or a
    * reactive SFX bed should actually multiply by. `getSfxVolume` stays the raw

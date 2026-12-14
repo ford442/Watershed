@@ -1,11 +1,9 @@
 /**
- * postFrameParams — per-frame post-processing targets, backend-agnostic.
+ * postFrameParams — per-frame post-processing targets, pure and renderer-free.
  *
- * Both post drivers read this: three's `setEffects` chain on the GLSL path and
- * the node `RenderPipeline` on the TSL path (epic #434 B2). Keeping the speed /
- * biome / weather / waterfall mood math in one pure function is what makes
- * "`?material=tsl` renders the same post set as GLSL" checkable in a unit test
- * instead of by eye.
+ * The node `RenderPipeline` driver reads this. Keeping the speed / biome /
+ * weather / waterfall mood math in one pure function makes it checkable in a
+ * unit test instead of by eye.
  */
 import * as THREE from 'three';
 import type { EffectPresence } from '../../systems/settings/settingsDerive';
@@ -16,14 +14,15 @@ export type PostQualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 /**
  * Anti-aliasing inside the post chain (#466 Phase C). The canvas's own
  * `antialias` is a boot-frozen envelope attribute (#463) and only multisamples
- * the final fullscreen quad — the scene renders into single-sample targets —
- * so edge AA has to live here, where it can switch live with no remount.
+ * the final fullscreen quad — the scene renders into the pass's own target — so
+ * edge AA lives here, where it can switch live with no Canvas remount.
  *   none   Low.
  *   smaa   Medium / High: SMAA after the output transform (display-referred).
- *   msaa4  Ultra: 4x multisampled composer targets on the GLSL path. The node
- *          path runs SMAA instead: its scene pass must stay single-sampled,
- *          because GTAO and the god-ray march sample its depth and a
- *          multisampled depth texture can't be sampled on native WebGPU.
+ *   msaa4  Ultra: the scene pass's render target has 4 samples. The tier means
+ *          the same on native WebGPU and its WebGL2 backend.
+ *
+ * `aaTierFor` is the one mapping from quality to tier; `aaSceneSamples` the one
+ * from tier to the scene target's sample count.
  */
 export type PostAaTier = 'none' | 'smaa' | 'msaa4';
 
@@ -33,18 +32,35 @@ export function aaTierFor(quality: PostQualityLevel): PostAaTier {
   return 'smaa';
 }
 
+/** Sample count of the `msaa4` tier's scene target. */
+export const MSAA_SCENE_SAMPLES = 4;
+
 /**
- * Frames a changed AA tier must be asked for, consecutively, before the GLSL
- * composer commits to it (~1.5 s at 60 fps).
+ * Samples of the scene pass's render target for a tier. Only `msaa4` multisamples.
  *
- * A `msaa4` ↔ `smaa` flip disposes and reallocates both ping-pong targets (each
- * with a 24-bit depth texture), and the adaptive valve can wobble across the
- * Ultra ↔ High boundary exactly when frame time is already bad. Holding the
- * committed tier through a short wobble turns N reallocations into zero.
+ * GTAO and the god-ray march sample the scene depth, and a multisampled target
+ * still serves them (three 0.185): the WebGL2 backend blits the depth renderbuffer
+ * into the depth texture on resolve (`WebGLBackend._resolveRenderTarget`), and on
+ * native WebGPU the depth texture stays multisampled and reads through
+ * `textureLoad(texture_depth_multisampled_2d, …, 0)` (`WGSLNodeBuilder.generateTextureLod`
+ * — `isUnfilterable` is true for `primarySamples > 1`), i.e. sample 0.
+ */
+export function aaSceneSamples(aa: PostAaTier): number {
+  return aa === 'msaa4' ? MSAA_SCENE_SAMPLES : 0;
+}
+
+/**
+ * Frames a changed AA tier must be asked for, consecutively, before the node
+ * driver commits to it (~1.5 s at 60 fps).
+ *
+ * A `msaa4` ↔ `smaa` flip builds a new pipeline (a new scene target and its
+ * programs), and the adaptive valve can wobble across the Ultra ↔ High boundary
+ * exactly when frame time is already bad. Holding the committed tier through a
+ * short wobble turns N rebuilds into zero.
  */
 export const AA_TIER_HOLD_FRAMES = 90;
 
-/** Debounces the requested AA tier into the one the composer actually uses. */
+/** Debounces the requested AA tier into the one the driver actually uses. */
 export interface AaTierLatch {
   /** Feed this frame's requested tier; returns the committed one. */
   update(requested: PostAaTier): PostAaTier;
@@ -143,9 +159,9 @@ export interface GodRaysGateInput {
 }
 
 /**
- * Whether god rays may run at all for this quality / LOD combination. On the
- * node path this decides whether the ray-march node is in the graph; per-frame
- * visibility (tight canyon, waterfall, sun on screen) is `godRays.enabled`.
+ * Whether god rays may run at all for this quality / LOD combination. This
+ * decides whether the ray-march node is in the graph; per-frame visibility
+ * (tight canyon, waterfall, sun on screen) is `godRays.enabled`.
  */
 export function godRaysAllowed({ effectPresence, quality, enableGodRays }: GodRaysGateInput): boolean {
   return (
@@ -206,9 +222,9 @@ export interface PostFrameParams {
 
 /**
  * Vignette darkness, re-expressed for a linear chain. Eskil's vignette mixes
- * toward `1 - darkness` — a grey the tuning picked by eye while the GLSL
- * composer still presented raw linear values. Both chains now grade in linear
- * and encode once at the end (#466 Phase A), so decode that grey to linear to
+ * toward `1 - darkness` — a grey the tuning picked by eye while the chain
+ * still presented raw linear values. The chain now grades in linear and
+ * encodes once at the end (#466 Phase A), so decode that grey to linear to
  * keep the corners where they were tuned. Sign-preserving: a boosted darkness
  * > 1 asks for a below-black target, which the mix then clamps visually.
  */

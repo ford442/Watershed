@@ -14,8 +14,10 @@
  */
 import type { SimSystem } from '../../sim/core/SimCore';
 import { createPlayerControls, fillPlayerControls, type PlayerControls } from '../../input/playerControls';
+import { createInputFrame } from '../../input/InputFrame';
+import { getVehicleMode } from '../vehicleModeRun';
 import { createCollisionTracker, type CollisionTracker } from '../../systems/vehicle/VehicleSystem';
-import type { RapierBody } from '../../physics/rapierTypes';
+import type { QuatLike, RapierBody, Vec3Like } from '../../physics/rapierTypes';
 import type { ShelfTrigger } from '../utils/shelfLaunch';
 import { createRaftPhysicsRuntime, type RaftPhysicsRuntime } from './hooks/raftPhysicsRuntime';
 import { NO_RAFT_PARTICLES, type RaftImpulse, type RaftParticleSink } from './hooks/raftRuntimeCtx';
@@ -31,6 +33,8 @@ export interface RaftWorkerLink {
   ownsBody(): boolean;
   /** Post one step's paddle impulses (one in flight at a time; the host drops the rest). */
   step(body: RapierBody, delta: number, impulses: RaftImpulse[]): void;
+  /** Put the worker's raft at a pose, still (#624 A: capsize, reboard, portage). */
+  setPose?(position: Vec3Like, rotation: QuatLike): void;
 }
 
 export interface RaftSimBinding {
@@ -58,6 +62,8 @@ const NO_WORKER_STEP = (): void => undefined;
 export function createRaftSimSystem(binding: RaftSimBinding): RaftSimSystem {
   const state = binding.state ?? createRaftPhysicsState();
   const controls: PlayerControls = createPlayerControls();
+  /** All inputs at rest: the raft's frame while nobody is aboard. */
+  const idleFrame = createInputFrame();
   const collisions = createCollisionTracker();
   const worker = binding.worker ?? null;
   // The step's run state, read through the binding the system holds this step.
@@ -95,8 +101,10 @@ export function createRaftSimSystem(binding: RaftSimBinding): RaftSimSystem {
     step(ctx, dt) {
       const body = binding.getBody();
       if (!body) return;
-      // The raft reads no pointer-lock state; the frame is the hub's (or a pilot's).
-      fillPlayerControls(ctx.input, false, controls);
+      // The raft reads no pointer-lock state; the frame is the hub's (or a pilot's). Nobody
+      // paddles a capsized, empty or carried raft (#624 A): the swimmer has the input.
+      const mode = getVehicleMode(ctx.run);
+      fillPlayerControls(mode === 'raft' ? ctx.input : idleFrame, false, controls);
       game = ctx.game;
       args.delta = dt;
       args.game = ctx.game;
@@ -106,6 +114,7 @@ export function createRaftSimSystem(binding: RaftSimBinding): RaftSimSystem {
       args.runtime = runtime;
       args.collisions = collisions;
       args.workerOwnsBody = worker?.ownsBody() ?? false;
+      args.mode = mode;
       stepRaft(args);
     },
   };

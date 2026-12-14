@@ -9,11 +9,14 @@
  * partial splits and the untouched, still-current PB for comparison.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { getActiveMapId, getActiveRunKey, getProceduralBaseSeed } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
 import { getActiveConditions } from '../systems/journey/runSession';
+import { getActiveUserRiver } from '../systems/map/userRiverSession';
+import type { WsGhostFile } from '../systems/ghost/ghostExport';
 import { getRecordedHazardLog } from '../systems/hazards/hazardLog';
+import { getRecordedVehicleEvents } from '../vehicles/vehicleModeRun';
 import { getRunBest } from '../systems/persistence/PersistenceSystem';
 import { getRecordedSplits } from '../systems/ghost/SplitRecorder';
 import { getGhostElapsedMs, getCurrentGhostPayload } from '../systems/ghost/GhostRecorder';
@@ -21,8 +24,11 @@ import { getLastFinishSummary } from '../systems/ghost/runFinish';
 import {
   buildGhostShareUrl,
   downloadGhostFile,
+  exportGhostToJson,
   ghostShareFilename,
 } from '../systems/ghost/ghostExport';
+import { flushStore, storeSet } from '../systems/persistence/store';
+import { DIRECTOR_SAVED_GHOST } from '../input/scriptedRun';
 import { formatRaceTimeMs } from '../systems/ghost/raceTimeFormat';
 import type { RunSplitEntry } from '../systems/ghost/ghostCodec';
 import {
@@ -39,9 +45,28 @@ import type { TFunction } from '../i18n/i18n';
 import { formatFixed, formatLaunchHour } from '../i18n/format';
 import { registerEnglish } from '../i18n/i18n';
 import { runResults } from '../i18n/en/lazy/runResults';
+import { getRunAward, subscribeRunAward } from '../systems/journey/awardRun';
+import { currentStoneRunSeq } from '../systems/journey/finishStones';
 
 // This chunk's English rides with it, not the entry (#566).
 registerEnglish(runResults);
+
+/** The River Stones this finish banked (#611); nothing until the award lands, or for a run that earns none. */
+function RunStonesLine() {
+  const t = useT();
+  const [seq] = useState(currentStoneRunSeq);
+  const banked = useSyncExternalStore(subscribeRunAward, () => getRunAward(seq), () => null);
+  if (!banked || banked.award.total <= 0) return null;
+  return (
+    <div className="run-results-panel__stones" data-testid="results-stones" role="status">
+      <span className="run-results-panel__stones-gain">
+        <span aria-hidden="true">◆ </span>
+        {t('results.stones', { count: banked.award.total })}
+      </span>
+      <span className="run-results-panel__stones-balance">{t('results.stonesBalance', { count: banked.balance })}</span>
+    </div>
+  );
+}
 
 interface RunResultsPanelProps {
   outcome: 'complete' | 'wipeout';
@@ -109,6 +134,7 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
   const t = useT();
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
   const [linkStatus, setLinkStatus] = useState<'idle' | 'copied'>('idle');
+  const [challengeStatus, setChallengeStatus] = useState<'idle' | 'copied' | 'file'>('idle');
 
   const mapId = useMemo(() => getActiveMapId(), []);
   const runKey = useMemo(() => getActiveRunKey(mapId), [mapId]);
@@ -149,6 +175,16 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
 
   if (thisRunSplits.length === 0) return null;
 
+  // Enough to `?replay=` the run on its own river.
+  const runMeta = () => ({
+    seed: getProceduralBaseSeed(),
+    vehicle: useGameStore.getState().vehicleType,
+    conditions: getActiveConditions(),
+    hazards: getRecordedHazardLog(),
+    assists,
+    vehicleEvents: getRecordedVehicleEvents(),
+  });
+
   const handleExport = () => {
     const payload = getCurrentGhostPayload();
     if (!payload) return;
@@ -160,15 +196,27 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
       thisRunSplits,
       ghostShareFilename(mapId, thisFairness.launchHour),
       thisFairness,
-      // Enough to `?replay=` the run on its own river.
-      {
-        seed: getProceduralBaseSeed(),
-        vehicle: useGameStore.getState().vehicleType,
-        conditions: getActiveConditions(),
-        hazards: getRecordedHazardLog(),
-        assists,
-      },
+      runMeta(),
     );
+  };
+
+  // Director mode replays this run on a page of its own (`?director=saved`; the ghost
+  // names its river), so the ghost is handed over through the device store, flushed
+  // before the navigation. A browser without WebCodecs still previews the cameras
+  // there; the Director page feature-detects the export (director/support.ts).
+  const handleDirector = () => {
+    const payload = getCurrentGhostPayload();
+    if (!payload) return;
+    const json = exportGhostToJson(
+      mapId,
+      thisRunTimeMs ?? getGhostElapsedMs(),
+      payload,
+      thisRunSplits,
+      thisFairness,
+      runMeta(),
+    );
+    storeSet('watershed.director.ghost', json);
+    void flushStore().then(() => window.location.assign(`${window.location.pathname}?director=${DIRECTOR_SAVED_GHOST}`));
   };
 
   const handleCopyLink = () => {
@@ -181,6 +229,42 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
       },
       () => {},
     );
+  };
+
+  // A challenge (#578 D.2): this river, hour and weather, with this run's ghost to beat. The codec and the
+  // fairness rules load on the click. A link when it fits, else the same challenge as a file.
+  const handleChallenge = async () => {
+    const payload = getCurrentGhostPayload();
+    if (!payload) return;
+    const ghost = JSON.parse(
+      exportGhostToJson(mapId, thisRunTimeMs ?? getGhostElapsedMs(), payload, thisRunSplits, thisFairness, runMeta()),
+    ) as WsGhostFile;
+    const share = await import('../systems/challenge/challengeShare');
+    const river = getActiveUserRiver();
+    const challenge = share.createChallenge({
+      map: mapId,
+      ...(river ? { river: river.level, name: river.label } : {}),
+      launchHour: thisFairness.launchHour ?? 0,
+      conditions: getActiveConditions(),
+      vehicle: useGameStore.getState().vehicleType === 'raft' ? 'raft' : 'runner',
+      ghost,
+    });
+    const result = share.shareChallenge(challenge);
+    if (result.kind === 'link' && navigator.clipboard) {
+      await navigator.clipboard.writeText(result.url);
+      setChallengeStatus('copied');
+    } else {
+      const url = URL.createObjectURL(new Blob([share.encodeChallengeFile(challenge)], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = share.challengeFileName(challenge);
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+      setChallengeStatus('file');
+    }
+    window.setTimeout(() => setChallengeStatus('idle'), 4000);
   };
 
   const handleCopySplits = () => {
@@ -234,6 +318,8 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
         })}
       </div>
 
+      {outcome === 'complete' && <RunStonesLine />}
+
       {assists !== 0 && (
         <div className="run-results-panel__assisted" data-testid="results-assisted">
           {t('results.assisted')}
@@ -280,6 +366,28 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
         <button type="button" className="run-results-panel__action-btn" onClick={handleCopySplits}>
           {copyStatus === 'copied' ? t('results.copied') : t('results.copySplits')}
         </button>
+        {outcome === 'complete' && assists === 0 && (
+          <button
+            type="button"
+            className="run-results-panel__action-btn"
+            onClick={() => void handleChallenge().catch(() => {})}
+            title={t('results.challengeTitle')}
+          >
+            {challengeStatus === 'copied'
+              ? t('results.challengeCopied')
+              : challengeStatus === 'file'
+                ? t('results.challengeFile')
+                : t('results.challenge')}
+          </button>
+        )}
+        <button
+          type="button"
+          className="run-results-panel__action-btn"
+          onClick={handleDirector}
+          title={t('results.directorTitle')}
+        >
+          {t('results.director')}
+        </button>
         <button
           type="button"
           className="run-results-panel__action-btn"
@@ -289,6 +397,12 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
           {linkStatus === 'copied' ? t('results.linkCopied') : t('results.copyLink')}
         </button>
       </div>
+      {outcome === 'complete' && assists !== 0 && <p className="run-results-panel__note">{t('results.challengeAssisted')}</p>}
+      {challengeStatus === 'file' && (
+        <p className="run-results-panel__note" role="status">
+          {t('results.challengeFileNote')}
+        </p>
+      )}
     </div>
   );
 }

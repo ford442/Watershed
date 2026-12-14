@@ -5,6 +5,7 @@ import {
   MAX_BURSTS_PER_STEP,
   ParticleBurstQueue,
   ParticleRing,
+  burstParticleSpawn,
   burstSeed,
   createParticleFieldState,
   dragFromPerFrameDamp,
@@ -13,6 +14,7 @@ import {
   pcgHash,
   stepParticleFieldReference,
   type ParticleBurst,
+  type ParticleGateValues,
   type ParticleStepParams,
 } from './particleBursts';
 
@@ -258,5 +260,110 @@ describe('dragFromPerFrameDamp', () => {
     const drag = dragFromPerFrameDamp(0.98);
     expect(Math.exp(-drag / 60)).toBeCloseTo(0.98, 10);
     expect(dragFromPerFrameDamp(1)).toBe(0);
+  });
+});
+
+describe('emit gate (#595 C B.3: spray and mist only where the field diverges)', () => {
+  const window = { originX: -2, originZ: -2, cellSize: 0.5, size: 9, lo: 0.9, hi: 2.2 };
+  const gate = (spray: number): ParticleGateValues => ({ ...window, spray: new Float32Array(81).fill(spray) });
+  const candidates: ParticleBurst = {
+    count: 64,
+    origin: [0, 0, 0],
+    offsetMin: [-2, 0, -2],
+    offsetMax: [2, 0, 2],
+    life: [1, 1],
+    size: [1, 1],
+    gated: true,
+  };
+  const alive = (bursts: ParticleBurst[], g: ParticleGateValues | null) => {
+    const ring = new ParticleRing(256);
+    const queue = new ParticleBurstQueue(ring);
+    const s = createParticleFieldState(256);
+    bursts.forEach((b, i) => queue.push(b, 11 + i));
+    stepParticleFieldReference(s, 256, queue.packed, queue.pack(256), STEP, g);
+    let n = 0;
+    for (let i = 0; i < 256; i += 1) if (s.posAge[i * 4 + 3] >= 0) n += 1;
+    return n;
+  };
+
+  it('packs the gated flag in vec4 9.z', () => {
+    const out = new Float32Array(BURST_VEC4S * 4);
+    packBurst(out, 0, candidates, 0, 64, 1);
+    expect(out[9 * 4 + 2]).toBe(1);
+    packBurst(out, 0, { ...candidates, gated: false }, 0, 64, 1);
+    expect(out[9 * 4 + 2]).toBe(0);
+  });
+
+  it('kills every gated spawn without a gate, keeps all past hi and none under lo', () => {
+    expect(alive([candidates], null)).toBe(0);
+    expect(alive([candidates], gate(3))).toBe(64);
+    expect(alive([candidates], gate(0.5))).toBe(0);
+  });
+
+  it('keeps about the ramp’s share in between', () => {
+    // spray at the ramp's midpoint: smoothstep = 0.5.
+    const n = alive([{ ...candidates, count: 200 }], gate((0.9 + 2.2) / 2));
+    expect(n).toBeGreaterThan(70);
+    expect(n).toBeLessThan(130);
+  });
+
+  it('kills a gated spawn outside the window, and never touches an ungated burst', () => {
+    const outside: ParticleBurst = { ...candidates, origin: [40, 0, 40] };
+    expect(alive([outside], gate(3))).toBe(0);
+    expect(alive([{ ...candidates, gated: false }], gate(0))).toBe(64);
+  });
+
+  it('reads the nearest texel: only the hot one passes', () => {
+    const g = gate(0);
+    // Texel (4, 4) is centred at origin + 4 · 0.5 = (0, 0); its cell spans ±0.25 m.
+    g.spray[4 * 9 + 4] = 3;
+    const inside: ParticleBurst = { ...candidates, offsetMin: [-0.2, 0, -0.2], offsetMax: [0.2, 0, 0.2] };
+    const beside: ParticleBurst = { ...candidates, origin: [0.5, 0, 0], offsetMin: [-0.2, 0, -0.2], offsetMax: [0.2, 0, 0.2] };
+    expect(alive([inside], g)).toBe(64);
+    expect(alive([beside], g)).toBe(0);
+  });
+});
+
+describe('burstParticleSpawn (a rain drop’s landing is where the kernel puts it)', () => {
+  it('matches the reference spawn of the same burst, seed and index', () => {
+    const burst: ParticleBurst = {
+      count: 8,
+      origin: [3, -1, -7],
+      offsetMin: [-4, 10, -5],
+      offsetMax: [4, 30, 5],
+      velocity: [2.5, 0, 1],
+      upSpeed: [-27, -21],
+      life: [1.3, 1.5],
+      size: [2, 3],
+      collide: true,
+    };
+    const seed = burstSeed(0.37);
+    const ring = new ParticleRing(16);
+    const queue = new ParticleBurstQueue(ring);
+    const s = createParticleFieldState(16);
+    queue.push(burst, seed);
+    stepParticleFieldReference(s, 16, queue.packed, queue.pack(16), { ...STEP, dt: 0 });
+    for (let k = 0; k < 8; k += 1) {
+      const p = burstParticleSpawn(burst, seed, k);
+      expect([p.x, p.y, p.z]).toEqual([s.posAge[k * 4], s.posAge[k * 4 + 1], s.posAge[k * 4 + 2]]);
+      expect([p.vx, p.vy, p.vz, p.life]).toEqual(Array.from(s.velLife.subarray(k * 4, k * 4 + 4)));
+    }
+  });
+});
+
+describe('waterfall chute drift (#595 C B.1)', () => {
+  it('carries every chute particle by (driftX, driftZ) · dt', () => {
+    const burst: ParticleBurst = { count: 4, origin: [0, 10, 0], life: [IMMORTAL_LIFE, IMMORTAL_LIFE], size: [1, 1] };
+    const run = (driftX: number, driftZ: number) => {
+      const f = field(4, [burst]);
+      f.step({ dt: 0.1, chute: { width: 2, height: 20, depth: 2, driftX, driftZ } });
+      return f.state.posAge;
+    };
+    const still = run(0, 0);
+    const drifting = run(0.7, -1.3);
+    for (let k = 0; k < 4; k += 1) {
+      expect(drifting[k * 4] - still[k * 4]).toBeCloseTo(0.07, 5);
+      expect(drifting[k * 4 + 2] - still[k * 4 + 2]).toBeCloseTo(-0.13, 5);
+    }
   });
 });

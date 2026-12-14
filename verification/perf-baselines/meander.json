@@ -1,155 +1,180 @@
 {
-  "calibrationMs": 11.8,
-  "recordedAt": "2026-11-19T04:16:25.701Z",
-  "note": "scripted meander, 30 sim s, min of 3 runs, recorded on the CI perf-trace job (ubuntu-latest, run 44456711297 @ 9cdbb55) \u2014 not a dev box; SwiftShader (render spans are not GPU numbers). See README.md. main/renderer draw calls (#595 B.3) added from a local run: a count, box-independent (main 64583c0 on the same run: p50 269.5, p95 699.05).",
+  "calibrationMs": 10.4,
+  "recordedAt": "2026-12-11T03:44:26.669Z",
+  "note": "scripted meander, 30 sim s, min of 3 runs, recorded on the CI perf-trace job (ubuntu-latest, run 48707244674 @ b07cdaa, the #634 merge) under the TSL default (#615): node RenderPipeline, no GLSL post spans. Not a dev box; SwiftShader (render spans are not GPU numbers). Copied unchanged from the job artifact perf-trace/meander.candidate.json. See README.md, #623 decision.",
   "metrics": {
     "main: assets/parse-glb": {
       "n": 1,
-      "p50": 6.2,
-      "p95": 6.2
+      "p50": 3.7,
+      "p95": 3.7
     },
     "main: longtask/longtask": {
-      "n": 156,
-      "p50": 100,
-      "p95": 514
+      "n": 40,
+      "p50": 177.5,
+      "p95": 7785.1
+    },
+    "main: segments/mount-commit": {
+      "n": 35,
+      "p50": 1,
+      "p95": 2.25
+    },
+    "main: segments/mount-effects": {
+      "n": 35,
+      "p50": 0.8,
+      "p95": 2.81
+    },
+    "main: segments/mount-first-frame": {
+      "n": 36,
+      "p50": 6.55,
+      "p95": 1386.075
+    },
+    "main: segments/mount-gap": {
+      "n": 35,
+      "p50": 0.5,
+      "p95": 1.03
+    },
+    "main: segments/mount-render": {
+      "n": 35,
+      "p50": 17.2,
+      "p95": 31.48
+    },
+    "main: segments/pool-register": {
+      "n": 1346,
+      "p50": 0,
+      "p95": 0.1
     },
     "main: segments/segment-build": {
       "n": 35,
-      "p50": 7.8,
-      "p95": 33.7
+      "p50": 6.7,
+      "p95": 15.21
     },
     "main: segments/segment-mount": {
       "n": 35,
-      "p50": 94.9,
-      "p95": 139.29
+      "p50": 19.6,
+      "p95": 36.54
     },
     "main/frame": {
-      "n": 1800,
-      "p50": 5.6,
-      "p95": 12.2
+      "n": 1832,
+      "p50": 2.1,
+      "p95": 6.2
+    },
+    "main/gpu frame ms": {
+      "n": 1680,
+      "p50": 4753.4846,
+      "p95": 4753.4846
     },
     "main/input-hub": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0
     },
-    "main/post:bloom": {
-      "n": 30,
-      "p50": 0.3,
-      "p95": 0.72
-    },
-    "main/post:chromatic": {
-      "n": 30,
-      "p50": 0,
-      "p95": 0.155
-    },
-    "main/post:display": {
-      "n": 30,
-      "p50": 0,
-      "p95": 0.1
-    },
-    "main/post:hue-sat": {
-      "n": 30,
-      "p50": 0,
-      "p95": 0.1
-    },
-    "main/post:rainbow": {
-      "n": 30,
-      "p50": 0,
-      "p95": 0.1
-    },
-    "main/post:scene": {
-      "n": 30,
-      "p50": 4.25,
-      "p95": 13.87
-    },
-    "main/post:smaa": {
-      "n": 30,
+    "main/instance-pools": {
+      "n": 1832,
       "p50": 0.1,
-      "p95": 1.465
+      "p95": 0.2
     },
-    "main/post:ssao": {
-      "n": 30,
-      "p50": 3.2,
-      "p95": 7.085
-    },
-    "main/post:vignette": {
-      "n": 30,
-      "p50": 0,
-      "p95": 0.1
+    "main/js heap MB": {
+      "n": 22,
+      "p50": 9,
+      "p95": 9
     },
     "main/render": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
-      "p95": 0.1
+      "p95": 0.045
+    },
+    "main/render target resizes": {
+      "n": 1800,
+      "p50": 19,
+      "p95": 19
+    },
+    "main/render targets first bound": {
+      "n": 1800,
+      "p50": 22,
+      "p95": 22
     },
     "main/renderer draw calls": {
       "n": 30,
-      "p50": 104.5,
-      "p95": 346.2
+      "p50": 33,
+      "p95": 212.75
+    },
+    "main/renderer pixel ratio": {
+      "n": 1800,
+      "p50": 1,
+      "p95": 1
+    },
+    "main/renderer textures": {
+      "n": 1800,
+      "p50": 44,
+      "p95": 44
     },
     "main/sim-core": {
-      "n": 1800,
-      "p50": 0.8,
-      "p95": 1.5
+      "n": 1832,
+      "p50": 0.5,
+      "p95": 1.245
     },
     "main/sim-step": {
-      "n": 1800,
-      "p50": 0.8,
-      "p95": 1.5
+      "n": 1832,
+      "p50": 0.5,
+      "p95": 1.2
     },
     "main/sim:chunk-biome": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0
     },
     "main/sim:gameplay-profile": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0
     },
     "main/sim:hazards": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0
     },
     "main/sim:physics-world": {
-      "n": 1800,
-      "p50": 0.3,
-      "p95": 0.5
+      "n": 1832,
+      "p50": 0.2,
+      "p95": 0.4
     },
     "main/sim:pillars": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0
     },
     "main/sim:score": {
-      "n": 1800,
-      "p50": 0.4,
-      "p95": 0.9
+      "n": 1832,
+      "p50": 0.2,
+      "p95": 0.5
     },
     "main/sim:sky-clock": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0
     },
     "main/sim:survival": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0
     },
     "main/sim:vehicle-runner": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0.2
     },
+    "main/sim:vehicle-tuner": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.1
+    },
     "main/sim:weather-director": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0
     },
     "main/swe-step": {
-      "n": 1800,
+      "n": 1832,
       "p50": 0,
       "p95": 0.1
     }

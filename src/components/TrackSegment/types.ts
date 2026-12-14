@@ -182,6 +182,8 @@ export interface TrackSegmentProps {
   waterWidth?: number;
   active?: boolean;
   rockMaterial?: THREE.Material | null;
+  /** The canyon floor's segment-relative variant of the rock surface; falls back to `rockMaterial`. */
+  floorMaterial?: THREE.Material | null;
   biome?: BiomeId | string;
   waterMaterial?: THREE.Material | null;
   flowSpeed?: number;
@@ -227,6 +229,7 @@ export interface TrackSegmentMeshesProps {
   waterWidth: number;
   active: boolean;
   rockMaterial: THREE.Material;
+  floorMaterial?: THREE.Material | null;
   biome: BiomeId | string;
   waterMaterial?: THREE.Material | null;
   flowSpeed: number;

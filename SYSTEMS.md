@@ -411,11 +411,12 @@ quality logic).
 
 **Purpose:** Sole player/raft water-contact VFX owner — entry/exit splash arcs, rate-limited
 cruise splash near the surface, foam trail while submerged at speed, raft mist crown, and
-raft bow-wave mesh. All particles draw from pre-allocated `ParticlePool`s — or, on a node
-renderer that can run compute, from GPU particle fields (`createSplashGpu` in `rendering/compute/particleRecipes.ts`, #595 A.1; gate in
-`rendering/compute/particleComputeGate.ts`, details in RENDERER.md *GPU particles*). SWE height-field
-disturbances inject only on this path via `injectSWEDisturbance`, decided before either particle
-path runs, so the sim sees the same run on both.
+raft bow-wave mesh. Particles draw from GPU particle fields on the node renderer
+(`createSplashGpu` in `rendering/compute/particleRecipes.ts`, #595 A.1; gate in
+`rendering/compute/particleComputeGate.ts`, details in RENDERER.md *GPU particles*); only a
+scene with no compute-capable renderer (a test double) keeps the pre-allocated plain-JS `ParticlePool`s.
+There is no CPU / WASM integrate. SWE height-field disturbances inject only on this path via
+`injectSWEDisturbance`, decided before either particle path runs, so the sim sees the same run on both.
 
 **Runs in:** React render (component) + `useFrame` (particle update + instanced mesh write).
 Mounted inside Rapier `<Physics>` by `WaterPhysicsEffects` in `src/experience/WaterStack.tsx`.
@@ -528,8 +529,6 @@ resolution; unmounted for `low` / `medium` (no extra scene render).
 
 **Known Pain:**
 - Clip plane / mirrored camera still approximate; no screen-space refraction pass.
-- Dynamic shader overrides loaded via `useShaderLoader` must include `reflectionTexture` /
-  `vReflectionUv` themselves if they replace the built-in fragment entirely.
 
 ---
 
@@ -541,7 +540,7 @@ canyon acoustics. Singleton via `initAudio(camera)` / `getAudioManager()`.
 `AudioManager` is a facade (#521 C4): it keeps the listener and the unlock gate and hands
 the rest to per-voice closures in `src/systems/audio/` (import only the facade from outside
 it):
-- `audioMix.ts` — master (listener gain) / music / SFX / mute channels, the effective SFX
+- `audioMix.ts` — master (listener gain) / music / SFX / River / mute channels, the effective SFX
   gain, and the reactive layer volumes.
 - `soundLibrary.ts` — buffer registry: one fetch + decode per file, remembered failures,
   post-unlock idle preload.
@@ -576,6 +575,13 @@ it):
   — biome `wallTightness` ≥ 0.35 enables acoustics (glacial / slot enclosed, delta open).
 - `SpeedWindAudio` — speed-wind + close-gurgle on the AudioWorklet
   (`src/systems/audio/speedWindDsp.ts`), buffer loop when `addModule` fails.
+- `RiverVoiceAudio` (#613) — the river's own voice: `emscripten/river_voice.cpp` in a standalone
+  wasm (`watershed_voice.wasm`) inside an AudioWorklet, fed one 64-float VoiceFrame per SWE step by
+  the sim worker over a `MessagePort` (`src/sim/riverVoiceFrame.ts`, `linkVoiceToSim.ts`). Pond,
+  rapids and plunge sound different because of depth / speed / Froude / breaking near the listener,
+  not because of a biome switch. Gain = River channel × a caption duck (`riverVoiceDuck.ts`),
+  routed as the `rapids` stem. Silent off the `wasm-worker` SWE backend or without
+  `AudioWorklet`. WASM.md, *watershed_voice*.
 
 **Boundaries (Do NOT):**
 - Do NOT fetch or decode before the unlock gesture — `loadSound` waits on
@@ -585,6 +591,8 @@ it):
 - Do NOT give two `SOUND_DEFS` file entries identical bytes — `soundDefs.test.ts` hashes
   `public/sounds/`; use `aliasOf`.
 - Do NOT add Howler, a second listener, or audio middleware.
+- Do NOT move river-voice samples or VoiceFrames through the main thread, or share them over a
+  `SharedArrayBuffer` (no COOP/COEP): the worker posts frames straight to the worklet's port.
 
 ---
 
@@ -643,9 +651,13 @@ before/after-step hooks, collision events and the mesh sync run inside it, as in
 registered by `experience/RapierSimStep.tsx`) · 95 `vehicle-runner` (the runner's physics step,
 `vehicles/RunnerVehicle/runnerSimSystem.ts`, registered by RunnerVehicle for its mount) or
 `vehicle-raft` (the raft's, `vehicles/RaftVehicle/raftSimSystem.ts`, registered by `useRaftControls`
-for RaftVehicle's mount; one vehicle is mounted at a time) · 96 `vehicle-tuner` (damping, drift, wall
+for RaftVehicle's mount; one vehicle is mounted at a time) · 96 `vehicle-swimmer` (the raft's mode
+machine, #624 A: capsize → swim → reboard and the portage carry, `vehicles/swimmer/swimmerSimSystem.ts`
+over the pure `vehicles/vehicleMode.ts`, state in the `vehicle-mode` slot; registered with the raft by
+`useRaftControls`, and by `createHeadlessRun` on a raft run) · 96 `vehicle-tuner` (damping, drift, wall
 riding, the jump-press boost and the speed cap, `systems/vehicle/vehicleTunerSimSystem.ts`, registered
-by TrackManager through `hooks/useVehicleTunerSim`; #577 A.2). The list lives in
+by TrackManager through `hooks/useVehicleTunerSim`; #577 A.2; it acts only while the player is aboard,
+`vehicle-aboard`). The list lives in
 `experience/simSystems.ts`; the world and the vehicles register from inside `<Physics>`.
 
 **The vehicle step (#556 A, #577 A):** world (92), then the vehicle (95), then the tuner (96), so the
@@ -736,7 +748,10 @@ flood). A map authors `hazards[]` (`level.schema.json`); each one runs
   `hydroEventId` it follows, so the water and the set-piece agree — and the player is within
   `armDistance` (horizontal) of its anchor (segment frame + `centerT` / `lateralOffset`);
 - **fires** on its trigger: `proximity {distance}`, `stage {above, distance?}` (the SWE stage at the
-  anchor; with no field it falls back to `distance`), or `delay {seconds}` after arming;
+  anchor; with no field it falls back to `distance`), `delay {seconds}` after arming, or
+  `load {distance, seconds, meltAbove?, meltGain?}` (#610: strain while the player is within
+  `distance`, faster when the hour's melt flow — `headDischargeAtHour / ROUTING_NOMINAL_DISCHARGE`
+  on the sim clock — runs above `meltAbove`; it gives way at `seconds`. The ice bridge's);
 - **telegraphs** for `telegraphSeconds`, never under `HAZARD_MIN_TELEGRAPH_SECONDS` (1.5 s — the
   schema minimum and the parser's clamp);
 - is **active** for `activeSeconds`: the first step the player is within `radius`, its
@@ -774,6 +789,36 @@ a water-edge decal at the predicted surface, from the segment's hull floor —
 `telegraphGeometry.ts` — in the `telegraphArmed/Warn/Active` palette keys; the dam horn,
 `hornBuffer.ts` through `AudioManager.playSynthOneShot`, captioned; a `warn` rumble) and `components/HazardBanner.tsx` (glyph +
 word + countdown, `--a11y-telegraph-*`). The caption layer captions the phases as before.
+
+**Kinds (#610):** the lifecycle is one skeleton; what each kind *does* is data plus a small pure
+model, so the four read alike in the log and the ghost and differ in the world.
+
+| Kind | Water | What reaches the player | Cue | Authored in |
+|------|-------|-------------------------|-----|-------------|
+| `damRelease` | `release`, a gated trapezoid | the surge, once the stage under the body is up | dam horn | `hydro_dam.json` |
+| `logJam` | a small `release` — the water the jam held back — receding after the break | a **log** overlapping the body | a groan | `lumber_flume.json` |
+| `iceBridge` | none; gives way on a `load` trigger, sooner on a melt hour | an ice **chunk** overlapping the body as it lands | cracking | `glacial_source.json` |
+| `flashFlood` | a hard, quick `release` that peaks then recedes | the surge, as the dam's | thunder | `meander_to_waterfall.json` |
+
+**Authoring a surge (#610):** a `release` enters the router at the *top* of the hazard's segment, and its front
+travels downstream at about a running pilot's pace, so a pilot who runs the reach can stay ahead of a short
+surge. Author `radius` as the marked reach a player is meant to stay *outside* (the cautious pilot holds at
+`radius` + 14 m, and a river carries a held body a few metres further in), and `activeSeconds` long enough
+for the front to overtake a runner (`meander-flash-flood`: 55 m, 16 s). The campaign test pins both sides.
+
+**Debris (#610):** a `logJam` and an `iceBridge` carry `debris` (`HazardDebris`: count, size, spread,
+speed; defaults per kind in `hazardTypes.ts`). The plan — which lane each piece takes and when it lets
+go — is drawn **once, when the hazard arms**, from one draw of the run's stream (`ctx.rng`) mixed with
+the hazard's id (`hazardRuntime.ts`), so the jam the player watches telegraph is the jam that breaks, a
+replay meets every piece where it was, and a map with no armed hazard leaves the stream untouched.
+From then on `hazardDebris.ts` is arithmetic on the sim clock (`poseDebris`, pure, no integration): a
+log sits in the jam, then runs `speed` m/s down the centreline polyline (`hazardPath.ts`, built from the
+live segment frames, so it follows `?seed=`); a chunk hangs in the span, falls 9 m at `speed`, and
+reaches the player from head height until 0.6 s after it lands. The player is reached by *overlap*
+(`size` + 0.7 m) — it feeds the lifecycle's existing `reachable` input, so the lifecycle, the log, the
+consequence and the baselines are untouched. The poses go to `hazardLive.debris` (one buffer, rewritten
+in place) and `components/Hazards/HazardDebris.tsx` draws them (an `InstancedMesh` per hazard, the
+shudder of the telegraph on the render clock; an ice chunk that has let go marks the water under it).
 
 **Fairness:** the hazards live at the launch hour fold into the ghost's hydro hash
 (`hazardFairness.ts` via raceFairness `currentRunFairness`); '' when none is, so other maps and
@@ -842,7 +887,7 @@ dependency). World frame: +X east, +Y up, −Z north.
 **Produces:** `getSkyClock()` per frame — the sun vector and factors (`daylight`, `night`,
 `golden`, `elevation01`) that `SceneLighting`, `EnhancedSky` (turbidity / horizon), fog, water
 (`sunDirection`, `nightFactor`, deep colour / specular), post and the stars gate all read —
-GLSL and TSL from the same uniforms. `subscribeSkyPhase()` for coarse React state (~every 5
+the TSL materials from the same uniforms. `subscribeSkyPhase()` for coarse React state (~every 5
 game minutes). Night mode follows the clock (`useNightMode`); the `N` key only overrides it
 under `?debug=1`.
 
@@ -971,8 +1016,8 @@ and the tick order.
 
 **Purpose:** Run the SWE field — and everything that only feeds or reads it — off the render
 thread, in one dedicated worker that owns its own `watershed_native` instance. Phase A: the
-SWE step. **Phase B (shipped):** the river router and the water forces. Later: particle SoA +
-HUD chores (C) and an opt-in Atomics/SharedArrayBuffer fast path (D). Rapier stays in its own
+SWE step. **Phase B (shipped):** the river router and the water forces. Later: HUD chores (C;
+the particle commands are gone — splash / mist / waterfall run as GPU compute) and an opt-in Atomics/SharedArrayBuffer fast path (D). Rapier stays in its own
 worker: two workers, one for rigid bodies, one for the field.
 
 **Backend (`sweBackend.ts`, once per session):** `wasm-worker` (default, on every renderer
@@ -1033,7 +1078,7 @@ the main thread (`useWorkerStaticCollider`): the main world needs it anyway, and
 **Main thread on `wasm-worker`, steady state:** no `computeWaterForcesBatch`, `routeReach*`,
 `routedEdgeState`, `stepShallowWater*`, `applySWEEvent` or `scrollShallowWater` calls
 (`WaterForceSystem.simWorker.test.tsx` spies on every one). Its module still serves gpu-chores
-and particles until Phase C. **Instances per session on WebGL2: two** (main + sim worker).
+until Phase C. **Instances per session on WebGL2: two** (main + sim worker).
 
 **Protocol (`simWorkerProtocol.ts`):** `INIT` (page-resolved glue/wasm URLs — a worker's own
 location is its script, not the page) → `READY {abi}`; `CONFIGURE`, `COMMIT_BED`, `ORIGIN`,
@@ -1201,7 +1246,7 @@ smoke-tested at both scouting hours.
 **Constraint:** `h` is the free-surface *perturbation* η (swe.h ABI), zero at rest —
 never seed it with the still depth. One sim backend per session, fixed at first use by
 `resolveSweSimBackend()` (`sweBackend.ts`): the C++ WASM stepper, or on a native-WebGPU boot
-(`?material=tsl&renderer=webgpu`, gate open) its WGSL twin `swe.wgsl` via `WgslSweSim.ts` on the
+(`?swe=wgsl`, device limits met) its WGSL twin `swe.wgsl` via `WgslSweSim.ts` on the
 renderer's own `GPUDevice` — never both. `WaterForceSystem` drives either through `SweSim`
 (`sweSim.ts`). On WGSL the field and every writer (splash delta, bed, `applySWEEvent` kernel) live on
 the GPU; `h/u/w/b` readers see a mirror refreshed by async readback (one step behind) and
@@ -1217,7 +1262,7 @@ HeightmapFlow was deleted (#413) and must not come back.
 
 **Layout:** `emscripten/common.h` (shared constants/types) + `forces.h`/`forces.cpp` (water force
 math) + `swe.h`/`swe.cpp` (solver + SIMD grid sweeps) + `simdf32.h` + `chores.h`/`chores.cpp` (optional gpu-chores;
-not SWE) + `particles.h`/`particles.cpp` (waterfall / splash SoA) + `routing.h`/`routing.cpp` + `bindings.cpp` (the plain C ABI: `extern "C" ws_*`
+not SWE) + `particles.h`/`particles.cpp` (waterfall / splash SoA; no JS caller since the CPU particle path was removed — the ABI entries stay until an `abi.def` bump retires them) + `routing.h`/`routing.cpp` + `bindings.cpp` (the plain C ABI: `extern "C" ws_*`
 exports, the only Emscripten include; `ws_getVersion()` — **17**) + `host_smoke.cpp` (host assert runner). TypeScript: `wasmAbi.ts` (the `WASM_ABI` export table and `bindNativeModule`), `wasmLoader.ts` (fetch once, hash once, instantiate — shared by `getWasm()` and the sim worker), `WatershedWasm.ts` (SWE grid / force batch heap helpers), `waterForceFallback.ts` (TS twin of `forces.cpp`). The loader requires `getVersion()` to equal `WASM_ABI_VERSION` (**17**) exactly — no floor since #533: every export is required at bind, and 17 changed contracts (the SWE step sub-cycles and returns the time it integrated; every export that can refuse its arguments returns `WS_OK` / `WS_REJECTED`; new `packSurfaceField`, the flow texture's bytes) — and `wasmAbiVersion.drift.test.ts` holds the TS and C++ numbers and WASM.md to one value. Since #467 the whole `swe.cpp` step is 4-wide (`simdf32.h`): lift + CFL max, a branchless HLL / hydrostatic reconstruction over four adjacent faces, and the per-cell gather with damping fused — bit-identical to the scalar scheme on the host. Every preset's step is held to `SWE_STEP_BUDGET_MS` by `pnpm profile:swe` / `profile:physics`. All compile/link flags live in `CMakeLists.txt`; `build.sh` and `COMPUTE_SOURCES` are the only
 places a new compute translation unit must be registered. Host: `cmake -S emscripten -B emscripten/build-host`.
 
@@ -1227,7 +1272,7 @@ well-balanced Shallow Water Equations (SWE) grid simulator (conservative finite
 volume, HLL + hydrostatic reconstruction, wetting/drying). A pure-TypeScript fallback is provided
 for every calculation so the game runs correctly when the WASM binary is absent.
 SWE is **domain hydrology**, not gpu-chores. HUD reduce/hist/downsample live in
-`src/rendering/gpuChores/` and optionally call `chores.cpp`. Independent of `?material=tsl`.
+`src/rendering/gpuChores/` and optionally call `chores.cpp`. Independent of the renderer backend.
 
 **Lazy-load pattern:**
 

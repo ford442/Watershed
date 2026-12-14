@@ -46,12 +46,13 @@ describe('the key registry', () => {
         'watershed_highscore',
         'watershed-settings',
         'watershed.userLevels',
-        'watershed.material.backend',
         'watershed.renderer.preference',
         'watershed:safe-graphics-ack',
         'watershed.debug.stages',
-        // Added after the store landed (#609): the GLSL escape-hatch counter.
-        'watershed.material.glslEscapeHatch',
+        // River Stones and unlocks (#611); seeded from the save's completed maps on its first read.
+        'watershed.journey',
+        // The last runs per map for the History screen (#578); versioned `v`, empty until the first run.
+        'watershed.history',
       ]),
     );
     expect(isStoreKey('watershed-settings')).toBe(true);

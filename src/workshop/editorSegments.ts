@@ -11,7 +11,7 @@
  *   - `applySegmentEdit(level, index, updates)` — write an inspector edit back
  *     into a *new* `LevelData`, touching only the fields the inspector owns.
  *
- * Everything the inspector does not edit (`hazards[]`, `segments[].gameplay`,
+ * Everything the inspector does not edit (`segments[].gameplay`,
  * `washedOutGap`, set-piece placement arrays, weather, atmosphere, spawns, …)
  * passes through untouched, so opening a campaign map and exporting it is a
  * byte-for-byte round trip of the fields nobody touched. The old hook rebuilt
@@ -20,6 +20,7 @@
 
 import * as THREE from 'three';
 import type { HydroEvent, HydroEventKind } from '../systems/water/hydroEvents';
+import { isHazardKind, type HazardKind, type HazardTrigger } from '../systems/hazards/hazardTypes';
 import { parseHydroEvents } from '../systems/water/hydroEvents';
 import type { LevelData, LevelSegment } from '../systems/map/MapSystem.types';
 
@@ -59,6 +60,29 @@ export interface EditorSegmentConfig {
   hydroHours?: string;
   hydroRadius?: number;
   hydroStrength?: number;
+  /**
+   * The segment's set-piece hazard (#610), one per segment like the hydro
+   * event: the first `hazards[]` entry anchored here. Unset fields fall back to
+   * the runtime's defaults; fields the inspector does not show (centreT,
+   * debris, arm distance, a release's ramp, …) ride along untouched.
+   */
+  hazardKind?: HazardKind | '';
+  hazardHours?: string;
+  hazardTrigger?: HazardTrigger['type'];
+  /** proximity / stage / load: metres; ignored by delay. */
+  hazardTriggerDistance?: number;
+  /** delay: seconds after arming; load: seconds of strain. */
+  hazardTriggerSeconds?: number;
+  /** stage: the SWE stage (m) that fires it. */
+  hazardTriggerAbove?: number;
+  hazardTelegraph?: number;
+  hazardActive?: number;
+  hazardRadius?: number;
+  /** m³/s the active hazard releases; 0 / unset = none. */
+  hazardReleaseDischarge?: number;
+  hazardReleaseStage?: number;
+  hazardWetness?: number;
+  hazardChill?: number;
 }
 
 type Vec3 = [number, number, number];
@@ -90,6 +114,7 @@ function buildRow(
   worldBiome: string,
   worldWidth: number,
   hydro: HydroEvent | undefined,
+  hazard: AuthoredHazard | undefined,
 ): EditorSegmentConfig {
   const tStart = totalSegments > 0 ? Math.min(1, seg.index / totalSegments) : 0;
   const tEnd = totalSegments > 0 ? Math.min(1, (seg.index + 1) / totalSegments) : 0;
@@ -136,6 +161,43 @@ function buildRow(
           hydroStrength: hydro.strength,
         }
       : {}),
+    ...(hazard ? hazardRow(hazard) : {}),
+  };
+}
+
+/** A `hazards[]` entry as the file has it (the inspector shows what was authored, not the parser's fill). */
+type AuthoredHazard = Record<string, unknown> & { kind: HazardKind; segmentIndex: number };
+
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const rec = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+function isAuthoredHazard(v: unknown): v is AuthoredHazard {
+  const r = rec(v);
+  return isHazardKind(r['kind']) && Number.isInteger(r['segmentIndex']);
+}
+
+const TRIGGER_TYPES: ReadonlyArray<HazardTrigger['type']> = ['proximity', 'stage', 'delay', 'load'];
+
+function hazardRow(h: AuthoredHazard): Partial<EditorSegmentConfig> {
+  const trigger = rec(h['trigger']);
+  const release = rec(h['release']);
+  const consequence = rec(h['consequence']);
+  const type = TRIGGER_TYPES.find((t) => t === trigger['type']) ?? 'proximity';
+  return {
+    hazardKind: h.kind,
+    hazardHours: Array.isArray(h['hours']) ? h['hours'].join(',') : '',
+    hazardTrigger: type,
+    hazardTriggerDistance: num(trigger['distance']),
+    hazardTriggerSeconds: num(trigger['seconds']),
+    hazardTriggerAbove: num(trigger['above']),
+    hazardTelegraph: num(h['telegraphSeconds']),
+    hazardActive: num(h['activeSeconds']),
+    hazardRadius: num(h['radius']),
+    hazardReleaseDischarge: num(release['discharge']),
+    hazardReleaseStage: num(release['stage']),
+    hazardWetness: num(consequence['wetness']),
+    hazardChill: num(consequence['chill']),
   };
 }
 
@@ -158,8 +220,12 @@ export function levelToEditorSegments(level: LevelData): EditorSegmentConfig[] {
   for (const event of parseHydroEvents(level.hydroEvents)) {
     if (!bySegment.has(event.segmentIndex)) bySegment.set(event.segmentIndex, event);
   }
+  const hazardBySegment = new Map<number, AuthoredHazard>();
+  for (const h of Array.isArray(level.hazards) ? level.hazards : []) {
+    if (isAuthoredHazard(h) && !hazardBySegment.has(h.segmentIndex)) hazardBySegment.set(h.segmentIndex, h);
+  }
   const rows = level.segments.map((seg) =>
-    buildRow(seg, curve, totalSegments, worldBiome, worldWidth, bySegment.get(seg.index)),
+    buildRow(seg, curve, totalSegments, worldBiome, worldWidth, bySegment.get(seg.index), hazardBySegment.get(seg.index)),
   );
   rowsCache.set(level, rows);
   return rows;
@@ -207,6 +273,75 @@ function applyHydroEdit(level: LevelData, row: EditorSegmentConfig): LevelData['
   const out = raw.map((e) => (e === existing ? event : e));
   if (!existing) out.push(event);
   return out as LevelData['hydroEvents'];
+}
+
+const HAZARD_FIELDS = [
+  'hazardKind',
+  'hazardHours',
+  'hazardTrigger',
+  'hazardTriggerDistance',
+  'hazardTriggerSeconds',
+  'hazardTriggerAbove',
+  'hazardTelegraph',
+  'hazardActive',
+  'hazardRadius',
+  'hazardReleaseDischarge',
+  'hazardReleaseStage',
+  'hazardWetness',
+  'hazardChill',
+] as const;
+
+/** What a new trigger of each type starts from, so a fresh hazard is one the parser runs. */
+const TRIGGER_DEFAULTS: Readonly<Record<HazardTrigger['type'], HazardTrigger>> = {
+  proximity: { type: 'proximity', distance: 120 },
+  stage: { type: 'stage', above: 0.5, distance: 120 },
+  delay: { type: 'delay', seconds: 3 },
+  load: { type: 'load', distance: 120, seconds: 1.5 },
+};
+
+function triggerOf(row: EditorSegmentConfig, existing: Record<string, unknown>): Record<string, unknown> {
+  const type = row.hazardTrigger ?? (TRIGGER_TYPES.find((t) => t === existing['type']) ?? 'proximity');
+  // A changed type starts from its own defaults (a stage trigger's `above` means nothing to a delay);
+  // the same type keeps what the file had (a load trigger's melt term).
+  let out: Record<string, unknown> = existing['type'] === type ? { ...existing } : { ...TRIGGER_DEFAULTS[type] };
+  if (type !== 'delay') out = withField(out, 'distance', row.hazardTriggerDistance ?? num(out['distance']));
+  if (type === 'delay' || type === 'load') out = withField(out, 'seconds', row.hazardTriggerSeconds ?? num(out['seconds']));
+  if (type === 'stage') out = withField(out, 'above', row.hazardTriggerAbove ?? num(out['above']));
+  return out;
+}
+
+function applyHazardEdit(level: LevelData, row: EditorSegmentConfig): LevelData['hazards'] {
+  const raw: unknown[] = Array.isArray(level.hazards) ? level.hazards : [];
+  const existing = raw.find((h) => isAuthoredHazard(h) && h.segmentIndex === row.index) as AuthoredHazard | undefined;
+  if (!row.hazardKind) {
+    const rest = raw.filter((h) => h !== existing);
+    return (rest.length > 0 ? rest : undefined) as LevelData['hazards'];
+  }
+  const taken = new Set(raw.filter((h) => h !== existing).map((h) => rec(h)['id']));
+  let id = typeof existing?.['id'] === 'string' ? existing['id'] : `${row.hazardKind}-${row.index}`;
+  for (let n = 2; taken.has(id); n += 1) id = `${row.hazardKind}-${row.index}-${n}`;
+  let hazard: Record<string, unknown> = { ...existing, id, kind: row.hazardKind, segmentIndex: row.index };
+  hazard = withField(hazard, 'hours', parseHoursList(row.hazardHours));
+  hazard['trigger'] = triggerOf(row, rec(existing?.['trigger']));
+  hazard = withField(hazard, 'telegraphSeconds', row.hazardTelegraph);
+  hazard = withField(hazard, 'activeSeconds', row.hazardActive);
+  hazard = withField(hazard, 'radius', row.hazardRadius);
+  // A release needs both numbers; a discharge of 0 takes it away. Its ramp rides along.
+  const discharge = row.hazardReleaseDischarge;
+  if (discharge !== undefined && discharge > 0) {
+    hazard['release'] = { ...rec(existing?.['release']), discharge, stage: row.hazardReleaseStage ?? 0.5 };
+  } else {
+    hazard = withField(hazard, 'release', undefined);
+  }
+  let consequence: Record<string, unknown> = { ...rec(existing?.['consequence']) };
+  consequence = withField(consequence, 'wetness', row.hazardWetness);
+  consequence = withField(consequence, 'chill', row.hazardChill);
+  hazard = withField(hazard, 'consequence', Object.keys(consequence).length > 0 ? consequence : undefined);
+  // A debris kind changed to one that throws none must not carry debris the schema allows but means nothing.
+  if (row.hazardKind !== 'logJam' && row.hazardKind !== 'iceBridge') hazard = withField(hazard, 'debris', undefined);
+  const out = raw.map((h) => (h === existing ? hazard : h));
+  if (!existing) out.push(hazard);
+  return out as LevelData['hazards'];
 }
 
 /**
@@ -263,6 +398,13 @@ export function applySegmentEdit(
     if (current) {
       const row = { ...current, ...updates };
       out = withField(out, 'hydroEvents', applyHydroEdit(level, row));
+    }
+  }
+  if (HAZARD_FIELDS.some((k) => has(k))) {
+    const current = levelToEditorSegments(level).find((r) => r.index === index);
+    if (current) {
+      const row = { ...current, ...updates };
+      out = withField(out, 'hazards', applyHazardEdit(level, row));
     }
   }
   return out;

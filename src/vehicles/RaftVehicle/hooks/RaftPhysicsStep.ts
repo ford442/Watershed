@@ -32,6 +32,7 @@ import type { RapierBody, Vec3Like } from '../../../physics/rapierTypes';
 import type { SimGamePort } from '../../../sim/core/simGame';
 import type { RaftPhysicsRuntime } from './raftPhysicsRuntime';
 import type { RaftPhysicsState } from '../raftPhysicsState';
+import type { VehicleMode } from '../../vehicleMode';
 
 // Per-step scratch (#503 B).
 // run-state: scratch — written before every read, inside one call
@@ -40,6 +41,8 @@ const _quat = new THREE.Quaternion();
 const _forward = new THREE.Vector3();
 // run-state: scratch — written before every read, inside one call
 const _velocityDelta = new THREE.Vector3();
+// run-state: scratch — written before every read, inside one call
+const _stepStartVel = { x: 0, y: 0, z: 0 };
 // run-state: scratch — written before every read, inside one call
 const _contactPoint = new THREE.Vector3();
 // run-state: scratch — written before every read, inside one call
@@ -62,6 +65,11 @@ export interface RaftStepArgs {
   shelfTriggerRef: { current: ShelfTrigger | null };
   /** The Rapier worker owns the body this step (it is ready): post impulses, apply none. */
   workerOwnsBody: boolean;
+  /**
+   * The vehicle mode (#624 A). Aboard ('raft') the whole step runs; otherwise the hull only
+   * floats: no paddler, no righting, no impacts, and a capsize is the mode's, not a teleport.
+   */
+  mode?: VehicleMode;
 }
 
 /** Survival → paddle economy → stamina, then the stun countdown. */
@@ -160,11 +168,21 @@ function emitShedSpray(a: RaftStepArgs, speed: number, submergedRatio: number): 
   }
 }
 
-/** A sudden velocity change is an impact: bounce, spin, stun, spray, sparks. */
-function detectRaftImpact(a: RaftStepArgs, pos: Vec3Like, vel: Vec3Like, submergedRatio: number): void {
+/**
+ * A sudden velocity change is an impact: bounce, spin, stun, spray, sparks. The change is measured
+ * from the end of the last step (`prevVelocity`, after the raft's own strokes) to the start of this
+ * one (`startVel`, before them): what the world did to the hull in between, never the raft's own
+ * paddle. Read after the strokes, every strong stroke was an "impact" that bounced it back,
+ * kicked it up and stunned the paddler (#617 A).
+ */
+function detectRaftImpact(a: RaftStepArgs, pos: Vec3Like, startVel: Vec3Like, vel: Vec3Like, submergedRatio: number): void {
   const { body, delta } = a;
   const prevVel = a.state.prevVelocity;
-  const velocityDelta = _velocityDelta.set(vel.x - prevVel.x, vel.y - prevVel.y, vel.z - prevVel.z);
+  // Vertical change is an impact only out of the water, and only upward (a landing on rock or
+  // bed): in the water it is buoyancy, in the air it is gravity. Counting either made a floating
+  // or falling hull an "impact" every step, and the bounce's upward kick kept it hopping (#617 A).
+  const dy = submergedRatio > 0 ? 0 : Math.max(0, startVel.y - prevVel.y);
+  const velocityDelta = _velocityDelta.set(startVel.x - prevVel.x, dy, startVel.z - prevVel.z);
   const impactForce = velocityDelta.length() / delta;
   if (!(impactForce > 6 && submergedRatio < 0.8)) return;
 
@@ -234,14 +252,14 @@ function tickRaftLaunchScoring(a: RaftStepArgs, pos: Vec3Like, submergedRatio: n
 export function stepRaft(a: RaftStepArgs): void {
   const { body, runtime, state, delta } = a;
   const pos = body.translation();
-
-  if (state.tippingState.current.isTipped) {
-    runtime.resetRaft(body);
-    return;
-  }
+  const aboard = (a.mode ?? 'raft') === 'raft';
 
   state.time += delta;
   a.collisions.advanceClock(delta);
+  const v0 = body.linvel();
+  _stepStartVel.x = v0.x;
+  _stepStartVel.y = v0.y;
+  _stepStartVel.z = v0.z;
 
   tickRaftEconomy(a);
 
@@ -258,12 +276,21 @@ export function stepRaft(a: RaftStepArgs): void {
   }
 
   runtime.applyTurbulence(body, state.time, delta);
+  if (!aboard) {
+    // Capsized, empty or carried (#624 A): the hull floats, and that is all.
+    runtime.dampenRotation(body, delta);
+    runtime.dampenHeave(body, submergedRatio, delta);
+    return;
+  }
   runtime.applyTippingForce(body, submergedRatio, delta);
   runtime.dampenRotation(body, delta);
+  runtime.dampenHeave(body, submergedRatio, delta);
 
+  // The righting torque and the danger clock. Going over is the vehicle mode's capsize now
+  // (swimmer/swimmerSimSystem.ts, with its cue first), not a teleport to the last safe spot.
   if (runtime.handleTipping(body, delta)) {
-    runtime.resetRaft(body);
-    return;
+    state.tippingState.current.isTipped = false;
+    state.tippingState.current.dangerTime = 0;
   }
 
   recordUprightTravel(a);
@@ -276,7 +303,10 @@ export function stepRaft(a: RaftStepArgs): void {
 
   tryRaftShelfLaunch(a, pos, vel, speed);
   emitShedSpray(a, speed, submergedRatio);
-  detectRaftImpact(a, pos, vel, submergedRatio);
-  state.prevVelocity.set(vel.x, vel.y, vel.z);
+  detectRaftImpact(a, pos, _stepStartVel, vel, submergedRatio);
+  // After the impact's own bounce: read before it, the next step took the bounce for a fresh
+  // impact and bounced back harder — an airborne hull spun up to 50 rad/s (#617 A).
+  const settled = body.linvel();
+  state.prevVelocity.set(settled.x, settled.y, settled.z);
   tickRaftLaunchScoring(a, pos, submergedRatio);
 }

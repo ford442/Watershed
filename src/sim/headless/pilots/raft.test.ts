@@ -35,6 +35,7 @@ function view(over: Partial<PilotView> = {}): PilotView {
     frames: FRAMES,
     flow: { wet: true, speed: 0, dirX: 0, dirZ: -1, depth: 1 },
     hazards: [],
+    raftMode: { mode: 'raft', capsizeWarning: false, portageSeconds: null, inWater: false, toRaftX: 0, toRaftZ: 0, nearRaft: false },
     ...over,
   };
 }

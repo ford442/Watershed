@@ -1,17 +1,16 @@
 /**
- * stageHooks — the two places an `onBeforeCompile` host edits a built-in
- * program that a NodeMaterial has no slot for (#555 A.2 parity residue).
+ * stageHooks — the two stages a surface host edits that a NodeMaterial has no
+ * slot for (#555 A.2).
  *
- * 1. PRE-INSTANCE POSITION. A GLSL host that edits `transformed` after
- *    `#include <begin_vertex>` works in the mesh's own space, BEFORE
- *    `instanceMatrix` (project_vertex applies it later), and may read the
- *    instance origin off `instanceMatrix[3]`. r185's `NodeMaterial.setupPosition`
- *    runs `instancedMesh()` first and `positionNode` after it, so a
- *    `positionNode` only ever sees instanced positions: an offset added there
- *    skips the instance's rotation and scale, `positionLocal.z` is no longer the
- *    mesh's own axis, and the origin is gone. `setPreInstancePosition` gives the
- *    material a `preInstancePositionNode`, evaluated on the mesh-space position
- *    with `instanceOrigin` set, and then instances the result itself.
+ * 1. PRE-INSTANCE POSITION. A vertex edit made in the mesh's own space, BEFORE
+ *    the instance matrix, may read the instance origin (the matrix's last
+ *    column). r185's `NodeMaterial.setupPosition` runs `instancedMesh()` first
+ *    and `positionNode` after it, so a `positionNode` only ever sees instanced
+ *    positions: an offset added there skips the instance's rotation and scale,
+ *    `positionLocal.z` is no longer the mesh's own axis, and the origin is gone.
+ *    `setPreInstancePosition` gives the material a `preInstancePositionNode`,
+ *    evaluated on the mesh-space position with `instanceOrigin` set, and then
+ *    instances the result itself.
  *
  *    Instancing is done here, not by `instancedMesh()`: the origin is a column
  *    of the instance matrix node that `instancedMesh()` builds and keeps to
@@ -23,14 +22,13 @@
  *    colour (three's own `instanceColor` varying, which `setupDiffuseColor`
  *    reads) and previous-matrix copy for velocity — with the matrix node in hand.
  *
- * 2. POST-DIFFUSE COLOUR. A host that edits `diffuseColor` after
- *    `#include <color_fragment>` sees colour × map × vertex colour × instance
- *    colour. A `colorNode` is multiplied by vertex and instance colour AFTER it
- *    (`setupDiffuseColor`), so a mix towards moss there is then tinted by the
- *    instance colour — and a seed hashed off the colour misses it.
- *    `setDiffuseColorPost` assigns a node built on the `diffuseColor` property
- *    once `setupDiffuseColor` has resolved it, before `setupVariants` derives
- *    the specular / diffuse split from it — where `color_fragment` ends.
+ * 2. POST-DIFFUSE COLOUR. An edit to the resolved diffuse colour sees
+ *    colour × map × vertex colour × instance colour. A `colorNode` is multiplied
+ *    by vertex and instance colour AFTER it (`setupDiffuseColor`), so a mix
+ *    towards moss there is then tinted by the instance colour — and a seed
+ *    hashed off the colour misses it. `setDiffuseColorPost` assigns a node built
+ *    on the `diffuseColor` property once `setupDiffuseColor` has resolved it,
+ *    before `setupVariants` derives the specular / diffuse split from it.
  *
  * Both hook nodes are own `…Node` properties, so they take part in
  * `NodeMaterial.customProgramCacheKey` like any other slot.
@@ -73,9 +71,9 @@ const internals = (builder: NodeBuilder) => builder as unknown as BuilderInterna
 type ElementOf = { element(index: Node): Node };
 
 /**
- * The instance's origin in the mesh's space — GLSL `instanceMatrix[3].xyz` —
+ * The instance's origin in the mesh's space (the instance matrix's last column),
  * valid inside a `preInstancePositionNode` (vertex stage). `vec3(0)` on a mesh
- * that is not instanced, as the GLSL hosts' `#else` branches have it.
+ * that is not instanced.
  */
 export const instanceOrigin = property('vec3', 'wsInstanceOrigin') as unknown as Vec3Node;
 
@@ -166,7 +164,7 @@ function instanceWith(builder: NodeBuilder, mesh: THREE.InstancedMesh, local: No
     });
   }
 
-  // The host's edit, in the mesh's space (GLSL `transformed` after begin_vertex).
+  // The host's edit, in the mesh's space.
   instanceOrigin.assign(matrixNode.element(3).xyz);
   positionLocal.assign(local);
 
@@ -211,9 +209,8 @@ function preInstanceSetupPosition(this: HookedMaterial, builder: NodeBuilder, ba
 }
 
 /**
- * Evaluate `node` on the mesh-space position before instancing — GLSL
- * `transformed = …` after `#include <begin_vertex>`. Read `positionLocal` for
- * `transformed` and `instanceOrigin` for `instanceMatrix[3].xyz`.
+ * Evaluate `node` on the mesh-space position before instancing. Read
+ * `positionLocal` for the position and `instanceOrigin` for the instance origin.
  */
 export function setPreInstancePosition<M extends NodeMaterial>(material: M, node: Node): M {
   const hooked = material as unknown as HookedMaterial;
@@ -226,8 +223,7 @@ export function setPreInstancePosition<M extends NodeMaterial>(material: M, node
 }
 
 /**
- * Replace the resolved diffuse colour with `rgb` — GLSL `diffuseColor.rgb = …`
- * after `#include <color_fragment>`. Build `rgb` on `diffuseColor.rgb`, which by
+ * Replace the resolved diffuse colour with `rgb`. Build `rgb` on `diffuseColor.rgb`, which by
  * then carries colour × map × vertex colour × instance colour.
  */
 export function setDiffuseColorPost<M extends NodeMaterial>(material: M, rgb: Node): M {

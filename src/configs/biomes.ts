@@ -102,8 +102,6 @@ export interface WaterProfile {
   edgeHighlight: string;
   /** Scales FlowingWater's flowSpeed (visual surface flow). */
   flowMultiplier: number;
-  /** Remote shader preset (useShaderLoader); builtin GLSL when unset or unreachable. */
-  shaderId?: string;
 }
 
 const RIVER_WATER: WaterProfile = {
@@ -138,7 +136,6 @@ export const WATER_PROFILES: Readonly<Record<BiomeId, WaterProfile>> = {
     foamColor: '#f5e8c7',
     edgeHighlight: '#a16207',
     flowMultiplier: 1.8,
-    shaderId: 'flume-turbulent-v1',
   },
   glacialMelt: { ...GLACIAL_COLORS, flowMultiplier: 1.2 },
   // Fast-moving meltwater — steeper gradient than glacialMelt.

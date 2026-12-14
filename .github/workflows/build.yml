@@ -112,7 +112,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      - name: Chunk guard (no node stack in the GLSL entry)
+      - name: Chunk guard (no node stack in the entry chunk)
         run: node scripts/check-build-manifest.mjs --chunks --build-log build.log
 
       # Prints the chunk table and fails on a ceiling in build-budget.json (#485 D).
@@ -143,12 +143,16 @@ jobs:
   # Its own job, not a step of the build: opening or closing an issue makes it
   # red until the table is regenerated, and that must not read as a broken
   # bundle. Missing credentials fail unless explicitly running --offline locally.
+  # #623 A.4: the check also requires main to be green (the latest completed
+  # Build run on main, this job's own result not counted), so no epic closes
+  # while main is red; on a push to main it is skipped (that run is the verdict).
   board:
     name: Board matches the issue list
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: read
+      actions: read
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -193,15 +197,15 @@ jobs:
       - name: Perf budgets
         run: pnpm test:perf
 
-  # Headless WebGL visual smoke (SwiftShader), default boot: node materials
-  # (TSL) on WebGPURenderer's WebGL2 backend (#609). Required: a
+  # Headless WebGL visual smoke (SwiftShader): node materials (TSL) on
+  # WebGPURenderer's WebGL2 backend (#609), plus a forced context / device loss
+  # mid-run that must end with frames again (#576 C.5). Required: a
   # best-effort shot's pixel diff is informational (SwiftShader in-run frames
   # vary), but the harness fails on the required start-menu shot, a missing
   # baseline, a native module fetched twice, or hard page errors (#518 C).
-  # The TSL pass, a11y and the parity / warm-up reports used to run after it
-  # in this job (~24 min); each is its own job now, on the same artifact.
+  # a11y and the warm-up report run as their own jobs, on the same artifact.
   visual-smoke:
-    name: Visual smoke (TSL default)
+    name: Visual smoke
     needs: build-without-emscripten
     runs-on: ubuntu-latest
     env:
@@ -225,38 +229,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: visual-smoke-output
-          path: verification/output/visual-smoke/
-          if-no-files-found: warn
-          retention-days: 14
-
-  # #609: the one-release GLSL escape hatch, gated like the default until it
-  # is deleted. Same shots against the `__material-glsl` baselines committed
-  # beside the default ones (verification/baselines/visual-smoke/README.md).
-  visual-smoke-glsl:
-    name: Visual smoke (?material=glsl escape hatch)
-    needs: build-without-emscripten
-    runs-on: ubuntu-latest
-    env:
-      CI: true
-      WATERSHED_URL: http://127.0.0.1:4173
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Browser suite setup
-        uses: ./.github/actions/browser-suite
-
-      - name: Run visual smoke harness (?material=glsl)
-        env:
-          VISUAL_BOOT_RETRIES: "2"
-        run: pnpm test:visual-smoke:glsl
-        timeout-minutes: 25
-
-      - name: Upload visual-smoke artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: visual-smoke-glsl-output
           path: verification/output/visual-smoke/
           if-no-files-found: warn
           retention-days: 14
@@ -303,13 +275,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # #466 A / #555 A.2: the post chain and one scene per dual material host,
-  # GLSL vs TSL on SwiftShader (its own Vite dev server); then #555 A.3, the
-  # boot shader warm-up on both backends against the preview — programs the
-  # warm-up compiled and the first 3 s of the run still had to. The warm-up
-  # fails only when a backend cannot be measured; the counts are a report.
-  render-parity:
-    name: GLSL vs TSL parity + warm-up report
+  # #555 A.3: the boot shader warm-up against the preview — programs the
+  # warm-up compiled and the first 3 s of the run still had to. It fails only
+  # when the warm-up cannot be measured, or the warm-up over its time ceiling
+  # (verification/shader_warmup_report.mjs).
+  warmup-report:
+    name: Shader warm-up report
     needs: build-without-emscripten
     runs-on: ubuntu-latest
     env:
@@ -322,25 +293,16 @@ jobs:
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
-      - name: GLSL vs TSL parity (post chain + every dual host)
-        env:
-          POST_PARITY_SHOTS: verification/output/post-parity
-        run: pnpm test:post-parity
-        timeout-minutes: 10
-
-      - name: Shader warm-up report (GLSL + TSL)
-        if: success() || failure()
+      - name: Shader warm-up report
         run: pnpm test:warmup-report
         timeout-minutes: 15
 
-      - name: Upload parity + warm-up output
+      - name: Upload warm-up output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: render-parity-output
-          path: |
-            verification/output/post-parity/
-            verification/output/shader-warmup/
+          name: warmup-report-output
+          path: verification/output/shader-warmup/
           if-no-files-found: warn
           retention-days: 14
 
@@ -379,6 +341,13 @@ jobs:
       - name: Replay determinism smoke
         run: pnpm test:replay-smoke
         timeout-minutes: 20
+
+      # Director mode: the same ghost exported offline at 1080p60 through
+      # `?director=`; gates on the export's splits and SWE checksums equalling
+      # the replay's at frame N, and on a playable MP4 of N frames.
+      - name: Director export smoke
+        run: pnpm test:director-smoke
+        timeout-minutes: 30
 
       # #435: the WGSL SWE twin must track the committed C++ stepper within
       # 1e-5. Runs in headless Chrome on SwiftShader's WebGPU adapter; brings
@@ -448,6 +417,44 @@ jobs:
           path: verification/output/
           if-no-files-found: ignore
 
+  # #620 A.1: the same scripted trace on every other map, one runner each, so
+  # every biome has a pinned frame / segment / draw-call baseline and the heap,
+  # resource and preset-walk gates. A map without a committed
+  # perf-baselines/<map>.json is reported only; copy its <map>.candidate.json
+  # from this job's artifact to start gating it (perf-baselines/README.md).
+  # The live raft phase is the meander job's.
+  perf-trace-maps:
+    name: Perf trace (${{ matrix.map }})
+    needs: build-without-emscripten
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [glacial, lumber, hydro, delta]
+    env:
+      CI: true
+      WATERSHED_URL: http://127.0.0.1:4173
+      PERF_TRACE_MAPS: ${{ matrix.map }}
+      PERF_TRACE_LIVE_MS: '0'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Browser suite setup
+        uses: ./.github/actions/browser-suite
+
+      - name: Trace the scripted ${{ matrix.map }} run against its baseline
+        run: pnpm test:perf-trace
+        timeout-minutes: 20
+
+      - name: Upload traces and candidate baselines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-trace-${{ matrix.map }}
+          path: verification/output/perf-trace/
+          if-no-files-found: ignore
+
   # #556 B: whole runs through SimCore in Node — the page's systems list, a
   # Rapier world, the treadmill and the committed watershed_native pair, no
   # browser, no Emscripten, no build. headless.campaign.test.ts pins a headless
@@ -481,12 +488,14 @@ jobs:
         run: pnpm test:campaign
         timeout-minutes: 10
 
-      # #577 D: every committed balance baseline (verification/campaign-baselines/: 5 maps x
-      # cautious / racer / novice) run on worker threads and compared. A gameplay change that
-      # moves a finish time past 5 %, a death, or stops a pilot finishing fails here with one
-      # line per change; a deliberate one re-records them in the same PR
-      # (`pnpm campaign --baselines --write`). The table and the diff go to the job summary and
-      # the reports to an artifact.
+      # #577 D / #617 D: every committed balance baseline (verification/campaign-baselines/:
+      # 5 maps x their vehicles x cautious / racer / novice x 06:00, 14:00, 18:00) run on worker
+      # threads and compared. A gameplay change that moves a finish time past 5 %, a death, or
+      # stops a pilot finishing fails here with one line per change; a deliberate one re-records
+      # them in the same PR (`pnpm campaign --baselines --write`). The balance rules fail it too
+      # (BALANCE.md, Acceptance): a cautious run that does not finish, a racer less than 10 %
+      # faster than cautious, a novice that dies less than cautious. The table, the diff and the
+      # rules go to the job summary and the reports to an artifact.
       - name: Balance baselines
         run: pnpm campaign --baselines --out campaign-reports
         timeout-minutes: 10
@@ -503,6 +512,12 @@ jobs:
               echo '#### Against verification/campaign-baselines/'
               echo
               cat campaign-reports/baseline-diff.md
+              if [ -f campaign-reports/balance-rules.md ]; then
+                echo
+                echo '#### Balance rules'
+                echo
+                cat campaign-reports/balance-rules.md
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -565,11 +580,18 @@ jobs:
           WASM_SIZE=$(wc -c < public/watershed_native.wasm)
           echo "watershed_native.wasm size: ${WASM_SIZE} bytes"
           test "${WASM_SIZE}" -lt 131072
+          # The river voice: one standalone module for the AudioWorklet, no imports.
+          VOICE_SIZE=$(wc -c < src/systems/audio/riverVoice/watershed_voice.wasm)
+          echo "watershed_voice.wasm size: ${VOICE_SIZE} bytes"
+          test "${VOICE_SIZE}" -lt 65536
           git diff --exit-code -- \
             public/watershed_native.js \
             public/watershed_native.wasm \
             emscripten/watershed_native.symbols \
-            src/systems/water/wasmArtifactStamp.ts
+            src/systems/water/wasmArtifactStamp.ts \
+            src/systems/audio/riverVoice/watershed_voice.wasm \
+            src/systems/audio/riverVoice/voiceArtifactStamp.ts \
+            emscripten/watershed_voice.symbols
           # The symbol map never ships (#502 B); it is copied next to the JS maps.
           test ! -e public/watershed_native.js.symbols
           test ! -e build/watershed_native.js.symbols
@@ -622,11 +644,15 @@ jobs:
       - name: Shipped pair untouched
         run: |
           test -f emscripten/build-debug/out/watershed_native.wasm
+          test -f emscripten/build-debug/out/watershed_voice.wasm
           git diff --exit-code -- \
             public/watershed_native.js \
             public/watershed_native.wasm \
             emscripten/watershed_native.symbols \
-            src/systems/water/wasmArtifactStamp.ts
+            src/systems/water/wasmArtifactStamp.ts \
+            src/systems/audio/riverVoice/watershed_voice.wasm \
+            src/systems/audio/riverVoice/voiceArtifactStamp.ts \
+            emscripten/watershed_voice.symbols
 
       - name: Integration suites against the Debug wasm
         run: |
@@ -672,7 +698,7 @@ jobs:
         run: |
           emcc --version | head -n1
           WATERSHED_ALLOW_EMCC_MISMATCH=1 pnpm build:wasm
-          git diff --exit-code -- public/ src/systems/water/wasmArtifactStamp.ts
+          git diff --exit-code -- public/ src/systems/water/wasmArtifactStamp.ts src/systems/audio/riverVoice/
 
       - name: Export list matches the pinned pair
         run: node scripts/wasm-exports.mjs public emscripten/build/out

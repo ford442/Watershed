@@ -1,0 +1,242 @@
+/* ==========================================================================
+   Journey screen (src/ui/JourneyPanel.tsx, #611) and the results stones line
+   ========================================================================== */
+.journey-panel {
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 20px;
+  padding: 1.75rem 1.75rem 1.25rem;
+  max-width: 40rem;
+  width: 100%;
+  max-height: 88vh;
+  overflow-y: auto;
+  color: #e5e7eb;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+}
+
+.journey-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.journey-title {
+  font-size: clamp(1.375rem, 3.5vw, 1.875rem);
+  font-weight: 800;
+  margin: 0;
+  background: linear-gradient(135deg, #4fd1c7, #3b82f6);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.journey-balance {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #f5e6c4;
+  font-variant-numeric: tabular-nums;
+}
+
+.journey-stone-glyph {
+  color: #7ec8ff;
+  margin-right: 0.375rem;
+}
+
+.journey-lifetime {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #b6bfcc;
+}
+
+.journey-notice {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(79,209,199,0.12);
+  color: #c7f4ef;
+  font-size: 0.875rem;
+}
+
+.journey-section {
+  margin-bottom: 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.journey-section-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7ec8ff;
+  margin: 0 0 0.75rem;
+}
+
+.journey-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.journey-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.03);
+}
+.journey-item.is-equipped {
+  border-color: rgba(79,209,199,0.55);
+  background: rgba(79,209,199,0.08);
+}
+
+.journey-swatch {
+  flex: 0 0 1.5rem;
+  height: 1.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.35);
+}
+
+.journey-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.journey-item-name {
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.journey-item-desc {
+  font-size: 0.8125rem;
+  color: #b6bfcc;
+}
+
+.journey-item-action {
+  flex: 0 0 auto;
+}
+
+.journey-btn {
+  padding: 0.375rem 0.875rem;
+  border-radius: 8px;
+  border: 2px solid rgba(126,200,255,0.45);
+  background: rgba(126,200,255,0.08);
+  color: #cfe9ff;
+  font-weight: 700;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.journey-btn:hover:not(:disabled),
+.journey-btn:focus-visible {
+  background: rgba(126,200,255,0.2);
+  outline: 2px solid #7ec8ff;
+  outline-offset: 2px;
+}
+.journey-btn:disabled {
+  cursor: not-allowed;
+  border-color: rgba(255,255,255,0.2);
+  background: transparent;
+  color: #b6bfcc;
+}
+
+.journey-state {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #b6bfcc;
+  white-space: nowrap;
+}
+.journey-state--equipped {
+  color: #7ee8dc;
+}
+
+.journey-earn {
+  margin: 0 0 0.5rem;
+  padding-left: 1.125rem;
+  font-size: 0.875rem;
+  color: #d7dde6;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.journey-note {
+  font-size: 0.8125rem;
+  color: #b6bfcc;
+  margin: 0.375rem 0 0;
+}
+
+.journey-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.journey-history-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.journey-history-total {
+  color: #f5e6c4;
+  font-variant-numeric: tabular-nums;
+}
+
+.journey-history-lines {
+  margin: 0.125rem 0 0;
+  font-size: 0.75rem;
+  color: #b6bfcc;
+}
+
+.journey-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 30rem) {
+  .journey-panel {
+    padding: 1.25rem 1rem 1rem;
+  }
+  .journey-item {
+    flex-wrap: wrap;
+  }
+  .journey-item-action {
+    flex-basis: 100%;
+  }
+}
+
+/* The River Stones a finish banked (RunResultsPanel). */
+.run-results-panel__stones {
+  margin: 0.5rem 0.75rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.8125rem;
+}
+.run-results-panel__stones-gain {
+  font-weight: 700;
+  color: #f5e6c4;
+}
+.run-results-panel__stones-balance {
+  color: #c9bda8;
+}
