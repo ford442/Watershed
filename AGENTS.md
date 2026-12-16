@@ -232,6 +232,12 @@ node scripts/validate-markdown-paths.js
 # chore goldens: src/rendering/gpuChores/reduceParity.test.ts (not pixelmatch)
 ```
 
+### Before you push (main stays green, #639)
+
+- **Native C++:** `pnpm format:native` (use `CLANG_FORMAT=clang-format-18` to match CI) before committing anything under `emscripten/`; `pnpm lint:native` is the CI check and fails on any drift.
+- **The board:** `docs/reference/BOARD.md` is generated from the open issues. **A PR whose body says `Closes #N` regenerates the board** (`node scripts/board.mjs`, committed in that PR), or the `Board matches the issue list` job goes red on the merge. Where `gh issue list` is unavailable (GraphQL blocked), dump the open issues over REST and pass `--from issues.json`.
+- **Perf:** a gated `perf-trace` regression is attributed to a commit (bisect with `PERF_TRACE_MAPS=<map> pnpm test:perf-trace`, 3 runs each) before any baseline is re-recorded, and a re-record needs its reason in `verification/perf-baselines/README.md`.
+
 ### Typecheck surface (honest foundation)
 
 `tsconfig.typecheck.json` is `tsconfig.json` with nothing added: all `src/**/*.ts` and `src/**/*.tsx`, tests excluded (they have `pnpm typecheck:test`). There is no `allowJs` and no untyped allowlist: `scripts/check-typecheck-surface.mjs` fails on any `.js` / `.jsx` / `.mjs` / `.cjs` under `src/` (the precompiled validators are emitted as `.ts`). `verbatimModuleSyntax` is on — import a type with `import type` / `type X`. `noUncheckedIndexedAccess` is ratcheted per file by `scripts/check-strict-buffers.mjs` (`tsconfig.strict-buffers.json`, opt-in list `scripts/strict-buffers.json`, which only grows; `--write` adds every clean file under the ratcheted directories).
