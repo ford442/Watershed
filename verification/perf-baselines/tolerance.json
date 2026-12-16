@@ -11,9 +11,6 @@
         "main/sim-step": {
           "floorMs": 0.15
         },
-        "main: segments/segment-build": {
-          "floorMs": 0.5
-        },
         "main: segments/segment-mount": {
           "maxRegression": 0.3,
           "floorMs": 2
@@ -32,9 +29,6 @@
       "gated": {
         "main/sim-step": {
           "floorMs": 0.15
-        },
-        "main: segments/segment-build": {
-          "floorMs": 0.5
         },
         "main: segments/segment-mount": {
           "maxRegression": 0.3,
@@ -55,9 +49,6 @@
         "main/sim-step": {
           "floorMs": 0.15
         },
-        "main: segments/segment-build": {
-          "floorMs": 0.5
-        },
         "main: segments/segment-mount": {
           "maxRegression": 0.3,
           "floorMs": 2
@@ -77,9 +68,6 @@
         "main/sim-step": {
           "floorMs": 0.15
         },
-        "main: segments/segment-build": {
-          "floorMs": 0.5
-        },
         "main: segments/segment-mount": {
           "maxRegression": 0.3,
           "floorMs": 2
@@ -98,9 +86,6 @@
       "gated": {
         "main/sim-step": {
           "floorMs": 0.15
-        },
-        "main: segments/segment-build": {
-          "floorMs": 0.5
         },
         "main: segments/segment-mount": {
           "maxRegression": 0.3,

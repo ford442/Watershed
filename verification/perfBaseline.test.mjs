@@ -17,15 +17,19 @@ function scaled(factor, keys = TIMED) {
 }
 
 describe('perf baseline gate (#559 E)', () => {
-  it('gates sim step, segment build and segment mount on the meander run', () => {
-    expect(GATED).toEqual(
-      expect.arrayContaining(['main/sim-step', 'main: segments/segment-build', 'main: segments/segment-mount']),
-    );
+  it('gates sim step and segment mount on the meander run; segment build is reported only (#639 B)', () => {
+    expect(GATED).toEqual(expect.arrayContaining(['main/sim-step', 'main: segments/segment-mount']));
+    expect(GATED).not.toContain('main: segments/segment-build');
     for (const key of GATED) expect(baseline.metrics[key]?.n).toBeGreaterThan(10);
   });
 
-  it('fails a 20 % p95 rise in segment build or the sim step', () => {
-    for (const key of ['main/sim-step', 'main: segments/segment-build']) {
+  it('reports a segment-build rise without failing (#639 B: its p95 is runner noise)', () => {
+    const key = 'main: segments/segment-build';
+    expect(compareToBaseline('meander', scaled(1.6, [key]), baseline, tolerance).failures).toEqual([]);
+  });
+
+  it('fails a 20 % p95 rise in the sim step', () => {
+    for (const key of ['main/sim-step']) {
       const result = compareToBaseline('meander', scaled(1.2, [key]), baseline, tolerance);
       expect(result.failures.map((f) => f.key)).toEqual([key]);
     }

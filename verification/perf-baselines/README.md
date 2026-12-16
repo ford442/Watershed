@@ -57,6 +57,34 @@ p95 gate. Then move `segment-build` / `segment-mount` to report only (drop them
 from `tolerance.json` `gated`) and say so here. Keep `sim-step` gated: its p95
 on CI stayed at 1.5 ms.
 
+## Decision: `segment-build` moves to report only (#639 B, 2026-12-16)
+
+`main` went red on `segments/segment-build` after #638 (287be9f: 15.21 → 21.83 ms,
++26.5 % normalised; 80936b1: +20.3 %). **It was runner noise, not a regression.**
+This is the case the #574 A.2 decision above names: an unchanged tree differs by
+more than the tolerance.
+
+- **#638 does not touch the segment-build path.** The span is TrackSegment's own
+  render (channel profile, placement, geometry). #638 changed the raft swimmer,
+  the tide plumbing (riverRouter, sweHost, the SWE edge), the ghost codec and the
+  HUD; no file under `components/TrackSegment/`, `terrain/` or placement.
+- **The same tree swings past the tolerance on CI.** 80936b1 (#626, docs only on
+  top of 287be9f) measured +20.3 % on `main`; PR #643, whitespace and docs on top
+  of 80936b1, measured +13.1 % on the same job.
+- **The same tree swings far past it on one box.** Two local runs of 80936b1:
+  +3.6 % and +56.2 %. ea7a30c (before #638, green on CI) measured +36.5 % on that
+  box between them. The p50 sat at 7.3–9.7 ms in every run; the p95 of 35 samples
+  is the second-largest build, and the large builds land on different segments
+  run to run (GC and core contention, not one heavy segment).
+
+**What changed:** `segment-build` is no longer in any suite's `gated` list in
+`tolerance.json`; it is still traced, compared and printed. `segment-mount` (30 %),
+`sim-step` and the draw-call count still gate. The baseline is unchanged.
+
+**What would change it:** a statistic that holds still on this runner (for
+example the p50, or a p95 over many more appends) can gate again, with two
+unchanged-tree CI runs inside its tolerance recorded here first.
+
 ## Decision: the live-phase timeout on `main` and the TSL re-record (#623 A.2, 2026-12-11)
 
 From #615 (TSL by default) on, every `perf-trace` job on `main` failed with
