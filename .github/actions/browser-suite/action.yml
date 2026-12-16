@@ -17,9 +17,9 @@ runs:
   using: composite
   steps:
     - name: Set up pnpm
-      uses: pnpm/action-setup@v4
+      uses: pnpm/action-setup@v6
     - name: Set up Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v7
       with:
         node-version: 22
         cache: pnpm
@@ -36,7 +36,7 @@ runs:
       run: echo "version=$(node -p "require('puppeteer/package.json').version")" >> "$GITHUB_OUTPUT"
 
     - name: Cache the Puppeteer browser
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/puppeteer
         key: puppeteer-${{ runner.os }}-${{ steps.puppeteer.outputs.version }}
@@ -47,7 +47,7 @@ runs:
       run: pnpm exec puppeteer browsers install chrome
 
     - name: Download the production bundle
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         name: build
         path: build
