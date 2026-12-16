@@ -1,0 +1,224 @@
+name: Deploy
+
+# #639 D: publish main to the live site, by hand, from here and nowhere else.
+#
+# Runs only on workflow_dispatch (never on push, pull_request or a schedule) and
+# only from main. The owner's one-time setup (the `production` environment with
+# required reviewers, the DEPLOY_TOKEN secret in it) and the procedure are in
+# docs/reference/DEPLOY_AUDIT.md, "Deploying from CI".
+#
+#   guard   main only; the confirmation word; this commit's Build run is green.
+#           No secrets, no environment: a refused dispatch fails loudly here.
+#   build   `pnpm build:full` with the pinned emcc, as `build-with-emscripten`
+#           does, plus its check that the rebuilt WASM pair is the committed one.
+#           No secrets. A dry run also packages the upload (`deploy.py --dry-run
+#           --offline`: the exact file list and order, no network at all).
+#   deploy  the `production` environment (the owner can require approval). The
+#           only job that reads secrets.DEPLOY_TOKEN, and only in the one step
+#           that runs deploy.py: not the install, not the build, not the check.
+#           Then `pnpm verify:deploy`, which must report exactly `VERDICT: LIVE`.
+#
+# The existing scripts do the work (pnpm build:full, deploy.py, verify:deploy);
+# this file only sequences them and says no when it should.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: build and package, upload nothing, read no secret. Untick it to publish."
+        type: boolean
+        default: true
+      confirm:
+        description: "To publish (dry run unticked), type: deploy"
+        type: string
+        required: false
+        default: ""
+
+# One deploy at a time: a second dispatch waits for the first to finish rather
+# than cancelling an upload half way (GitHub keeps one waiting run per group, so
+# a third dispatch replaces the second while the first is still running).
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Guard (main, confirmed, Build green)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      CONFIRM: ${{ inputs.confirm }}
+
+    steps:
+      - name: Main only
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error title=Not main::This workflow deploys main only; it was dispatched on $GITHUB_REF."
+            exit 1
+          fi
+          echo "Deploying $GITHUB_SHA from main."
+
+      - name: Confirmation, to publish
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: nothing is published, no confirmation needed."
+            exit 0
+          fi
+          if [ "$CONFIRM" != "deploy" ]; then
+            echo "::error title=Not confirmed::To publish, type the word deploy in the confirm input (or leave dry run ticked)."
+            exit 1
+          fi
+
+      # A dry run may rehearse on a red main; publishing may not. The run that counts
+      # is the Build workflow's push run for this exact commit: still running is a no,
+      # not a wait, and so is no run at all.
+      - name: Build is green for this commit, to publish
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: not gated on Build."
+            exit 0
+          fi
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=20" \
+            --jq '[.workflow_runs[]] | sort_by(.created_at) | last // empty | "\(.status) \(.conclusion // "none") \(.html_url)"')
+          if [ -z "$run" ]; then
+            echo "::error title=No Build run::There is no Build run on main for $GITHUB_SHA. Nothing is published from a commit CI has not seen."
+            exit 1
+          fi
+          read -r status conclusion url <<< "$run"
+          echo "Build run for $GITHUB_SHA: status=$status conclusion=$conclusion $url"
+          if [ "$status" != "completed" ]; then
+            echo "::error title=Build still running::The Build run for this commit has not finished ($url). Dispatch again when it is green."
+            exit 1
+          fi
+          if [ "$conclusion" != "success" ]; then
+            echo "::error title=Build not green::The Build run for this commit ended $conclusion ($url). Fix main first."
+            exit 1
+          fi
+
+  build:
+    name: Build (pinned emcc)
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CI: true
+      PUPPETEER_SKIP_DOWNLOAD: true
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The pin lives in one file; build.sh refuses any other emcc, so a mismatch
+      # fails the build instead of shipping a different WASM.
+      - name: Read the pinned emcc version
+        id: emcc
+        run: echo "version=$(tr -d '[:space:]' < emscripten/EMCC_VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Emscripten
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ steps.emcc.outputs.version }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compile watershed_native.wasm and build the bundle
+        run: pnpm build:full
+
+      - name: Assert build output exists
+        run: test -f build/index.html
+
+      # What Build verified on this commit is the committed WASM pair; a deploy
+      # that quietly shipped a different compile would not be that build.
+      - name: Assert the rebuilt WASM pair is the committed one
+        run: |
+          git diff --exit-code -- \
+            public/watershed_native.js \
+            public/watershed_native.wasm \
+            emscripten/watershed_native.symbols \
+            src/systems/water/wasmArtifactStamp.ts \
+            src/systems/audio/riverVoice/watershed_voice.wasm \
+            src/systems/audio/riverVoice/voiceArtifactStamp.ts \
+            emscripten/watershed_voice.symbols
+
+      # Named `build` so ./.github/actions/browser-suite (the deploy job's setup)
+      # downloads it where it expects it.
+      - name: Upload the production bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: build/
+          if-no-files-found: error
+          retention-days: 3
+
+      # No token and no network: the exact upload list and its order.
+      - name: Package the upload (dry run)
+        if: inputs.dry_run == true
+        run: |
+          python3 -m venv "$RUNNER_TEMP/deploy-venv"
+          "$RUNNER_TEMP/deploy-venv/bin/pip" install --quiet 'requests==2.34.2'
+          "$RUNNER_TEMP/deploy-venv/bin/python" deploy.py --dry-run --offline
+
+  deploy:
+    name: Upload and verify
+    needs: build
+    if: inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      CI: true
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # pnpm, Node, the dependencies, Chrome for Puppeteer and the `build` artifact;
+      # the preview server is not wanted (verify:deploy reads the live URL).
+      - name: Browser suite setup
+        uses: ./.github/actions/browser-suite
+        with:
+          preview: 'false'
+
+      - name: Python for deploy.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/deploy-venv"
+          "$RUNNER_TEMP/deploy-venv/bin/pip" install --quiet 'requests==2.34.2'
+
+      # The only step that sees the token. It is masked in the log and never echoed.
+      - name: Upload (deploy.py)
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then
+            echo "::error title=No DEPLOY_TOKEN::The DEPLOY_TOKEN secret is empty or missing in the production environment. See docs/reference/DEPLOY_AUDIT.md, Deploying from CI."
+            exit 1
+          fi
+          "$RUNNER_TEMP/deploy-venv/bin/python" deploy.py
+
+      # verify:deploy exits 0 for `VERDICT: LIVE (render check skipped)` too: the
+      # line has to be exactly `VERDICT: LIVE`, the one a headless render backs.
+      - name: Verify what is live (verify:deploy)
+        run: |
+          set -o pipefail
+          pnpm verify:deploy 2>&1 | tee "$RUNNER_TEMP/verify-deploy.log"
+          if ! grep -qx 'VERDICT: LIVE' "$RUNNER_TEMP/verify-deploy.log"; then
+            echo "::error title=Not LIVE::verify:deploy did not report VERDICT: LIVE. The upload ran; the site may be serving a mixed or stale build."
+            exit 1
+          fi

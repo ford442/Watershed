@@ -10,6 +10,15 @@ const jobs = new Map(
     .map((match) => [match[1], match[2]]),
 );
 
+/** The jobs of a workflow file: each top-level key under `jobs:` with its body. */
+function parseJobs(text: string): Map<string, string> {
+  const start = text.search(/^jobs:\n/m);
+  return new Map(
+    [...text.slice(start).matchAll(/^ {2}([\w-]+):\n([\s\S]*?)(?=^ {2}[\w-]+:\n|$(?![\s\S]))/gm)]
+      .map((match) => [match[1] as string, match[2] as string]),
+  );
+}
+
 describe('browser gates remain independent of unit tests (#592)', () => {
   it.each(['visual-smoke', 'a11y', 'warmup-report', 'determinism', 'perf-trace', 'spawn-profile'])(
     '%s depends only on the production build',
@@ -98,5 +107,75 @@ describe('every action runs on Node 24 (#639 C.3)', () => {
       const majors = new Set(refs.filter((r) => r.action === action).map((r) => r.major));
       expect(majors.size, `${action} at v${[...majors].join(', v')}`).toBe(1);
     }
+  });
+});
+
+describe('the deploy workflow publishes only on purpose (#639 D)', () => {
+  const deploy = read('.github/workflows/deploy.yml');
+  const deployJobs = parseJobs(deploy);
+  const on = deploy.match(/^on:\n([\s\S]*?)(?=^\S)/m)?.[1] ?? '';
+  const body = (name: string) => deployJobs.get(name) ?? '';
+
+  it('is dispatched by hand only: no push, pull_request, schedule or workflow_run trigger', () => {
+    expect(on).toMatch(/^ {2}workflow_dispatch:$/m);
+    expect(on).not.toMatch(
+      /^ {2}(?:push|pull_request|pull_request_target|schedule|workflow_run|release|repository_dispatch|workflow_call):/m,
+    );
+  });
+
+  it('defaults to a dry run and needs a typed confirmation to publish', () => {
+    expect(on).toMatch(/dry_run:[\s\S]*?default: true/);
+    expect(body('guard')).toContain('"$CONFIRM" != "deploy"');
+  });
+
+  it('only deploys main, and only a commit whose Build run on main is green', () => {
+    const guard = body('guard');
+    expect(guard).toContain('refs/heads/main');
+    expect(guard).toContain('actions/workflows/build.yml/runs');
+    expect(guard).toContain('head_sha=$GITHUB_SHA');
+    expect(guard).toContain('"$status" != "completed"');
+    expect(guard).toContain('"$conclusion" != "success"');
+  });
+
+  it('never overlaps itself and never cancels an upload half way', () => {
+    expect(deploy).toMatch(/^concurrency:\n {2}group: deploy-live\n {2}cancel-in-progress: false$/m);
+  });
+
+  it('runs the existing scripts: build:full, deploy.py, verify:deploy', () => {
+    expect(body('build')).toContain('pnpm build:full');
+    expect(body('deploy')).toMatch(/deploy-venv\/bin\/python" deploy\.py$/m);
+    expect(body('deploy')).toContain('pnpm verify:deploy');
+  });
+
+  it('chains guard -> build -> deploy, the last one only for a real run', () => {
+    expect(body('build')).toMatch(/^ {4}needs: guard$/m);
+    expect(body('deploy')).toMatch(/^ {4}needs: build$/m);
+    expect(body('deploy')).toMatch(/^ {4}if: inputs\.dry_run == false$/m);
+  });
+
+  it('uses the production environment, so the owner can require approval', () => {
+    expect(body('deploy')).toMatch(/^ {4}environment: production$/m);
+    expect(body('guard')).not.toContain('environment:');
+    expect(body('build')).not.toContain('environment:');
+  });
+
+  it('reads the token only from secrets, only in the one step that runs deploy.py, and never echoes it', () => {
+    // Comments may name the secret; what runs may not use it anywhere else.
+    const code = deploy.replace(/^\s*#.*$/gm, '');
+    expect(code.match(/secrets\./g)).toHaveLength(1);
+    // Ten spaces: an `env:` entry of a step (a job-level one has six, the workflow's four).
+    expect(code).toMatch(/^ {10}DEPLOY_TOKEN: \$\{\{ secrets\.DEPLOY_TOKEN \}\}$/m);
+    expect(body('guard')).not.toContain('DEPLOY_TOKEN');
+    expect(body('build')).not.toContain('DEPLOY_TOKEN');
+    expect(code).not.toMatch(/echo[^\n]*\$\{?DEPLOY_TOKEN/);
+    expect(code).not.toMatch(/set -x|--debug/);
+    expect(workflow).not.toContain('DEPLOY_TOKEN');
+  });
+
+  it('fails unless verify:deploy reports exactly VERDICT: LIVE (not the render-skipped variant)', () => {
+    const step = body('deploy').split('- name: Verify what is live')[1] ?? '';
+    expect(step).toContain('set -o pipefail');
+    expect(step).toContain("grep -qx 'VERDICT: LIVE'");
+    expect(step).not.toContain('--skip-render');
   });
 });
