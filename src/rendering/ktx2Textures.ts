@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { TRACK_ROCK_TEXTURE_PATHS, TRACK_ROCK_TEXTURE_PATHS_KTX2 } from '../constants/trackTextures';
 import { lazyModule } from '../utils/lazyModule';
+import { noteOfflineUrls } from '../platform/offlineWarmUrls';
 
 
 /** KTX2Loader + zstddec + ktx-parse (~80 kB pre-minify) stay out of the entry chunk: a GPU with
@@ -124,21 +125,50 @@ export function configureKtx2Loader(loader: KTX2Loader, renderer: unknown): void
   loader.detectSupport(renderer as DetectableRenderer);
 }
 
+async function loadKtx2RockTextures(renderer: unknown): Promise<THREE.Texture[]> {
+  const { KTX2Loader: Loader } = await ktx2LoaderModule.load();
+  const loader = new Loader();
+  configureKtx2Loader(loader, renderer);
+  noteOfflineUrls(TRACK_ROCK_TEXTURE_PATHS_KTX2);
+  return Promise.all(TRACK_ROCK_TEXTURE_PATHS_KTX2.map((url) => loader.loadAsync(url)));
+}
+
+function loadJpgRockTextures(): Promise<THREE.Texture[]> {
+  const loader = new THREE.TextureLoader();
+  noteOfflineUrls(TRACK_ROCK_TEXTURE_PATHS);
+  return Promise.all(TRACK_ROCK_TEXTURE_PATHS.map((url) => loader.loadAsync(url)));
+}
+
 /**
  * The five Rock031 maps (colour, normal, roughness, AO, displacement), KTX2 when the GPU
  * takes it, else the JPGs. One load per renderer, shared by `BootAssetPreloader` (which
  * starts it during the boot loader) and `TrackManager` (which reads it under Suspense).
  * Loaders use three's default LoadingManager, so drei's progress bar sees both.
+ *
+ * Never rejects (#639 C.1): a KTX2 set that fails (offline with nothing cached, a
+ * transcoder error) falls back to the JPGs, and when those fail too it settles with
+ * no maps, so `useTrackRockMaterial` uses its flat fallbacks. A missing rock texture
+ * is a plainer canyon, never the error boundary's Application Error.
  */
-async function loadRockTextures(renderer: unknown): Promise<THREE.Texture[]> {
+export async function loadRockTextures(
+  renderer: unknown,
+  loaders: { ktx2?: (renderer: unknown) => Promise<THREE.Texture[]>; jpg?: () => Promise<THREE.Texture[]> } = {},
+): Promise<THREE.Texture[]> {
+  const { ktx2 = loadKtx2RockTextures, jpg = loadJpgRockTextures } = loaders;
+  // shouldUseKtx2 settles false on any failure of its own (no loader chunk offline included).
   if (await shouldUseKtx2(renderer)) {
-    const { KTX2Loader: Loader } = await ktx2LoaderModule.load();
-    const loader = new Loader();
-    configureKtx2Loader(loader, renderer);
-    return Promise.all(TRACK_ROCK_TEXTURE_PATHS_KTX2.map((url) => loader.loadAsync(url)));
+    try {
+      return await ktx2(renderer);
+    } catch (error) {
+      console.warn('[rock textures] KTX2 set failed to load; trying the JPGs', error);
+    }
   }
-  const loader = new THREE.TextureLoader();
-  return Promise.all(TRACK_ROCK_TEXTURE_PATHS.map((url) => loader.loadAsync(url)));
+  try {
+    return await jpg();
+  } catch (error) {
+    console.warn('[rock textures] failed to load; the canyon uses flat fallback maps', error);
+    return [];
+  }
 }
 
 type RockResource =
@@ -173,7 +203,10 @@ export function preloadRockTextures(renderer: object): void {
   rockResourceFor(renderer);
 }
 
-/** Suspense read: the textures once loaded, else throws the pending promise (or the load error). */
+/**
+ * Suspense read: the textures once loaded, else throws the pending promise. An empty
+ * array means no set loaded (see `loadRockTextures`): the caller uses its fallbacks.
+ */
 export function readRockTextures(renderer: object): THREE.Texture[] {
   const resource = rockResourceFor(renderer);
   if (resource.status === 'ready') return resource.value;
