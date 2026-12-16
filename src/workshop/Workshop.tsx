@@ -16,9 +16,10 @@
  * it), on its own Canvas with the game's renderer contract.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
 import { WorkshopOrbitControls } from './viewportPrimitives';
+import { CameraMemory } from './CameraMemory';
 import { SegmentInspector } from './SegmentInspector';
 import { BiomeSelector } from './BiomeSelector';
 import { ErrorPanel } from './ErrorPanel';
@@ -45,6 +46,21 @@ import { RiverTimeline } from './timeline/RiverTimeline';
 import { setSegmentValue } from './schemaForm/segmentPatch';
 import { useVerifyRiver } from './verify/useVerifyRiver';
 import { VerifyStatus } from './verify/VerifyStatus';
+import { registerEnglish } from '../i18n/i18n';
+import { workshop } from '../i18n/en/lazy/workshop';
+import { useT } from '../i18n/useT';
+import { lazyComponent } from '../utils/lazyComponent';
+import { PlacementBar, PlacementReadout } from './placement/PlacementBar';
+import { onPlacementKeyDown, onPlacementKeyUp } from './placement/placementKeys';
+import { gizmoBusy } from './placement/dragState';
+
+registerEnglish(workshop);
+
+/**
+ * The 3D gizmo is its own chunk: three's TransformControls is ~20 kB minified and
+ * only matters once a river is open, so the start-from screen never pays for it.
+ */
+const GizmoChunk = lazyComponent(() => import('./placement/PlacementGizmo'));
 
 /**
  * The editor Canvas honours the same renderer contract as the game Canvas
@@ -89,31 +105,6 @@ function changedFields(before: EditorSegmentConfig, after: EditorSegmentConfig):
     }
   }
   return out;
-}
-
-/** Restores the camera the Workshop last closed with, and remembers it on unmount. */
-function CameraMemory() {
-  const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as unknown as {
-    target: { set(x: number, y: number, z: number): void; x: number; y: number; z: number };
-    update(): void;
-  } | null;
-  useEffect(() => {
-    if (!controls) return undefined;
-    const saved = workshopStore.getState().camera;
-    if (saved) {
-      camera.position.set(...saved.position);
-      controls.target.set(...saved.target);
-      controls.update();
-    }
-    return () => {
-      workshopStore.getState().setCamera({
-        position: [camera.position.x, camera.position.y, camera.position.z],
-        target: [controls.target.x, controls.target.y, controls.target.z],
-      });
-    };
-  }, [camera, controls]);
-  return null;
 }
 
 function openFilePicker(onText: (text: string, name: string) => void) {
@@ -173,8 +164,12 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
   const [showErrors, setShowErrors] = useState(true);
   const [modal, setModal] = useState<Modal>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const t = useT();
 
   useHistoryInput(true);
+  useEffect(() => {
+    if (level) GizmoChunk.preload();
+  }, [level]);
 
   // A seed (shared link) opens once per seed object.
   const seeded = useRef<LevelData | null>(null);
@@ -407,7 +402,20 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
             </span>
           </div>
 
-          <div style={{ flex: 1, minHeight: 0 }}>
+          {/* The viewport is one focus stop: G / R / S, arrows and Delete act on the selected item (placementKeys.ts). */}
+          <div
+            className="workshop-viewport"
+            role="group"
+            aria-label={t('workshop.place.viewport')}
+            tabIndex={0}
+            onKeyDown={onPlacementKeyDown}
+            onKeyUp={onPlacementKeyUp}
+            onBlur={() => store.endGesture()}
+            onPointerDown={(e) => e.currentTarget.focus({ preventScroll: true })}
+          >
+          <PlacementBar />
+          <div className="workshop-canvas-wrap">
+            <PlacementReadout />
             <Canvas
               camera={{ position: [50, 50, 50], fov: 50, up: [0, 1, 0] }}
               dpr={[1, EDITOR_CONTEXT_OPTIONS.dprCeiling]}
@@ -429,8 +437,14 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
                 waypoints={waypoints}
                 segments={segments}
                 selectedSegment={selectedSegmentIndex}
-                onSelectSegment={(i) => store.selectSegment(i)}
+                onSelectSegment={(i) => {
+                  // A drag's own pointer-up lands on these planes too: it is not a pick.
+                  if (!gizmoBusy()) store.selectSegment(i);
+                }}
               />
+              <Suspense fallback={null}>
+                <GizmoChunk.Component />
+              </Suspense>
               <WorkshopOrbitControls
                 enableRotate={viewportMode === '3d'}
                 minDistance={10}
@@ -438,6 +452,7 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
               />
               <CameraMemory />
             </Canvas>
+          </div>
           </div>
 
           <VerifyStatus state={verifyState} level={level} />

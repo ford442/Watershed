@@ -332,6 +332,12 @@ async function workshopScreens(browser) {
   });
   await sleep(300);
   await audit(page, 'workshop_timeline', { include: scope });
+  // Gizmo placement: the bar's modes, items, add / delete and the live readout, with something selected (a checkpoint
+  // can always be added; a blank river's rocks are a procedural count, so Add prop is disabled there).
+  await page.evaluate(() => [...document.querySelectorAll('.workshop-placebar button')].find((b) => /add checkpoint/i.test(b.textContent)).click());
+  await page.waitForFunction(() => document.querySelector('.workshop-placebar-readout')?.textContent.includes('Checkpoint 1'), { timeout: 30_000 });
+  await sleep(300);
+  await audit(page, 'workshop_placement', { include: ['.workshop-viewport'] });
   try {
     await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Verify river')).click());
     await page.waitForSelector('.ws-verify-status.is-done, .ws-verify-status.is-failed', { timeout: 120_000 });
