@@ -361,6 +361,12 @@ clock, GPU frame time and the JS heap. See [`TRACE.md`](./TRACE.md).
 scripted meander and fails a sim-step / segment build / mount p95 regression
 against `verification/perf-baselines/`.
 
+The treadmill spawn profile (`pnpm profile:spawn`) is its own CI job, "Spawn profile (report only)", not a step of that
+one (#639 B.3). It gates nothing, and as a step of the perf job its 15-minute cap failed the whole job: measured 9 to
+12 min and cut off at 15 on the shared runners, with a harness worst case near 33 min (26 appends x up to 31 s, two
+qualities, plus boot). It now has a 40-minute step cap and `continue-on-error`; a timeout or failure is a warning
+annotation and a job-summary note, never a red check and never silent.
+
 #### Chrome DevTools
 1. Open DevTools (F12)
 2. Go to Performance tab

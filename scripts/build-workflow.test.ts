@@ -11,7 +11,7 @@ const jobs = new Map(
 );
 
 describe('browser gates remain independent of unit tests (#592)', () => {
-  it.each(['visual-smoke', 'a11y', 'warmup-report', 'determinism', 'perf-trace'])(
+  it.each(['visual-smoke', 'a11y', 'warmup-report', 'determinism', 'perf-trace', 'spawn-profile'])(
     '%s depends only on the production build',
     (job) => {
       const body = jobs.get(job);
@@ -25,6 +25,31 @@ describe('browser gates remain independent of unit tests (#592)', () => {
     expect(build).toContain('run: pnpm build');
     expect(build).not.toMatch(/^\s+(?:needs:|run:.*(?:pnpm test(?:\s|$)|vitest))/m);
     expect(jobs.get('unit')).toContain('pnpm test');
+  });
+});
+
+describe('the spawn profile is report only and cannot turn a check red (#639 B.3)', () => {
+  it('is not a step of the gated perf trace', () => {
+    expect(jobs.get('perf-trace')).not.toContain('profile:spawn');
+  });
+
+  it('runs in its own job whose step can fail without failing the job, and says so', () => {
+    const body = jobs.get('spawn-profile') ?? '';
+    expect(body).toContain('pnpm profile:spawn');
+    const step = body.match(/^ {6}- name: Spawn profile against its baseline\n([\s\S]*?)(?=^ {6}- name:)/m)?.[1] ?? '';
+    expect(step).toMatch(/^ {8}id: spawn$/m);
+    expect(step).toMatch(/^ {8}continue-on-error: true$/m);
+    // A failure or timeout is a warning and a summary note, not silence.
+    expect(body).toMatch(/steps\.spawn\.outcome != 'success'/);
+    expect(body).toContain('::warning');
+  });
+
+  it('has a timeout that fits the harness bounds: 2 qualities x (26 appends x 31 s + ~3 min boot) ~ 33 min', () => {
+    const body = jobs.get('spawn-profile') ?? '';
+    const stepMinutes = Number(body.match(/^ {8}timeout-minutes: (\d+)$/m)?.[1]);
+    const jobMinutes = Number(body.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]);
+    expect(stepMinutes).toBeGreaterThanOrEqual(35);
+    expect(jobMinutes).toBeGreaterThan(stepMinutes);
   });
 });
 
