@@ -18,10 +18,10 @@ Status lives in the issues. Only the remainder table below is hand-written.
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
 | #623 | P0 | Main green: GLSL god-ray parity blackout + perf-trace live-phase timeout, fatal stale native tree, clang-tidy ratchet, one adapter for three internals |  |
-| #639 | P0 | Main green after #638 + release unblock (#626): clang-format drift, stale board, segment-build p95 +26.5 %, offline KTX2 crash, honest offline smoke, Node 24 actions, a deploy job |  |
 | #640 | P1 | Content: pinned KTX toolchain, PARSE_GLB on the sim worker, five biome asset packs + rock texture sets, streamed at the biome boundary with zero recompiles (#597 C remainder) |  |
 | #641 | P2 | Workshop v2: tile-snapped TransformControls placement, live SWE reach preview on a scoped SimCore, inline Verify, share thumbnails (#597 D.3/D.4 remainder) |  |
 | #642 | P2 | Online Ghost League: verifiable .wsrun input logs, headless server-side re-simulation, daily/community boards, offline submit queue |  |
+| #646 | — | Decode asset-pack GLBs on the sim worker (PARSE_GLB) — first slice of #640 |  |
 
 <!-- board:issues:end -->
 
