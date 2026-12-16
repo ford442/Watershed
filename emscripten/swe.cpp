@@ -335,7 +335,8 @@ struct Scratch {
             xFaces.resize(w + 1);
             zFacesA.resize(w);
             zFacesB.resize(w);
-            for (auto* v : {&ghostD, &ghostQz, &ghostQx, &ghostVz, &ghostVx, &tideD, &tideQz, &tideQx, &tideVz, &tideVx}) {
+            for (auto* v :
+                 {&ghostD, &ghostQz, &ghostQx, &ghostVz, &ghostVx, &tideD, &tideQz, &tideQx, &tideVz, &tideVx}) {
                 v->assign(static_cast<std::size_t>(w), 0.f);
             }
         }
