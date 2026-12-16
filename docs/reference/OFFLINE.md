@@ -67,6 +67,21 @@ fire early); the Start menu shows **INSTALL** while an offer is held. Browsers w
 |-------|----------------|
 | `pnpm test` | store + migration from every key, routes, policy, install prompt, notice, precache plan |
 | `pnpm build` + `check-build-manifest.mjs --budget` | entry / boot JS ceilings hold; precache size; index.html, entry and every boot chunk precached |
-| `pnpm test:offline-smoke` | its own preview: install, scope, Chrome's installability check, the notice's axe run; then the server stops and a fresh tab boots to the menu and starts a run |
+| `pnpm test:offline-smoke` | its own preview: install, scope, Chrome's installability check, the notice's axe run; then the server stops and a fresh tab boots to the menu and starts a run: the menu must have left **and** the run be live (the body moved, the InputHub ticked, the run clock advanced, still true after the lazy chunks settle). A run that does not come up is a failure; there is no "skipped" |
 | `pnpm test:a11y` | the Start menu with INSTALL at 100 / 200 % |
 | `pnpm verify:deploy` | live: manifest link / start_url / scope / icons, `sw.js` and every precached file as built, no-cache on both, a real install in headless Chrome with the directory as scope |
+
+### Why the offline smoke used to pass with the menu up (#639 C.2)
+
+Its "run started" step waited for `window.__watershedScreenshot`, which the scene publishes when it mounts, before any
+run. And the click that was meant to start the run was swallowed: the START button re-disables itself ("PREPARING…") for
+several seconds a moment after it first arms (`bootReady` is `canvasReady && !useProgress().active`, and the world's assets
+start loading), and `.click()` on a disabled button dispatches nothing. Measured with a click spy and a 250 ms poll: enabled
+at 0.8 s, disabled from 2.6 s to 9.8 s, and a click on an enabled button took the menu out in under a frame. The smoke's
+click, 2 s after the first enabled reading, landed in that window. So the menu was not slow to leave; it was never told to.
+
+The smoke now clicks only while the button is enabled (check and click in one `evaluate`), requires the menu to leave, then
+requires a live run from the harness telemetry. `simTimeSec` is the scripted stepper's clock and stays 0 on a free-running
+page, so the signals are the body's position, `hubTicks` and `ghostElapsedMs` (the ghost recorder's run clock: the frames' delta
+accumulated at 10 Hz, and only while a run is recording). Broken on purpose, the old smoke passed and this one failed with the Start button's `onClick` a no-op ("menu still up
+after 8 click(s)") and with the world never mounting ("menu left but no live run within 90 s").

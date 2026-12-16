@@ -32,6 +32,56 @@ verified from here, so "index.html last" is the order the bundle is written in, 
 
 ---
 
+## Deploying from CI (#639 D)
+
+`.github/workflows/deploy.yml` runs the runbook above from GitHub. It is dispatched by hand only (Actions, Deploy,
+Run workflow) and only from `main`: there is no push, pull request, schedule or tag trigger. It runs the existing
+scripts (`pnpm build:full`, `deploy.py`, `pnpm verify:deploy`) and adds the refusals around them.
+
+| Job | Secrets | What it does |
+|-----|---------|--------------|
+| `guard` | none | Fails unless the ref is `main`; to publish, the `confirm` input is the word `deploy`, and the **Build workflow's push run for this exact commit has finished green** (still running, absent or red is a no). A dry run skips the last two. |
+| `build` | none | `pnpm build:full` with the emcc pinned in `emscripten/EMCC_VERSION`, then the same `git diff --exit-code` on the WASM pair and stamps as `build-with-emscripten`, so what ships is the pair Build verified. Uploads `build/` as the run's `build` artifact. A dry run also runs `deploy.py --dry-run --offline`: the exact upload list and order, no network. |
+| `deploy` | `DEPLOY_TOKEN`, in the one step that runs `deploy.py` | Only for a real run. Environment `production`. `deploy.py`, then `pnpm verify:deploy`, which must print exactly `VERDICT: LIVE` (`LIVE (render check skipped)` also exits 0, and is refused here). |
+
+A second dispatch waits for the first (`concurrency: deploy-live`, never cancelling an upload half way); GitHub keeps only
+one waiting run, so a third replaces the second.
+
+### One-time setup (the owner; nothing here is in the repository)
+
+1. **Rotate the token first.** `deploy.py` says a token was once committed to this repository and is in git history, so it
+   "MUST be treated as compromised". Rotating it on the VPS and scrubbing history are owner actions and **have not been
+   confirmed**. Do not store the old token as the secret.
+2. Settings, Environments, New environment: `production`. Add yourself under **Required reviewers** (the approval prompt
+   shows the commit), and under **Deployment branches** pick *Selected branches* and allow `main`.
+3. In that environment, Environment secrets, add `DEPLOY_TOKEN` (the new token). An environment secret is readable only by
+   an approved `deploy` job; a repository secret would be readable by any job that asks for it.
+4. Optional: require the Build checks on `main` in branch protection. The guard already refuses a commit whose Build run is
+   not green, so this only moves the refusal earlier.
+
+### First use, and each time
+
+1. Run workflow from `main` with **dry run ticked** (the default). Read the `build` job's upload list; a dry run never
+   reads a secret and never needs approval.
+2. Run workflow again with dry run **unticked** and `deploy` typed. Approve the `production` deployment when asked.
+3. The run is a success only when `verify:deploy` printed `VERDICT: LIVE`. Any other end is a failure with an error
+   annotation naming the step.
+
+| It stops with | Meaning |
+|---------------|---------|
+| Not main / Not confirmed | The dispatch was refused before anything ran. |
+| No Build run / Build still running / Build not green | `main` at this commit has not passed CI. Wait or fix `main`; nothing was built. |
+| The WASM `git diff` step | The committed pair is not what the pinned emcc builds. Run `pnpm build:wasm`, commit the pair and its stamps. |
+| No DEPLOY_TOKEN | The secret is missing or empty in `production`. Nothing was sent. |
+| `deploy.py` non-zero | The upload failed. The bundle is written hashed assets, WASM pair, the rest, `index.html`, `BUILD_ID`, so a partial upload does not leave an `index.html` naming files that are not there; confirm with `python3 deploy.py --list-remote`. |
+| Not LIVE | The upload ran and verification did not pass. Run `pnpm verify:deploy` locally for the failing check before dispatching again. |
+
+Not covered: the GitHub runner renders on SwiftShader, so a LIVE verdict does not satisfy #626's "rendered on a hardware
+GPU"; that stays a check by someone with one. The workflow does not prune remote orphans (`deploy.py --prune-orphans` is
+list-only) and does not rotate or scrub anything.
+
+---
+
 Read-only, full round-trip audit of `pnpm build` → `deploy.py` → `https://test.1ink.us/watershed/`.
 No credential was requested, printed, or committed; `DEPLOY_TOKEN` was unset for the whole audit
 and every finding that depends on it says so explicitly. `deploy.py`, `build_and_patch.py`, and

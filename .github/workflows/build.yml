@@ -24,12 +24,12 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -74,12 +74,12 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -105,7 +105,7 @@ jobs:
         run: test -f build/index.html
 
       - name: Upload the production bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build
           path: build/
@@ -155,9 +155,9 @@ jobs:
       actions: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Board matches the issue list
@@ -175,12 +175,12 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -214,7 +214,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
@@ -226,7 +226,7 @@ jobs:
 
       - name: Upload visual-smoke artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-smoke-output
           path: verification/output/visual-smoke/
@@ -247,7 +247,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
@@ -266,7 +266,7 @@ jobs:
 
       - name: Upload a11y + offline smoke reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: a11y-output
           path: |
@@ -289,7 +289,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
@@ -299,7 +299,7 @@ jobs:
 
       - name: Upload warm-up output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: warmup-report-output
           path: verification/output/shader-warmup/
@@ -319,7 +319,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
@@ -382,7 +382,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
@@ -399,22 +399,67 @@ jobs:
           pnpm profile:swe --json verification/output/swe.json
           node verification/perf_compare.mjs swe verification/output/swe.json
 
-      # #559 E.3: treadmill appends at Medium and High against
-      # perf-baselines/spawn.json. Reported only (tolerance.json `spawn` gates
-      # nothing) until a few runs on this runner say how noisy it is.
-      - name: Spawn profile against its baseline (report only)
-        if: success() || failure()
-        run: |
-          pnpm profile:spawn
-          node verification/perf_compare.mjs spawn verification/output/spawn-profile/spawn-profile-default.json
-        timeout-minutes: 15
+      # The treadmill spawn profile (#559 E.3) is its own job, `spawn-profile`, below.
 
       - name: Upload traces and candidate baselines
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: perf-trace
           path: verification/output/
+          if-no-files-found: ignore
+
+  # #559 E.3 / #639 B.3: treadmill appends at Medium and High against
+  # perf-baselines/spawn.json. Report only (tolerance.json `spawn` gates
+  # nothing), so nothing here may turn a check red: it used to be a step of
+  # `perf-trace` with a 15 minute cap, and that step's timeout failed the job
+  # (#645's run, and main's after #638) although the gated trace above it had
+  # passed. Measured on the shared runners: 9.2 min (#643), 12.3 min (#644), cut
+  # off at 15 (#645, main). The harness's own bounds say why it varies: each of
+  # the 26 appends waits up to 30 s for its mount measure (SwiftShader, no GPU),
+  # per quality and plus ~3 min of boot, so the worst case is about
+  # 2 x (26 x 31 s + 3 min) = 33 min. The step cap is 40 min, the job's 45.
+  # A timeout or failure is a warning annotation plus a note in the job summary
+  # (never silent), and the step is `continue-on-error`, so the job stays green.
+  spawn-profile:
+    name: Spawn profile (report only)
+    needs: build-without-emscripten
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: true
+      WATERSHED_URL: http://127.0.0.1:4173
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Browser suite setup
+        uses: ./.github/actions/browser-suite
+
+      - name: Spawn profile against its baseline
+        id: spawn
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          pnpm profile:spawn
+          node verification/perf_compare.mjs spawn verification/output/spawn-profile/spawn-profile-default.json
+
+      - name: Say so when the report did not complete
+        if: always() && steps.spawn.outcome != 'success'
+        run: |
+          echo "::warning title=Spawn profile::did not complete (${{ steps.spawn.outcome }}; a timeout is the usual cause). Report only: no check is red because of it."
+          {
+            echo "### Spawn profile did not complete"
+            echo
+            echo "Outcome: \`${{ steps.spawn.outcome }}\`. It is report only (nothing gates on it), so this job is green; the partial output is in the \`spawn-profile\` artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the spawn profile
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: spawn-profile
+          path: verification/output/spawn-profile/
           if-no-files-found: ignore
 
   # #620 A.1: the same scripted trace on every other map, one runner each, so
@@ -439,7 +484,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Browser suite setup
         uses: ./.github/actions/browser-suite
 
@@ -449,7 +494,7 @@ jobs:
 
       - name: Upload traces and candidate baselines
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: perf-trace-${{ matrix.map }}
           path: verification/output/perf-trace/
@@ -471,12 +516,12 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -523,7 +568,7 @@ jobs:
 
       - name: Upload balance reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: campaign-reports
           path: campaign-reports/
@@ -540,18 +585,18 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
 
       - name: Set up Emscripten
-        uses: mymindstorm/setup-emsdk@v14
+        uses: emscripten-core/setup-emsdk@v16
         with:
           version: 4.0.23
 
@@ -620,18 +665,18 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
 
       - name: Set up Emscripten
-        uses: mymindstorm/setup-emsdk@v14
+        uses: emscripten-core/setup-emsdk@v16
         with:
           version: 4.0.23
 
@@ -676,18 +721,18 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
 
       - name: Set up Emscripten (latest)
-        uses: mymindstorm/setup-emsdk@v14
+        uses: emscripten-core/setup-emsdk@v16
         with:
           version: latest
 
@@ -720,14 +765,14 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       # No `cache: pnpm`: this job never installs, so there is no store to
       # save, and the post step fails on any lockfile change (cache miss).
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -750,7 +795,7 @@ jobs:
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
       - name: Restore / save the fuzz corpus
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: emscripten/build-fuzz/corpus
           key: native-fuzz-corpus-v1-${{ steps.fuzz-week.outputs.week }}-${{ github.run_id }}
@@ -763,7 +808,7 @@ jobs:
 
       - name: Upload fuzz crash inputs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: native-fuzz-crashes
           path: |

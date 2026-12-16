@@ -14,9 +14,9 @@
  * have enough samples for a p95.
  *
  * Gate (perfBaseline.mjs, verification/perf-baselines/tolerance.json, suite
- * `meander`): the stable spans — the sim step, segment build and mount, the sim
- * worker's STEP and BUILD_TILE — fail on a calibration-normalised p95 rise past
- * their tolerance. Render and post spans are reported only: SwiftShader numbers
+ * `meander`): the stable spans — the sim step, segment mount, the sim worker's
+ * STEP and BUILD_TILE — fail on a calibration-normalised p95 rise past their
+ * tolerance (segment build is reported only: #639 B, perf-baselines/README.md). Render and post spans are reported only: SwiftShader numbers
  * are not GPU numbers. Each run also checks that every worker track landed
  * within 1 ms of where the threads' `performance.timeOrigin`s put it (the
  * handshake's offset against an independent one).

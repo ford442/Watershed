@@ -1068,8 +1068,10 @@ int main() {
                    "tide: amplitude clamped to ROUTING_TIDE_MAX_AMPLITUDE");
         const float kNaNf = std::numeric_limits<float>::quiet_NaN();
         const float kInff = std::numeric_limits<float>::infinity();
-        check(routingDownstreamStage(kNaNf, 1.f, 12.5f, 3.f) == 0.f && routingDownstreamStage(1.f, kInff, 12.5f, 3.f) == 0.f &&
-                  routingDownstreamStage(1.f, 1.f, kNaNf, 3.f) == 0.f && routingDownstreamStage(3e38f, 1.f, 12.5f, -3e38f) == 0.f,
+        check(routingDownstreamStage(kNaNf, 1.f, 12.5f, 3.f) == 0.f &&
+                  routingDownstreamStage(1.f, kInff, 12.5f, 3.f) == 0.f &&
+                  routingDownstreamStage(1.f, 1.f, kNaNf, 3.f) == 0.f &&
+                  routingDownstreamStage(3e38f, 1.f, 12.5f, -3e38f) == 0.f,
               "tide: non-finite input is no tide");
 
         auto P3 = [](std::vector<float>& v) { return reinterpret_cast<uintptr_t>(v.data()); };
@@ -1083,8 +1085,10 @@ int main() {
                 if (b[i] > kH) h[i] = b[i] - kH;
             std::vector<float> hI = h, uI = u, wI = w;
             for (int t = 0; t < 300; ++t) {
-                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), P3(b), kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f, 0.f);
-                (void)stepShallowWaterInflow(P3(hI), P3(uI), P3(wI), P3(b), kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f);
+                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), P3(b), kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f,
+                                            0.f);
+                (void)stepShallowWaterInflow(P3(hI), P3(uI), P3(wI), P3(b), kWidth, kHeight, 1.f / 60.f, kG, kDx, kH,
+                                             0.f);
             }
             bool same = true;
             for (std::size_t i = 0; i < n; ++i) same = same && h[i] == hI[i] && u[i] == uI[i] && w[i] == wI[i];
@@ -1124,7 +1128,8 @@ int main() {
         {
             std::vector<float> h(n, 0.f), u(n, 0.f), w(n, 0.f);
             for (int t = 0; t < 600; ++t)
-                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), 0, kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f, 50.f);
+                (void)stepShallowWaterTidal(P3(h), P3(u), P3(w), 0, kWidth, kHeight, 1.f / 60.f, kG, kDx, kH, 0.f,
+                                            50.f);
             float hi = -1e9f;
             for (float v : h) hi = std::max(hi, v);
             check(std::isfinite(hi) && hi <= 2.f * kH + 0.5f, "tide: the stage clamp holds a surge to 2 H");

@@ -482,6 +482,8 @@ generated `abi_generated.h` is gen-abi's) and clang-tidy over every TU, `binding
 fuzz targets included (a host fallback for `EMSCRIPTEN_KEEPALIVE` keeps `bindings.cpp`
 parseable without the Emscripten sysroot). Formatting the tree was whitespace only: the
 formatted HEAD rebuilds to the same wasm bytes.
+`pnpm format:native` applies the same style in place (`CLANG_FORMAT=clang-format-18` to match CI);
+run it before pushing a native change.
 
 ---
 

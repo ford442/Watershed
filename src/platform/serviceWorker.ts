@@ -8,14 +8,23 @@ import { registerSW } from 'virtual:pwa-register';
 import { mountServiceWorkerToast } from '../ui/ServiceWorkerToast';
 import { setSwStatus, setSwUpdater } from './swStatus';
 import type { CacheUrlsMessage } from './swRoutes';
+import { notedOfflineUrls } from './offlineWarmUrls';
 
-/** Same-origin URLs this page fetched before the worker controlled it. */
+/**
+ * Same-origin URLs this page fetched before the worker controlled it: the Resource
+ * Timing buffer, plus what loaders noted when they started (`offlineWarmUrls.ts`),
+ * since a fetch still in flight is not in the buffer yet (#639 C.1).
+ */
 function fetchedSoFar(): string[] {
-  if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return [];
   const origin = location.origin;
   const urls = new Set<string>();
-  for (const entry of performance.getEntriesByType('resource')) {
-    if (entry.name.startsWith(origin)) urls.add(entry.name);
+  if (typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function') {
+    for (const entry of performance.getEntriesByType('resource')) {
+      if (entry.name.startsWith(origin)) urls.add(entry.name);
+    }
+  }
+  for (const url of notedOfflineUrls()) {
+    if (url.startsWith(origin)) urls.add(url);
   }
   return [...urls];
 }

@@ -1039,3 +1039,25 @@ order; C and D follow B, and E follows D. No later independent phase was identif
 **Next step:** Obtain approval to extend the permitted paths for A.4 and its
 dependent consumers, then implement run isolation and verify two different maps
 interleaved against their solo runs before proceeding to B.
+
+## [2026-12-16 15:20] #639 remainder — done, awaiting CI (PR open; #639 stays open)
+
+**Branch:** `claude/639-remainder` from main `80936b1`, with the three open PRs merged in (`--no-ff`; none of them merged on GitHub): #643 `9779263`, #644 `857c91c`, #645 `603d080` + `fa91460`.
+
+| #639 item | Commit | Path |
+|---|---|---|
+| A clang-format + board | `9779263` (#643) | `emscripten/*.cpp`, `docs/reference/BOARD.md` |
+| B segment-build p95 report-only | `857c91c` (#644) | `verification/perf-baselines/` |
+| B.3 spawn profile off the gated job | `a7341dd` | `.github/workflows/build.yml` (`spawn-profile`) |
+| C.1 offline rock textures | `603d080`, `fa91460` (#645) | `src/platform/`, `src/rendering/ktx2Textures.ts`, `build-budget.json` |
+| C.2 honest offline smoke | `dcdd83f` | `verification/offline_smoke.mjs` |
+| C.3 Node 24 actions | `65da1af` | `.github/workflows/build.yml`, `.github/actions/browser-suite/action.yml` |
+| D deploy workflow | `38dab1f` | `.github/workflows/deploy.yml`, `docs/reference/DEPLOY_AUDIT.md` |
+
+**Root cause (C.2):** the offline smoke clicked START while the button was disabled. START re-disables ("PREPARING…") for ~7 s while the world's assets load, so the click was swallowed (0 click events in a spy), not a slow menu exit; and `__watershedScreenshot` exists before any run, so the old "run started" test passed with the menu up. Now it passes only when the menu has gone and the run is live (body moved, hub ticks and run clock advanced, still live 8 s later); a timeout fails. Bite tests: a dead START handler and a world that never mounts both pass the old smoke and fail the new one; both reverted.
+
+**Measured:** install, typecheck (+guards, knip), typecheck:test, lint `--max-warnings 0`, lint:native, `pnpm test` (365 files, 3053 tests), build, `check-build-manifest --budget` (total JS 4,827 kB, precache 6,491 kB, inside the ceilings), `test:offline-smoke` (live run, 0 failed requests, 0 console problems) all exit 0. `scripts/build-workflow.test.ts` 28 tests; `actionlint` clean.
+
+**Not verified:** no workflow ran on GitHub, so the PR's CI is the first run of the Node 24 bumps, the `spawn-profile` job and `deploy.yml` (never dispatched, no secret created, nothing uploaded). The "offline smoke fails on main (KTX2)" acceptance line is a CI race that did not reproduce locally. #626 still needs a hardware-GPU render.
+
+**Note:** `scripts/validate-markdown-paths.js` rejects a root `.swarm-state.md`, which the task asked for; the check was run with the file parked, and the validator was not edited.
