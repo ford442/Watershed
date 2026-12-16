@@ -14,8 +14,20 @@
  *   3. the server stops; a fresh tab opens the game: it must boot to an enabled
  *      start menu, then start a run (the first visit never did: the run's lazy
  *      chunks must come from the precache), with every same-origin request answered.
- *      A run that does not come up for any other reason (SwiftShader on a shared
- *      runner, the visual smoke's F-8) is reported and skipped, never passed.
+ *      "Started" means two things observed together (#639 C.2): the start menu has
+ *      left the page, and the run is live: the vehicle body exists and moved, the
+ *      InputHub ticked and the run clock (the ghost recorder: the frames' delta
+ *      accumulated at 10 Hz while a run is recording) advanced, still true after
+ *      the run's lazy chunks have settled.
+ *      A run that does not come up is a FAILURE (exit 1), whatever the reason: there
+ *      is no "skipped" outcome, because the old one hid a run that never began.
+ *
+ * Why the old check passed with the menu still up: `window.__watershedScreenshot` is
+ * published when the scene mounts, before any run. And the click was swallowed: the START
+ * button re-disables itself ("PREPARING…") for several seconds a moment after it first
+ * arms (`bootReady` is `canvasReady && !useProgress().active`, and the world's assets
+ * start loading), and `.click()` on a disabled button dispatches nothing. The menu is not
+ * slow to leave: an enabled button's click takes it out within one frame.
  * Writes verification/output/offline-smoke/report.json and a screenshot of each step.
  */
 import puppeteer from 'puppeteer';
@@ -238,47 +250,175 @@ async function offlineChallengeVisit(browser) {
   await page.close();
 }
 
+const START_TIMEOUT_MS = 90_000;
+const LIVE_TIMEOUT_MS = 90_000;
+/**
+ * A live run, as deltas from the first reading with a body (a slow runner only waits longer):
+ * the InputHub ticked at least this many sim frames, the run clock reached this many ms (the
+ * ghost recorder's: frame delta accumulated at 10 Hz, only while a run is recording), and the
+ * body moved this many metres.
+ */
+const LIVE = { hubTicks: 5, ghostMs: 500, movedM: 1 };
+/** After "live", the run's own lazy chunks, segment builds and audio get this long, then it must still be live. */
+const SETTLE_MS = 8_000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Press START the way a player can: only while it is enabled, checked and clicked in one
+ * evaluate so it cannot re-disable in between (see the header: `.click()` on a disabled
+ * button is a silent no-op). Done when the menu has left the page; a click that landed on an
+ * enabled button and did not take the menu away within 10 s is retried.
+ */
+async function pressStart(page) {
+  const began = Date.now();
+  const result = { ok: false, clicks: 0, disabledPolls: 0, waitedMs: 0, reason: '' };
+  while (Date.now() - began < START_TIMEOUT_MS) {
+    const state = await page.evaluate(() => {
+      const button = document.querySelector('.start-menu-start-btn');
+      if (!button) return 'gone';
+      if (button.disabled) return 'disabled';
+      button.click();
+      return 'clicked';
+    });
+    if (state === 'gone') {
+      result.ok = result.clicks > 0;
+      result.reason = result.ok ? '' : 'the start button vanished before any click';
+      break;
+    }
+    if (state === 'clicked') {
+      result.clicks += 1;
+      const left = await page
+        .waitForFunction(() => !document.querySelector('.start-menu-start-btn'), { timeout: 10_000, polling: 250 })
+        .then(() => true, () => false);
+      if (left) {
+        result.ok = true;
+        break;
+      }
+    } else {
+      result.disabledPolls += 1;
+    }
+    await sleep(250);
+  }
+  result.waitedMs = Date.now() - began;
+  if (!result.ok && !result.reason) {
+    result.reason = `the start menu was still up after ${result.clicks} click(s) in ${Math.round(result.waitedMs / 1000)} s (START was disabled on ${result.disabledPolls} poll(s))`;
+  }
+  return result;
+}
+
+/** One reading of the page: the error boundary, the menu, and the harness telemetry's body / clocks. */
+function sampleRun(page) {
+  return page.evaluate(() => {
+    const telemetry = window.__watershedScreenshot?.getScriptedTelemetry?.() ?? null;
+    return {
+      error: /Application Error/i.test(document.body.innerText),
+      menuUp: !!document.querySelector('.start-menu-start-btn'),
+      harness: !!window.__watershedScreenshot,
+      pos: telemetry?.pos ?? null,
+      hubTicks: telemetry?.hubTicks ?? 0,
+      ghostMs: telemetry?.ghostElapsedMs ?? 0,
+      segment: telemetry?.segmentIndex ?? 0,
+    };
+  });
+}
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/** Wait for the run to be live (see LIVE); `timeout` carries the first and last readings for the failure message. */
+async function waitForLiveRun(page) {
+  const began = Date.now();
+  let first = null;
+  let last = null;
+  while (Date.now() - began < LIVE_TIMEOUT_MS) {
+    last = await sampleRun(page);
+    if (last.error) return { outcome: 'error', last };
+    if (!last.menuUp && last.pos) {
+      first ??= last;
+      const evidence = {
+        hubTicks: last.hubTicks - first.hubTicks,
+        ghostMs: last.ghostMs,
+        movedM: Number(distance(last.pos, first.pos).toFixed(2)),
+        segment: last.segment,
+      };
+      if (evidence.hubTicks >= LIVE.hubTicks && evidence.ghostMs >= LIVE.ghostMs && evidence.movedM >= LIVE.movedM) {
+        return { outcome: 'live', evidence, last, seconds: Math.round((Date.now() - began) / 1000) };
+      }
+    }
+    await sleep(500);
+  }
+  return { outcome: 'timeout', first, last };
+}
+
+const brief = (r) => (r ? JSON.stringify({ menuUp: r.menuUp, harness: r.harness, body: !!r.pos, hubTicks: r.hubTicks, ghostMs: r.ghostMs }) : 'no reading');
+
 async function offlineVisit(browser) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 720 });
   const requests = watchRequests(page);
+  const consoleProblems = [];
+  page.on('pageerror', (err) => consoleProblems.push(`pageerror: ${String(err.message ?? err).slice(0, 200)}`));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleProblems.push(`console.error: ${msg.text().slice(0, 200)}`);
+  });
+  let menuUp = false;
   try {
     await page.goto(`${BASE_URL}${QUERY}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await waitForMenu(page);
     await shot(page, '02_offline_menu');
     pass('offline: start menu', `${requests.fromWorker()} same-origin responses from the service worker`);
+    menuUp = true;
   } catch (err) {
     await shot(page, '02_offline_failed');
     failStep('offline: start menu', err instanceof Error ? err.message : String(err));
   }
   // A run, which the online visit never started.
-  await new Promise((r) => setTimeout(r, 2_000));
-  try {
-    await page.evaluate(() => document.querySelector('.start-menu-start-btn').click());
-    const outcome = await page
-      .waitForFunction(
-        () => (window.__watershedScreenshot ? 'run' : document.body.innerText.includes('Application Error') ? 'error' : false),
-        { timeout: 60_000 },
-      )
-      .then((h) => h.jsonValue())
-      .catch(() => 'timeout');
-    if (outcome === 'error') {
-      await shot(page, '03_offline_run_failed');
-      failStep('offline: run', `the error boundary caught: ${(await page.evaluate(() => document.body.innerText)).slice(0, 240)}`);
-    } else if (outcome === 'timeout') {
-      report.skipped = 'offline run did not come up within 60 s with no error (SwiftShader, F-8)';
-      console.warn(`  … skipped: ${report.skipped}`);
-    } else {
-      await new Promise((r) => setTimeout(r, 8_000)); // the run's own lazy chunks, segment builds, audio
-      await shot(page, '03_offline_run');
-      pass('offline: run started');
+  if (!menuUp) {
+    failStep('offline: run', 'not attempted: the start menu never came up');
+  } else {
+    try {
+      const press = await pressStart(page);
+      report.start = press;
+      if (!press.ok) {
+        await shot(page, '03_offline_run_failed');
+        failStep('offline: start menu left', press.reason);
+      } else {
+        pass('offline: start menu left', `${press.clicks} click(s) after ${Math.round(press.waitedMs / 1000)} s; START was disabled on ${press.disabledPolls} poll(s) first`);
+        const live = await waitForLiveRun(page);
+        report.run = live;
+        if (live.outcome === 'error') {
+          await shot(page, '03_offline_run_failed');
+          failStep('offline: run', `the error boundary caught: ${(await page.evaluate(() => document.body.innerText)).slice(0, 240)}`);
+        } else if (live.outcome === 'timeout') {
+          await shot(page, '03_offline_run_failed');
+          failStep(
+            'offline: run live',
+            `the menu left but no live run within ${LIVE_TIMEOUT_MS / 1000} s (needs a body that moved ${LIVE.movedM} m, ${LIVE.hubTicks} hub ticks, ${LIVE.ghostMs} ms on the run clock); first ${brief(live.first)}, last ${brief(live.last)}`,
+          );
+        } else {
+          await sleep(SETTLE_MS);
+          const settled = await sampleRun(page);
+          report.run.settled = settled;
+          await shot(page, '03_offline_run');
+          const e = live.evidence;
+          if (settled.error) {
+            failStep('offline: run', `the error boundary caught the run after it went live: ${(await page.evaluate(() => document.body.innerText)).slice(0, 240)}`);
+          } else if (settled.menuUp || !settled.pos || settled.ghostMs <= live.last.ghostMs) {
+            failStep('offline: run', `went live, then stopped: ${brief(live.last)} -> ${brief(settled)}`);
+          } else {
+            pass('offline: run live', `menu gone; body moved ${e.movedM} m, ${e.hubTicks} hub ticks, run clock ${live.last.ghostMs} -> ${settled.ghostMs} ms, in ${live.seconds} s`);
+          }
+        }
+      }
+    } catch (err) {
+      failStep('offline: run', err instanceof Error ? err.message : String(err));
     }
-  } catch (err) {
-    failStep('offline: run', err instanceof Error ? err.message : String(err));
   }
   report.offlineFailedRequests = requests.failed;
+  report.consoleProblems = consoleProblems;
   if (requests.failed.length) failStep('offline: every request answered', requests.failed.join('; '));
   else pass('offline: every request answered');
+  if (consoleProblems.length) console.warn(`  … ${consoleProblems.length} console error(s) in the offline visit (listed in report.json), first: ${consoleProblems[0]}`);
 }
 
 async function main() {
@@ -315,7 +455,7 @@ async function main() {
     console.error(`\noffline smoke FAILED: ${report.failures.length} problem(s) — ${path.join(OUT_DIR, 'report.json')}`);
     process.exit(1);
   }
-  console.log('\noffline smoke passed: installable, and boots offline after one visit.');
+  console.log('\noffline smoke passed: installable; boots offline after one visit; and a run went live offline (the menu left, the body moved, the run clock advanced).');
 }
 
 main().catch((err) => {

@@ -683,6 +683,9 @@ The CI perf trace also records no `post:*` spans any more, though its baseline h
 - The smoke's `offline: run started` is not evidence: it waits for `window.__watershedScreenshot`, which exists as soon
   as the scene mounts. CI's `03_offline_run.png` for `0036487` is the start menu. Only the failed-request check caught
   this. Both fixes (the harness, the texture fallback) are outside this change.
+  **Update (#639 C.2):** the harness is fixed. The scene mounting is only half the cause: the click was swallowed by a
+  START button that re-disables itself while the world's assets load. The smoke now needs the menu gone and a live run, and
+  a run that does not come up fails; see [`OFFLINE.md`](./OFFLINE.md), "Why the offline smoke used to pass with the menu up".
 
 ### CI on `0036487`: red, both older than #615
 
