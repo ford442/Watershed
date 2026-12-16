@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   applyRockSampling,
   hasCompressedTarget,
   ktx2LoaderModule,
+  loadRockTextures,
   rendererMaxAnisotropy,
   rendererMayUseKtx2,
   rockAnisotropyFor,
@@ -11,6 +12,7 @@ import {
   tagRockColorSpaces,
 } from './ktx2Textures';
 import { TRACK_ROCK_TEXTURE_PATHS, TRACK_ROCK_TEXTURE_PATHS_KTX2 } from '../constants/trackTextures';
+import { notedOfflineUrls, noteOfflineUrls } from '../platform/offlineWarmUrls';
 
 function webglRenderer(extensions: string[]) {
   return { extensions: { has: (name: string) => extensions.includes(name), get: () => null } };
@@ -101,5 +103,44 @@ describe('Basis transcoder delivery', () => {
     const loader = new KTX2Loader();
     configureKtx2Loader(loader, { capabilities: {}, extensions: { has: () => false } });
     expect((loader as unknown as { transcoderPath: string }).transcoderPath).toBe('');
+  });
+});
+
+describe('rock textures offline (#639 C.1)', () => {
+  const maps = () => TRACK_ROCK_TEXTURE_PATHS.map(() => new THREE.Texture());
+  const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('falls back to the JPGs when the KTX2 set fails to load', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const jpgs = maps();
+    const got = await loadRockTextures(webglRenderer(['WEBGL_compressed_texture_s3tc']), { ktx2: offline, jpg: async () => jpgs });
+    expect(got).toBe(jpgs);
+  });
+
+  it('settles with no maps, never a rejection, when both sets fail (the material uses its fallbacks)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(loadRockTextures(webglRenderer(['WEBGL_compressed_texture_s3tc']), { ktx2: offline, jpg: offline })).resolves.toEqual([]);
+    await expect(loadRockTextures(webglRenderer([]), { ktx2: offline, jpg: offline })).resolves.toEqual([]);
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('uses the KTX2 set when it loads, and never asks for the JPGs then', async () => {
+    const ktx = maps();
+    const jpg = vi.fn(async () => maps());
+    expect(await loadRockTextures(webglRenderer(['WEBGL_compressed_texture_s3tc']), { ktx2: async () => ktx, jpg })).toBe(ktx);
+    expect(jpg).not.toHaveBeenCalled();
+  });
+
+  it('notes the URLs it fetches for the offline warm-up, absolute and once each', () => {
+    noteOfflineUrls(TRACK_ROCK_TEXTURE_PATHS_KTX2);
+    noteOfflineUrls(TRACK_ROCK_TEXTURE_PATHS_KTX2);
+    const noted = notedOfflineUrls().filter((u) => u.endsWith('.ktx2'));
+    expect(noted).toHaveLength(TRACK_ROCK_TEXTURE_PATHS_KTX2.length);
+    for (const url of noted) expect(url).toBe(new URL(url, location.href).href);
+    expect(noted.some((u) => u.endsWith('/textures/Rock031_Color.ktx2'))).toBe(true);
   });
 });
