@@ -1,7 +1,7 @@
 /**
  * screenshotApi.ts — `window.__watershedScreenshot`, the headless harnesses'
  * handle on a run (#521 C2): teleports, the scripted stepper and its readiness,
- * splits / checksums / the ghost file, and the per-frame telemetry the
+ * splits / checksums / the ghost file / the `.wsrun` record, and the per-frame telemetry the
  * verification/*.mjs scripts compare.
  *
  * Fetched by `useScreenshotApi` only on a `?screenshot=1` page, so a player's
@@ -14,6 +14,7 @@ import { PLAYER_SPAWN } from '../constants/game';
 import { getRecordedSplitChecksums, getRecordedSplits } from '../systems/ghost/SplitRecorder';
 import { getCurrentGhostPayload, getGhostElapsedMs } from '../systems/ghost/GhostRecorder';
 import { exportGhostToJson } from '../systems/ghost/ghostExport';
+import { lazyModule } from '../utils/lazyModule';
 import { getRecordedHazardLog } from '../systems/hazards/hazardLog';
 import { getRecordedVehicleEvents } from '../vehicles/vehicleModeRun';
 import { isHazardRuntimeSettled } from '../systems/hazards/hazardSimSystem';
@@ -43,6 +44,21 @@ export interface ScreenshotApiContext {
 }
 
 /** Publish the API on `window`; returns the uninstall. */
+/**
+ * The `.wsrun` writer (#642 A): its own chunk, off the precache. Fetched as this chunk loads, with
+ * the world, before the run's first step: the recorder starts the run's record as it installs
+ * (RunRecorder.ts). A harness steps only once the API is up, which is after this fetch began.
+ */
+const runRecordHarness = lazyModule(() => import('./runRecordHarness'));
+let recorderInstalled = false;
+runRecordHarness.load().then(
+  (m) => {
+    m.installRunRecorder();
+    recorderInstalled = true;
+  },
+  (error: unknown) => console.warn('[screenshotApi] run record chunk failed to load', error),
+);
+
 export function installScreenshotApi({
   vehicleRef,
   trackManagerRef,
@@ -102,13 +118,16 @@ export function installScreenshotApi({
       isSweSettled() &&
       // A map's hazards are a lazy chunk (#522 A): frame 0 waits for it, so a
       // replay never steps a hazard a frame later than the run it replays.
-      isHazardRuntimeSettled(),
+      isHazardRuntimeSettled() &&
+      // So is the run recorder (#642 A): frame 0 waits for it, so the record holds every step.
+      recorderInstalled,
     getScriptedReadiness: () => ({
       scripted: inputHub.hasSource('scripted'),
       live: isScriptedRunLive(vehicleRef.current),
       swe: getSweReadiness(),
       sweActive: isWaterForceSystemActive(),
       hazards: isHazardRuntimeSettled(),
+      recorder: recorderInstalled,
     }),
     getSplits: () => getRecordedSplits(),
     getSplitChecksums: () => getRecordedSplitChecksums(),
@@ -130,6 +149,14 @@ export function installScreenshotApi({
           vehicleEvents: getRecordedVehicleEvents(),
         },
       );
+    },
+    getRunRecord: (commitEvery = 60) => {
+      // Not loaded: the recorder never installed, so this run has no record.
+      const recorder = runRecordHarness.get();
+      if (!recorder) return null;
+      // The smokes step `stepScripted(60)` per task: React commits land every 60 steps (wsrunFile.ts).
+      const t = vehicleRef.current?.translation();
+      return recorder.runRecordText(commitEvery, t ? { x: t.x, y: t.y, z: t.z } : null);
     },
     getHazardLog: () => getRecordedHazardLog(),
     getVehicleEvents: () => getRecordedVehicleEvents(),

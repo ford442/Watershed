@@ -30,22 +30,22 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PHYSICS, PLAYER_SPAWN, RAFT } from '../../constants/game';
 import { WATER_PHYSICS } from '../../constants/waterPhysics';
-import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
-import { setActiveUserRiver, userRiverMapDefinition, type UserRiver } from '../../systems/map/userRiverSession';
+import { getMapDefinition } from '../../maps/registry';
+import { setActiveUserRiver, userRiverMapDefinition } from '../../systems/map/userRiverSession';
 import { ProceduralMapManager } from '../../systems/map/MapSystem';
 import { ChunkManager } from '../../systems/map/ChunkManager';
 import { buildSegmentFrame, authoredGapT, publishSegmentFrames } from '../../systems/map/segmentFrames';
-import { runGameStore, type QualityPreset } from '../../systems/GameState';
+import { runGameStore } from '../../systems/GameState';
 import {
   getActiveConditions,
   getActiveLaunchHour,
   initRunSession,
 } from '../../systems/journey/runSession';
-import type { RunConditions } from '../../systems/journey/runSessionTypes';
 import { DEFAULT_FORECAST_INPUTS } from '../../constants/forecast';
 import { buildForecastSamples, samplesToForecastByIndex } from '../../systems/map/flowForecast';
 import { resetScoreSystemState } from '../../systems/score/ScoreSystem';
 import { initSplitRecordingListener } from '../../systems/ghost/SplitRecorder';
+import { armRunRecording, installRunRecorder } from '../../systems/runRecord/RunRecorder';
 import { setSegmentFlow } from '../../systems/water/segmentFlow';
 import { sampleSweStage } from '../../systems/water/sweStageProbe';
 import { loadHazardRuntime } from '../../systems/hazards/hazardSimSystem';
@@ -70,40 +70,12 @@ import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rap
 import { ObstacleWorld, SegmentWorld } from './segmentWorld';
 import { createHeadlessWater, type HeadlessWater } from './headlessWater';
 import { defaultHeadlessVehicle, type HeadlessVehicle } from './vehicle';
+import type { HeadlessRunOptions } from './headlessRunOptions';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
 import type { InputSource } from '../../input/InputHub';
 
-export interface HeadlessRunOptions {
-  mapId: MapRegistryId;
-  /** The run's launch hour (default: the saved preference's, i.e. the page default). */
-  launchHour?: number;
-  /** The day's conditions (weather script, melt); missing fields take the defaults. */
-  conditions?: Partial<RunConditions>;
-  /** Procedural base seed (`?seed=`; a replay's ghost carries one). */
-  seed?: number;
-  /** SWE budget preset (`?quality=`); the page default is medium. */
-  quality?: QualityPreset;
-  /** The WASM module, when the caller already holds one (a browser worker must: it cannot read files). */
-  native?: WatershedNativeModule;
-  /**
-   * A player's river to run in place of the map's level (the Workshop's Verify river). `mapId` is
-   * then its backing map, as on the page: its id, fallback progression and default vehicle.
-   */
-  river?: UserRiver;
-  /**
-   * Mount the page's static obstacle colliders (the pooled rocks and logs, `ObstacleWorld`).
-   * Default off: the B pin touches none, and a run through the authored centreline does not
-   * reach them. A pilot that leaves the centreline does.
-   */
-  obstacleColliders?: boolean;
-  /**
-   * The vehicle (default: the map's own when it allows only one — the delta's raft — else the
-   * runner). The raft runs main-thread physics, the page's `?physicsWorker=0` path: the page's
-   * default hands the body to the Rapier worker, which steps the same raft system and water force
-   * one frame behind (RaftVehicle.tsx).
-   */
-  vehicle?: HeadlessVehicle;
-}
+// The options live beside this file (the module cap); importers keep reading them from here.
+export type { HeadlessRunOptions };
 
 /** How a headless run's treadmill ended, if it did. */
 export interface HeadlessFinish {
@@ -277,13 +249,18 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   setVehicleOverride(vehicle);
   store.getState().setVehicleType(vehicle);
   setProceduralSeedOverride(options.seed ?? null);
+  // Before the session starts: its first reset begins the record. Installing is per realm and
+  // idempotent; arming is per run, so a run that does not record keeps no log.
+  installRunRecorder();
+  armRunRecording(options.recordRun ?? false);
 
   // --- The run, as handleStart starts it ----------------------------------
   initRunSession({
     mapId: options.mapId,
     launchHour: options.launchHour,
     conditions: options.conditions,
-    placedCacheIds: [],
+    placedCacheIds: options.placedCacheIds ?? [],
+    ...(options.loadoutId !== undefined ? { loadoutId: options.loadoutId } : {}),
     journeyMode: 'single',
   });
   const game = store.getState();

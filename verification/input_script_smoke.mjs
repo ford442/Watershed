@@ -12,6 +12,9 @@
  *   - speed at every split > 0
  *   - RUNS consecutive runs of the same script produce identical split tMs
  *     (the determinism contract a `?replay=` needs; both tables print on failure)
+ *   - each run's `.wsrun` (`getRunRecord`, #642 A) verifies headless: `pnpm campaign --verify`
+ *     re-simulates it in Node from its step log alone and must reach this page's own splits,
+ *     split SWE checksums and final SWE checksum, verdict `verified` (INPUT_SMOKE_VERIFY=0 skips)
  *
  * The fixture is served from verification/fixtures/ by request interception,
  * so it never ships in build/.
@@ -34,10 +37,12 @@
  *   INPUT_SMOKE_SECONDS        Sim seconds to run (default 40)
  *   INPUT_SMOKE_SPLIT_SEGMENT  Segment whose split must land (default 3)
  *   INPUT_SMOKE_RUNS           Runs compared for determinism (default 2)
+ *   INPUT_SMOKE_VERIFY         0 skips the headless verify of each run's .wsrun (default 1)
  *   PUPPETEER_EXECUTABLE_PATH  Optional Chrome binary override
  */
 
 import puppeteer from 'puppeteer';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -50,6 +55,8 @@ const SIM_SECONDS = Math.max(1, Number(process.env.INPUT_SMOKE_SECONDS ?? '40'))
 const SPLIT_SEGMENT = Number(process.env.INPUT_SMOKE_SPLIT_SEGMENT ?? '3');
 const RUNS = Math.max(1, Number(process.env.INPUT_SMOKE_RUNS ?? '2'));
 const FRAMES_PER_SECOND = 60;
+const VERIFY = process.env.INPUT_SMOKE_VERIFY !== '0';
+const OUT_DIR = path.join(__dirname, 'output', 'input-smoke');
 const QUERY = `map=meander&cleanTest=1&renderer=webgl&screenshot=1&input=script:${SCRIPT_PATH}`;
 
 // SwiftShader is no longer an automatic fallback: ask for it explicitly.
@@ -174,16 +181,67 @@ async function runOnce(runIdx) {
       if (splits.some((sp) => sp.segmentIndex >= SPLIT_SEGMENT)) break;
     }
     const stepMs = Date.now() - stepStart;
+    // The run as the page recorded it, and the page's own SWE checksums to hold the verifier to.
+    const { runRecord, checksums, finalChecksum } = await page.evaluate(() => {
+      const api = window.__watershedScreenshot;
+      const text = api.getRunRecord?.(60) ?? null;
+      return { runRecord: text, checksums: api.getSplitChecksums(), finalChecksum: text ? JSON.parse(text).claim.finalChecksum : null };
+    });
     console.log(
       `  stepped ${telemetry.simTimeSec.toFixed(1)} sim s in ${(stepMs / 1000).toFixed(1)} s wall; ` +
         `hub tick ${(telemetry.hubTickMeanMs * 1000).toFixed(1)} µs/frame over ${telemetry.hubTicks} ticks`,
     );
-    return { ok: true, splits, telemetry, pageErrors, bootMs, stepMs };
+    return { ok: true, splits, checksums, finalChecksum, runRecord, telemetry, pageErrors, bootMs, stepMs };
   } catch (err) {
     return { ok: false, reason: String(err?.message || err), pageErrors };
   } finally {
     await browser.close().catch(() => {});
   }
+}
+
+/**
+ * `pnpm campaign --verify` on run `i`'s record: the verdict, and how it differs from the page.
+ * The verifier compares the record's claim; this also holds the claim to what the page reported
+ * outside the record (getSplits / getSplitChecksums), so a record that misreported its own run
+ * fails here too.
+ */
+function verifyRecord(i, r) {
+  const failures = [];
+  if (!r.runRecord) return [`run ${i}: the page kept no run record (getRunRecord returned null)`];
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const file = path.join(OUT_DIR, `run${i}.wsrun`);
+  fs.writeFileSync(file, r.runRecord);
+  const started = Date.now();
+  let out;
+  try {
+    out = execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/campaign.mjs'), '--verify', file, '--json'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch (err) {
+    // Exit 1 is a verdict other than verified: its JSON is still on stdout.
+    out = err.stdout;
+    if (!out) return [`run ${i}: campaign --verify crashed: ${err.stderr || err.message}`];
+  }
+  const v = JSON.parse(out);
+  const claim = JSON.parse(r.runRecord).claim;
+  console.log(
+    `  run ${i}: ${path.relative(REPO_ROOT, file)} (${(r.runRecord.length / 1024).toFixed(1)} KB, ${claim.steps} steps) → ` +
+      `${v.verdict} in ${((Date.now() - started) / 1000).toFixed(1)} s wall (${(v.wallMs / 1000).toFixed(1)} s re-simulating)`,
+  );
+  if (v.verdict !== 'verified') failures.push(`run ${i}: .wsrun ${v.verdict}: ${v.reasons.join('; ')}`);
+  const pageSplits = r.splits.map((s) => `${s.segmentIndex}:${s.tMs}`).join(',');
+  const found = v.verified;
+  if (found) {
+    const verifiedSplits = found.splits.map((s) => `${s.segmentIndex}:${s.tMs}`).join(',');
+    if (verifiedSplits !== pageSplits) failures.push(`run ${i}: verified splits ${verifiedSplits} ≠ the page's ${pageSplits}`);
+    if (JSON.stringify(found.checksums) !== JSON.stringify(r.checksums)) {
+      failures.push(`run ${i}: verified split checksums ${JSON.stringify(found.checksums)} ≠ the page's ${JSON.stringify(r.checksums)}`);
+    }
+    if (found.finalChecksum !== r.finalChecksum) failures.push(`run ${i}: verified final SWE ${found.finalChecksum} ≠ the page's ${r.finalChecksum}`);
+  }
+  return failures;
 }
 
 function printSplits(label, splits) {
@@ -229,6 +287,11 @@ async function main() {
       printSplits('run 1', first.splits);
       printSplits(`run ${i + 1}`, results[i].splits);
     }
+  }
+
+  if (VERIFY) {
+    console.log('\n[input-smoke] headless verify of each run record:');
+    results.forEach((r, k) => failures.push(...verifyRecord(k + 1, r)));
   }
 
   console.log('\n[input-smoke] splits (run 1):');

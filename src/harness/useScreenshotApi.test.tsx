@@ -52,6 +52,7 @@ describe('useScreenshotApi (#521 C2)', () => {
         'getGhostFile',
         'getHazardLog',
         'getRenderScale',
+        'getRunRecord',
         'getScriptedReadiness',
         'getScriptedTelemetry',
         'getSpawnPoints',

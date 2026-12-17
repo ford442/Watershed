@@ -50,6 +50,7 @@ import { getComfort } from '../../systems/settings/comfortRuntime';
 import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
 import type { RapierBody } from '../../physics/rapierTypes';
 import type { HeadlessRun } from './createHeadlessRun';
+import type { RunStepQuaternion } from '../../systems/runRecord/runStepLog';
 
 /** `scriptedRun.ts`'s bias: a hair over zero so frame deltas are never a hair under one step. */
 const ACCUMULATOR_BIAS_SEC = 1e-6;
@@ -59,6 +60,12 @@ export interface HeadlessInput {
   readonly source: InputSource;
   /** Camera `[yaw, pitch]` the input holds this frame, or null to leave the camera alone. */
   look(): readonly [number, number] | null;
+  /**
+   * The camera's exact orientation this frame, or null — a `.wsrun` replay (verify/): the
+   * quaternion the recorded step read, set as is (a yaw / pitch round trip need not give it back).
+   * When given and non-null it wins over `look()`.
+   */
+  pose?(): RunStepQuaternion | null;
 }
 
 /** A script (the page's `?input=script:` / `?replay=` shape) as a headless input, live from frame 0. */
@@ -128,8 +135,12 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
 
       // −100: the input hub, then the script's camera.
       hub.tick(delta * 1000, clock.frame);
-      const look = input?.look() ?? null;
-      if (look) {
+      const pose = input?.pose?.() ?? null;
+      const look = pose ? null : (input?.look() ?? null);
+      if (pose) {
+        run.camera.quaternion.set(pose.x, pose.y, pose.z, pose.w);
+        run.camera.updateMatrixWorld();
+      } else if (look) {
         run.camera.rotation.set(look[1], look[0], 0, 'YXZ');
         run.camera.updateMatrixWorld();
       }
