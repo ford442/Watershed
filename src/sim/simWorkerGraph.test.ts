@@ -5,6 +5,8 @@
  * neighbours that pull in the map registry (every authored map), React or
  * THREE. The worker gets the routed chain as data (ROUTER) and the constants
  * from leaf modules, so none of those may be reachable from its entry.
+ * PARSE_GLB (#597 B) adds the pack parser, which is three-free; its decoder is
+ * the one `three/…` path allowed, as a dynamic import of a standalone module.
  */
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +36,9 @@ describe('sim worker module graph', () => {
     expect(reachable).not.toContain('systems/map/routingReach.ts');
     expect(reachable).not.toContain('experience/constants.ts');
     expect(reachable).not.toContain('systems/water/SWEHeightField.ts');
-    expect([...packages].filter((p) => /^(three|react|@react-three)/.test(p))).toEqual([]);
+    // One exception (#597 B): three's meshopt decoder, a standalone wasm module with no imports
+    // (not three core), loaded by a dynamic import on the first PARSE_GLB only.
+    const allowed = new Set(['three/addons/libs/meshopt_decoder.module.js']);
+    expect([...packages].filter((p) => /^(three|react|@react-three)/.test(p) && !allowed.has(p))).toEqual([]);
   });
 });

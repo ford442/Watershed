@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo } from 'react';
 import { WATER_LEVEL } from '../../constants/game';
 import { getTrackBiomeProfile } from '../../configs/TrackBiomes';
 import { normalizeBiomeId, type BiomeId } from '../../configs/biomes';
+import { preloadBiomeAssets } from '../../assets/biomePacks';
 import { buildChannelProfile } from './channelProfile';
 import type { ChannelProfileSample, SegmentKind, TrackSegmentProps } from './types';
 
@@ -59,6 +60,11 @@ export default function TrackSegment({
 }: TrackSegmentProps) {
   const spawnStart = spawnTimingStart();
   const biomeId: BiomeId = typeof biome === 'string' ? normalizeBiomeId(biome) : biome;
+  // #597 D.1: a segment joins the treadmill several segments ahead of the player, so its biome's
+  // pack starts streaming (and parsing on the sim worker) a reach before the boundary.
+  useEffect(() => {
+    if (active) preloadBiomeAssets(biomeId);
+  }, [active, biomeId]);
   const biomeProfile = useMemo(() => getTrackBiomeProfile(biomeId), [biomeId]);
   const segmentType = type as SegmentKind;
 

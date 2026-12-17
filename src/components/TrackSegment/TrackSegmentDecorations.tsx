@@ -93,7 +93,7 @@ export function TrackSegmentDecorations({
         <Mushrooms transforms={placementData.mushrooms} biome={biome} />
         <Reeds transforms={placementData.reeds} />
         <Pebbles transforms={placementData.pebbles} material={rockMaterial} />
-        <Driftwood transforms={placementData.driftwood} />
+        <Driftwood transforms={placementData.driftwood} biome={biome} />
 
         <Pinecone transforms={placementData.pinecones} />
         <FallingLeaves transforms={placementData.leaves} biome={biome} />

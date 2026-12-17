@@ -273,3 +273,33 @@ describe('instancePool (#595 B.1)', () => {
     expect(owned.mesh.geometry.getAttribute('position')).toBe(source.getAttribute('position'));
   });
 });
+
+describe('instancePool.swapGeometry (#597 D.1)', () => {
+  it('draws every block with the new geometry: same slots, same order, a new mesh at the same capacity', () => {
+    const replaced: Array<[THREE.InstancedMesh, THREE.InstancedMesh]> = [];
+    const p = pool({ onReplace: (a, b) => replaced.push([a, b]) });
+    p.add({ ordinal: 1, matrices: block(1, 1), colors: null });
+    p.add({ ordinal: 2, matrices: block(2), colors: null });
+    const before = p.mesh;
+    const oldBase = p.baseGeometry;
+    const disposed = vi.fn();
+    oldBase.addEventListener('dispose', disposed);
+
+    const sphere = new THREE.SphereGeometry(2, 6, 4);
+    expect(p.swapGeometry(sphere, true)).toBe(true);
+    expect(p.hasSwappedGeometry).toBe(true);
+    expect(replaced).toEqual([[before, p.mesh]]);
+    expect(p.capacity).toBe(before.instanceMatrix.count);
+    expect(slotsX(p)).toEqual([1, 1, 2]);
+    expect(p.baseGeometry.getAttribute('position').count).toBe(sphere.getAttribute('position').count);
+    expect(p.mesh.geometry).toBe(p.baseGeometry);
+    expect(disposed).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a pool with extra per-instance attributes alone', () => {
+    const p = pool({ attributes: { ringAlpha: 1 } });
+    const g = new THREE.SphereGeometry(1, 4, 3);
+    expect(p.swapGeometry(g, true)).toBe(false);
+    expect(p.hasSwappedGeometry).toBe(false);
+  });
+});

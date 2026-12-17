@@ -8,6 +8,8 @@ import {
 import type { BiomeDecorationProps } from './types';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
+import { pooledPackUpgrade } from '../../assets/biomePacks';
+import { normalizeBiomeId } from '../../configs/biomes';
 
 const DEFAULT_ROTATION = new THREE.Euler();
 const DEFAULT_SCALE = new THREE.Vector3(1, 1, 1);
@@ -23,7 +25,9 @@ const DRIFTWOOD_POOL: PoolSpec = {
   frame: (material, state) => updateRiverSurfaceMaterial(material, state.clock.elapsedTime),
 };
 
-export default function Driftwood({ transforms }: BiomeDecorationProps) {
+export default function Driftwood({ transforms, biome }: BiomeDecorationProps) {
+  // #597 D.1: the biome pack's log (lumber, delta) replaces the primitive once it lands.
+  const upgrade = biome ? pooledPackUpgrade('driftwood', normalizeBiomeId(biome)) : null;
   const items = useMemo((): PooledItem[] => {
     if (!transforms) return [];
     return transforms.map((t) => ({
@@ -41,6 +45,7 @@ export default function Driftwood({ transforms }: BiomeDecorationProps) {
       geometry={buildDriftwoodGeometry}
       material={createDriftwoodMaterial}
       items={items}
+      upgrade={upgrade}
     />
   );
 }

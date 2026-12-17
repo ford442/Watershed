@@ -42,6 +42,12 @@ import { buildSegmentMeshBuffers, segmentMeshTransferables } from '../terrain/se
 import { buildSegmentPlacements } from '../terrain/placement';
 import { placementTransferables } from '../terrain/placement/format';
 import { computeVoiceFrame, createVoiceFrame } from './riverVoiceFrame';
+import { GlbUnsupportedError, parseGlb, parsedGlbTransferables } from '../assets/glbParse';
+import { loadMeshoptDecoder } from '../assets/meshoptDecoder';
+import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
+
+/** The worker's parse of one pack GLB (#597 B.3), on the sim worker's trace track. */
+const PARSE_GLB_SPAN = traceName('parse-glb-worker', 'assets');
 import { ROUTING_NOMINAL_DISCHARGE } from '../systems/water/riverRouter';
 
 /** Spare frame buffers kept for reuse; two cover the in-flight + next frame. */
@@ -225,6 +231,47 @@ export function createSimWorkerCore(
     lastInflow = null;
   };
 
+  /**
+   * PARSE_GLB (#597 B): async only for the decoder's first instantiation; the parse itself is
+   * one synchronous pass. Never fatal: a failed or unsupported parse answers `parsed: null`
+   * and the page decodes that pack itself.
+   */
+  const parseGlbCommand = (command: Extract<SimWorkerCommand, { type: 'PARSE_GLB' }>) => {
+    void loadMeshoptDecoder().then(
+      (decoder) => {
+        const t0 = now();
+        const traced = traceStart();
+        try {
+          const parsed = parseGlb(command.bytes, command.levels, decoder);
+          traceEnd(PARSE_GLB_SPAN, traced);
+          post(
+            { type: 'GLB', seq: command.seq, parsed, parseMicros: Math.round((now() - t0) * 1000) },
+            parsedGlbTransferables(parsed),
+          );
+        } catch (error) {
+          traceEnd(PARSE_GLB_SPAN, traced);
+          post({
+            type: 'GLB',
+            seq: command.seq,
+            parsed: null,
+            unsupported: error instanceof GlbUnsupportedError,
+            error: error instanceof Error ? error.message : String(error),
+            parseMicros: Math.round((now() - t0) * 1000),
+          });
+        }
+      },
+      (error: unknown) => {
+        post({
+          type: 'GLB',
+          seq: command.seq,
+          parsed: null,
+          error: `meshopt decoder failed to load: ${error instanceof Error ? error.message : String(error)}`,
+          parseMicros: 0,
+        });
+      },
+    );
+  };
+
   const buildTile = (command: Extract<SimWorkerCommand, { type: 'BUILD_TILE' }>) => {
     const t0 = now();
     try {
@@ -380,6 +427,9 @@ export function createSimWorkerCore(
           return;
         case 'BUILD_TILE':
           buildTile(command);
+          return;
+        case 'PARSE_GLB':
+          parseGlbCommand(command);
           return;
         case 'CHORES': {
           const grid = live(command.gridId);

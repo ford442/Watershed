@@ -23,6 +23,8 @@ pnpm build:wasm    # rebuild public/watershed_native.* + the river voice (src/sy
 pnpm build:assets  # assets/src/<pack>/*.glb → public/packs/<pack>/ (meshopt + baked LODs + manifest); `pnpm build` runs it first
 pnpm build:icons   # assets/icons/icon.svg → public/icons/*.png (the install icons; committed)
 pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src/ builds to
+pnpm build:textures # rock / concrete PBR sets → public/textures/*.ktx2 — needs the pinned ktx (`bash scripts/ktx-pinned.sh`, textures/KTX_VERSION)
+pnpm check:textures # CI: re-encode in a temp dir; public/textures/ byte-identical and within textureMaxBytes
 ```
 
 > Requires WebGL 2.0. The build targets `es2022` (`build.target` in `vite.config.ts`; syntax floor Chrome 94). The production renderer is three's `WebGPURenderer` with NodeMaterial/TSL

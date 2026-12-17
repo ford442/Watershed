@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { RootState } from '@react-three/fiber';
 import { InstancePool } from './instancePool';
-import type { DynamicBlock, PackedItems, PoolAsset, PoolSpec } from './instancePoolTypes';
+import type { DynamicBlock, PackedItems, PoolAsset, PoolGeometryUpgrade, PoolSpec } from './instancePoolTypes';
 import { traceEnd, traceName, traceStart } from '../../debug/trace/traceProbe';
 
 /**
@@ -15,6 +15,8 @@ import { traceEnd, traceName, traceStart } from '../../debug/trace/traceProbe';
  */
 const REGISTER_SPAN = traceName('pool-register', 'segments');
 const FRAME_SPAN = traceName('instance-pools');
+/** #597 D.1: a pool's primitive swapped for its pack mesh (on the frame the pack is ready). */
+const SWAP_SPAN = traceName('pool-geometry-swap');
 
 /** Frames a pool may stay empty before it is disposed (a segment remount refills it sooner). */
 export const EMPTY_POOL_GRACE_FRAMES = 600;
@@ -23,6 +25,8 @@ interface PoolEntry {
   pool: InstancePool;
   spec: PoolSpec;
   emptyFrames: number;
+  /** Asked every frame until it answers, then cleared (#597 D.1). */
+  upgrade: PoolGeometryUpgrade | null;
 }
 
 
@@ -95,9 +99,11 @@ export class InstancePoolRegistry {
     ordinal: number;
     packed: PackedItems;
     anchor: THREE.Object3D;
+    /** Used only when this call creates the pool. */
+    upgrade?: PoolGeometryUpgrade | null;
   }): () => void {
     const traced = traceStart();
-    const entry = this.poolFor(options.key, options.spec, options.geometry, options.material);
+    const entry = this.poolFor(options.key, options.spec, options.geometry, options.material, options.upgrade ?? null);
     const matrices = this.toHostSpace(options.anchor, options.packed.matrices);
     const visible = chainVisible(options.anchor);
     const token = entry.pool.add(
@@ -197,6 +203,7 @@ export class InstancePoolRegistry {
     const maxDistance = fogFarDistance(state.scene.fog);
     const focus = this.updateFocus(eye);
     for (const [key, entry] of this.pools) {
+      if (entry.upgrade) this.tryUpgrade(entry);
       entry.pool.setView(eye, maxDistance);
       if (focus !== null) entry.pool.setFocus(focus);
       if (entry.pool.size === 0) {
@@ -252,6 +259,7 @@ export class InstancePoolRegistry {
     spec: PoolSpec,
     geometryAsset: PoolAsset<THREE.BufferGeometry>,
     materialAsset: PoolAsset<THREE.Material>,
+    upgrade: PoolGeometryUpgrade | null = null,
   ): PoolEntry {
     const existing = this.pools.get(key);
     if (existing) return existing;
@@ -274,9 +282,23 @@ export class InstancePoolRegistry {
       },
     });
     this.group.add(pool.mesh);
-    const entry: PoolEntry = { pool, spec, emptyFrames: 0 };
+    const entry: PoolEntry = { pool, spec, emptyFrames: 0, upgrade };
     this.pools.set(key, entry);
+    // A pack already loaded swaps before the first draw: the primitive never shows.
+    this.tryUpgrade(entry);
     return entry;
+  }
+
+  /** Swap in the pool's pack mesh when its upgrade is ready (#597 D.1). */
+  private tryUpgrade(entry: PoolEntry): void {
+    const upgrade = entry.upgrade;
+    if (!upgrade) return;
+    const geometry = upgrade.resolve(entry.pool.baseGeometry);
+    if (!geometry) return;
+    entry.upgrade = null;
+    const traced = traceStart();
+    if (!entry.pool.swapGeometry(geometry, true)) geometry.dispose();
+    traceEnd(SWAP_SPAN, traced);
   }
 
   private disposePool(key: string, entry: PoolEntry): void {

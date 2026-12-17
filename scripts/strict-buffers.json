@@ -1,6 +1,9 @@
 [
   "src/assets/AssetPack.ts",
   "src/assets/AssetRegistry.ts",
+  "src/assets/glbBuild.ts",
+  "src/assets/glbParse.ts",
+  "src/assets/meshoptDecoder.ts",
   "src/assets/packManifest.ts",
   "src/assets/useAssetInstance.ts",
   "src/debug/trace/exportPerfetto.ts",

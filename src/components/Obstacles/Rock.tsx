@@ -32,6 +32,8 @@ import {
 import { hullSpecFromGeometry } from '../../physics/colliderSpecsFromThree';
 import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
+import { pooledPackUpgrade } from '../../assets/biomePacks';
+import type { BiomeId } from '../../configs/biomes';
 
 
 export interface RockTransform {
@@ -96,6 +98,8 @@ export interface RockProps {
   scatterTransforms?: RockTransform[];
   material?: THREE.MeshStandardMaterial;
   castShadow?: boolean;
+  /** The segment's biome: its pack's rock replaces the scatter primitives once loaded (#597 D.1). */
+  biome?: BiomeId;
 }
 
 
@@ -265,7 +269,9 @@ export default function Rock({
   scatterTransforms = [],
   material,
   castShadow = true,
+  biome,
 }: RockProps) {
+  const scatterUpgrade = biome ? pooledPackUpgrade('rock-scatter', biome) : null;
   const collidableRefs = useRef<Record<string, THREE.InstancedMesh>>({});
 
   const { crumblingColumns, staticTransforms } = useMemo(() => {
@@ -432,6 +438,7 @@ export default function Rock({
             geometry={ROCK_GEOMETRY_BUILDERS[variant as RockGeometryKey]}
             material={() => createRockVariantMaterial(variant, material)}
             items={items}
+            upgrade={scatterUpgrade}
           />
         );
       })}
