@@ -2,7 +2,7 @@
  * glbParse — an authored pack's `.glb` as plain typed arrays, three-free (#597 B.1).
  *
  * The sim worker runs this for `PARSE_GLB` (simWorkerCore.ts): it reads the GLB container,
- * decodes every EXT_meshopt_compression buffer view with three's MeshoptDecoder, and copies
+ * decodes every EXT_meshopt_compression buffer view with meshoptimizer's decoder, and copies
  * each accessor the scene uses into its own dense typed array, so the result is a handful of
  * transferable `ArrayBuffer`s plus a small node / material table. The main thread then only
  * wraps those arrays in `BufferAttribute`s (glbBuild.ts) — no JSON walk, no meshopt decode,
@@ -86,7 +86,7 @@ export class GlbUnsupportedError extends Error {
   }
 }
 
-/** three's MeshoptDecoder, the part this module calls (structural, so the tests can pass any decoder). */
+/** A meshopt decoder, the part this module calls (structural: `meshoptimizer/decoder` in the game, any decoder in a test). */
 export interface MeshoptDecoderLike {
   decodeGltfBuffer(target: Uint8Array, count: number, size: number, source: Uint8Array, mode: string, filter?: string): void;
 }
@@ -188,8 +188,10 @@ const COMPONENT_TYPES: Record<number, ArrayCtor> = {
 
 function readContainer(bytes: ArrayBuffer): { json: JsonGltf; bin: Uint8Array | null } {
   const view = new DataView(bytes);
-  if (bytes.byteLength < 20 || view.getUint32(0, true) !== GLB_MAGIC) throw new GlbUnsupportedError('not a GLB');
-  if (view.getUint32(4, true) !== 2) throw new GlbUnsupportedError('not glTF 2.0');
+  // A broken file is an Error, not GlbUnsupportedError: GLTFLoader cannot read it either, so
+  // fetching the loader chunk for it would only fail a second time (the pack keeps its primitive).
+  if (bytes.byteLength < 20 || view.getUint32(0, true) !== GLB_MAGIC) throw new Error('glb parse: not a GLB');
+  if (view.getUint32(4, true) !== 2) throw new Error('glb parse: not glTF 2.0');
   let json: JsonGltf | null = null;
   let bin: Uint8Array | null = null;
   let offset = 12;
@@ -197,12 +199,13 @@ function readContainer(bytes: ArrayBuffer): { json: JsonGltf; bin: Uint8Array | 
   while (offset + 8 <= end) {
     const length = view.getUint32(offset, true);
     const type = view.getUint32(offset + 4, true);
+    if (offset + 8 + length > end) throw new Error(`glb parse: a chunk runs past the end of the file (${end} B)`);
     const body = new Uint8Array(bytes, offset + 8, length);
     if (type === CHUNK_JSON) json = JSON.parse(new TextDecoder().decode(body)) as JsonGltf;
     else if (type === CHUNK_BIN) bin = body;
     offset += 8 + length;
   }
-  if (!json) throw new GlbUnsupportedError('no JSON chunk');
+  if (!json) throw new Error('glb parse: no JSON chunk');
   return { json, bin };
 }
 

@@ -121,18 +121,41 @@ authored hull on its first frame. Until then, or if the pack fails, the primitiv
 
 `loadPack` fetches and verifies a pack's files on the main thread, then hands each `.glb` to
 the session's sim worker (`PARSE_GLB`, `src/sim/simWorkerCore.ts`) when one is live
-(`peekSimWorkerProxy()`; it never starts one). The worker runs `parseGlb`
+(`joinSimWorkerProxy()`: it waits for a handshake in flight, and never starts one). The worker runs `parseGlb`
 (`src/assets/glbParse.ts`): the GLB container, the meshopt decode of every buffer view, and
 a dense copy of each accessor, posted back as transferred `ArrayBuffer`s with a small node /
 material table and the `lod<N>` roots. The main thread only wraps them (`buildGlbLevels`,
 `glbBuild.ts`): `BufferAttribute` views, one `MeshStandardMaterial` per glTF material, the node
 tree — the same objects GLTFLoader builds for these files.
 
-- **No worker** (`?simWorker=0`, a failed handshake, a dead worker): the same `parseGlb` runs
-  on the main thread. `glbParse.test.ts` pins worker = main-thread arrays, and both = GLTFLoader
-  (values, transforms, materials), for every committed pack.
-- **Outside the parser's scope** (KTX2 textures, sparse accessors, external buffers, non-triangle
-  modes: `GlbUnsupportedError`): GLTFLoader on the main thread, as before.
+- **No worker** (`?simWorker=0`, a failed handshake, a worker that dies before or during the
+  request): the same `parseGlb` runs on the main thread. `glbParse.test.ts` pins worker =
+  main-thread arrays, and both = GLTFLoader (values, transforms, materials), for every committed
+  pack.
+- **Outside the parser's scope** (a manifest row with `textures: true` skips the parser; in the
+  file, KTX2 textures, sparse accessors, external buffers, non-triangle modes:
+  `GlbUnsupportedError`): GLTFLoader on the main thread, as before. Only this path imports the
+  GLTFLoader chunk; a pack parsed by either `parseGlb` run never requests it.
+- **A broken file** (bad magic, not glTF 2.0, no JSON chunk, a chunk past the end of the file,
+  a missing accessor): a plain `Error`, not `GlbUnsupportedError` — GLTFLoader cannot read it
+  either. The worker answers with the error, the main-thread parse throws it again, `loadPack`
+  rejects, and `AssetRegistry` marks the prop failed: the primitive stays. (Bytes reach the
+  parser only after the manifest's size + sha256 check, so this means a bad build, not a bad
+  download.)
+- **The decoder** is `meshoptimizer/decoder` (`assets/meshoptDecoder.ts`; the release
+  `build:assets` encodes with, a runtime dependency) on both threads, and GLTFLoader's
+  `setMeshoptDecoder` on the fallback. Not three's vendored copy: the worker's module graph
+  reaches no `three` import (`simWorkerGraph.test.ts`). `glbParse.test.ts` decodes its GLTFLoader
+  reference with three's copy, so the two sides share no decoder.
+- **Tests**: `AssetPackParsePaths.test.ts` drives `loadPack` through a real `SimWorkerProxy` and
+  worker core: live worker, no worker, a worker death mid-request, two malformed hulls, a
+  textured row; each ends in a loaded pack or the registry's primitive, and the GLTFLoader
+  chunk is requested only for the textured row.
+- **First request.** Boot does not await the sim worker: its handshake starts as the run mounts
+  (`WaterForceSystem`, the physics and voice links), the same moment the first segments and the
+  raft ask for their packs. `joinSimWorkerProxy()` therefore waits for a handshake in flight
+  instead of taking the main-thread parse because the request was a few frames early; the
+  primitive draws meanwhile. With no handshake started it answers null at once.
 - **Trace** (`assets` track): `parse-glb-worker` on the sim worker; on the main thread
   `glb-build` (the wrap), and only on the fallbacks `parse-glb` / `parse-glb-loader`. A boundary
   crossing with a live worker shows no main-thread parse span.

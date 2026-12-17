@@ -362,6 +362,20 @@ export function peekSimWorkerProxy(): SimWorkerProxy | null {
   return readyProxy && !readyProxy.failed ? readyProxy : null;
 }
 
+/**
+ * The session's sim worker once a handshake already in flight settles; never starts one (#640).
+ * Null when none was started (`?simWorker=0`, a backend with no worker), when it failed, or when
+ * the worker has died since. For work with a main-thread fallback that would rather wait for
+ * the worker than take that fallback because it asked a few frames before READY (a pack parse).
+ */
+export function joinSimWorkerProxy(): Promise<SimWorkerProxy | null> {
+  if (!proxyPromise) return Promise.resolve(null);
+  return proxyPromise.then(
+    (proxy) => (proxy.failed ? null : proxy),
+    () => null,
+  );
+}
+
 /** Test seam. */
 export function resetSimWorkerProxyForTests(): void {
   proxyPromise = null;

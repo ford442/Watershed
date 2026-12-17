@@ -32,6 +32,9 @@ importers:
       mediabunny:
         specifier: ^1.66.6
         version: 1.66.6
+      meshoptimizer:
+        specifier: 1.3.0
+        version: 1.3.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -123,9 +126,6 @@ importers:
       knip:
         specifier: ^5.88.1
         version: 5.88.1(@types/node@22.20.5)(typescript@5.9.3)
-      meshoptimizer:
-        specifier: 1.3.0
-        version: 1.3.0
       pixelmatch:
         specifier: ^7.2.0
         version: 7.2.0

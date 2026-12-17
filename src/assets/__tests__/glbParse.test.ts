@@ -1,6 +1,8 @@
 /**
  * glbParse (#597 B): the worker's PARSE_GLB and the `?simWorker=0` main-thread parse give
  * identical attribute buffers, and both match three's GLTFLoader on every committed pack.
+ * The reference decodes with three's vendored meshopt decoder; the parse under test with the
+ * game's (`meshoptimizer/decoder`, assets/meshoptDecoder.ts), so the two sides share no decoder.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GlbUnsupportedError, parseGlb, parsedGlbTransferables, type ParsedGlb } from '../glbParse';
 import { buildGlbLevels } from '../glbBuild';
+import { loadMeshoptDecoder } from '../meshoptDecoder';
 import { levelsOf, loadPack, resetAssetPacks } from '../AssetPack';
 import { parsePackManifest, type PackAssetEntry } from '../packManifest';
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
@@ -89,8 +92,7 @@ describe('parseGlb', () => {
 
   for (const { pack, name, entry, bytes } of assets) {
     it(`${pack}/${name}: the worker and main-thread parses are identical and match GLTFLoader`, async () => {
-      await MeshoptDecoder.ready;
-      const main = parseGlb(bytes.slice(0), entry.lods.length, MeshoptDecoder);
+      const main = parseGlb(bytes.slice(0), entry.lods.length, await loadMeshoptDecoder());
       const { response, transfer } = await parseOnWorkerCore(bytes.slice(0), entry.lods.length);
       expect(response.seq).toBe(7);
       const worker = response.parsed as ParsedGlb;
@@ -142,7 +144,7 @@ describe('parseGlb', () => {
   }
 
   it('refuses a file outside its scope with GlbUnsupportedError, and the worker says so', async () => {
-    await MeshoptDecoder.ready;
+    const decoder = await loadMeshoptDecoder();
     const json = new TextEncoder().encode(
       JSON.stringify({ asset: { version: '2.0' }, extensionsRequired: ['KHR_draco_mesh_compression'] }).padEnd(80, ' '),
     );
@@ -154,7 +156,7 @@ describe('parseGlb', () => {
     view.setUint32(12, json.byteLength, true);
     view.setUint32(16, 0x4e4f534a, true);
     new Uint8Array(glb, 20).set(json);
-    expect(() => parseGlb(glb, 1, MeshoptDecoder)).toThrow(GlbUnsupportedError);
+    expect(() => parseGlb(glb, 1, decoder)).toThrow(GlbUnsupportedError);
     const { response } = await parseOnWorkerCore(glb, 1);
     expect(response.parsed).toBeNull();
     expect(response.unsupported).toBe(true);
