@@ -29,6 +29,8 @@
     "build:assets": "node scripts/build-assets.mjs",
     "build:icons": "node scripts/build-icons.mjs",
     "check:assets": "node scripts/build-assets.mjs --check",
+    "build:textures": "node scripts/build-textures.mjs",
+    "check:textures": "node scripts/build-textures.mjs --check",
     "build:full": "pnpm build:wasm && pnpm build",
     "build:analyze": "node scripts/build-assets.mjs && ANALYZE=1 vite build",
     "preview": "vite preview",

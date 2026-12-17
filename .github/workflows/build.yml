@@ -138,6 +138,16 @@ jobs:
       - name: Asset packs match their sources
         run: pnpm check:assets
 
+      # #597 A: the texture twin. Installs the pinned KTX-Software CLI
+      # (textures/KTX_VERSION, SHA256-checked) and re-encodes every set in a
+      # temp dir: public/textures/ must be byte-identical and within
+      # textureMaxBytes.
+      - name: Install pinned ktx
+        run: bash scripts/ktx-pinned.sh
+
+      - name: KTX2 textures match their sources
+        run: pnpm check:textures
+
   # #574 C: docs/reference/BOARD.md's issue table is generated from the issue
   # list (`node scripts/board.mjs`); a hand edit or a stale table fails here.
   # Its own job, not a step of the build: opening or closing an issue makes it

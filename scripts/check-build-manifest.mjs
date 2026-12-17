@@ -663,6 +663,19 @@ if (opts.budget) {
       }
     }
 
+    /* KTX2 texture sets (#597 A.2): one ceiling over build/textures/ (scripts/build-textures.mjs). */
+    if (budget.textureMaxBytes) {
+      const textureBytes = manifest.filter((e) => e.path.startsWith('textures/')).reduce((sum, e) => sum + e.size, 0);
+      process.stdout.write(
+        `${'textures (ktx2)'.padEnd(46)}${pad(kB(textureBytes), 11)}${pad('', 11)}${pad(kB(budget.textureMaxBytes), 11)}  ` +
+          `${textureBytes <= budget.textureMaxBytes ? 'ok' : 'OVER'}\n`,
+      );
+      check(
+        textureBytes <= budget.textureMaxBytes,
+        `--budget: build/textures/ is ${textureBytes} B, over textureMaxBytes ${budget.textureMaxBytes} B (+${textureBytes - budget.textureMaxBytes} B)`,
+      );
+    }
+
     /* The service worker's precache (#597 E.2): what installing downloads, in the
        background, before the game reports "ready to play offline" — the boot path and
        the lazy chunks a default player can reach (scripts/precache-plan.mjs). */

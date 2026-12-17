@@ -13,6 +13,8 @@
   "singleCopyWasm": [
     "rapier_wasm3d_bg"
   ],
+  "textureMaxBytes": 7900000,
+  "textureNote": "#597 A.2 / C.3: raw bytes of every KTX2 in public/textures/ (and build/textures/): Measured 7,836,542 B: Rock031 (2.83 MB, its roughness UASTC) plus the biome sets Rock058 (glacial), Rock029 (slot canyon) and Concrete034 (hydro, no AO), whose roughness is ETC1S. Enforced by `pnpm check:textures` and `check-build-manifest.mjs --budget`. None of the biome sets is precached; they load at their biome.",
   "packMaxBytes": {
     "core": 64000
   },
