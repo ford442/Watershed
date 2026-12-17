@@ -12,7 +12,7 @@
       "file": "raft.hull.default.glb",
       "bytes": 38840,
       "sha256": "ccf24aebccd01a3a619d80a70611d93b2340f114176828f664a447679bd541ae",
-      "sourceSha256": "fa5ac8fbec1306eebe4d1a5411224085a7792c55faeab1121b225aeb703a6567",
+      "sourceSha256": "f9d636b9c7943670d8afdc358f97c3485662e2e9713657ad8e3394ee43456d99",
       "bounds": {
         "min": [
           -1.06,
@@ -45,7 +45,9 @@
           "triangles": 352
         }
       ],
-      "textures": false
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/raft-hull.mjs"
     }
   }
 }

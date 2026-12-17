@@ -22,9 +22,12 @@
  * machine. CI runs `--check`, the asset twin of the WASM stamp diff: a source edited without a
  * rebuild, or a hand-edited output, fails the build.
  *
- * Sidecar (`<name>.json`, optional):
- *   { "lods": [ { "distance": 0 },
+ * Sidecar (`<name>.json`, required):
+ *   { "licence": "CC0-1.0", "source": "<where it came from: a URL, or the authoring script>",
+ *     "lods": [ { "distance": 0 },
  *               { "ratio": 0.5, "error": 0.01, "distance": 18 }, … ] }
+ * `licence` (an SPDX id) and `source` are copied into the manifest row (#597 C.1): every
+ * shipped mesh says where it came from and under what terms.
  * `distance` is the camera distance (m) from which a level is drawn (THREE.LOD semantics);
  * the first level is the source itself and must be at distance 0. No sidecar = one level.
  *
@@ -62,8 +65,12 @@ function toolVersions() {
 }
 
 function readSidecar(file) {
-  if (!fs.existsSync(file)) return { lods: [{ distance: 0 }] };
+  if (!fs.existsSync(file)) throw new Error(`${file}: every asset needs a sidecar naming its licence and source`);
   const sidecar = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (typeof sidecar.licence !== 'string' || !/^[A-Za-z0-9.+-]+$/.test(sidecar.licence)) {
+    throw new Error(`${file}: licence must be an SPDX id (e.g. CC0-1.0)`);
+  }
+  if (typeof sidecar.source !== 'string' || sidecar.source.length === 0) throw new Error(`${file}: source is required`);
   const lods = sidecar.lods ?? [{ distance: 0 }];
   if (!Array.isArray(lods) || lods.length === 0) throw new Error(`${file}: lods must be a non-empty array`);
   lods.forEach((lod, i) => {
@@ -72,7 +79,7 @@ function readSidecar(file) {
     if (i > 0 && lod.distance <= lods[i - 1].distance) throw new Error(`${file}: lod distances must increase`);
     if (i > 0 && !(lod.ratio > 0 && lod.ratio < 1)) throw new Error(`${file}: lods[${i}].ratio must be in (0, 1)`);
   });
-  return { lods };
+  return { lods, licence: sidecar.licence, source: sidecar.source };
 }
 
 function triangleCount(scene) {
@@ -115,7 +122,7 @@ async function buildAsset(io, pack, name) {
   const sourceFile = path.join(srcRoot, pack, `${name}.glb`);
   const sidecarFile = path.join(srcRoot, pack, `${name}.json`);
   const sourceBytes = new Uint8Array(fs.readFileSync(sourceFile));
-  const { lods } = readSidecar(sidecarFile);
+  const { lods, licence, source } = readSidecar(sidecarFile);
 
   // Bounds from the uncompressed source (quantisation moves vertices by < 1 mm, but the
   // manifest should describe the authored shape, not the encoding).
@@ -155,7 +162,7 @@ async function buildAsset(io, pack, name) {
   const textures = out.getRoot().listTextures().length > 0;
   const bytes = await io.writeBinary(out);
 
-  const sidecarBytes = fs.existsSync(sidecarFile) ? fs.readFileSync(sidecarFile) : Buffer.alloc(0);
+  const sidecarBytes = fs.readFileSync(sidecarFile);
   return {
     bytes,
     entry: {
@@ -171,6 +178,8 @@ async function buildAsset(io, pack, name) {
       },
       lods: ladder,
       textures,
+      licence,
+      source,
     },
   };
 }

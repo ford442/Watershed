@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "pack": "hydro",
+  "stamp": "fadd614b8d1f1882",
+  "tools": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "1.3.0"
+  },
+  "assets": {
+    "hydro.concrete-block": {
+      "file": "hydro.concrete-block.glb",
+      "bytes": 3984,
+      "sha256": "88c332fc8e6c4efb384964999220489929ac191fd7696868095b8bc5fb2737bb",
+      "sourceSha256": "5e53f0c1f33a004d88e0502dc2edfd8803fc206b6e945d2d355b31c51ef4e4f8",
+      "bounds": {
+        "min": [
+          -0.8635,
+          -0.0292,
+          -0.8522
+        ],
+        "max": [
+          0.8595,
+          0.929,
+          0.8488
+        ],
+        "center": [
+          -0.002,
+          0.4499,
+          -0.0017
+        ],
+        "radius": 1.3019
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 48
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "hydro.grate": {
+      "file": "hydro.grate.glb",
+      "bytes": 6160,
+      "sha256": "694c3def4d22ab7c713852b6005317d3d291ed12ff987492d1660af390d4f5d8",
+      "sourceSha256": "f3d240a15a3f4b3bd097a4d947b02df14883150337a3101874c81cfc8b28def3",
+      "bounds": {
+        "min": [
+          -1.2,
+          0,
+          -0.06
+        ],
+        "max": [
+          1.2,
+          2,
+          0.06
+        ],
+        "center": [
+          0,
+          1,
+          0
+        ],
+        "radius": 1.5632
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 240
+        },
+        {
+          "distance": 31,
+          "triangles": 240
+        },
+        {
+          "distance": 74,
+          "triangles": 240
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "hydro.pipe-section": {
+      "file": "hydro.pipe-section.glb",
+      "bytes": 9264,
+      "sha256": "7e71d0a4474fa1b6ced132959e0a66179c37fe2d99a44ece8c2083a7dd9b5c4e",
+      "sourceSha256": "7b52d20bf96811a4326eb8de7ed54c53319bf073b4240bc0009687cc545f6aaa",
+      "bounds": {
+        "min": [
+          -1.2571,
+          0.0053,
+          -0.61
+        ],
+        "max": [
+          1.2571,
+          1.1947,
+          0.61
+        ],
+        "center": [
+          0,
+          0.6,
+          0
+        ],
+        "radius": 1.5185
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 336
+        },
+        {
+          "distance": 30,
+          "triangles": 336
+        },
+        {
+          "distance": 73,
+          "triangles": 336
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "hydro.rebar-bundle": {
+      "file": "hydro.rebar-bundle.glb",
+      "bytes": 8568,
+      "sha256": "3115270124260f173a8c558827e47c7d68ec189641722549fac232bbfec9513f",
+      "sourceSha256": "598820d9dbb9c5a21009508d73c03395c989aca79d8bc6425e310b3ad81252be",
+      "bounds": {
+        "min": [
+          -0.4217,
+          -0.0997,
+          -0.4317
+        ],
+        "max": [
+          0.3341,
+          2.3315,
+          0.3129
+        ],
+        "center": [
+          -0.0438,
+          1.1159,
+          -0.0594
+        ],
+        "radius": 1.3263
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 220
+        },
+        {
+          "distance": 28,
+          "triangles": 220
+        },
+        {
+          "distance": 67,
+          "triangles": 220
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "hydro.spillway-lip": {
+      "file": "hydro.spillway-lip.glb",
+      "bytes": 2772,
+      "sha256": "3e0f102b725210f856845d2d1956974346bdfd375dc2b7de88abb8207ccc42a5",
+      "sourceSha256": "446099574d7754a40cc64abac6c57174fef225aa3519457240ee761f5c815a7d",
+      "bounds": {
+        "min": [
+          -0.8,
+          0,
+          -2
+        ],
+        "max": [
+          0.8,
+          1.2,
+          2
+        ],
+        "center": [
+          0,
+          0.6,
+          0
+        ],
+        "radius": 2.2361
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 32
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "hydro.warning-post": {
+      "file": "hydro.warning-post.glb",
+      "bytes": 3232,
+      "sha256": "1ef1b0a4bf81ed511c2f357385de084771d5f16ef7ad99f95c8cc34db1b3f4c9",
+      "sourceSha256": "f117e716c3a8b6538fe6fe88e8e8cc5f343477da6193b072ccf94031027cb7d0",
+      "bounds": {
+        "min": [
+          -0.3,
+          0,
+          -0.1
+        ],
+        "max": [
+          0.3,
+          1.65,
+          0.12
+        ],
+        "center": [
+          0,
+          0.825,
+          0.01
+        ],
+        "radius": 0.8847
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 44
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    }
+  }
+}

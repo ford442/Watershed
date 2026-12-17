@@ -10,9 +10,10 @@
  * Worker-safe: no three, no DOM. Phase B parses packs on the sim worker with the same module.
  */
 
-/** Pack ids. `core` holds what every run can need regardless of biome (vehicles, cosmetics);
- *  the biome packs (`glacial`, `lumber`, `meander`, `hydro`, `delta`) arrive with phase B. */
-export type PackId = 'core';
+/** Pack ids. `core` holds what every run can need regardless of biome (vehicles, cosmetics) and
+ *  is precached; the biome packs (#597 C.1) stream in at their biome boundary (AssetRegistry's
+ *  `preloadBiomeAssets`) and are only runtime-cached. */
+export type PackId = 'core' | 'glacial' | 'lumber' | 'hydro' | 'canyon' | 'delta';
 
 export const PACK_MANIFEST_SCHEMA = 1;
 
@@ -38,6 +39,10 @@ export interface PackAssetEntry {
   readonly lods: readonly PackLod[];
   /** True when the .glb references KTX2 images (the loader then brings KTX2Loader). */
   readonly textures: boolean;
+  /** SPDX licence id of the source (#597 C.1), from its sidecar. */
+  readonly licence: string;
+  /** Where the source came from: a URL, or the in-repo authoring script. */
+  readonly source: string;
 }
 
 export interface PackManifest {
@@ -48,7 +53,7 @@ export interface PackManifest {
   readonly assets: Readonly<Record<string, PackAssetEntry>>;
 }
 
-const PACK_IDS: readonly PackId[] = ['core'];
+export const PACK_IDS: readonly PackId[] = ['core', 'glacial', 'lumber', 'hydro', 'canyon', 'delta'];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -78,7 +83,7 @@ function parseLods(value: unknown, where: string): PackLod[] {
 function parseAsset(name: string, raw: unknown): PackAssetEntry {
   const where = `assets['${name}']`;
   if (!isObject(raw)) throw new Error(`${where}: expected an object`);
-  const { file, bytes, sha256, sourceSha256, bounds, lods, textures } = raw;
+  const { file, bytes, sha256, sourceSha256, bounds, lods, textures, licence, source } = raw;
   // A file is a bare name in the pack directory: no path segments, nothing to traverse.
   if (typeof file !== 'string' || !/^[a-z0-9][a-z0-9.-]*\.glb$/.test(file)) throw new Error(`${where}.file: expected <name>.glb`);
   if (!isFiniteNumber(bytes) || bytes <= 0) throw new Error(`${where}.bytes: expected a positive size`);
@@ -88,6 +93,8 @@ function parseAsset(name: string, raw: unknown): PackAssetEntry {
   }
   if (!isObject(bounds) || !isFiniteNumber(bounds['radius'])) throw new Error(`${where}.bounds: expected min/max/center/radius`);
   if (typeof textures !== 'boolean') throw new Error(`${where}.textures: expected a boolean`);
+  if (typeof licence !== 'string' || licence.length === 0) throw new Error(`${where}.licence: expected an SPDX id`);
+  if (typeof source !== 'string' || source.length === 0) throw new Error(`${where}.source: expected a string`);
   return {
     file,
     bytes,
@@ -101,6 +108,8 @@ function parseAsset(name: string, raw: unknown): PackAssetEntry {
     },
     lods: parseLods(lods, where),
     textures,
+    licence,
+    source,
   };
 }
 

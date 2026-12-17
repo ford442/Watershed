@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "pack": "delta",
+  "stamp": "5351828880dd0074",
+  "tools": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "1.3.0"
+  },
+  "assets": {
+    "delta.cattail": {
+      "file": "delta.cattail.glb",
+      "bytes": 10220,
+      "sha256": "a57b666fee379c2be7578bf909da3c447252fb37a1b4d0af23a631ba8b5ca0aa",
+      "sourceSha256": "cf448468d249839dab5b9566bbeb18a2917bdc443b13c53b6847509a3352a7a1",
+      "bounds": {
+        "min": [
+          -0.2657,
+          0,
+          -0.2895
+        ],
+        "max": [
+          0.0667,
+          1.9685,
+          0.0501
+        ],
+        "center": [
+          -0.0995,
+          0.9843,
+          -0.1197
+        ],
+        "radius": 1.0125
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 200
+        },
+        {
+          "distance": 24,
+          "triangles": 180
+        },
+        {
+          "distance": 58,
+          "triangles": 180
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "delta.driftwood": {
+      "file": "delta.driftwood.glb",
+      "bytes": 8032,
+      "sha256": "ae62954d91ea6735ffdfbce460ebd4a8340077e140eb95893357c3d26ca80645",
+      "sourceSha256": "723c31bd8fde149f7284f947ab3d8575a97c8e0fcf7a5b795e447b40c2052e1a",
+      "bounds": {
+        "min": [
+          -1.7,
+          -0.02,
+          -0.2
+        ],
+        "max": [
+          1.7,
+          0.4757,
+          0.7928
+        ],
+        "center": [
+          0,
+          0.2278,
+          0.2964
+        ],
+        "radius": 1.7883
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 196
+        },
+        {
+          "distance": 33,
+          "triangles": 196
+        },
+        {
+          "distance": 80,
+          "triangles": 196
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "delta.driftwood-snag": {
+      "file": "delta.driftwood-snag.glb",
+      "bytes": 4924,
+      "sha256": "7d9d1fd0b537f622b72f9dddc9cf1f7cd33ebed5ee0cfe5d017cb1cf3a8362d5",
+      "sourceSha256": "096be6646870d868a704fa377f8d34c29f894f06a5c1918652b9e6d779e4f054",
+      "bounds": {
+        "min": [
+          -0.7713,
+          -0.1708,
+          -0.7975
+        ],
+        "max": [
+          1.2204,
+          1.9229,
+          0.7661
+        ],
+        "center": [
+          0.2246,
+          0.876,
+          -0.0157
+        ],
+        "radius": 1.6428
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 104
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "delta.mud-mound": {
+      "file": "delta.mud-mound.glb",
+      "bytes": 5176,
+      "sha256": "5ab04601826cb89d4fd6844e42917db9f2c683bd1a676e4ffc33edaf75dd7b58",
+      "sourceSha256": "b46f6f50742ea3f069cbe7cd282d9dd900eefb2be308e907735f2bddd44add7a",
+      "bounds": {
+        "min": [
+          -0.9117,
+          0,
+          -0.8671
+        ],
+        "max": [
+          0.9426,
+          0.619,
+          0.8739
+        ],
+        "center": [
+          0.0154,
+          0.3095,
+          0.0034
+        ],
+        "radius": 1.3089
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 80
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "delta.reed-clump": {
+      "file": "delta.reed-clump.glb",
+      "bytes": 5676,
+      "sha256": "a387b2bfc26be1ae59e1efb00f3698fe9ef6805a5886d5f41dc74ead551f10cf",
+      "sourceSha256": "81d4416d422201041957db101e7e5537b1a15d9c2a7473bb35223250eb06ffa7",
+      "bounds": {
+        "min": [
+          -0.4631,
+          -0.008,
+          -0.5529
+        ],
+        "max": [
+          0.3415,
+          1.7271,
+          0.5055
+        ],
+        "center": [
+          -0.0608,
+          0.8595,
+          -0.0237
+        ],
+        "radius": 1.093
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 112
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "delta.sandbar": {
+      "file": "delta.sandbar.glb",
+      "bytes": 16264,
+      "sha256": "554283ade5cbd04e03c302231561268b267e718bfc0a41a79c2661a9d80cffec",
+      "sourceSha256": "9b1e03508ff2f9f98e069849fbaaeb288acb85b37df7dbefd723963729dc8563",
+      "bounds": {
+        "min": [
+          -3.849,
+          0,
+          -1.9561
+        ],
+        "max": [
+          4.2307,
+          0.4821,
+          2.0324
+        ],
+        "center": [
+          0.1909,
+          0.241,
+          0.0381
+        ],
+        "radius": 4.5118
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 180
+        },
+        {
+          "distance": 66,
+          "triangles": 178
+        },
+        {
+          "distance": 156,
+          "triangles": 178
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    }
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "pack": "lumber",
+  "stamp": "1accdecb9cdebcf2",
+  "tools": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "1.3.0"
+  },
+  "assets": {
+    "lumber.flume-board": {
+      "file": "lumber.flume-board.glb",
+      "bytes": 2936,
+      "sha256": "858afc7a4ce97988a3e71b2a6197945f8e3666313afe8cde0b8bf41fb9bc1c5a",
+      "sourceSha256": "20b6c634fe310ac184a74c63e0024d8480e2751baff7072d4f9190d87724c8e9",
+      "bounds": {
+        "min": [
+          -1.5,
+          0,
+          -0.64
+        ],
+        "max": [
+          1.5,
+          0.64,
+          0.64
+        ],
+        "center": [
+          0,
+          0.32,
+          0
+        ],
+        "radius": 1.6619
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 36
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "lumber.log": {
+      "file": "lumber.log.glb",
+      "bytes": 5260,
+      "sha256": "60c22d0be717529cf858a3bb939e865ad88544179a07f36083f53fa764777db3",
+      "sourceSha256": "a622522974956c27da19bc6349350c3ebaef93f99644655884aa70dbd96672d5",
+      "bounds": {
+        "min": [
+          -2,
+          -0.0513,
+          -0.28
+        ],
+        "max": [
+          2,
+          0.5463,
+          0.28
+        ],
+        "center": [
+          0,
+          0.2475,
+          0
+        ],
+        "radius": 2.0415
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 140
+        },
+        {
+          "distance": 36,
+          "triangles": 140
+        },
+        {
+          "distance": 87,
+          "triangles": 140
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "lumber.log-pile": {
+      "file": "lumber.log-pile.glb",
+      "bytes": 33036,
+      "sha256": "4c54759d67715474d095650a6586484361a1cc1893f80f5901119f10e7de6117",
+      "sourceSha256": "d08a579adf480a5a9847ffc792df9a967cbd1debee0b00bb85b9c4a35c73a1a0",
+      "bounds": {
+        "min": [
+          -0.2531,
+          -0.0133,
+          -2.1967
+        ],
+        "max": [
+          0.2693,
+          1.3552,
+          2.3505
+        ],
+        "center": [
+          0.0081,
+          0.671,
+          0.0769
+        ],
+        "radius": 2.3887
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 1134
+        },
+        {
+          "distance": 41,
+          "triangles": 1134
+        },
+        {
+          "distance": 97,
+          "triangles": 1134
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "lumber.plank-stack": {
+      "file": "lumber.plank-stack.glb",
+      "bytes": 3656,
+      "sha256": "c0c49145feeb3580328f70f58d5d4b6926efff4843e55a1cc8f98a616ba0077e",
+      "sourceSha256": "256fab6b476695046bcca6cb45192f0632a825791aea141ed3b8eb5caf935e40",
+      "bounds": {
+        "min": [
+          -1.3715,
+          0,
+          -0.5349
+        ],
+        "max": [
+          1.3771,
+          0.385,
+          0.5094
+        ],
+        "center": [
+          0.0028,
+          0.1925,
+          -0.0128
+        ],
+        "radius": 1.4827
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 72
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "lumber.stump": {
+      "file": "lumber.stump.glb",
+      "bytes": 5468,
+      "sha256": "469068f7dada02babf940dbce7625009812e6f81690ed2a3e68c53ccc450c5bc",
+      "sourceSha256": "2391c5adddfa4b8b907e001cdc4d1ce355585b2a563f97618d013a5c699f2e72",
+      "bounds": {
+        "min": [
+          -1.0214,
+          -0.1703,
+          -1.001
+        ],
+        "max": [
+          1.0031,
+          0.7,
+          1.0201
+        ],
+        "center": [
+          -0.0091,
+          0.2648,
+          0.0096
+        ],
+        "radius": 1.4951
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 120
+        },
+        {
+          "distance": 30,
+          "triangles": 120
+        },
+        {
+          "distance": 72,
+          "triangles": 120
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "lumber.trestle-post": {
+      "file": "lumber.trestle-post.glb",
+      "bytes": 3472,
+      "sha256": "340ec6ca445ed766af251866f22875dfc694ca0167984f71c963c86d056b9273",
+      "sourceSha256": "b0ad7f720a481dee862472d57352814f011fdfc9a049fb6fe9bbbe3a55dfba1e",
+      "bounds": {
+        "min": [
+          -0.8,
+          0,
+          -0.2
+        ],
+        "max": [
+          0.8,
+          4.225,
+          0.29
+        ],
+        "center": [
+          0,
+          2.1125,
+          0.045
+        ],
+        "radius": 2.2722
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 60
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    }
+  }
+}

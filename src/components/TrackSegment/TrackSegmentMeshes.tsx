@@ -453,6 +453,7 @@ export function TrackSegmentMeshes({
                 scatterTransforms={placementData.scatterRocks}
                 material={rockMaterial as THREE.MeshStandardMaterial}
                 castShadow={lodQuality !== 'high'}
+                biome={biomeProfile.id}
             />
 
             <TrackSegmentDecorations

@@ -211,7 +211,7 @@ Computed from dimensions × the GPU format three uploads (all maps 1024², full 
 | KTX2, mobile ETC2 (ETC1S → ETC1 RGB, UASTC → ETC2 EAC) | 0.5 / 1 B/px | 0.70 / 1.40 MB | **4.89 MB** (5.7× less) | 2.8 MB |
 | KTX2, ASTC (UASTC → ASTC 4×4; ETC1S → ETC1 RGB) | 1 / 0.5 B/px | 1.40 / 0.70 MB | **4.89 MB** | 2.8 MB |
 
-KTX2 also removes the JPG decode, and the full-resolution RGBA staging copy, from segment streaming. Choice and fallback: `src/rendering/ktx2Textures.ts`. Encoder: `scripts/build-textures.mjs`, which needs KTX-Software `ktx` ≥ 4.3 and is dev-only. Re-measure on a real GPU with the Chrome task manager "GPU memory" column if the set grows.
+KTX2 also removes the JPG decode, and the full-resolution RGBA staging copy, from segment streaming. Choice and fallback: `src/rendering/ktx2Textures.ts`. Encoder: `scripts/build-textures.mjs`, which needs the pinned KTX-Software `ktx` (`textures/KTX_VERSION`, `bash scripts/ktx-pinned.sh`) and is dev-only. Re-measure on a real GPU with the Chrome task manager "GPU memory" column if the set grows.
 
 ## #554 B.1 — SWE textures as half floats (2026-11-11)
 

@@ -16,10 +16,42 @@ import { loadPack, type PackAsset } from './AssetPack';
 import type { PackId } from './packManifest';
 
 /** Every prop that has an authored mesh, and the pack that carries it. Adding a prop to a
- *  pack is a source file in assets/src/<pack>/ plus one row here. */
+ *  pack is a source file in assets/src/<pack>/ plus one row here. The biome packs' sources
+ *  are written by scripts/author/biome-packs.mjs (#597 C.1). */
 const PROP_PACKS = {
   'raft.hull.default': 'core',
+  'glacial.serac': 'glacial',
+  'glacial.ice-shelf': 'glacial',
+  'glacial.ice-chunk': 'glacial',
+  'glacial.icicle-cluster': 'glacial',
+  'glacial.erratic': 'glacial',
+  'glacial.snow-drift': 'glacial',
+  'lumber.log': 'lumber',
+  'lumber.log-pile': 'lumber',
+  'lumber.stump': 'lumber',
+  'lumber.trestle-post': 'lumber',
+  'lumber.plank-stack': 'lumber',
+  'lumber.flume-board': 'lumber',
+  'hydro.grate': 'hydro',
+  'hydro.rebar-bundle': 'hydro',
+  'hydro.spillway-lip': 'hydro',
+  'hydro.concrete-block': 'hydro',
+  'hydro.pipe-section': 'hydro',
+  'hydro.warning-post': 'hydro',
+  'canyon.boulder': 'canyon',
+  'canyon.hoodoo': 'canyon',
+  'canyon.slab': 'canyon',
+  'canyon.rubble': 'canyon',
+  'canyon.arch-fragment': 'canyon',
+  'canyon.ledge': 'canyon',
+  'delta.reed-clump': 'delta',
+  'delta.sandbar': 'delta',
+  'delta.driftwood': 'delta',
+  'delta.driftwood-snag': 'delta',
+  'delta.mud-mound': 'delta',
+  'delta.cattail': 'delta',
 } as const satisfies Record<string, PackId>;
+
 
 export type AssetProp = keyof typeof PROP_PACKS;
 
@@ -66,6 +98,16 @@ export function requestAsset(prop: AssetProp): void {
     },
   );
   notify();
+}
+
+/**
+ * Start loading every prop of `pack` (#597 D.1; `preloadBiomeAssets` in biomePacks.ts is the
+ * entry-safe caller). Idempotent and cheap after the first call.
+ */
+export function requestPackProps(pack: PackId): void {
+  for (const [prop, owner] of Object.entries(PROP_PACKS) as Array<[AssetProp, PackId]>) {
+    if (owner === pack) requestAsset(prop);
+  }
 }
 
 /** The decoded asset once its pack has landed, else null (draw the primitive). */

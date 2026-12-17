@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RigidBody } from '@react-three/rapier';
 import type { BiomeDecorationTransform, CanyonDecorationsProps } from './Environment/types';
 import { PooledInstances } from '../rendering/instancing/InstancePools';
+import { pooledPackUpgrade } from '../assets/biomePacks';
 import { type PooledItem, type PoolSpec } from '../rendering/instancing/instancePoolTypes';
 import { createVegetationSurfaceMaterial, updateVegetationSurfaceMaterial } from '../materials/foliage/createFoliageSurfaceMaterial';
 import { registerWorkerCollider, unregisterWorkerCollider } from '../physics/workerColliderRegistry';
@@ -119,6 +120,9 @@ function createHangingGrowthMaterial(): THREE.Material {
 /** The visual-only layers share one draw each across every segment (#595 B.1). */
 const SMALL_BOULDER_POOL: PoolSpec = { id: 'canyon-deco-boulder', castShadow: true, receiveShadow: true };
 const WALL_ROCK_POOL: PoolSpec = { id: 'canyon-deco-wall-rock', castShadow: true, receiveShadow: true };
+/** Slot canyon only (TrackSegmentMeshes): the canyon pack's sandstone replaces the primitives (#597 D.1). */
+const SMALL_BOULDER_UPGRADE = pooledPackUpgrade('canyon-deco-boulder', 'slotCanyon');
+const WALL_ROCK_UPGRADE = pooledPackUpgrade('canyon-deco-wall-rock', 'slotCanyon');
 const BUSH_POOL: PoolSpec = { id: 'canyon-deco-bush', castShadow: true, receiveShadow: true };
 const HANGING_GROWTH_POOL: PoolSpec = {
     id: 'canyon-deco-hanging-growth',
@@ -433,6 +437,7 @@ export default function CanyonDecorations({
                     geometry={buildRockGeometry}
                     material={createSmallBoulderMaterial}
                     items={pooledLayers.smallBoulders}
+                    upgrade={SMALL_BOULDER_UPGRADE}
                 />
             )}
 
@@ -443,6 +448,7 @@ export default function CanyonDecorations({
                     geometry={buildRockGeometry}
                     material={createWallRockMaterial}
                     items={pooledLayers.wallRocks}
+                    upgrade={WALL_ROCK_UPGRADE}
                 />
             )}
 

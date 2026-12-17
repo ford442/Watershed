@@ -22,6 +22,20 @@ export interface PoolSpec {
   readonly frame?: (material: THREE.Material, state: RootState) => void;
 }
 
+/**
+ * A better mesh for a pool, arriving after the pool exists (#597 D.1): an authored pack mesh
+ * that replaces the primitive the pool was created with. The registry asks once per frame until
+ * `resolve` answers, then swaps the pool's geometry in place — same blocks, same order, no
+ * React remount. `resolve` must return a geometry with the template's attribute layout (names,
+ * item sizes, float storage), so the swap reuses every program the primitive compiled.
+ */
+export interface PoolGeometryUpgrade {
+  /** Joins the pool key: a pool with an upgrade never shares with one without. */
+  readonly id: string;
+  /** The replacement for `template` (the pool's current base geometry) once ready, else null. Owned by the pool. */
+  resolve(template: THREE.BufferGeometry): THREE.BufferGeometry | null;
+}
+
 /** One instance, in the layer's local space (the same props drei's `<Instance>` took). */
 export interface PooledItem {
   position: THREE.Vector3;

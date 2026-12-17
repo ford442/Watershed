@@ -34,6 +34,8 @@ function fakeAsset(): PackAsset {
         { distance: 14, triangles: 4 },
       ],
       textures: false,
+      licence: 'CC0-1.0',
+      source: 'test',
     },
     levels: [level(8), level(4)],
   };

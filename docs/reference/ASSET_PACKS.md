@@ -6,21 +6,28 @@ authored mesh draws today's primitive until its pack lands, and keeps the primit
 session if the pack never does. Packs are visuals: colliders, hull samples and everything a
 replay hashes come from the code paths they always came from.
 
-Status: **phase A** (the pipeline, the runtime loader, the `core` pack with the raft hull).
-Per-biome packs decoded on the sim worker (B), the installable shell (C), the river voice (D)
-and #522's content on the pipeline (E) are still open.
+Status: **phase A** (the pipeline, the runtime loader, the `core` pack with the raft hull) and
+**#597 B–D.1**: GLBs parse on the sim worker (`PARSE_GLB`), five biome packs (`glacial`,
+`lumber`, `hydro`, `canyon`, `delta`, six props each) stream in when a segment of their biome
+joins the treadmill, and pooled decorations swap their primitive for the pack mesh in place.
+Still open: per-biome rock texture *selection* at runtime (the sets are encoded, see
+`RENDERER.md`), material warm-up across a boundary plus per-map perf traces that cross one
+(#597 D.2), and the owner-committed `20_biome_*` poses (D.3).
 
 ## Layout
 
 | Path | What |
 |------|------|
 | `assets/src/<pack>/<name>.glb` | Authored source (metres, +Y up, forward −Z). Committed. |
-| `assets/src/<pack>/<name>.json` | Optional sidecar: the LOD ladder (below). |
+| `assets/src/<pack>/<name>.json` | Sidecar (required): licence, source and the LOD ladder (below). |
+| `scripts/author/biome-packs.mjs` | Writes the five biome packs' sources (procedural, fixed seeds, CC0). |
 | `scripts/build-assets.mjs` | The pipeline: sources → `public/packs/<pack>/`. |
 | `public/packs/<pack>/*.glb` + `manifest.json` | Build output. Committed; CI holds it to the sources. |
 | `src/assets/packManifest.ts` | The manifest's types and validator (worker-safe). |
-| `src/assets/AssetPack.ts` | `loadPack(id)`: fetch, verify, decode (lazy GLTFLoader + MeshoptDecoder). |
-| `src/assets/AssetRegistry.ts` | Prop id → pack; `requestAsset` / `getAsset` / `instantiateAsset`. |
+| `src/assets/AssetPack.ts` | `loadPack(id)`: fetch, verify, decode (worker parse, else main-thread parse, else GLTFLoader). |
+| `src/assets/glbParse.ts` / `glbBuild.ts` | The GLB as transferable arrays (three-free; the sim worker's `PARSE_GLB`), and the main-thread wrap into three objects. |
+| `src/assets/AssetRegistry.ts` | Prop id → pack, biome → pack, pooled kind → prop; `requestAsset` / `preloadBiomeAssets` / `instantiateAsset`. |
+| `src/assets/packPoolGeometry.ts` | A prop as a drop-in for a pooled primitive (`<PooledInstances upgrade>`). |
 | `src/assets/useAssetInstance.ts` | React: the authored instance, or the primitive until it lands. |
 
 The output lives in `public/packs/`, not `public/assets/`: Vite writes its hashed chunks to
@@ -28,8 +35,8 @@ The output lives in `public/packs/`, not `public/assets/`: Vite writes its hashe
 
 Asset names are dotted prop ids (`raft.hull.default`, later `rock.boulder`, `trestle.deck`);
 the file name is the id. Pack ids are lower-case kebab. `core` carries what any run can need
-whatever the biome (vehicles, cosmetics); the biome packs (`glacial`, `lumber`, `meander`,
-`hydro`, `delta`) arrive with phase B.
+whatever the biome (vehicles, cosmetics) and is precached; the biome packs (`glacial`,
+`lumber`, `hydro`, `canyon`, `delta`) are runtime-cached on first load only (OFFLINE.md).
 
 ## The pipeline
 
@@ -44,13 +51,16 @@ simplified mesh), then `EXT_meshopt_compression` + `KHR_mesh_quantization`. Each
 root child node `lod<N>` (no dots: GLTFLoader strips them from node names).
 
 ```json
-{ "lods": [ { "distance": 0 },
+{ "licence": "CC0-1.0",
+  "source": "scripts/author/raft-hull.mjs",
+  "lods": [ { "distance": 0 },
             { "ratio": 0.45, "error": 0.01, "distance": 14 },
             { "ratio": 0.15, "error": 0.04, "distance": 40 } ] }
 ```
 
 `distance` is the camera distance (m) from which a level is drawn (`THREE.LOD`); level 0 is
-the source at distance 0. No sidecar means one level.
+the source at distance 0. `licence` (an SPDX id) and `source` (a URL, or the in-repo authoring
+script) are required and copied into the manifest: every shipped mesh says where it came from.
 
 **Reproducible**: sorted inputs, no timestamps, gltf-transform and meshoptimizer pinned to
 exact versions in `package.json` (and recorded in each manifest's `tools`). CI's "Asset packs
@@ -71,6 +81,7 @@ and commit the new bytes in the same PR.
 | `assets[name].bounds` | From the uncompressed source: `min` / `max` / `center` / `radius`. |
 | `assets[name].lods` | `{ distance, triangles }` per baked level. |
 | `assets[name].textures` | True when the `.glb` carries KTX2 images (the loader then brings KTX2Loader). |
+| `assets[name].licence`, `.source` | From the sidecar (#597 C.1). |
 
 Delivery: the manifest revalidates (`no-cache`); a stamped `.glb` is immutable
 (`public/.htaccess`). `check-build-manifest.mjs` (check 5b) fails a build whose manifest
@@ -79,11 +90,12 @@ and `--budget` enforces `packMaxBytes` per pack from `build-budget.json`.
 
 ## Adding an asset
 
-1. Put `<prop.id>.glb` (and a sidecar if it needs LODs) in `assets/src/<pack>/`. Keep the
-   conventions: metres, +Y up, forward −Z, origin where the consumer expects it.
+1. Put `<prop.id>.glb` and its sidecar (licence, source, LODs) in `assets/src/<pack>/`. Keep
+   the conventions: metres, +Y up, forward −Z, origin where the consumer expects it.
 2. `pnpm build:assets`; add the new `public/packs/<pack>/<prop.id>.glb` to
    `EXPECTED_PASSENGERS` in `scripts/check-build-manifest.mjs`.
-3. Add the prop id → pack row to `PROP_PACKS` in `src/assets/AssetRegistry.ts`.
+3. Add the prop id → pack row to `PROP_PACKS` in `src/assets/AssetRegistry.ts` (and, for a
+   pooled decoration, a row in `POOLED_PROPS`; see *Biome packs* below).
 4. In the consumer: `useAssetInstance('<prop.id>', buildPrimitive)`, where `buildPrimitive`
    is a module-level function returning today's primitive as an `AssetInstance`. Never derive
    physics from the visual (for the raft, `colliders={false}` + the explicit cuboids in
@@ -104,3 +116,51 @@ worker body keeps its own half-extents.
 Loading: the hull's pack is requested when the raft chunk lands (the idle prefetch in
 `VehicleMount`, or the menu prefetch for a raft-start map), so a swap usually mounts the
 authored hull on its first frame. Until then, or if the pack fails, the primitive boxes draw.
+
+## Parsing on the sim worker (#597 B)
+
+`loadPack` fetches and verifies a pack's files on the main thread, then hands each `.glb` to
+the session's sim worker (`PARSE_GLB`, `src/sim/simWorkerCore.ts`) when one is live
+(`peekSimWorkerProxy()`; it never starts one). The worker runs `parseGlb`
+(`src/assets/glbParse.ts`): the GLB container, the meshopt decode of every buffer view, and
+a dense copy of each accessor, posted back as transferred `ArrayBuffer`s with a small node /
+material table and the `lod<N>` roots. The main thread only wraps them (`buildGlbLevels`,
+`glbBuild.ts`): `BufferAttribute` views, one `MeshStandardMaterial` per glTF material, the node
+tree — the same objects GLTFLoader builds for these files.
+
+- **No worker** (`?simWorker=0`, a failed handshake, a dead worker): the same `parseGlb` runs
+  on the main thread. `glbParse.test.ts` pins worker = main-thread arrays, and both = GLTFLoader
+  (values, transforms, materials), for every committed pack.
+- **Outside the parser's scope** (KTX2 textures, sparse accessors, external buffers, non-triangle
+  modes: `GlbUnsupportedError`): GLTFLoader on the main thread, as before.
+- **Trace** (`assets` track): `parse-glb-worker` on the sim worker; on the main thread
+  `glb-build` (the wrap), and only on the fallbacks `parse-glb` / `parse-glb-loader`. A boundary
+  crossing with a live worker shows no main-thread parse span.
+
+## Biome packs (#597 C.1, D.1)
+
+`scripts/author/biome-packs.mjs` writes six props per pack — glacial seracs, ice shelves,
+erratics; lumber logs, log piles, trestle posts; hydro grates, rebar, spillway lips, concrete
+blocks; red-sandstone boulders, hoodoos, slabs; delta reeds, sandbars, driftwood. They are
+originals from fixed-seed PRNGs (CC0, `source` = the script), vertex-coloured, untextured and
+low-poly (tens of kB per pack against a 1.5 MB `packMaxBytes` ceiling each). Any source can be
+replaced by a DCC export or a CC0 scan with its own sidecar licence; nothing in code changes.
+
+`AssetRegistry` maps biomes to packs (`glacialMelt` / `glacier` → `glacial`, `lumberFlume` →
+`lumber`, `hydroDam` → `hydro`, `slotCanyon` → `canyon`, `delta` → `delta`) and pooled
+decoration kinds to props per pack (`POOLED_PROPS`: `rock-scatter`, `driftwood`,
+`canyon-deco-boulder`, `canyon-deco-wall-rock` today).
+
+**Streaming.** A `TrackSegment` calls `preloadBiomeAssets(biome)` when it mounts. Segments
+mount several ahead of the player, so a biome's pack is fetched and parsed (on the worker) a
+reach before its boundary. A decoration layer passes `upgrade={packGeometryUpgrade(prop)}` to
+`<PooledInstances>`; the prop id joins the pool key. The registry asks the upgrade once per
+frame until it answers, then `InstancePool.swapGeometry` replaces the pool's InstancedMesh at
+the same capacity — same blocks, same order, no React remount (`pool-geometry-swap` span).
+
+**Same program.** `packPoolGeometry` bakes the prop's lod0 (node transforms, dequantisation),
+fits its bounding box to the primitive's (same centre, same largest extent, so the placement
+matrices size it the same), and conforms it to the primitive's exact attribute layout
+(Float32, same names and item sizes; COLOR_0 → `color` only where the primitive has one, `uv` a
+box projection). The material and its vertex layout are unchanged, so the swap reuses the
+primitive's compiled program.
