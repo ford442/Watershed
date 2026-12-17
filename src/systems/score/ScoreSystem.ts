@@ -2,6 +2,7 @@ import { useGameStore } from '../GameState';
 import { resetLaunchScoringSession, cancelLaunch } from './LaunchScoringSession';
 import { getRunBest, updateRunBest } from '../persistence/PersistenceSystem';
 import { persistGhostRecording, startGhostRecording } from '../ghost/GhostRecorder';
+import { tapRunReset } from '../runRecord/runRecordTap';
 import { getActiveRunKey } from '../../utils/runContext';
 import { launchHourScoreMultiplier } from '../map/flowForecast';
 import {
@@ -71,6 +72,8 @@ export function resetScoreSystemState(): void {
   });
 
   startGhostRecording();
+  // The run's start begins its `.wsrun` step log; a later reset (a respawn) is a mark in it.
+  tapRunReset();
   gameEvents.emit('watershed-run-reset', {});
 }
 

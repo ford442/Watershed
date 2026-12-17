@@ -18,42 +18,8 @@
  * Pure: plain numbers in, written into caller-owned objects; no allocation.
  */
 import type { Vec3Like } from '../../physics/rapierTypes';
+import { SWIM } from '../vehicleMode';
 import type { SwimMeters } from '../vehicleModeRun';
-
-export const SWIM = {
-  /**
-   * Velocity change per second from a full stick (m/s²). With the stroke held, about 1.1 m/s in
-   * still water and 0.5 m/s of headway up a 1.2 m/s current (the drift drags twice: toward the
-   * water's velocity and against the body's own, forces.cpp): a hull that went into an eddy
-   * upstream of its swimmer is reachable, slowly.
-   */
-  KICK_ACCEL: 2.2,
-  /** Velocity change of one stroke (m/s). */
-  STROKE_DV: 1.8,
-  /** Seconds between strokes while the stroke is held. */
-  STROKE_PERIOD: 0.55,
-  /** Non-lethal tether: free length (m)… */
-  TETHER_LENGTH: 4,
-  /** …spring rate past it (1/s²)… */
-  TETHER_RATE: 3,
-  /** …and the most it adds in one second (m/s²). */
-  TETHER_MAX_ACCEL: 6,
-  /** The head is this far above the body's centre (m): under the surface, breath drains. */
-  HEAD_HEIGHT: 0.3,
-  /** Within this of the floor (m) the swimmer is standing, head out, whatever the surface. */
-  STAND_CLEARANCE: 0.15,
-  /** Seconds of breath with the head under. */
-  BREATH_SEC: 12,
-  /** Seconds to refill an empty breath. */
-  BREATH_REFILL_SEC: 3,
-  /** Cold per second in a warm segment… */
-  COLD_BASE_PER_SEC: 1 / 150,
-  /** …plus this much per second at the coldest. */
-  COLD_GAIN_PER_SEC: 1 / 40,
-  /** Non-lethal: the meters stop here. */
-  NON_LETHAL_COLD_CAP: 0.85,
-  NON_LETHAL_BREATH_FLOOR: 0.15,
-} as const;
 
 /** How cold the water is for a swimmer, 0 warm to 1 freezing, from a segment's ambient temperature (0–1). */
 export function swimColdness(ambientTemp: number): number {

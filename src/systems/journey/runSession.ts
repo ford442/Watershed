@@ -58,6 +58,7 @@ import {
 import { resetWetnessMuffle, setSfxWetnessMultiplier } from '../audio/wetnessMuffle';
 import { getActiveGameplayProfile } from '../gameplay/activeGameplayProfile';
 import { defineRunState } from '../../sim/core/runScope';
+import { tapRunBegin } from '../runRecord/runRecordTap';
 import {
   DEFAULT_RUN_CONDITIONS,
   type JourneyCheckpoint,
@@ -89,6 +90,8 @@ export function initRunSession(options: {
   const rs = runState();
   // A new run starts dry — never inherit the last run's muffle.
   resetWetnessMuffle();
+  // A new run's first reset starts its `.wsrun` step log (when the run is on the fixed clock).
+  tapRunBegin();
 
   const journeyMode = options.journeyMode ?? 'single';
   const mapStack =

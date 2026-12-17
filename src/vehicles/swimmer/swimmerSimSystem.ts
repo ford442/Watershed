@@ -34,6 +34,7 @@ import { registerFloatingWaterBody, unregisterFloatingWaterBody } from '../../sy
 import {
   boardVehicleMode,
   createVehicleModeInputs,
+  SWIM,
   VEHICLE_MODE_TUNING,
   stepVehicleMode,
   type VehicleModeStepResult,
@@ -41,7 +42,7 @@ import {
 } from '../vehicleMode';
 import { recordVehicleEvent, resetVehicleModeRun, vehicleModeRun, type VehicleModeRunState } from '../vehicleModeRun';
 import { SWIMMER_BODY, SWIMMER_RAPIER_MASS } from './swimmerBody';
-import { addTetherDeltaV, stepSwimMeters, swimColdness, swimDeltaV, SWIM, type SwimInput } from './swimmerPhysics';
+import { addTetherDeltaV, stepSwimMeters, swimColdness, swimDeltaV, type SwimInput } from './swimmerPhysics';
 import { carryPointInto, portageOnOffer, portageSpans, type PortageSpan } from './portage';
 
 export const SWIMMER_SIM_ORDER = 96;

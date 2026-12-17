@@ -15,30 +15,10 @@
  *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
-import * as game from '../../../constants/game';
-import { TIDE } from '../../../constants/forecast';
-import { VEHICLE_TUNING } from '../../../constants/vehicleTuning';
-import { WATER_PHYSICS } from '../../../constants/waterPhysics';
-import { VEHICLE_MODE_TUNING } from '../../../vehicles/vehicleMode';
-import { SWIM } from '../../../vehicles/swimmer/swimmerPhysics';
+import { SIM_TUNABLE_TABLES, type TunableTable as Table } from '../../../experience/simTunables';
 
-type Table = Record<string, unknown>;
-
-/** The tables an override may write, by export name. */
-const TABLES: Readonly<Record<string, Table>> = Object.freeze({
-  PHYSICS: game.PHYSICS as unknown as Table,
-  MOVEMENT: game.MOVEMENT as unknown as Table,
-  RAFT: game.RAFT as unknown as Table,
-  GENERATION: game.GENERATION as unknown as Table,
-  FLOATING_OBJECT: game.FLOATING_OBJECT as unknown as Table,
-  VEHICLE_TUNING: VEHICLE_TUNING as unknown as Table,
-  WATER_PHYSICS: WATER_PHYSICS as unknown as Table,
-  // `tide.amplitude` scales every authored tide (constants/forecast.ts; #624 B).
-  tide: TIDE as unknown as Table,
-  // The raft's capsize / reboard machine and the swim (#624 A).
-  vehicleMode: VEHICLE_MODE_TUNING as unknown as Table,
-  SWIM: SWIM as unknown as Table,
-});
+/** The tables an override may write, by export name (the same tables a `.wsrun` fingerprints). */
+const TABLES = SIM_TUNABLE_TABLES;
 
 /** The tables `--set` accepts. */
 export function tunableTables(): string[] {

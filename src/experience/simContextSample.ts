@@ -16,6 +16,7 @@ import { getActiveLaunchHour, getRunMap } from '../systems/journey/runSession';
 import { parseHydroEvents, type HydroEvent } from '../systems/water/hydroEvents';
 import { POSITION_SANE, resolveActiveEnvelopeInto } from '../vehicles/RunnerVehicle/hooks/runnerAirControl';
 import type { VehicleRigidBodyRef } from './types';
+import { tapRunFrame } from '../systems/runRecord/runRecordTap';
 
 /** The camera's envelope, rewritten each frame (no per-frame object). */
 const cameraEnvelope: SegmentEnvelope = { yMin: 0, yMax: 0, segmentIndex: null, authored: false };
@@ -80,6 +81,8 @@ export interface SimSampleInputs {
 
 /** Fill `ctx` for this frame. Reads the module-level segment frames and the run session. */
 export function sampleSimContext(ctx: SimContext, s: SimSampleInputs): void {
+  // The `.wsrun` step log (systems/runRecord/): what this step reads, page and headless alike.
+  tapRunFrame(s.input, s.camera.quaternion);
   ctx.input = s.input;
   ctx.paused = s.isPaused;
   ctx.segmentIndex = s.currentSegmentIndex;

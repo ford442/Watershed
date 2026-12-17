@@ -34,7 +34,8 @@ export function base64UrlToBytes(text: string, noun: string): Uint8Array {
   return out;
 }
 
-function inflateBounded(data: Uint8Array, maxBytes: number, noun: string): Uint8Array {
+/** Inflate with a ceiling: fed in small pieces so a deflate bomb stops at `maxBytes`. */
+export function inflateBounded(data: Uint8Array, maxBytes: number, noun: string): Uint8Array {
   const parts: Uint8Array[] = [];
   let total = 0;
   const tooBig = `That ${noun} is larger than the game ever makes.`;
