@@ -11,6 +11,7 @@ import type { LocaleCatalog } from '../i18n';
 import { esJourney } from './es.journey';
 import { esHistory } from './es.history';
 import { esPhoto } from './es.photo';
+import { esWorkshop } from './es.workshop';
 import { esRaftHud } from './es.raftHud';
 
 export const es = {
@@ -542,5 +543,6 @@ export const es = {
   ...esJourney,
   ...esHistory,
   ...esPhoto,
+  ...esWorkshop,
   ...esRaftHud,
 } as const satisfies LocaleCatalog;

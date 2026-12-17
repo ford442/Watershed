@@ -18,6 +18,8 @@ import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import { temporal, type TemporalState } from 'zundo';
 import type { LevelData } from '../systems/map/MapSystem.types';
+import { applyPose, readPose, type PlaceableRef, type PoseInput } from './placement/placeables';
+import { addCheckpoint, addProp, removePlaceable } from './placement/placementEdits';
 import {
   applySegmentEdit,
   applyWorldBiome,
@@ -31,6 +33,9 @@ export const COALESCE_WINDOW_MS = 1000;
 
 export type ViewportMode = '3d' | 'top' | 'side';
 
+/** The gizmo's handle set: G / R / S. */
+export type GizmoMode = 'translate' | 'rotate' | 'scale';
+
 export interface WorkshopCamera {
   position: [number, number, number];
   target: [number, number, number];
@@ -41,6 +46,9 @@ interface WorkshopData {
   level: LevelData | null;
   selectedSegmentIndex: number;
   viewportMode: ViewportMode;
+  /** The prop / hazard / checkpoint / spawn / respawn the gizmo is on. UI state: never an undo step. */
+  selectedPlaceable: PlaceableRef | null;
+  gizmoMode: GizmoMode;
   /** Where the camera was when the Workshop last unmounted (Test run, Close). */
   camera: WorkshopCamera | null;
 }
@@ -58,6 +66,18 @@ export interface WorkshopState extends WorkshopData {
   updateSegment: (index: number, updates: Partial<EditorSegmentConfig>, options?: EditOptions) => void;
   setWorldBiome: (biome: string, options?: { clearOverrides?: boolean }) => void;
   selectSegment: (index: number) => void;
+  selectPlaceable: (ref: PlaceableRef | null) => void;
+  setGizmoMode: (mode: GizmoMode) => void;
+  /**
+   * Write a gizmo pose into the level. Without `coalesce` it is one undo step, so
+   * a drag commits once, on pointer-up; keyboard nudges pass a key and fold into
+   * one step until the gesture ends (key-up / blur / selection).
+   */
+  placePlaceable: (ref: PlaceableRef, input: PoseInput, options?: EditOptions) => void;
+  /** Add a prop or checkpoint to the selected segment and select it. False when the schema's caps or a procedural rock count forbid it. */
+  addPlaceable: (kind: 'prop' | 'checkpoint') => boolean;
+  /** Remove the selected placeable (not the spawn). */
+  deleteSelectedPlaceable: () => void;
   setViewportMode: (mode: ViewportMode) => void;
   setCamera: (camera: WorkshopCamera) => void;
   /** Close the open gesture: the next edit starts a new undo step. */
@@ -89,6 +109,8 @@ const INITIAL: WorkshopData = {
   level: null,
   selectedSegmentIndex: 0,
   viewportMode: '3d',
+  selectedPlaceable: null,
+  gizmoMode: 'translate',
   camera: null,
 };
 
@@ -112,7 +134,7 @@ function createWorkshopStore() {
           ...INITIAL,
           loadLevel: (level) => {
             closeGesture();
-            set({ level, selectedSegmentIndex: 0 });
+            set({ level, selectedSegmentIndex: 0, selectedPlaceable: null });
           },
           editLevel: edit,
           updateSegment: (index, updates, options) => edit((l) => applySegmentEdit(l, index, updates), options),
@@ -120,7 +142,31 @@ function createWorkshopStore() {
             edit((l) => applyWorldBiome(l, biome, options?.clearOverrides ?? false)),
           selectSegment: (index) => {
             closeGesture();
-            set({ selectedSegmentIndex: index });
+            // What the gizmo holds belongs to the segment it was picked on; re-picking the same one keeps it.
+            if (index === get().selectedSegmentIndex) return;
+            set({ selectedSegmentIndex: index, selectedPlaceable: null });
+          },
+          selectPlaceable: (ref) => {
+            closeGesture();
+            set({ selectedPlaceable: ref });
+          },
+          setGizmoMode: (gizmoMode) => set({ gizmoMode }),
+          placePlaceable: (ref, input, options) => edit((l) => applyPose(l, ref, input), options),
+          addPlaceable: (kind) => {
+            const { level, selectedSegmentIndex } = get();
+            if (!level) return false;
+            const added = kind === 'prop' ? addProp(level, selectedSegmentIndex) : addCheckpoint(level, selectedSegmentIndex);
+            if (!added) return false;
+            closeGesture();
+            set({ level: added.level, selectedPlaceable: added.ref });
+            return true;
+          },
+          deleteSelectedPlaceable: () => {
+            const ref = get().selectedPlaceable;
+            if (!ref) return;
+            closeGesture();
+            edit((l) => removePlaceable(l, ref));
+            set({ selectedPlaceable: null });
           },
           setViewportMode: (viewportMode) => set({ viewportMode }),
           setCamera: (camera) => set({ camera }),
@@ -175,7 +221,11 @@ function workshopHistory(): TemporalState<HistoryState> {
 }
 
 function clampSelection(): void {
-  const { level, selectedSegmentIndex } = workshopStore.getState();
+  const { level, selectedSegmentIndex, selectedPlaceable } = workshopStore.getState();
+  // Undo can take away what the gizmo was holding (a prop added since).
+  if (selectedPlaceable && (!level || !readPose(level, selectedPlaceable))) {
+    workshopStore.setState({ selectedPlaceable: null });
+  }
   const count = level?.segments.length ?? 0;
   if (count > 0 && selectedSegmentIndex >= count) {
     workshopStore.setState({ selectedSegmentIndex: count - 1 });

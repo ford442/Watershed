@@ -11,6 +11,7 @@ import type { LocaleCatalog } from '../i18n';
 import { frJourney } from './fr.journey';
 import { frHistory } from './fr.history';
 import { frPhoto } from './fr.photo';
+import { frWorkshop } from './fr.workshop';
 import { frRaftHud } from './fr.raftHud';
 
 export const fr = {
@@ -542,5 +543,6 @@ export const fr = {
   ...frJourney,
   ...frHistory,
   ...frPhoto,
+  ...frWorkshop,
   ...frRaftHud,
 } as const satisfies LocaleCatalog;

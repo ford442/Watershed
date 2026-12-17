@@ -12,7 +12,8 @@ import {
   workshopStore,
 } from './workshopStore';
 import { levelToEditorSegments } from './editorSegments';
-import { createBlankRiver } from './workshopTemplates';
+import { createBlankRiver, levelFromCampaignMap } from './workshopTemplates';
+import { MAP_REGISTRY, type MapRegistryId } from '../maps/registry';
 import type { LevelData } from '../systems/map/MapSystem.types';
 
 let clock = 0;
@@ -238,5 +239,12 @@ describe('editorSegments round trip', () => {
     expect(selectSegments(s())[0].biome).toBe('glacier');
     s().setWorldBiome('glacier', { clearOverrides: true });
     expect(selectSegments(s())[2].biome).toBe('glacier');
+  });
+});
+
+describe('every campaign map opens in the Workshop', () => {
+  it.each(Object.keys(MAP_REGISTRY))('%s: the inspector rows build (pre-roll indices included)', (id) => {
+    s().loadLevel(levelFromCampaignMap(id as MapRegistryId));
+    expect(selectSegments(s()).length).toBe(s().level!.segments.length);
   });
 });

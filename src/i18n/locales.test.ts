@@ -24,9 +24,10 @@ import { settingsPanel } from './en/lazy/settingsPanel';
 import { todaysRiver } from './en/lazy/todaysRiver';
 import { touchControls } from './en/lazy/touchControls';
 import { userRivers } from './en/lazy/userRivers';
+import { workshop } from './en/lazy/workshop';
 
 /** Every English part, boot and lazy. */
-const allParts = { common, hud, menu, settings, captions, hazards, history, journey, pauseMenu, photo, platform, raftHud, runResults, settingsPanel, todaysRiver, touchControls, userRivers };
+const allParts = { common, hud, menu, settings, captions, hazards, history, journey, pauseMenu, photo, platform, raftHud, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
 import { es } from './locales/es';
 import { fr } from './locales/fr';
 import { LOCALES } from './types';
