@@ -221,3 +221,35 @@ describe('SimWorkerProxy.requestTile (#487 B)', () => {
     await expect(proxy.requestTile(spec)).resolves.toBeNull();
   });
 });
+
+describe('SimWorkerProxy.requestParseGlb (#597 B)', () => {
+  it('transfers the bytes and pairs each GLB with its request by seq', async () => {
+    const transfers: Transferable[][] = [];
+    const { worker } = stubWorker((c, reply) => {
+      if (c.type === 'PARSE_GLB') {
+        reply({ type: 'GLB', seq: c.seq, parsed: null, error: `${c.bytes.byteLength} B, ${c.levels} levels`, parseMicros: 0 });
+      }
+    });
+    const post = worker.postMessage.bind(worker);
+    worker.postMessage = (message, transfer) => {
+      transfers.push(transfer ?? []);
+      post(message, transfer);
+    };
+    const proxy = new SimWorkerProxy(worker);
+    const bytes = new ArrayBuffer(16);
+    const [a, b] = await Promise.all([proxy.requestParseGlb(bytes, 3), proxy.requestParseGlb(new ArrayBuffer(8), 1)]);
+    expect(a).toMatchObject({ seq: 1, parsed: null, error: '16 B, 3 levels' });
+    expect(b).toMatchObject({ seq: 2, error: '8 B, 1 levels' });
+    expect(transfers.at(-2)).toEqual([bytes]);
+  });
+
+  it('settles a pending parse with null when the worker dies, and answers null after', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stub = stubWorker();
+    const proxy = new SimWorkerProxy(stub.worker);
+    const pending = proxy.requestParseGlb(new ArrayBuffer(4), 1);
+    stub.scriptError('worker crashed');
+    await expect(pending).resolves.toBeNull();
+    await expect(proxy.requestParseGlb(new ArrayBuffer(4), 1)).resolves.toBeNull();
+  });
+});
