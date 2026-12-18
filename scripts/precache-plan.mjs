@@ -14,12 +14,15 @@
  *     reflection and perf monitor, the pause menu and Options, the Workshop, the raft,
  *     the KTX2 path — a first visit that only saw the menu must still start a run
  *     offline (verification/offline_smoke.mjs);
- *   - the WASM pair (watershed_native.{js,wasm}) and the `core` pack.
+ *   - the WASM pair (watershed_native.{js,wasm}) and every authored asset pack (`core`
+ *     and the biome packs): every bundled map is a menu pick away, and an offline run
+ *     reaches a biome the first visit never rendered (the default map's glacier and slot
+ *     canyon), so its pack manifest must already be cached (verification/offline_smoke.mjs).
  * Since #609 that includes three's node renderer, the TSL twins and the node post
  * chain (the default boot builds them), and the native-WebGPU chores (`auto` picks
  * WebGPU on a hardware adapter). Not the opt-in WGSL solver (PRECACHE_OPT_IN,
  * `?swe=wgsl`), nor Director mode (`?director=`: its chunks, the export loop and mediabunny),
- * nor the trace recorder's session, nor anything reached only through them. That, biome packs, textures
+ * nor the trace recorder's session, nor anything reached only through them. That, textures
  * and sounds are cached at runtime as they are used (platform/swRoutes.ts),
  * including what the first visit fetched before the worker took control.
  */
@@ -32,7 +35,7 @@ export const PRECACHE_GLOBS = [
   'icons/icon-192.png',
   'assets/*.{js,css,wasm}',
   'watershed_native.{js,wasm}',
-  'packs/core/*',
+  'packs/*/*', // core + the biome packs (~317 kB): a biome's props offline, too
   'rivals/*', // the bundled racer ghosts (B.1): the rival offline, too
 ];
 
