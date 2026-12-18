@@ -13,19 +13,21 @@
  * (AssetRegistry) clones them.
  *
  * #597 B: the decode runs on the sim worker (`PARSE_GLB`, assets/glbParse.ts) whenever the
- * session's worker is live, and the main thread only wraps the transferred arrays
- * (assets/glbBuild.ts, the `glb-build` span). With no live worker — `?simWorker=0`, a worker
- * that failed its handshake or died — the same `parseGlb` runs here (`parse-glb`). A file the
- * parser does not cover (textures, sparse accessors; `GlbUnsupportedError`) is decoded with
- * GLTFLoader on the main thread as before (`parse-glb-loader`). All three paths give the same
- * levels; the manifest contract and this module's result type are unchanged.
+ * session has a worker (a handshake still in flight is waited for, #640), and the main thread
+ * only wraps the transferred arrays (assets/glbBuild.ts, the `glb-build` span). With no live
+ * worker — `?simWorker=0`, a worker that failed its handshake or died — the same `parseGlb` runs
+ * here (`parse-glb`). A file the parser does not cover (textures, sparse accessors;
+ * `GlbUnsupportedError`) is decoded with GLTFLoader on the main thread as before
+ * (`parse-glb-loader`). All three paths give the same levels; the manifest contract and this
+ * module's result type are unchanged. A broken file (a plain parse error) rejects the load
+ * without fetching GLTFLoader, and the registry keeps the primitive.
  */
 import type * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ktx2LoaderModule, configureKtx2Loader } from '../rendering/ktx2Textures';
 import { lazyModule } from '../utils/lazyModule';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
-import { peekSimWorkerProxy } from '../sim/createSimWorkerProxy';
+import { joinSimWorkerProxy } from '../sim/createSimWorkerProxy';
 import { GlbUnsupportedError, parseGlb, type ParsedGlb } from './glbParse';
 import { buildGlbLevels } from './glbBuild';
 import { loadMeshoptDecoder } from './meshoptDecoder';
@@ -162,7 +164,8 @@ async function parseOffThread(
   levels: number,
   parseOn: 'auto' | 'main',
 ): Promise<ParsedGlb | null> {
-  const worker = parseOn === 'auto' ? peekSimWorkerProxy() : null;
+  // Joins a handshake still in flight (a pack requested as the run mounts), never starts one.
+  const worker = parseOn === 'auto' ? await joinSimWorkerProxy() : null;
   if (worker) {
     // A copy: the worker consumes its bytes, and a fallback below still needs ours.
     const result = await worker.requestParseGlb(bytes.slice(0), levels);
