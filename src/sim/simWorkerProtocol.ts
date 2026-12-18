@@ -19,6 +19,10 @@
  * #487 Phase B: a treadmill segment's meshes are built here (BUILD_TILE →
  * TILE): the WASM terrain tile plus the TS mesh builders, posted back as
  * transferred attribute arrays, so the main thread only wraps them.
+ *
+ * #597 B: an authored pack's GLB is parsed here too (PARSE_GLB → GLB): the GLB
+ * container, the meshopt decode and the accessor copies (assets/glbParse.ts),
+ * posted back as transferred arrays the main thread wraps (assets/glbBuild.ts).
  */
 import type { SweEventCall, SweStepInput } from '../systems/water/sweSim';
 import type { SweInflow } from '../systems/water/sweScroll';
@@ -27,6 +31,7 @@ import type { RouterRelease, RouterWeather, RoutingForecast } from '../systems/w
 import type { SimFrame } from './SimFrame';
 import type { HeightfieldSummary } from '../rendering/gpuChores/heightfieldSummary';
 import type { SegmentMeshBuffers, SegmentMeshSpec } from '../terrain/segmentMeshBuild';
+import type { ParsedGlb } from '../assets/glbParse';
 
 /**
  * Queued `addSurface` calls as flat (index, amount) pairs, applied in order
@@ -182,6 +187,13 @@ export type SimWorkerCommand =
   /** Build a segment's canyon / collision / wall / water meshes on the worker's terrain tile (#487 B). */
   | { type: 'BUILD_TILE'; seq: number; spec: SegmentMeshSpec }
   /**
+   * Parse one pack GLB (#597 B, assets/glbParse.ts): `bytes` is a copy the worker
+   * may consume; `levels` is the manifest's LOD count. Answered by GLB with the
+   * same seq. Async on the worker (the meshopt decoder instantiates once), and
+   * independent of every grid / router command, so its answer may overtake them.
+   */
+  | { type: 'PARSE_GLB'; seq: number; bytes: ArrayBuffer; levels: number }
+  /**
    * One end of the trace channel (#559 D, debug/trace/traceWorkerSide.ts):
    * handled by simWorker.ts before the core — even while the module boots, so
    * a `?trace=1` page aligns the worker's clock from the start.
@@ -202,6 +214,15 @@ export interface SimTileResult {
   buildMicros: number;
 }
 
+export interface SimGlbResult {
+  seq: number;
+  /** Null when the parse threw; `unsupported` then says whether GLTFLoader should take the file. */
+  parsed: ParsedGlb | null;
+  unsupported?: boolean;
+  error?: string;
+  parseMicros: number;
+}
+
 export interface SimForceResult {
   seq: number;
   count: number;
@@ -219,6 +240,7 @@ export type SimWorkerResponse =
   /** `summary` is null when `gridId` is not the live grid. */
   | { type: 'CHORES'; seq: number; summary: HeightfieldSummary | null }
   | ({ type: 'TILE' } & SimTileResult)
+  | ({ type: 'GLB' } & SimGlbResult)
   | { type: 'ERROR'; error: string; fatal: boolean };
 
 export interface SimWorkerLike {

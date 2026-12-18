@@ -116,8 +116,9 @@ function buildRow(
   hydro: HydroEvent | undefined,
   hazard: AuthoredHazard | undefined,
 ): EditorSegmentConfig {
-  const tStart = totalSegments > 0 ? Math.min(1, seg.index / totalSegments) : 0;
-  const tEnd = totalSegments > 0 ? Math.min(1, (seg.index + 1) / totalSegments) : 0;
+  // A campaign map's pre-roll runs at negative indices: its span is clamped onto the spline, not off the end of it.
+  const tStart = totalSegments > 0 ? Math.max(0, Math.min(1, seg.index / totalSegments)) : 0;
+  const tEnd = totalSegments > 0 ? Math.max(0, Math.min(1, (seg.index + 1) / totalSegments)) : 0;
   const at = (t: number): Vec3 => (curve ? vec3ToTuple(curve.getPoint(t)) : [0, 0, 0]);
 
   let length = 0;

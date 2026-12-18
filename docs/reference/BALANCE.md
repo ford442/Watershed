@@ -14,6 +14,7 @@ pnpm campaign --map meander --pilot racer --set MOVEMENT.SLIDE_SPEED_BOOST=1.2
 pnpm campaign --map all --pilot novice --seeds 5 --out campaign-reports --ghosts
 pnpm campaign --baselines                             # the CI gate (exit 1 on any change)
 pnpm campaign --baselines --write                     # re-record the baselines (a deliberate act)
+pnpm campaign --verify run.wsrun                      # re-simulate a recorded run, check its claim (RUN_RECORD.md)
 ```
 
 `scripts/campaign.mjs` loads the TypeScript with vite-node over `vite.config.ts` (the loader
@@ -37,7 +38,7 @@ prints every option.
 
 `--set` writes a numeric field of `PHYSICS`, `MOVEMENT`, `RAFT`, `GENERATION`, `FLOATING_OBJECT`
 (`constants/game.ts`), `VEHICLE_TUNING`, `WATER_PHYSICS`, `vehicleMode` (the raft's capsize and
-reboard, `vehicles/vehicleMode.ts`), `SWIM` (`vehicles/swimmer/swimmerPhysics.ts`) or `tide`
+reboard, `vehicles/vehicleMode.ts`), `SWIM` (the swim, beside it in `vehicles/vehicleMode.ts`) or `tide`
 (`tide.amplitude`, a scale on every authored tide: 0 turns the tide off) (`report/tunables.ts`). The tables are
 plain objects at run time, so an override reaches every module that reads the field when it uses
 it; a module that copied a value into its own module constant at import does not see it.
@@ -135,7 +136,10 @@ artifact.
 
 **A PR that changes gameplay** (a constant, a vehicle step, a map) re-records the baselines in the
 same PR (`pnpm campaign --baselines --write`) and puts the before / after tables in its
-description. The baseline diff in review is the change's measured effect.
+description. The baseline diff in review is the change's measured effect. The same command
+rewrites `SIM_FINGERPRINT` (`experience/simFingerprint.generated.ts`), the gameplay tables'
+fingerprint a page's `.wsrun` claims; `simTunables.test.ts` fails while it is stale
+([`RUN_RECORD.md`](./RUN_RECORD.md), *The sim fingerprint*).
 
 ## Acceptance: the balance rules (#617)
 

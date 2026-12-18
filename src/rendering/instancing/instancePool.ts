@@ -77,6 +77,8 @@ export class InstancePool {
   private readonly attributeSizes: ReadonlyArray<readonly [string, number]>;
   /** The geometry's own bounding sphere, before any instance matrix. */
   private readonly localSphere: THREE.Sphere;
+  /** True once `swapGeometry` replaced the geometry the pool was created with. */
+  private swapped = false;
   private readonly castShadow: boolean;
   private readonly receiveShadow: boolean;
   private readonly renderOrder: number;
@@ -318,6 +320,33 @@ export class InstancePool {
     return end;
   }
 
+  /** The pool's base geometry (what `swapGeometry` replaces): its attribute layout is the template. */
+  get baseGeometry(): THREE.BufferGeometry {
+    return this.geometry;
+  }
+
+  /**
+   * Draw every instance with `source` instead (#597 D.1): an authored pack mesh landing after
+   * the pool was created from a primitive. The blocks, their order and the culling stay; the
+   * InstancedMesh is replaced as `grow` replaces it (`onReplace`), at the same capacity. Pools
+   * with extra per-instance attributes keep their geometry (returns false): their geometry is
+   * per mesh, and none of them has a pack mesh. `owned`: the pool may dispose `source`'s buffers.
+   */
+  swapGeometry(source: THREE.BufferGeometry, owned: boolean): boolean {
+    if (this.disposed || this.attributeSizes.length > 0) return false;
+    this.geometry = poolGeometry(source, owned);
+    this.localSphere.copy(this.geometry.boundingSphere ?? new THREE.Sphere());
+    // replaceMesh retires (disposes) the old base: it is no longer `this.geometry`.
+    this.replaceMesh(this.capacity);
+    this.swapped = true;
+    return true;
+  }
+
+  /** Whether `swapGeometry` has replaced the pool's original geometry. */
+  get hasSwappedGeometry(): boolean {
+    return this.swapped;
+  }
+
   /** Apply `drawCountFor(camera)` for the pass that is about to draw. */
   cull(renderer: RendererLike, camera: THREE.Camera): void {
     const n = this.drawCountFor(camera);
@@ -409,9 +438,14 @@ export class InstancePool {
   }
 
   private grow(needed: number): void {
+    this.replaceMesh(roundCapacity(Math.max(needed, this.mesh.instanceMatrix.count * 2)));
+  }
+
+  /** A new InstancedMesh of `capacity` over the current base geometry, holding every slot. */
+  private replaceMesh(capacity: number): void {
     const previous = this.mesh;
-    const previousGeometry = this.geometry;
-    const next = this.createMesh(roundCapacity(Math.max(needed, previous.instanceMatrix.count * 2)));
+    const previousGeometry = previous.geometry as THREE.InstancedBufferGeometry;
+    const next = this.createMesh(capacity);
     next.instanceMatrix.array.set(previous.instanceMatrix.array.subarray(0, this.used * 16));
     if (next.instanceColor && previous.instanceColor) {
       next.instanceColor.array.set(previous.instanceColor.array.subarray(0, this.used * 3));

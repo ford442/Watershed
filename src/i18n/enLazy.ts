@@ -16,6 +16,7 @@ import type { settingsPanel } from './en/lazy/settingsPanel';
 import type { todaysRiver } from './en/lazy/todaysRiver';
 import type { touchControls } from './en/lazy/touchControls';
 import type { userRivers } from './en/lazy/userRivers';
+import type { workshop } from './en/lazy/workshop';
 
 export type LazyEnglish = typeof captions &
   typeof hazards &
@@ -29,4 +30,5 @@ export type LazyEnglish = typeof captions &
   typeof settingsPanel &
   typeof todaysRiver &
   typeof touchControls &
-  typeof userRivers;
+  typeof userRivers &
+  typeof workshop;

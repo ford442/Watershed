@@ -20,6 +20,8 @@ import { balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseli
 import { runReport, type RunReport, type RunSpec } from '../report/runReport';
 import { applyTunables, readTunable } from '../report/tunables';
 import { campaignVehicles, defaultHeadlessVehicle } from '../vehicle';
+import { verifyRunText, type RunVerification } from '../verify/verifyRun';
+import { simFingerprint } from '../../../experience/simTunables';
 
 // run-state: session — the worker's one WASM module, shared by its runs (each run has its own context)
 let native: WatershedNativeModule | null = null;
@@ -28,6 +30,15 @@ let native: WatershedNativeModule | null = null;
 export async function runJob(spec: RunSpec): Promise<RunReport> {
   native ??= await loadHeadlessNative();
   return runReport(spec, native);
+}
+
+/** The gameplay tables' fingerprint, for `--sim-fingerprint` (experience/simFingerprint.generated.ts). */
+export { simFingerprint };
+
+/** `pnpm campaign --verify`: re-simulate one `.wsrun` (verify/verifyRun.ts) in this process. */
+export async function verifyJob(text: string): Promise<RunVerification> {
+  native ??= await loadHeadlessNative();
+  return verifyRunText(text, { native });
 }
 
 /** Throws on a `--set` key that names no numeric tunable (checked before any worker starts). */
@@ -41,7 +52,7 @@ export function checkOverrides(overrides: Record<string, number>): Record<string
 export const campaignMaps = mapRegistryIds;
 export const campaignPilots = (): string[] => [...PILOT_NAMES];
 export { isPilotName, isSeededPilot, balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };
-export type { Baseline, RunReport, RunSpec };
+export type { Baseline, RunReport, RunSpec, RunVerification };
 
 /** One row of the summary: a (map, vehicle, pilot, hour) cell over its seeds. */
 export interface SummaryRow {
@@ -146,4 +157,39 @@ export function summaryTable(rows: SummaryRow[]): string {
   const widths = head.map((h, i) => Math.max(h.length, ...body.map((row) => row[i].length)));
   const line = (cells: string[]) => `| ${cells.map((c, i) => c.padEnd(widths[i])).join(' | ')} |`;
   return [line(head), `|${widths.map((w) => '-'.repeat(w + 2)).join('|')}|`, ...body.map(line)].join('\n');
+}
+
+const ms = (t: number | null): string => (t === null ? '—' : clock(t / 1000));
+
+/** What `pnpm campaign --verify` prints: the record, what it claims, what re-running it found. */
+export function verificationReport(v: RunVerification): string {
+  const lines: string[] = [];
+  const f = v.file;
+  if (f) {
+    const s = f.setup;
+    lines.push(
+      `run      ${s.mapId} (rev ${s.mapRevision}) · ${s.vehicle} · ${String(s.launchHour).padStart(2, '0')}:00 · seed ${s.seed} · ${s.quality} · loadout ${s.loadoutId}`,
+      `build    ${f.build.identity} · ABI ${f.build.abi} · wasm ${f.build.wasm} · sim ${f.build.sim}`,
+      `clock    ${f.clock.stepMs.toFixed(4)} ms steps, commits every ${f.clock.commitEvery} · ${f.claim.steps} steps · ${f.respawns.length} respawn(s)`,
+    );
+  }
+  lines.push(`verifier ABI ${v.verifier.abi} · wasm ${v.verifier.wasm} · sim ${v.verifier.sim}`);
+  const outcome = v.verified ?? f?.claim ?? null;
+  if (outcome) {
+    const which = v.verified ? 're-simulated' : 'claimed';
+    lines.push(
+      '',
+      `${which}: finish ${outcome.finishStep === null ? 'not reached' : `step ${outcome.finishStep} = ${ms(outcome.timeMs)}`} · final SWE ${outcome.finalChecksum ?? '—'} · wipeout ${outcome.wipeout ? 'yes' : 'no'}`,
+      `pose     ${outcome.pose ? outcome.pose.map((x) => x.toFixed(4)).join(', ') : '—'}`,
+    );
+    if (outcome.splits.length) {
+      lines.push('| segment | time | speed m/s | SWE |', '|---|---|---|---|');
+      outcome.splits.forEach((sp, i) => {
+        lines.push(`| ${sp.segmentIndex} | ${ms(sp.tMs)} | ${sp.speed.toFixed(2)} | ${outcome.checksums[i] ?? '—'} |`);
+      });
+    }
+  }
+  lines.push('', `verdict  ${v.verdict.toUpperCase()}${v.wallMs ? ` (${(v.wallMs / 1000).toFixed(1)} s wall)` : ''}`);
+  for (const r of v.reasons) lines.push(`  - ${r}`);
+  return lines.join('\n');
 }

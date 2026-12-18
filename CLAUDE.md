@@ -12,7 +12,7 @@ pnpm start         # dev server on port 3000 (Vite)
 pnpm test          # unit tests (Vitest + Testing Library) — behaviour only
 pnpm test:perf     # wall-time / heap budgets (*.perf.test.ts), its own CI step
 pnpm test:campaign # whole runs through SimCore in Node, no browser (src/sim/headless, #556 B), its own CI job
-pnpm campaign      # the balance lab (#577): maps × vehicles × pilots × hours over worker threads → finish / time / deaths table; --baselines is the CI gate (docs/reference/BALANCE.md)
+pnpm campaign      # the balance lab (#577): maps × vehicles × pilots × hours over worker threads → finish / time / deaths table; --baselines is the CI gate (docs/reference/BALANCE.md); --verify <file.wsrun> re-simulates a recorded run and checks its claim (docs/reference/RUN_RECORD.md)
 pnpm lint          # ESLint (flat config, TS + react-hooks + R3F rules)
 pnpm typecheck     # tsc --noEmit + the strict-buffers and exact-optional ratchets + the layout/dependency-direction/no-GLSL/typecheck-surface/orphan/tracked-junk guards + knip (unused files / exports / deps)
 pnpm typecheck:native # emscripten/build tree + compile DB match the pinned emcc and CMake's Release flags (clean checkout: nothing to check)
@@ -23,6 +23,8 @@ pnpm build:wasm    # rebuild public/watershed_native.* + the river voice (src/sy
 pnpm build:assets  # assets/src/<pack>/*.glb → public/packs/<pack>/ (meshopt + baked LODs + manifest); `pnpm build` runs it first
 pnpm build:icons   # assets/icons/icon.svg → public/icons/*.png (the install icons; committed)
 pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src/ builds to
+pnpm build:textures # rock / concrete PBR sets → public/textures/*.ktx2 — needs the pinned ktx (`bash scripts/ktx-pinned.sh`, textures/KTX_VERSION)
+pnpm check:textures # CI: re-encode in a temp dir; public/textures/ byte-identical and within textureMaxBytes
 ```
 
 > Requires WebGL 2.0. The build targets `es2022` (`build.target` in `vite.config.ts`; syntax floor Chrome 94). The production renderer is three's `WebGPURenderer` with NodeMaterial/TSL
@@ -108,6 +110,7 @@ src/
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
 │   ├── gameplay/                # ★ GameplayProfile per segment (flow cap, surface, cold, wind) — gameplay never reads a palette (#521 B)
 │   ├── journey/                 # River Stones + unlocks (#611 A): stones.ts (pure: run → stones), journeyLedger (STORE_KEYS.journey), cosmetics / skyVariants, cosmeticsRuntime; cosmetic or access only, never stats
+│   ├── runRecord/               # `.wsrun` (#642 A): runRecordTap (all the entry carries), RunRecorder (installed by headless runs and the ?screenshot=1 harness), the step log + codec, the file envelope — docs/reference/RUN_RECORD.md
 │   ├── lod/LODManager.tsx       # LOD budgets + adaptive quality (render scale, then preset)
 │   ├── lumber/trestleSpan.ts    # Breakable trestle deck (forecast + hydroEvents)
 │   ├── water/SplashSystem.tsx   # Splash particles + SWE disturbance
@@ -136,7 +139,7 @@ src/
 ├── sim/                         # Sim worker (#455): SWE step, river router, water forces — proxy, protocol, SimFrame, hull link
 │   ├── core/SimCore.ts          # ★ The one fixed-step gameplay clock + system registry (#521 A); ticked by experience/SimCoreTick
 │   ├── core/runScope.ts         # ★ A run as a value (#593): `defineRunState` slots, `withRun`; the page holds one run, headless N (RUN_CONTEXT.md)
-│   └── headless/                # ★ Node-only campaign harness (#556 B): createHeadlessRun + stepHeadless run SimCore, Rapier, the shipped WASM and the treadmill with no browser; only tests and `pnpm campaign` import it. pilots/ (player-observation drivers), report/ (RunReport, baselines, --set), campaign/ (the CLI's worker job)
+│   └── headless/                # ★ Node-only campaign harness (#556 B): createHeadlessRun + stepHeadless run SimCore, Rapier, the shipped WASM and the treadmill with no browser; only tests and `pnpm campaign` import it. pilots/ (player-observation drivers), report/ (RunReport, baselines, --set), campaign/ (the CLI's worker job), verify/ (`.wsrun` re-simulation: `pnpm campaign --verify`)
 ├── assets/                      # Authored packs (#536): packManifest (validator), AssetPack (loadPack), AssetRegistry (prop → pack), useAssetInstance
 ├── math/                        # scalar.ts (clamp/lerp/smoothstep), hash.ts (sinHash), random.ts (createRng: the one PRNG)
 ├── terrain/terrainTile.ts       # Canyon floor as a tile of planes — the one canyon-profile source (#487; TS-only since ABI 16)
@@ -332,13 +335,14 @@ With the above in place:
 pnpm test                         # unit tests (Vitest), behaviour only
 pnpm test:perf                    # wall-time / heap budgets, retried (*.perf.test.ts)
 pnpm test:campaign                # headless runs in Node (SimCore + Rapier + the shipped WASM) pinned to the browser's splits / SWE checksums (*.campaign.test.ts)
-pnpm campaign --baselines         # every map × cautious / racer / novice vs verification/campaign-baselines/ (a gameplay PR re-records them with --write)
+pnpm campaign --baselines         # every map × cautious / racer / novice vs verification/campaign-baselines/ (a gameplay PR re-records them with --write, which also refreshes SIM_FINGERPRINT)
+pnpm campaign --verify run.wsrun  # re-simulate a `.wsrun` (#642 A: per-step input log + claim) headless; exit 1 unless verified (docs/reference/RUN_RECORD.md)
 pnpm lint                         # ESLint — CI runs it with --max-warnings 0: no errors, no warnings
 pnpm typecheck                    # tsc + repo layout / tracked-junk guards + knip
 pnpm typecheck:test               # tsc over test files (tsconfig.test.json)
 pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm preview`); includes the 390×844 touch layout (10_touch_layout) and a GPU-loss gate (`?debugGpuLoss=1`: forced WebGL2 context loss, plus a native-WebGPU device loss when a hardware adapter exists — `VISUAL_REQUIRE_WEBGPU=1` fails instead of skipping — must end with a new canvas drawing again)
 pnpm test:warmup-report           # boot shader warm-up: programs the first 3 s of a run still compiled (`WARMUP_RUNS` boots, worst-run gate; needs `pnpm preview`)
-pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic (needs `pnpm preview`)
+pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`)
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
 pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)
 pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)

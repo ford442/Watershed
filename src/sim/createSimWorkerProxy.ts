@@ -20,6 +20,7 @@ import type { HeightfieldSummary } from '../rendering/gpuChores/heightfieldSumma
 import type { SegmentMeshSpec } from '../terrain/segmentMeshBuild';
 import type {
   SimForceResult,
+  SimGlbResult,
   SimTileResult,
   SimWorkerCommand,
   SimWorkerLike,
@@ -41,10 +42,12 @@ export class SimWorkerProxy {
   private forceListener: ForceListener | null = null;
   private readonly choreRequests = new Map<number, (summary: HeightfieldSummary | null) => void>();
   private readonly tileRequests = new Map<number, (result: SimTileResult | null) => void>();
+  private readonly glbRequests = new Map<number, (result: SimGlbResult | null) => void>();
   private nextGrid = 1;
   private nextForceSeq = 1;
   private nextChoreSeq = 1;
   private nextTileSeq = 1;
+  private nextGlbSeq = 1;
   private latest: SimFrameHeader | null = null;
   private readyResolve: ((abi: number) => void) | null = null;
   private readyReject: ((error: Error) => void) | null = null;
@@ -83,6 +86,13 @@ export class SimWorkerProxy {
         const { type: _type, ...result } = response;
         const resolve = this.tileRequests.get(result.seq);
         this.tileRequests.delete(result.seq);
+        resolve?.(result);
+        return;
+      }
+      case 'GLB': {
+        const { type: _type, ...result } = response;
+        const resolve = this.glbRequests.get(result.seq);
+        this.glbRequests.delete(result.seq);
         resolve?.(result);
         return;
       }
@@ -231,6 +241,21 @@ export class SimWorkerProxy {
     });
   }
 
+  /**
+   * Parse a pack GLB on the worker (#597 B). `bytes` is transferred: pass a copy the
+   * caller no longer needs. Resolves null when the worker has died (now or before the
+   * answer lands); a result whose `parsed` is null means the parse threw there. Either
+   * way the caller parses on the main thread.
+   */
+  requestParseGlb(bytes: ArrayBuffer, levels: number): Promise<SimGlbResult | null> {
+    if (this.failure) return Promise.resolve(null);
+    const seq = this.nextGlbSeq++;
+    return new Promise((resolve) => {
+      this.glbRequests.set(seq, resolve);
+      this.post({ type: 'PARSE_GLB', seq, bytes, levels }, [bytes]);
+    });
+  }
+
   /** Hand the worker its end of the Rapier worker's hull link (hullLinkProtocol.ts). */
   connectPhysics(port: MessagePort): void {
     this.post({ type: 'CONNECT_PHYSICS', port }, [port]);
@@ -273,6 +298,8 @@ export class SimWorkerProxy {
     this.choreRequests.clear();
     for (const resolve of this.tileRequests.values()) resolve(null);
     this.tileRequests.clear();
+    for (const resolve of this.glbRequests.values()) resolve(null);
+    this.glbRequests.clear();
   }
 
   private fail(error: string): void {
@@ -333,6 +360,20 @@ export function getSimWorkerProxy(factory: SimWorkerFactory = defaultFactory): P
 /** The session's sim worker if its handshake already succeeded and it is alive; never starts one. */
 export function peekSimWorkerProxy(): SimWorkerProxy | null {
   return readyProxy && !readyProxy.failed ? readyProxy : null;
+}
+
+/**
+ * The session's sim worker once a handshake already in flight settles; never starts one (#640).
+ * Null when none was started (`?simWorker=0`, a backend with no worker), when it failed, or when
+ * the worker has died since. For work with a main-thread fallback that would rather wait for
+ * the worker than take that fallback because it asked a few frames before READY (a pack parse).
+ */
+export function joinSimWorkerProxy(): Promise<SimWorkerProxy | null> {
+  if (!proxyPromise) return Promise.resolve(null);
+  return proxyPromise.then(
+    (proxy) => (proxy.failed ? null : proxy),
+    () => null,
+  );
 }
 
 /** Test seam. */

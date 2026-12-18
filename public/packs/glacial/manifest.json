@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "pack": "glacial",
+  "stamp": "90e3ef2e07c77b6b",
+  "tools": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "1.3.0"
+  },
+  "assets": {
+    "glacial.erratic": {
+      "file": "glacial.erratic.glb",
+      "bytes": 15108,
+      "sha256": "5db708994c1838f7b040479231959b0c49c78a77b2bc0691420d93050b99b824",
+      "sourceSha256": "14d2ae8d9538473416abdc20b6a6430bcce1d2dc5adc17e191ea936da143f23d",
+      "bounds": {
+        "min": [
+          -1.2132,
+          0,
+          -1.1834
+        ],
+        "max": [
+          1.0913,
+          1.6189,
+          1.1838
+        ],
+        "center": [
+          -0.0609,
+          0.8094,
+          0.0002
+        ],
+        "radius": 1.8395
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 180
+        },
+        {
+          "distance": 34,
+          "triangles": 179
+        },
+        {
+          "distance": 82,
+          "triangles": 179
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "glacial.ice-chunk": {
+      "file": "glacial.ice-chunk.glb",
+      "bytes": 3020,
+      "sha256": "e662f8cf7eabbfdf0f1cd9f7328743d8b40aef4168f0bcc1397ca51bd56b7f47",
+      "sourceSha256": "2c8ac0ee1068702ddee3eade3db811617919b4806a3cc83845798473d82ebf01",
+      "bounds": {
+        "min": [
+          -0.6517,
+          0,
+          -0.6474
+        ],
+        "max": [
+          0.6052,
+          0.8042,
+          0.4792
+        ],
+        "center": [
+          -0.0233,
+          0.4021,
+          -0.0841
+        ],
+        "radius": 0.9349
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 20
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "glacial.ice-shelf": {
+      "file": "glacial.ice-shelf.glb",
+      "bytes": 14084,
+      "sha256": "61be49bf72fdf77005ff5428f3dfc028471c646abb35b5da9f6cc44d1475ada5",
+      "sourceSha256": "3e20bb024f8edc3eaea3355902bb1ce5a4a98f49249a8fa2b8561b94e8da2b1d",
+      "bounds": {
+        "min": [
+          -2.2178,
+          0,
+          -1.41
+        ],
+        "max": [
+          2.1933,
+          0.529,
+          1.416
+        ],
+        "center": [
+          -0.0123,
+          0.2645,
+          0.003
+        ],
+        "radius": 2.6327
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 136
+        },
+        {
+          "distance": 44,
+          "triangles": 132
+        },
+        {
+          "distance": 104,
+          "triangles": 130
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "glacial.icicle-cluster": {
+      "file": "glacial.icicle-cluster.glb",
+      "bytes": 4092,
+      "sha256": "fd34b4dff6fc796c0bf7b0eb09b147809512ff073283cbb8624c97b26f0e9ad4",
+      "sourceSha256": "7b691a4cb644d61c196b8bb2a4e272d14ebebb6af5bf15d501ca028e8555463b",
+      "bounds": {
+        "min": [
+          -0.7,
+          0.185,
+          -0.25
+        ],
+        "max": [
+          0.7,
+          1.99,
+          0.25
+        ],
+        "center": [
+          0,
+          1.0875,
+          0
+        ],
+        "radius": 1.1692
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 82
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "glacial.serac": {
+      "file": "glacial.serac.glb",
+      "bytes": 4384,
+      "sha256": "536bf9f508b50cc798b272aefb6bf533da1be138e5a1125459e41d6794c0a7a7",
+      "sourceSha256": "d30e10d8a4a46ba173838a63e2439fcb9f09028cb3da9b5322331d5b1155c4df",
+      "bounds": {
+        "min": [
+          -1.5308,
+          0,
+          -1.6379
+        ],
+        "max": [
+          1.5308,
+          4.1762,
+          1.5347
+        ],
+        "center": [
+          0,
+          2.0881,
+          -0.0516
+        ],
+        "radius": 3.0364
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 96
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    },
+    "glacial.snow-drift": {
+      "file": "glacial.snow-drift.glb",
+      "bytes": 16996,
+      "sha256": "99b15e3efb6118702294a884545d25f119a35d56a754c5ad5d418ff7e3f6edb2",
+      "sourceSha256": "4221e8918de01f6db2b28c1fdb4e0ca22edcdb44124d2d960e841710aa47f99c",
+      "bounds": {
+        "min": [
+          -2.1944,
+          0,
+          -1.1945
+        ],
+        "max": [
+          2.0836,
+          0.7265,
+          1.3526
+        ],
+        "center": [
+          -0.0554,
+          0.3632,
+          0.079
+        ],
+        "radius": 2.5158
+      },
+      "lods": [
+        {
+          "distance": 0,
+          "triangles": 180
+        },
+        {
+          "distance": 42,
+          "triangles": 178
+        },
+        {
+          "distance": 100,
+          "triangles": 178
+        }
+      ],
+      "textures": false,
+      "licence": "CC0-1.0",
+      "source": "scripts/author/biome-packs.mjs"
+    }
+  }
+}

@@ -141,6 +141,14 @@ exported file next to the build and the link races that ghost at that hour.
 No backend, no compression (the delta-encoded payload is already small; measure
 before adding a library).
 
+## Verifiable runs (`.wsrun`, #642 A)
+
+A `.wsghost` shows a run; it cannot prove one. The online league's first phase adds a second,
+separate file, `.wsrun`: every sim step's input and camera, the setup and build, and a claim
+(finish, splits, SWE checksums, final pose) that `pnpm campaign --verify` re-simulates headless
+and compares exactly. Only fixed-clock runs (scripted / replay pages, headless) record today;
+see [`RUN_RECORD.md`](./RUN_RECORD.md) for the format and what a played run still needs.
+
 ## Results screen
 
 `RunResultsPanel.tsx`, mounted inside `GameHUD`'s wipeout and

@@ -47,7 +47,14 @@ import {
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { InstancePoolRegistry } from './InstancePoolRegistry';
-import { packPooledItems, type DynamicBlock, type PoolAsset, type PoolSpec, type PooledItem } from './instancePoolTypes';
+import {
+  packPooledItems,
+  type DynamicBlock,
+  type PoolAsset,
+  type PoolGeometryUpgrade,
+  type PoolSpec,
+  type PooledItem,
+} from './instancePoolTypes';
 
 
 const RegistryContext = createContext<InstancePoolRegistry | null>(null);
@@ -77,16 +84,22 @@ export interface PooledInstancesProps {
   /** Used only when this layer creates the pool. */
   material: PoolAsset<THREE.Material>;
   items: readonly PooledItem[] | null | undefined;
+  /**
+   * An authored mesh that replaces `geometry` once its pack lands (#597 D.1); its id joins the
+   * pool key. Null / absent: the primitive for good.
+   */
+  upgrade?: PoolGeometryUpgrade | null;
 }
 
-function PooledLayer({ registry, spec, variant, geometry, material, items }: PooledInstancesProps & {
+function PooledLayer({ registry, spec, variant, geometry, material, items, upgrade }: PooledInstancesProps & {
   registry: InstancePoolRegistry;
 }) {
   const anchorRef = useRef<THREE.Group>(null);
   const ordinal = useContext(PoolOrdinalContext);
-  const key = variant ? `${spec.id}:${variant}` : spec.id;
-  const assets = useRef({ geometry, material });
-  assets.current = { geometry, material };
+  const base = variant ? `${spec.id}:${variant}` : spec.id;
+  const key = upgrade ? `${base}@${upgrade.id}` : base;
+  const assets = useRef({ geometry, material, upgrade });
+  assets.current = { geometry, material, upgrade };
   const withColors = spec.colors === true;
   const packed = useMemo(
     () => (items && items.length > 0 ? packPooledItems(items, withColors, spec.attributes) : null),
@@ -101,6 +114,7 @@ function PooledLayer({ registry, spec, variant, geometry, material, items }: Poo
       spec,
       geometry: assets.current.geometry,
       material: assets.current.material,
+      upgrade: assets.current.upgrade ?? null,
       ordinal,
       packed,
       anchor,

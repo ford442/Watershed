@@ -28,6 +28,8 @@ interface Window {
       sweActive: boolean;
       /** The run map's hazards can step (none authored, or the lazy runtime has loaded). */
       hazards: boolean;
+      /** The `.wsrun` recorder is installed (#642 A): frame 0 waits for it. */
+      recorder: boolean;
     };
     /** Checkpoint splits recorded so far this run (SplitRecorder). */
     getSplits: () => Array<{ segmentIndex: number; tMs: number; speed: number }>;
@@ -39,6 +41,11 @@ interface Window {
     getVehicleEvents: () => Array<{ step: number; mode: string }>;
     /** This run so far as a `.wsghost` JSON string (`?replay=`-able), or null before the first sample. */
     getGhostFile: () => string | null;
+    /**
+     * This run as a `.wsrun` (#642 A): every sim step's input, for `pnpm campaign --verify`; null when
+     * the page did not record (a real-time run). `commitEvery`: the steps per `stepScripted` call (60).
+     */
+    getRunRecord: (commitEvery?: number) => string | null;
     /** Runner pose / speed / segment plus the script and hub clocks. */
     getScriptedTelemetry: () => {
       pos: { x: number; y: number; z: number } | null;

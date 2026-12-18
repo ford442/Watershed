@@ -1,0 +1,9 @@
+{
+  "licence": "CC0-1.0",
+  "source": "scripts/author/biome-packs.mjs",
+  "lods": [
+    {
+      "distance": 0
+    }
+  ]
+}

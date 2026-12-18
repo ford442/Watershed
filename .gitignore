@@ -1,6 +1,8 @@
 # Node modules
 node_modules/
 emsdk
+# Pinned KTX-Software (scripts/ktx-pinned.sh)
+ktx-sdk/
 # npm lockfile
 package-lock.json
 

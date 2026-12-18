@@ -76,6 +76,41 @@ const EXPECTED_PASSENGERS = [
   'rivals/meander-runner.wsghost.z',
   'packs/core/manifest.json',
   'packs/core/raft.hull.default.glb',
+  'packs/canyon/canyon.arch-fragment.glb',
+  'packs/canyon/canyon.boulder.glb',
+  'packs/canyon/canyon.hoodoo.glb',
+  'packs/canyon/canyon.ledge.glb',
+  'packs/canyon/canyon.rubble.glb',
+  'packs/canyon/canyon.slab.glb',
+  'packs/canyon/manifest.json',
+  'packs/delta/delta.cattail.glb',
+  'packs/delta/delta.driftwood-snag.glb',
+  'packs/delta/delta.driftwood.glb',
+  'packs/delta/delta.mud-mound.glb',
+  'packs/delta/delta.reed-clump.glb',
+  'packs/delta/delta.sandbar.glb',
+  'packs/delta/manifest.json',
+  'packs/glacial/glacial.erratic.glb',
+  'packs/glacial/glacial.ice-chunk.glb',
+  'packs/glacial/glacial.ice-shelf.glb',
+  'packs/glacial/glacial.icicle-cluster.glb',
+  'packs/glacial/glacial.serac.glb',
+  'packs/glacial/glacial.snow-drift.glb',
+  'packs/glacial/manifest.json',
+  'packs/hydro/hydro.concrete-block.glb',
+  'packs/hydro/hydro.grate.glb',
+  'packs/hydro/hydro.pipe-section.glb',
+  'packs/hydro/hydro.rebar-bundle.glb',
+  'packs/hydro/hydro.spillway-lip.glb',
+  'packs/hydro/hydro.warning-post.glb',
+  'packs/hydro/manifest.json',
+  'packs/lumber/lumber.flume-board.glb',
+  'packs/lumber/lumber.log-pile.glb',
+  'packs/lumber/lumber.log.glb',
+  'packs/lumber/lumber.plank-stack.glb',
+  'packs/lumber/lumber.stump.glb',
+  'packs/lumber/lumber.trestle-post.glb',
+  'packs/lumber/manifest.json',
   'levels/autumn-rapids.json',
   'levels/devils-gorge.json',
   'levels/gentle-creek.json',
@@ -113,6 +148,20 @@ const EXPECTED_PASSENGERS = [
   'textures/Rock031_Displacement.ktx2',
   'textures/Rock031_NormalGL.ktx2',
   'textures/Rock031_Roughness.ktx2',
+  'textures/Concrete034_Color.ktx2',
+  'textures/Concrete034_Displacement.ktx2',
+  'textures/Concrete034_NormalGL.ktx2',
+  'textures/Concrete034_Roughness.ktx2',
+  'textures/Rock029_AmbientOcclusion.ktx2',
+  'textures/Rock029_Color.ktx2',
+  'textures/Rock029_Displacement.ktx2',
+  'textures/Rock029_NormalGL.ktx2',
+  'textures/Rock029_Roughness.ktx2',
+  'textures/Rock058_AmbientOcclusion.ktx2',
+  'textures/Rock058_Color.ktx2',
+  'textures/Rock058_Displacement.ktx2',
+  'textures/Rock058_NormalGL.ktx2',
+  'textures/Rock058_Roughness.ktx2',
   'watershed_native.js',
   'watershed_native.wasm',
 ];
@@ -661,6 +710,19 @@ if (opts.budget) {
       if (limit !== undefined) {
         check(bytes <= limit, `--budget: pack '${pack}' is ${bytes} B, over its ${limit} B ceiling (+${bytes - limit} B)`);
       }
+    }
+
+    /* KTX2 texture sets (#597 A.2): one ceiling over build/textures/ (scripts/build-textures.mjs). */
+    if (budget.textureMaxBytes) {
+      const textureBytes = manifest.filter((e) => e.path.startsWith('textures/')).reduce((sum, e) => sum + e.size, 0);
+      process.stdout.write(
+        `${'textures (ktx2)'.padEnd(46)}${pad(kB(textureBytes), 11)}${pad('', 11)}${pad(kB(budget.textureMaxBytes), 11)}  ` +
+          `${textureBytes <= budget.textureMaxBytes ? 'ok' : 'OVER'}\n`,
+      );
+      check(
+        textureBytes <= budget.textureMaxBytes,
+        `--budget: build/textures/ is ${textureBytes} B, over textureMaxBytes ${budget.textureMaxBytes} B (+${textureBytes - budget.textureMaxBytes} B)`,
+      );
     }
 
     /* The service worker's precache (#597 E.2): what installing downloads, in the

@@ -19,8 +19,9 @@ import { settingsPanel } from './en/lazy/settingsPanel';
 import { todaysRiver } from './en/lazy/todaysRiver';
 import { touchControls } from './en/lazy/touchControls';
 import { userRivers } from './en/lazy/userRivers';
+import { workshop } from './en/lazy/workshop';
 
-const lazy = { captions, hazards, history, journey, pauseMenu, photo, platform, raftHud, runResults, settingsPanel, todaysRiver, touchControls, userRivers };
+const lazy = { captions, hazards, history, journey, pauseMenu, photo, platform, raftHud, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
 
 /** `alsoUnder`: a folder of modules only the owner imports, so they ride in its chunk (#559 C). */
 const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; alsoUnder?: string }> = {
@@ -44,6 +45,7 @@ const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; als
   touchControls: { file: 'src/components/TouchControls.tsx' },
   todaysRiver: { file: 'src/components/TodaysRiverCard.tsx' },
   userRivers: { file: 'src/components/UserRiverPanel.tsx' },
+  workshop: { file: 'src/workshop/Workshop.tsx', alsoUnder: 'src/workshop/placement/' },
 };
 
 const sources = execSync("git ls-files -co --exclude-standard 'src/**/*.ts' 'src/**/*.tsx'", { encoding: 'utf8' })

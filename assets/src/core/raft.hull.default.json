@@ -1,7 +1,19 @@
 {
+  "licence": "CC0-1.0",
+  "source": "scripts/author/raft-hull.mjs",
   "lods": [
-    { "distance": 0 },
-    { "ratio": 0.45, "error": 0.01, "distance": 14 },
-    { "ratio": 0.15, "error": 0.04, "distance": 40 }
+    {
+      "distance": 0
+    },
+    {
+      "ratio": 0.45,
+      "error": 0.01,
+      "distance": 14
+    },
+    {
+      "ratio": 0.15,
+      "error": 0.04,
+      "distance": 40
+    }
   ]
 }

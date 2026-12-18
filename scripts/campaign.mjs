@@ -14,6 +14,12 @@
  *                                        # (exit 1 on a diff or a broken rule; BALANCE.md, "Acceptance")
  *   pnpm campaign --baselines --write    # re-record them: every map × vehicle × pilot at 06, 14, 18
  *                                        # (a deliberate act in a gameplay PR)
+ *   pnpm campaign --verify run.wsrun     # re-simulate a recorded run from its inputs and check its claim:
+ *                                        # finish, splits, SWE checksums, final pose (exit 1 unless verified;
+ *                                        # docs/reference/RUN_RECORD.md)
+ *   pnpm campaign --sim-fingerprint --write  # refresh the gameplay tables' fingerprint a page's .wsrun
+ *                                        # claims (src/experience/simFingerprint.generated.ts; --baselines
+ *                                        # --write refreshes it too)
  *
  * Options:
  *   --map <ids|all>         maps (default all)
@@ -31,6 +37,8 @@
  *   --out <dir>             write every report (and summary.md / summary.json) there
  *   --ghosts                with --out: also write each run's .wsghost (plays in the browser with ?replay=)
  *   --baselines [--write]   run / re-record verification/campaign-baselines/
+ *   --verify <file.wsrun>   verify one run record (with --json: the verification as JSON); no workers
+ *   --sim-fingerprint       print the gameplay tables' fingerprint; with --write, write it for the page
  *
  * TypeScript is loaded with vite-node over the repo's vite config — the loader vitest uses for
  * `pnpm test:campaign` — so a campaign run and a campaign test run the same modules.
@@ -44,6 +52,7 @@ import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const JOB_MODULE = 'src/sim/headless/campaign/campaignJob.ts';
 const BASELINE_DIR = join(root, 'verification/campaign-baselines');
+const SIM_FINGERPRINT_FILE = join(root, 'src/experience/simFingerprint.generated.ts');
 
 /** vite-node over the repo's vite config: `import('<ts>')` in plain Node. */
 async function loadTs(path) {
@@ -110,6 +119,8 @@ function parseArgs(argv) {
       case '--ghosts': opts.ghosts = true; break;
       case '--baselines': opts.baselines = true; break;
       case '--write': opts.write = true; break;
+      case '--verify': opts.verify = resolve(next()); break;
+      case '--sim-fingerprint': opts.simFingerprint = true; break;
       case '--sweep': {
         const m = /^hour=(\d+)\.\.(\d+)$/.exec(next());
         if (!m) throw new Error('--sweep takes hour=A..B');
@@ -208,6 +219,25 @@ async function runPool(specs, workers, onDone) {
   return reports;
 }
 
+/** The fingerprint a page's `.wsrun` claims, rewritten from the live tables (simTunables.test.ts checks it). */
+function writeSimFingerprint(job) {
+  const value = job.simFingerprint();
+  const before = existsSync(SIM_FINGERPRINT_FILE) ? readFileSync(SIM_FINGERPRINT_FILE, 'utf8') : '';
+  const text = before.replace(/SIM_FINGERPRINT = '[0-9a-f]{8}'/, `SIM_FINGERPRINT = '${value}'`);
+  if (!/SIM_FINGERPRINT = '[0-9a-f]{8}'/.test(before)) throw new Error(`${SIM_FINGERPRINT_FILE} has no SIM_FINGERPRINT line to rewrite`);
+  if (text !== before) writeFileSync(SIM_FINGERPRINT_FILE, text);
+  console.error(`[campaign] SIM_FINGERPRINT ${value}${text === before ? ' (unchanged)' : ' (written)'}`);
+}
+
+/** `--verify`: one record, re-simulated on this thread; exit 1 unless the claim is reproduced. */
+async function verify(job, opts) {
+  if (!existsSync(opts.verify)) throw new Error(`no such run record: ${opts.verify}`);
+  const verification = await job.verifyJob(readFileSync(opts.verify, 'utf8'));
+  if (opts.json) console.log(JSON.stringify(verification, null, 2));
+  else console.log(job.verificationReport(verification));
+  if (verification.verdict !== 'verified') process.exitCode = 1;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
@@ -217,6 +247,17 @@ async function main() {
   }
   const { mod: job, close } = await loadTs(JOB_MODULE);
   try {
+    if (opts.verify) {
+      await verify(job, opts);
+      return;
+    }
+    if (opts.simFingerprint) {
+      if (opts.write) writeSimFingerprint(job);
+      else console.log(job.simFingerprint());
+      return;
+    }
+    // A gameplay PR re-records the baselines; the page's claimed fingerprint goes with them.
+    if (opts.baselines && opts.write) writeSimFingerprint(job);
     let specs;
     let baselines = null;
     if (opts.baselines) {

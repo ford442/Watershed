@@ -3,7 +3,7 @@
  * none of them hangs the boot (#455). No binary needed: the worker is a stub.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SimWorkerProxy, getSimWorkerProxy, resetSimWorkerProxyForTests } from './createSimWorkerProxy';
+import { SimWorkerProxy, getSimWorkerProxy, joinSimWorkerProxy, resetSimWorkerProxyForTests } from './createSimWorkerProxy';
 import { __resetNativeWasmPrefetchForTests, startNativeWasmPrefetch } from '../systems/water/wasmLoader';
 import type { SimWorkerCommand, SimWorkerLike, SimWorkerResponse } from './simWorkerProtocol';
 
@@ -219,5 +219,74 @@ describe('SimWorkerProxy.requestTile (#487 B)', () => {
     stub.scriptError('worker crashed');
     await expect(pending).resolves.toBeNull();
     await expect(proxy.requestTile(spec)).resolves.toBeNull();
+  });
+});
+
+describe('SimWorkerProxy.requestParseGlb (#597 B)', () => {
+  it('transfers the bytes and pairs each GLB with its request by seq', async () => {
+    const { worker } = stubWorker((c, reply) => {
+      if (c.type === 'PARSE_GLB') {
+        reply({ type: 'GLB', seq: c.seq, parsed: null, error: `${c.bytes.byteLength} B, ${c.levels} levels`, parseMicros: 0 });
+      }
+    });
+    const proxy = new SimWorkerProxy(worker);
+    const bytes = new ArrayBuffer(16);
+    const [a, b] = await Promise.all([proxy.requestParseGlb(bytes, 3), proxy.requestParseGlb(new ArrayBuffer(8), 1)]);
+    expect(a).toMatchObject({ seq: 1, parsed: null, error: '16 B, 3 levels' });
+    expect(b).toMatchObject({ seq: 2, error: '8 B, 1 levels' });
+    const parse = worker.postMessage.mock.calls.find(([c]) => c.type === 'PARSE_GLB');
+    expect(parse?.[1]).toEqual([bytes]);
+  });
+
+  it('settles a pending parse with null when the worker dies, and answers null after', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stub = stubWorker();
+    const proxy = new SimWorkerProxy(stub.worker);
+    const pending = proxy.requestParseGlb(new ArrayBuffer(4), 1);
+    stub.scriptError('worker crashed');
+    await expect(pending).resolves.toBeNull();
+    await expect(proxy.requestParseGlb(new ArrayBuffer(4), 1)).resolves.toBeNull();
+  });
+});
+
+describe('joinSimWorkerProxy (#640)', () => {
+  it('answers null at once, and starts no worker, when no handshake was started', async () => {
+    await expect(joinSimWorkerProxy()).resolves.toBeNull();
+    // Still none started: a later getSimWorkerProxy builds the first worker.
+    const factory = vi.fn(() => stubWorker((c, reply) => c.type === 'INIT' && reply({ type: 'READY', abi: 11 })).worker);
+    await getSimWorkerProxy(factory);
+    expect(factory).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a handshake in flight and answers its worker once READY', async () => {
+    let ready: (() => void) | null = null;
+    const stub = stubWorker((c, reply) => {
+      if (c.type === 'INIT') ready = () => reply({ type: 'READY', abi: 11 });
+    });
+    const started = getSimWorkerProxy(() => stub.worker);
+    let joined: SimWorkerProxy | null | undefined;
+    const join = joinSimWorkerProxy().then((p) => (joined = p));
+    await vi.waitFor(() => expect(ready).not.toBeNull());
+    expect(joined).toBeUndefined();
+    ready!();
+    await join;
+    expect(joined).toBe(await started);
+  });
+
+  it('answers null when the handshake fails, or the worker dies after it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = stubWorker();
+    const pending = getSimWorkerProxy(() => failing.worker);
+    const join = joinSimWorkerProxy();
+    failing.scriptError('Failed to fetch simWorker.js');
+    await expect(pending).rejects.toThrow();
+    await expect(join).resolves.toBeNull();
+
+    resetSimWorkerProxyForTests();
+    const live = stubWorker((c, reply) => c.type === 'INIT' && reply({ type: 'READY', abi: 11 }));
+    await getSimWorkerProxy(() => live.worker);
+    await expect(joinSimWorkerProxy()).resolves.not.toBeNull();
+    live.scriptError('worker crashed');
+    await expect(joinSimWorkerProxy()).resolves.toBeNull();
   });
 });

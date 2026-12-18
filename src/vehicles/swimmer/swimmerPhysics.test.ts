@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addTetherDeltaV, stepSwimMeters, swimColdness, swimDeltaV, SWIM } from './swimmerPhysics';
+import { SWIM } from '../vehicleMode';
+import { addTetherDeltaV, stepSwimMeters, swimColdness, swimDeltaV } from './swimmerPhysics';
 
 const DT = 1 / 60;
 const v = () => ({ x: 0, y: 0, z: 0 });

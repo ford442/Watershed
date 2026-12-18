@@ -39,8 +39,8 @@ export const PRECACHE_GLOBS = [
 /**
  * Lazy chunks left to the runtime cache, by Rollup chunk name (`[name]-[hash]`): the
  * opt-in GPU backends, the Workshop's Verify river worker (a click away inside a
- * screen most players never open), Director mode and the trace recorder's session
- * (developer tools behind their own flags). A device that opts in caches them on first use. Each pattern
+ * screen most players never open), Director mode, the trace recorder's session and the
+ * `.wsrun` writer (developer tools behind their own flags). A device that opts in caches them on first use. Each pattern
  * must still match a chunk (`precacheTransform` warns otherwise), so a rename cannot
  * silently move a backend into the precache.
  *
@@ -58,6 +58,9 @@ export const PRECACHE_OPT_IN = [
   // The trace recorder's session (#559 D): `?trace=1`, or Record on a `?debug=1` page.
   // Never a default player's; its small control chunk stays (the F3 readout imports it).
   /^traceSession-/,
+  // The `.wsrun` writer (#642 A): the run recorder, its codec and the gameplay tables'
+  // fingerprint, fetched only by the `?screenshot=1` harness (harness/runRecordHarness.ts).
+  /^runRecordHarness-/,
 ];
 
 const HTML_ASSET_REF = /(?:src|href)=["']\.?\/?(assets\/[^"'?#]+)/g;
