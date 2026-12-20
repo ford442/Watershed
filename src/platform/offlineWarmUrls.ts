@@ -29,3 +29,12 @@ export function noteOfflineUrls(urls: readonly string[]): void {
 export function notedOfflineUrls(): string[] {
   return [...noted];
 }
+
+/**
+ * A resource entry the service worker did not answer: fetched straight from the
+ * network (`workerStart` is 0 when no worker took the fetch), so started before the
+ * worker controlled the page, and same-origin. The warm-up sends these as they land.
+ */
+export function missedByWorker(entry: { name: string; workerStart: number }, origin: string): boolean {
+  return entry.workerStart === 0 && entry.name.startsWith(`${origin}/`);
+}
