@@ -68,7 +68,11 @@
  * warm-up and an armed Start, lets the run settle (renderer resources flat for
  * LIVE_SETTLE_FRAMES drawn frames) before the render-scale sweep, and hides the
  * tab before `stop()` so the closing handshake is measured on a quiet page (#623 A.2,
- * perf-baselines/README.md).
+ * perf-baselines/README.md). The sweep gates the render targets: none first bound
+ * and none resized while the scale moves. Its texture count is reported, never
+ * gated: the raft keeps drifting through the sweep, and scenery drawn into a target
+ * for the first time adds textures of its own (three's transmission copies for the
+ * glacier's ice sheets, two per target), which read as growth the scale never caused.
  *
  * Usage:
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173
@@ -296,11 +300,11 @@ function renderScaleSweepMetrics(trace, fromUs, toUs, dimensions, bootDimensions
       first: resizes[0] ?? null,
       last: resizes.at(-1) ?? null,
     },
+    // Textures are left out: scenery the drifting raft first draws adds its own.
+    texturesGrew: textures.length > 0 && Math.max(...textures) !== textures[0],
     allocationsStable:
-      textures.length > 0 &&
       firstBound.length > 0 &&
       resizes.length > 0 &&
-      Math.max(...textures) === textures[0] &&
       Math.max(...firstBound) === firstBound[0] &&
       Math.max(...resizes) === resizes[0],
     drawingBufferStable:
@@ -750,7 +754,12 @@ async function main() {
       );
       fs.writeFileSync(path.join(OUT_DIR, 'render-scale-sweep.json'), JSON.stringify(sweep, null, 2));
       console.log(`  render-scale sweep: ${JSON.stringify(sweep)}`);
-      if (!sweep.allocationsStable) failures.push('render-scale sweep: render targets or textures grew after warm-up');
+      if (!sweep.allocationsStable) failures.push('render-scale sweep: render targets bound or resized after warm-up');
+      if (sweep.texturesGrew) {
+        console.log(
+          `  render-scale sweep: textures ${sweep.textures.first} → ${sweep.textures.max} (reported only: scenery drawn during the sweep adds its own)`,
+        );
+      }
       if (!sweep.drawingBufferStable) failures.push('render-scale sweep: drawing buffer dimensions changed');
       for (const want of LIVE_TRACKS) {
         if (!threads.includes(want)) failures.push(`live phase: no ${want} track (raise PERF_TRACE_LIVE_MS on a slow box)`);
