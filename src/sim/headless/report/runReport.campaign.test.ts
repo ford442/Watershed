@@ -9,6 +9,7 @@
  *   - a pilot run exports a `.wsghost` that the ghost pilot replays to the same finish;
  *   - a `--set` override is the run's alone, and a gameplay change shows up as a readable diff.
  */
+import { breathe } from '../../../testing/breathe';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -60,8 +61,10 @@ describe('run reports', () => {
     expect(racer.finished).toBe(true);
     expect(racer.timeSec!).toBeLessThan(cautious.timeSec! * 0.95);
 
+    await breathe();
     const novice0 = await runReport({ map: 'hydro', pilot: 'novice', seedIndex: 0 });
     const novice1 = await runReport({ map: 'hydro', pilot: 'novice', seedIndex: 1 });
+    await breathe();
     const novice0again = await runReport({ map: 'hydro', pilot: 'novice', seedIndex: 0 });
     expect(pure(novice0again)).toEqual(pure(novice0));
     expect(novice1.splits).not.toEqual(novice0.splits);

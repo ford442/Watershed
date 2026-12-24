@@ -126,7 +126,8 @@ const SHOTS = [
     mode: 'topdown',
     required: false,
     query: 'map=delta&vehicle=raft&cleanTest=1&renderer=webgl&screenshot=1&no-pointer-lock=1',
-    segment: 6,
+    // No `segment`: the harness only guesses where an unbuilt segment is, and on the delta that is
+    // off the river. The raft used to ignore the teleport, so this has always been the start.
     settleMs: 2_500,
   },
   {
@@ -255,7 +256,7 @@ const SHOTS = [
     required: false,
     baseline: false,
     query: 'map=delta&vehicle=raft&waterField=0&cleanTest=1&renderer=webgl&screenshot=1&no-pointer-lock=1',
-    segment: 6,
+    // The start, as 04 (which it is compared with).
     settleMs: 2_500,
   },
 ];

@@ -35,6 +35,7 @@ import { setDebugTap } from '../debug/debugTaps';
 import { useAssetInstance } from '../assets/useAssetInstance';
 import { requestAsset } from '../assets/AssetRegistry';
 import { createRaftBody } from './RaftVehicle/raftBody';
+import { raftHandle } from './RaftVehicle/raftHandle';
 import { buildRaftHullPrimitive } from './RaftVehicle/raftHull';
 import { RaftPaddles, useRaftHullDryColor } from './RaftVehicle/RaftCosmetics';
 import { SwimmerFigure } from './swimmer/SwimmerFigure';
@@ -54,7 +55,7 @@ function syncBodyFromWorkerState(body: RapierBody | null, workerState: WorkerRaf
 }
 
 /** Put the worker's raft at a pose (#624 A); the body mirrors the answer. */
-function setRaftWorkerPose(refs: RaftWorkerStepRefs, pos: Vec3Like, rot: QuatLike): void {
+function setRaftWorkerPose(refs: Pick<RaftWorkerStepRefs, 'bodyRef' | 'workerProxyRef' | 'workerReadyRef'>, pos: Vec3Like, rot: QuatLike): void {
   const proxy = refs.workerProxyRef.current;
   if (!proxy || !refs.workerReadyRef.current) return;
   proxy.setPose([pos.x, pos.y, pos.z], [rot.x, rot.y, rot.z, rot.w]).then((state) => {
@@ -164,11 +165,14 @@ function mountRaftSession(m: RaftSessionMount): () => void {
           return t ? [t.x, t.y, t.z] : [...PLAYER_SPAWN.position];
         },
         linkSim: linkPhysicsToSim,
-        onReady: (proxy, workerState) => {
+        onReady: (proxy) => {
           m.workerProxyRef.current = proxy;
           m.workerReadyRef.current = true;
           setPhysicsWorkerActive(true);
-          syncBodyFromWorkerState(m.bodyRef.current, workerState);
+          // The page's raft kept moving while the worker started (or was teleported,
+          // respawned): the worker takes over from where it is now, not from INIT's pose.
+          const body = m.bodyRef.current;
+          if (body) setRaftWorkerPose(m, body.translation(), body.rotation());
         },
         onFallback: (error) => {
           console.warn('[RaftVehicle] Rapier worker init failed; using main-thread physics', error);
@@ -275,8 +279,6 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
   const shelfLaunchFiredRef = useRef(false);
   const shelfTriggerRef = useRef<ReturnType<typeof computeShelfTrigger>>(null);
 
-  React.useImperativeHandle(forwardedRef, () => bodyRef.current as RapierRigidBody);
-
   // The Rapier worker's half of the step (#577 A.1): one link per worker decision,
   // so the SimCore system is registered once per session, not per render.
   const worker = React.useMemo<RaftWorkerLink | null>(() => {
@@ -288,6 +290,8 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
       setPose: (pos, rot) => setRaftWorkerPose(refs, pos, rot),
     };
   }, [useWorkerPhysics, getR3fState, level]);
+
+  React.useImperativeHandle(forwardedRef, () => raftHandle(bodyRef.current as RapierRigidBody, worker));
 
   const tippingState = mount.physics.tippingState;
   useEffect(() => mountRaftSession({

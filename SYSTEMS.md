@@ -993,7 +993,9 @@ or a segment leaving the window is one more change. Floating debris is mirrored 
 debris states ride every `STEP`, and the worker's copies are set to them before it steps.
 `raftWorkerSession.ts` waits until the level is live (`whenLevelLive`), `INIT`s the worker at the
 raft's current pose, attaches the mirror (ACKed), then hands the proxy to `RaftVehicle`; until then
-the main-thread path owns the raft. The worker runs commands in arrival order, so a change posted
+the main-thread path owns the raft, and the worker takes over from wherever the page's raft is at that
+moment. Once it owns the hull, a `setTranslation` through the vehicle ref (respawn, restart, the
+harness's teleport) poses the worker's raft too (`raftHandle.ts`). The worker runs commands in arrival order, so a change posted
 during `INIT` waits for it. Not mirrored: a shattered pillar's fragments.
 Breaks (pillar cracks, trestle planks) are decided on the page's world, against the main-thread
 body the worker's state overwrites each step.

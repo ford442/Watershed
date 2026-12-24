@@ -194,9 +194,10 @@ run, and none came without a cue (`uncued` 0). Before #624 the raft's tip was a 
 its last safe position (`raft-tip`): 5 for the cautious pilot, 24 for the racer and 7 for the novice
 at 18:00.
 
-The dam over the day (`--map hydro --pilot cautious,racer --sweep hour=0..23`): 1:53–1:56 for the
-cautious pilot at every hour but 13–15, where the release telegraphs and it holds for the surge
-(2:19.1 at 14:00); the racer runs through it. Nobody dies to it at any hour.
+The dam over the day (`--map hydro --pilot cautious,racer --sweep hour=0..23`, re-run after #657):
+1:54–2:00 for the cautious pilot at every hour but 14:00 and 15:00, where the release telegraphs and it
+holds for the surge (2:20.1 and 2:05.9). The racer takes 1:34–1:39, and 1:48.4 and 1:43.7 at those two
+hours. Nobody dies to it at any hour.
 
 What these say:
 
@@ -317,7 +318,7 @@ hours × cautious, racer and three novices; deterministic pilots run once per ce
 **6 min 44 s of wall time on 4 cores** (25 CPU-minutes) before #617. Lumber was 40 % of it,
 because it never finished and every run played to its fifth death; it now finishes in under two
 minutes. Every meander, hydro and delta run finishes. On
-glacial, 73 of 120 finish: novice seeds 1 and 2 die five times at segment 8 at almost every hour
+glacial (counted before #657, which made it faster and less deadly), 73 of 120 finish: novice seeds 1 and 2 die five times at segment 8 at almost every hour
 (seed 0 gets past it), and the cautious pilot fails at 05:00. That is the glacial balance finding
 the sweep was built to surface.
 
