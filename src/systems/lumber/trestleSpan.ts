@@ -157,16 +157,19 @@ export function trestleWashout(input: {
   );
 }
 
+/** Resolve the deck for one segment at one launch hour. */
+export function resolveTrestleSpan(input: TrestleSpanInput): TrestleSpan {
+  if (!input.hasBridge) return { ...EMPTY_SPAN, planks: [], missing: [] };
+  return trestleSpanAt(trestleWashout(input), input.waterWidth, input.pathLength);
+}
+
 /**
- * Resolve the deck for one segment at one launch hour.
+ * The deck at a given washout.
  *
  * The hole opens from the middle outward — a trestle fails at mid-span, and it
  * keeps the approach boards you need to carry speed onto the launch.
  */
-export function resolveTrestleSpan(input: TrestleSpanInput): TrestleSpan {
-  if (!input.hasBridge) return { ...EMPTY_SPAN, planks: [], missing: [] };
-
-  const washout = trestleWashout(input);
+export function trestleSpanAt(washout: number, waterWidth: number, segmentLength: number): TrestleSpan {
   const missingCount = Math.min(
     TRESTLE_PLANK_COUNT,
     Math.round(washout * TRESTLE_PLANK_COUNT),
@@ -179,7 +182,7 @@ export function resolveTrestleSpan(input: TrestleSpanInput): TrestleSpan {
   for (let i = 0; i < missingCount; i += 1) missing.push(firstMissing + i);
   const missingSet = new Set(missing);
 
-  const width = Math.max(2, (Number.isFinite(input.waterWidth) ? input.waterWidth : 8) + 2.5);
+  const width = Math.max(2, (Number.isFinite(waterWidth) ? waterWidth : 8) + 2.5);
   const spanT = TRESTLE_SPAN_T1 - TRESTLE_SPAN_T0;
   const planks: TrestlePlank[] = [];
   for (let i = 0; i < TRESTLE_PLANK_COUNT; i += 1) {
@@ -193,7 +196,7 @@ export function resolveTrestleSpan(input: TrestleSpanInput): TrestleSpan {
     });
   }
 
-  const pathLength = Number.isFinite(input.pathLength) ? Math.max(0, input.pathLength) : 0;
+  const pathLength = Number.isFinite(segmentLength) ? Math.max(0, segmentLength) : 0;
   const gapFraction = missingCount / TRESTLE_PLANK_COUNT;
 
   return {

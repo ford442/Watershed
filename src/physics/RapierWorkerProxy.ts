@@ -4,13 +4,12 @@ import { raceWithDeadline, resolveWasmInitTimeoutMs } from '../systems/water/was
 import {
   DEFAULT_RAFT_WORKER_INIT,
   RAPIER_WORKER_PROTOCOL_VERSION,
+  type LevelMirrorCommand,
   type RapierWorkerCommand,
   type RapierWorkerInitPayload,
   type RapierWorkerLike,
   type RapierWorkerResponse,
   type QuatTuple,
-  type StaticColliderSpec,
-  staticColliderTransferables,
   type Vec3Tuple,
   type WaterForceDiagnostics,
   type WaterForceTickConfig,
@@ -176,14 +175,14 @@ export class RapierWorkerProxy {
     options: {
       impulses?: Vec3Tuple[];
       waterForce?: WaterForceTickConfig;
+      debris?: Float32Array | null;
     } = {},
   ): Promise<{ state: WorkerRaftState; waterForce?: WaterForceDiagnostics }> {
-    return this.request({
-      type: 'STEP',
-      delta,
-      impulses: options.impulses,
-      waterForce: options.waterForce,
-    }).then((response) => {
+    const { impulses, waterForce, debris } = options;
+    return this.request(
+      { type: 'STEP', delta, impulses, waterForce, debris: debris ?? null },
+      debris ? [debris.buffer] : undefined,
+    ).then((response) => {
       if (response.type !== 'STATE') throw new Error('STEP did not return raft state');
       return {
         state: response.state,
@@ -211,25 +210,9 @@ export class RapierWorkerProxy {
     });
   }
 
-  /**
-   * Trimesh/hull buffers are transferred, not copied: pass a spec the caller
-   * owns outright (workerColliderRegistry builds a fresh one per send).
-   */
-  addStaticCollider(collider: StaticColliderSpec, handle?: number): Promise<number> {
-    const transfer = staticColliderTransferables(collider);
-    return this.request(
-      { type: 'ADD_STATIC_COLLIDER', collider, handle },
-      transfer.length > 0 ? transfer : undefined,
-    ).then((response) => {
-      if (response.type !== 'ACK' || response.handle == null) {
-        throw new Error('ADD_STATIC_COLLIDER did not return a handle');
-      }
-      return response.handle;
-    });
-  }
-
-  removeStaticCollider(handle: number): Promise<void> {
-    return this.request({ type: 'REMOVE_STATIC_COLLIDER', handle }).then(() => undefined);
+  /** Mirror one change to the level (levelMirror.ts). `transfer` buffers are given away. */
+  applyLevelChange(change: LevelMirrorCommand, transfer: Transferable[]): Promise<void> {
+    return this.request({ type: 'LEVEL', change }, transfer.length > 0 ? transfer : undefined).then(() => undefined);
   }
 
   /** Hand the worker its end of the hull link to the sim worker (#455 Phase B). */
@@ -237,10 +220,6 @@ export class RapierWorkerProxy {
     return this.request({ type: 'CONNECT_SIM', port }, [port]).then(() => {
       this.simLinked = true;
     });
-  }
-
-  clearStaticColliders(): Promise<void> {
-    return this.request({ type: 'CLEAR_STATIC_COLLIDERS' }).then(() => undefined);
   }
 
   dispose(): void {

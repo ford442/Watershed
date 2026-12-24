@@ -4,21 +4,21 @@
  * TrackManager used to mount `<VehicleTuner>`, a component that stepped the
  * tuner in a `useFrame`. The step is a SimCore system now
  * (systems/vehicle/vehicleTunerSimSystem.ts); this hook registers it over the
- * <Physics> world and the vehicle's body for TrackManager's mount, and plays
+ * page's world and the vehicle's body for TrackManager's mount, and plays
  * the tuner's `vehicle-surge` cues (the step calls no audio).
  */
 import { useEffect, type RefObject } from 'react';
-import { useRapier } from '@react-three/rapier';
 import { runSimCore } from '../sim/core/SimCore';
 import { createVehicleTunerSimSystem, type TunedBody } from '../systems/vehicle/vehicleTunerSimSystem';
 import { gameEvents } from '../systems/events/GameEvents';
 import { useGameStore } from '../systems/GameState';
 import { getAudioManager } from '../systems/audio/AudioSystem';
 import type { VehicleRigidBodyRef } from '../experience/types';
+import { usePhysics } from '../physics/PhysicsStage';
 import type { RapierNamespace, RapierWorldQueries } from '../physics/rapierTypes';
 
 export function useVehicleTunerSim(targetRef: RefObject<VehicleRigidBodyRef | null> | undefined): void {
-  const { world, rapier } = useRapier();
+  const { world, rapier } = usePhysics();
   useEffect(() => {
     if (!targetRef) return undefined;
     const off = runSimCore().register(

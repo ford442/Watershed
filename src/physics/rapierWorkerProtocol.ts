@@ -1,4 +1,5 @@
 import { WATER_PHYSICS } from '../constants/waterPhysics';
+import type { LevelFloor } from './levelWorld/planFormat';
 
 export type Vec3Tuple = [number, number, number];
 export type QuatTuple = [number, number, number, number];
@@ -10,50 +11,16 @@ export interface WorkerRaftState {
   angularVelocity: Vec3Tuple;
 }
 
-/** Surface response; Rapier's defaults (friction 0.5, restitution 0) when unset. */
-export interface StaticColliderMaterial {
-  friction?: number;
-  restitution?: number;
-}
-
-export interface StaticBoxColliderSpec extends StaticColliderMaterial {
-  /** Omitted = box (the original, only shape). */
-  kind?: 'box';
-  halfExtents: Vec3Tuple;
-  position: Vec3Tuple;
-  rotation?: QuatTuple;
-}
-
-/** World-space triangle soup — a track segment's canyon collision mesh. */
-export interface StaticTrimeshColliderSpec extends StaticColliderMaterial {
-  kind: 'trimesh';
-  vertices: Float32Array;
-  indices: Uint32Array;
-}
-
-/** Convex hull of body-local points (scale already applied) — rocks, boulders. */
-export interface StaticHullColliderSpec extends StaticColliderMaterial {
-  kind: 'hull';
-  points: Float32Array;
-  position: Vec3Tuple;
-  rotation?: QuatTuple;
-}
-
 /**
- * The raft worker's static world is the real level, streamed per segment
- * (#465 C2, src/physics/workerColliderRegistry.ts). There is no authored floor.
+ * A change to the level the raft worker mirrors (levelMirror.ts, #657 C.2). `plan` is a
+ * `LevelPhysicsPlan` buffer (levelWorld/planFormat.ts); a null `floor` is the plan's own.
  */
-export type StaticColliderSpec =
-  | StaticBoxColliderSpec
-  | StaticTrimeshColliderSpec
-  | StaticHullColliderSpec;
-
-/** The typed-array buffers a spec can transfer instead of copy. */
-export function staticColliderTransferables(spec: StaticColliderSpec): Transferable[] {
-  if (spec.kind === 'trimesh') return [spec.vertices.buffer, spec.indices.buffer];
-  if (spec.kind === 'hull') return [spec.points.buffer];
-  return [];
-}
+export type LevelMirrorCommand =
+  | { type: 'add'; plan: ArrayBuffer; floor: LevelFloor | null }
+  | { type: 'remove'; segmentId: number }
+  | { type: 'floor'; segmentId: number; floor: LevelFloor | null }
+  /** Record `index` is out of the level: a board knocked loose, a pillar shattered. */
+  | { type: 'drop'; segmentId: number; index: number };
 
 export interface WaterForceTickConfig {
   enabled: boolean;
@@ -117,7 +84,6 @@ export interface RapierWorkerInitPayload {
     linearDamping?: number;
     angularDamping?: number;
   };
-  staticColliders?: StaticColliderSpec[];
 }
 
 export type RapierWorkerCommand =
@@ -128,6 +94,8 @@ export type RapierWorkerCommand =
       delta: number;
       impulses?: Vec3Tuple[];
       waterForce?: WaterForceTickConfig;
+      /** The main thread's floating debris as this step starts (`LevelPhysicsWorld.debrisStates`). */
+      debris?: Float32Array | null;
     }
   | { id: number; type: 'APPLY_IMPULSE'; impulse: Vec3Tuple; wake?: boolean }
   /**
@@ -136,9 +104,7 @@ export type RapierWorkerCommand =
    */
   | { id: number; type: 'SET_POSE'; position: Vec3Tuple; rotation: QuatTuple }
   | { id: number; type: 'GET_STATE' }
-  | { id: number; type: 'ADD_STATIC_COLLIDER'; collider: StaticColliderSpec; handle?: number }
-  | { id: number; type: 'REMOVE_STATIC_COLLIDER'; handle: number }
-  | { id: number; type: 'CLEAR_STATIC_COLLIDERS' }
+  | { id: number; type: 'LEVEL'; change: LevelMirrorCommand }
   /** One end of the hull link to the sim worker (src/sim/hullLinkProtocol.ts). Transferred. */
   | { id: number; type: 'CONNECT_SIM'; port: MessagePort }
   /**
@@ -153,7 +119,7 @@ export type RapierWorkerCommand =
  * (a stale cached worker chunk next to a fresh main bundle), the way the sim
  * worker's READY carries its `abi`.
  */
-export const RAPIER_WORKER_PROTOCOL_VERSION = 4;
+export const RAPIER_WORKER_PROTOCOL_VERSION = 5;
 
 export type RapierWorkerResponse =
   | {
@@ -171,7 +137,7 @@ export type RapierWorkerResponse =
       waterForce?: WaterForceDiagnostics;
       latencyMs?: number;
     }
-  | { id: number; type: 'ACK'; handle?: number; latencyMs?: number }
+  | { id: number; type: 'ACK'; latencyMs?: number }
   | { id: number; type: 'ERROR'; error: string; latencyMs?: number };
 
 export interface RapierWorkerLike {
@@ -196,6 +162,4 @@ export const DEFAULT_RAFT_WORKER_INIT: Required<RapierWorkerInitPayload> = {
     linearDamping: WATER_PHYSICS.LINEAR_DAMPING,
     angularDamping: WATER_PHYSICS.ANGULAR_DAMPING,
   },
-  // None: an absolute-Y floor does not descend with the centreline (#465 C2).
-  staticColliders: [],
 };

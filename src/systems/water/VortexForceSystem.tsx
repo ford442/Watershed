@@ -25,7 +25,7 @@ import { hydroVortexSegments, parseHydroEvents } from './hydroEvents';
 import { shouldApplyAuthoredVortexImpulse } from '../../physics/waterForceAuthority';
 import { getActiveLaunchHour, getRunMap } from '../journey/runSession';
 import type { VehicleRigidBodyRef } from '../../experience/types';
-import type { RapierRigidBody } from '@react-three/rapier';
+import type { RapierRigidBody } from '../../physics/rapierModule';
 import type { SegmentData } from '../map/ChunkManager';
 import { pathLateral } from '../../utils/segmentSampler';
 

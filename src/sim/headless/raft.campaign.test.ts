@@ -64,7 +64,7 @@ describe('the headless raft', () => {
 
   it('floats and drifts downstream on the current alone (#617 A.1)', async () => {
     // The page's conditions at its default hour: no input at all.
-    live = await createHeadlessRun({ mapId: 'delta', quality: 'medium', obstacleColliders: true });
+    live = await createHeadlessRun({ mapId: 'delta', quality: 'medium' });
     const raft = live.raft;
     expect(raft).not.toBeNull();
     const z0 = live.body.translation().z;
@@ -88,7 +88,7 @@ describe('the headless raft', () => {
   it('tracks the page\'s main-thread raft within a centimetre over the probe script', async () => {
     const probe = JSON.parse(readFileSync(repo('verification/fixtures/headless/delta_raft_probe.json'), 'utf8')) as RaftProbe;
     // The page's default launch hour, as the probe ran (no `launchHour`).
-    live = await createHeadlessRun({ mapId: 'delta', quality: 'medium', obstacleColliders: true });
+    live = await createHeadlessRun({ mapId: 'delta', quality: 'medium' });
     const input = scriptedHeadlessInput(parseInputScript(probe.script));
     const store = runGameStore(live.ctx.run).hook;
     let worst = 0;

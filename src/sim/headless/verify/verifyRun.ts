@@ -102,8 +102,6 @@ export async function verifyRunRecord(file: WsRunFile, steps: RunStepLog, option
     conditions: { ...setup.conditions, weatherScript: normalizeWeatherScript(setup.conditions.weatherScript) },
     loadoutId: setup.loadoutId,
     placedCacheIds: setup.placedCacheIds,
-    // The page always has the pooled rocks and logs; a run that strays off the centreline meets them.
-    obstacleColliders: true,
     ...(options.native ? { native: options.native } : {}),
   });
   try {

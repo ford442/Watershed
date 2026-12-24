@@ -83,7 +83,6 @@ describe('run reports', () => {
       seed: ghost.plan.seed,
       conditions: ghost.plan.conditions,
       quality: 'medium',
-      obstacleColliders: true,
     });
     try {
       const replay = runUntil(run, ghost.input, { maxFrames: 20_000 });

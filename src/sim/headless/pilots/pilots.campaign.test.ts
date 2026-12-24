@@ -77,8 +77,10 @@ describe('ghost pilot', () => {
 });
 
 describe('centreline pilot', () => {
-  it('finishes meander_to_waterfall with no obstacle colliders', async () => {
+  it("finishes meander_to_waterfall through the page's whole level", async () => {
     const { run, result } = await drive('meander');
+    expect(run.level.activeSegments().length).toBeGreaterThan(0);
+    expect(run.level.lateSegments).toBe(0);
     expect(result.wipeout).toBeNull();
     expect(result.stop).toBe('finished');
     expect(result.finished).toBe(true);
@@ -87,15 +89,6 @@ describe('centreline pilot', () => {
     // A run takes ~340 sim seconds; a pilot that crawls or never lands trips this long before the cap.
     expect(result.frames).toBeLessThan(30_000);
     expect(result.splits.length).toBeGreaterThan(30);
-  });
-
-  it('finishes meander_to_waterfall with the page\'s static obstacle colliders mounted', async () => {
-    const { run, result } = await drive('meander', { obstacleColliders: true });
-    expect(run.obstacles?.count()).toBeGreaterThan(0);
-    expect(result.wipeout).toBeNull();
-    expect(result.stop).toBe('finished');
-    expect(run.finish?.segmentIndex).toBe(38);
-    expect(result.frames).toBeLessThan(30_000);
   });
 
   it('finishes the hydro dam (journeyComplete at segment 15)', async () => {
@@ -113,25 +106,11 @@ describe('centreline pilot', () => {
     expect(run.finish?.segmentIndex).toBe(21);
   });
 
-  // Not finished, with the measured reason (clear day, launch hour 18, colliders on or off alike).
+  // Not finished, with the measured reason (clear day, launch hour 18).
   it.todo(
     'glacial: wipeout at frame 3904 in segment 10, above-envelope — the pilot is airborne at y -462 against the segment\'s authored ceiling -476 (safeZone yMax 150): the runner falls at ~8 m/s (the vehicle tuner\'s always-on water damping, a page quirk) while the tube drops faster, and the pilot has no slower line than airSpeed 8',
   );
   it.todo(
     'lumber: wipeout at frame 22189 in segment 37, below-envelope — the runner fell 80 m under that segment\'s lowest centreline point; cause not investigated (the open-floor waterfall at segment 10 is crossed)',
   );
-});
-
-describe('obstacle colliders', () => {
-  it('are off by default, and mounted (cuboids on the live segments) when asked', async () => {
-    live = await createHeadlessRun({ mapId: 'meander', ...CLEAR_DAY });
-    expect(live.obstacles).toBeNull();
-    live.dispose();
-
-    live = await createHeadlessRun({ mapId: 'meander', ...CLEAR_DAY, obstacleColliders: true });
-    const obstacles = live.obstacles;
-    expect(obstacles).not.toBeNull();
-    // Segments -3..3 are live at the start: 2 or 3 pooled rocks / logs each, 16 slots.
-    expect(obstacles?.count()).toBeGreaterThan(8);
-  });
 });

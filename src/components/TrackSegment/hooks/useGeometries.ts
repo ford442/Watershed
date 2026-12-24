@@ -29,6 +29,7 @@ import {
   unregisterSegmentErosion,
 } from '../../../systems/water/erosionField';
 import { getRunSession } from '../../../systems/journey/runSession';
+import { useLevelPlan } from './useLevelPlan';
 import { ACTIVE_MAP_ID } from '../../../maps/registry';
 
 /** Dispose a geometry once it is replaced or unmounted (eroded floors are rebuilt every few seconds). */
@@ -49,6 +50,7 @@ export function useGeometries({
   biome,
   buildAhead = false,
   placementInput = null,
+  physicsInput = null,
 }: UseGeometriesParams): TrackSegmentGeometries {
   // `glacialMelt` is the campaign's glacial map; the old literal check for
   // 'glacier' alone never matched it, so the source biome got canyon rock
@@ -74,6 +76,7 @@ export function useGeometries({
       biomeProfile,
       tubeProfile,
       placement: placementInput,
+      physics: physicsInput,
     };
   }, [
     active,
@@ -88,6 +91,7 @@ export function useGeometries({
     biomeProfile,
     tubeProfile,
     placementInput,
+    physicsInput,
   ]);
 
   // #487 B: a segment the treadmill appends ~150 m ahead is built on the sim
@@ -159,12 +163,18 @@ export function useGeometries({
     return erodeSegmentMeshes(builtMeshes, entry.applied, CANYON_VISUAL_SEGMENTS_X);
   }, [builtMeshes, erosionVersion, segmentId]);
 
+  const physicsPlan = useLevelPlan({
+    ctx: buildCtx,
+    built: builtMeshes,
+    meshes,
+    placements,
+    workerPlan: workerMeshes ? (tile?.result?.physicsPlan ?? null) : null,
+  });
+
   const canyonGeometry = useMemo(() => geometryFromBuffers(meshes?.canyon ?? null), [meshes?.canyon]);
-  const collisionGeometry = useMemo(() => geometryFromBuffers(meshes?.collision ?? null), [meshes?.collision]);
   const wallShellGeometry = useMemo(() => geometryFromBuffers(meshes?.wallShell ?? null), [meshes?.wallShell]);
   const waterGeometry = useMemo(() => geometryFromBuffers(meshes?.water ?? null), [meshes?.water]);
   useDisposeOnReplace(canyonGeometry);
-  useDisposeOnReplace(collisionGeometry);
   useDisposeOnReplace(wallShellGeometry);
   useDisposeOnReplace(waterGeometry);
 
@@ -199,7 +209,7 @@ export function useGeometries({
     source,
     placements,
     canyonGeometry,
-    collisionGeometry,
+    physicsPlan,
     wallShellGeometry,
     waterGeometry,
     waterfallPos,

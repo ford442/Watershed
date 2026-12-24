@@ -95,7 +95,6 @@ const SIM_CLOSURE_ENTRIES = [
   'src/systems/gameplay/gameplaySimSystem.ts',
   'src/systems/journey/survivalSystem.ts',
   'src/systems/hazards/hazardSimSystem.ts',
-  'src/components/Obstacles/pillarSimSystem.ts',
 ];
 
 /** Closure edges allowed for now: `from → to` (repo-relative), each with its reason. */

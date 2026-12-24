@@ -12,7 +12,6 @@ import { createGameplayProfileSimSystem } from '../systems/gameplay/gameplaySimS
 import { createSurvivalSimSystem } from '../systems/journey/survivalSystem';
 import { createWeatherSimSystem } from '../systems/weather/weatherSimSystem';
 import { createSkySimSystem } from '../systems/sky/skySimSystem';
-import { createPillarSimSystem } from '../components/Obstacles/pillarSimSystem';
 import { createHazardSimSystem } from '../systems/hazards/hazardSimSystem';
 import { createScoreSimSystem } from './scoreSimSystem';
 
@@ -27,7 +26,6 @@ export function createSimSystems(debug: SimDebugStages): SimSystem[] {
     createGameplayProfileSimSystem(),
     createSurvivalSimSystem(),
     createHazardSimSystem(),
-    createPillarSimSystem(),
     createScoreSimSystem(debug),
   ];
 }

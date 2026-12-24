@@ -6,7 +6,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { PLAYER_SPAWN } from '../../constants/game';
 import { getRegisteredBathymetryCount } from '../../systems/water/bathymetrySampler';
+import { publishedPlans } from '../../physics/levelWorld/levelPlans';
 import { createHeadlessRun, type HeadlessRun } from './createHeadlessRun';
+import { stepHeadless } from './stepHeadless';
 
 let live: HeadlessRun | null = null;
 afterEach(() => {
@@ -24,9 +26,9 @@ describe('createHeadlessRun', () => {
       'gameplay-profile',
       'survival',
       'hazards',
-      'pillars',
       'score',
       'physics-world',
+      'physics-events',
       'vehicle-runner',
       'vehicle-tuner',
     ]);
@@ -36,10 +38,17 @@ describe('createHeadlessRun', () => {
     live = await createHeadlessRun({ mapId: 'meander' });
     // The meander starts at segment -3 (a glacial lead-in); the pool holds MAX_ACTIVE_SEGMENTS = 7.
     expect(live.segmentWorld.ids()).toEqual([-3, -2, -1, 0, 1, 2, 3]);
-    // Seven hulls and the runner's capsule. No pool floor boxes: a flooded segment (`typeOverride:
-    // 'pond'`) used to mount a safety floor at an absolute y = -8, which on a descending river was
-    // a shelf under whatever passed (it grounded the delta's raft); #617 A took it off the page too.
-    expect(live.world.colliders.len()).toBe(7 + 1);
+    // Only the runner's capsule yet: the level goes solid inside the physics step (#657), each
+    // segment's floor, rocks and debris from its plan, for the window around the run.
+    expect(live.world.colliders.len()).toBe(1);
+    expect(publishedPlans().size).toBe(7);
+    stepHeadless(live, 1);
+    expect(live.level.activeSegments().length).toBeGreaterThanOrEqual(2);
+    for (const id of live.level.activeSegments()) {
+      const { plan } = publishedPlans().get(id)!;
+      expect(plan.indices.length).toBeGreaterThan(0);
+      for (let i = 0; i < plan.bodyCount; i += 1) expect(live.level.body(plan, i)).not.toBeNull();
+    }
     const p = live.body.translation();
     expect([p.x, p.y, p.z]).toEqual([...PLAYER_SPAWN.position]);
     // Every live segment has its bed: segment 0 too, since the spare pool slots stopped withdrawing it (#577 A.3).

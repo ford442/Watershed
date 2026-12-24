@@ -39,12 +39,6 @@ export interface WaterForceTap {
   workerDiagnostics: unknown;
 }
 
-export interface ObstaclePoolTap {
-  size: number;
-  active: number;
-  types: Record<string, number>;
-}
-
 export interface PhysicsWorkerTap {
   simLinked: boolean;
   waterForce: unknown;
@@ -76,8 +70,6 @@ export interface DebugTaps {
   waterForce?: WaterForceTap;
   /** The raft's physics-worker water-force diagnostics (dev builds). */
   physicsWorker?: PhysicsWorkerTap;
-  /** TrackManager's obstacle pool occupancy. */
-  obstaclePool?: ObstaclePoolTap;
   /** The camera pose at the end of the last frame (NaN-guard diagnostics). */
   cameraDiag?: CameraDiagTap;
   /** `?debugGpuLoss`: force a context / device loss on the live renderer. */

@@ -78,8 +78,8 @@ export class LoopbackRapierWorker implements RapierWorkerLike {
               }
             : undefined,
         };
-      } else if (message.type === 'ADD_STATIC_COLLIDER') {
-        response = { id: message.id, type: 'ACK', handle: message.handle ?? 42 };
+      } else if (message.type === 'LEVEL') {
+        response = { id: message.id, type: 'ACK' };
       } else {
         response = { id: message.id, type: 'STATE', state: this.state };
       }

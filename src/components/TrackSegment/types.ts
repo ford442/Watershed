@@ -1,3 +1,5 @@
+import type { LevelPhysicsPlan } from '../../physics/levelWorld/planFormat';
+import type { SegmentPhysicsInput } from '../../physics/levelWorld/planInput';
 import type { MutableRefObject, RefObject } from 'react';
 import type * as THREE from 'three';
 import type { BiomeId } from '../../configs/biomes';
@@ -111,8 +113,8 @@ export interface TrackSegmentGeometries {
   /** The segment's packed placements (`terrain/placement.ts`); null until built. */
   placements: ArrayBuffer | null;
   canyonGeometry: THREE.BufferGeometry | null;
-  /** Low-poly U-profile for Rapier trimesh; visual mesh stays collider-free. */
-  collisionGeometry: THREE.BufferGeometry | null;
+  /** The segment's bodies (physics/levelWorld): published for the level world, drawn by LevelBodies. */
+  physicsPlan: LevelPhysicsPlan | null;
   wallShellGeometry: THREE.BufferGeometry | null;
   waterGeometry: THREE.BufferGeometry | null;
   waterfallPos: THREE.Vector3 | null;
@@ -160,6 +162,8 @@ export interface UseGeometriesParams {
   isSlotCanyon: boolean;
   /** What placement reads beyond the geometry; the placements ride with the meshes (#487 D). */
   placementInput?: SegmentPlacementInput | null;
+  /** What the physics plan reads beyond the geometry (#657); null builds none. */
+  physicsInput?: SegmentPhysicsInput | null;
   canyonWidth: number;
   waterWidth: number;
   biome: BiomeId | string;
@@ -203,7 +207,6 @@ export interface TrackSegmentProps {
   flowMap?: THREE.Texture | null;
   verticalBias?: number;
   weatherWetnessRef?: MutableRefObject<number> | null;
-  usePooledStaticObstacles?: boolean;
   /** Spread from SegmentData: appended ahead by the treadmill, so its meshes may build on the sim worker (#487 B). */
   buildAhead?: boolean;
   /** Spread from SegmentData — accepted but not required by the component API. */
@@ -237,7 +240,7 @@ export interface TrackSegmentMeshesProps {
   showDebug?: boolean;
   placementData: PlacementData;
   canyonGeometry: THREE.BufferGeometry;
-  collisionGeometry: THREE.BufferGeometry;
+  physicsPlan: LevelPhysicsPlan | null;
   wallShellGeometry: THREE.BufferGeometry;
   waterGeometry: THREE.BufferGeometry;
   waterfallPos: THREE.Vector3 | null;
@@ -254,5 +257,4 @@ export interface TrackSegmentMeshesProps {
   flowMap?: THREE.Texture | null;
   verticalBias?: number;
   weatherWetnessRef?: MutableRefObject<number> | null;
-  usePooledStaticObstacles?: boolean;
 }

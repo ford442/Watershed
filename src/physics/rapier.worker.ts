@@ -9,15 +9,14 @@
 
 import { telemetryNowMs } from '../utils/wallClock';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
-import RAPIER from '@dimforge/rapier3d-compat';
 import { RAFT } from '../constants/game';
 import {
   DEFAULT_RAFT_WORKER_INIT,
   RAPIER_WORKER_PROTOCOL_VERSION,
+  type LevelMirrorCommand,
   type RapierWorkerCommand,
   type RapierWorkerInitPayload,
   type RapierWorkerResponse,
-  type StaticColliderSpec,
   type Vec3Tuple,
   type WaterForceDiagnostics,
   type WaterForceTickConfig,
@@ -31,31 +30,32 @@ import {
 } from './physicsWorkerWaterForces';
 import { pickHullForce } from './waterForceAuthority';
 import { createHullLinkClient, type HullLinkClient, type RapierHullPort } from './hullLinkClient';
-import { createStaticColliderBody } from './staticColliderBody';
+import {
+  addSegmentBodies,
+  removeSegmentBodies,
+  removeSegmentBody,
+  setSegmentFloor,
+  writeDebrisStates,
+  type SegmentBodies,
+} from './levelWorld/levelBodies';
+import { readPlan } from './levelWorld/planFormat';
+import { loadRapier, type Rapier, type RapierPhysicsWorld, type RapierRigidBody } from './rapierModule';
 
 // run-state: session — worker-local: the worker is its page's, one run in shape
-let world: RAPIER.World | null = null;
+let rapier: Rapier | null = null;
 // run-state: session — worker-local
-let raftBody: RAPIER.RigidBody | null = null;
+let world: RapierPhysicsWorld | null = null;
 // run-state: session — worker-local
-let rapierReady: Promise<void> | null = null;
+let raftBody: RapierRigidBody | null = null;
 // run-state: session — worker-local
 let hullLink: HullLinkClient | null = null;
+/** The main thread's level, by segment id (levelMirror.ts). */
 // run-state: session — worker-local
-let nextColliderHandle = 1;
-// run-state: session — worker-local
-const staticColliderBodies = new Map<number, RAPIER.RigidBody>();
+const level = new Map<number, SegmentBodies>();
 
 const ctx = self as DedicatedWorkerGlobalScope;
 
 const vec3 = (value: Vec3Tuple) => ({ x: value[0], y: value[1], z: value[2] });
-
-const ensureRapier = async () => {
-  if (!rapierReady) {
-    rapierReady = RAPIER.init();
-  }
-  await rapierReady;
-};
 
 const serializeState = (): WorkerRaftState => {
   if (!raftBody) {
@@ -80,72 +80,53 @@ const serializeState = (): WorkerRaftState => {
   };
 };
 
-const createStaticBody = (collider: StaticColliderSpec) =>
-  world ? createStaticColliderBody(RAPIER, world, collider) : null;
-
-const addStaticCollider = (collider: StaticColliderSpec, requestedHandle?: number) => {
-  const body = createStaticBody(collider);
-  if (!body) throw new Error('Rapier worker has not been initialized');
-
-  const handle = requestedHandle ?? nextColliderHandle++;
-  if (staticColliderBodies.has(handle)) {
-    removeStaticCollider(handle);
+const applyLevelChange = (change: LevelMirrorCommand): void => {
+  if (!rapier || !world) throw new Error('Rapier worker has not been initialized');
+  if (change.type === 'add') {
+    const plan = readPlan(change.plan);
+    if (!plan) throw new Error('Rapier worker got a buffer that is no physics plan');
+    const previous = level.get(plan.segmentId);
+    if (previous) removeSegmentBodies(world, previous);
+    level.set(plan.segmentId, addSegmentBodies(rapier, world, plan, change.floor));
+    return;
   }
-  staticColliderBodies.set(handle, body);
-  if (handle >= nextColliderHandle) {
-    nextColliderHandle = handle + 1;
-  }
-  return handle;
-};
-
-const removeStaticCollider = (handle: number) => {
-  const body = staticColliderBodies.get(handle);
-  if (!body || !world) return;
-  world.removeRigidBody(body);
-  staticColliderBodies.delete(handle);
-};
-
-const clearStaticColliders = () => {
-  for (const handle of [...staticColliderBodies.keys()]) {
-    removeStaticCollider(handle);
+  const segment = level.get(change.segmentId);
+  if (!segment) return;
+  if (change.type === 'floor') setSegmentFloor(rapier, world, segment, change.floor);
+  else if (change.type === 'drop') removeSegmentBody(world, segment, change.index);
+  else {
+    removeSegmentBodies(world, segment);
+    level.delete(change.segmentId);
   }
 };
 
 const initWorld = async (payload: RapierWorkerInitPayload = {}) => {
-  await ensureRapier();
+  rapier = await loadRapier();
 
   const raft = {
     ...DEFAULT_RAFT_WORKER_INIT.raft!,
     ...(payload.raft ?? {}),
   };
   const gravity = payload.gravity ?? DEFAULT_RAFT_WORKER_INIT.gravity!;
-  const staticColliders = payload.staticColliders ?? DEFAULT_RAFT_WORKER_INIT.staticColliders;
 
   world?.free?.();
-  world = new RAPIER.World(vec3(gravity));
-  staticColliderBodies.clear();
-  nextColliderHandle = 1;
-
-  for (const collider of staticColliders) {
-    const handle = nextColliderHandle++;
-    const body = createStaticBody(collider);
-    if (body) staticColliderBodies.set(handle, body);
-  }
+  world = new rapier.World(vec3(gravity));
+  level.clear();
 
   const [px, py, pz] = raft.position!;
   const [hx, hy, hz] = raft.halfExtents!;
-  const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+  const bodyDesc = rapier.RigidBodyDesc.dynamic()
     .setTranslation(px, py, pz)
     .setLinearDamping(raft.linearDamping!)
     .setAngularDamping(raft.angularDamping!);
 
   raftBody = world.createRigidBody(bodyDesc);
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+    rapier.ColliderDesc.cuboid(hx, hy, hz)
       .setMass(raft.mass!)
       .setRestitution(RAFT.HULL_RESTITUTION)
       .setFriction(RAFT.HULL_FRICTION)
-      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
+      .setFrictionCombineRule(rapier.CoefficientCombineRule.Min),
     raftBody,
   );
 };
@@ -182,10 +163,12 @@ const stepWorld = (
   delta: number,
   impulses: Vec3Tuple[] = [],
   waterForce?: WaterForceTickConfig,
+  debris?: Float32Array | null,
 ): WaterForceDiagnostics | undefined => {
   if (!world) throw new Error('Rapier worker has not been initialized');
   if (!raftBody) throw new Error('Rapier worker raft body is missing');
 
+  if (debris) writeDebrisStates(level, debris);
   const clampedDelta = Math.max(1 / 240, Math.min(delta, 1 / 20));
   const waterDiagnostics = applyWaterForcesBeforeStep(clampedDelta, waterForce);
 
@@ -210,9 +193,9 @@ const respond = (response: RapierWorkerResponse) => {
 };
 
 /**
- * Commands run strictly in arrival order. INIT awaits RAPIER.init(), and the
- * main thread streams segment colliders as they mount — without this queue an
- * ADD_STATIC_COLLIDER posted during INIT would throw "not initialized" (#465 C2).
+ * Commands run strictly in arrival order. INIT awaits Rapier's wasm, and the
+ * main thread streams the level as it goes live — without this queue a LEVEL
+ * posted during INIT would throw "not initialized" (#465 C2).
  */
 // run-state: session — worker-local
 let commandQueue: Promise<void> = Promise.resolve();
@@ -240,7 +223,7 @@ ctx.addEventListener('message', (event: MessageEvent<RapierWorkerCommand>) => {
         return;
       case 'STEP': {
         const traced = traceStart();
-        const diagnostics = stepWorld(command.delta, command.impulses ?? [], command.waterForce);
+        const diagnostics = stepWorld(command.delta, command.impulses ?? [], command.waterForce, command.debris);
         traceEnd(STEP_COMMAND_SPAN, traced);
         respond({
           id: command.id,
@@ -270,23 +253,13 @@ ctx.addEventListener('message', (event: MessageEvent<RapierWorkerCommand>) => {
         if (!raftBody) throw new Error('Rapier worker has not been initialized');
         respond({ id: command.id, type: 'STATE', state: serializeState(), latencyMs: telemetryNowMs() - receivedAt });
         return;
-      case 'ADD_STATIC_COLLIDER': {
-        if (!world) throw new Error('Rapier worker has not been initialized');
-        const handle = addStaticCollider(command.collider, command.handle);
-        respond({ id: command.id, type: 'ACK', handle, latencyMs: telemetryNowMs() - receivedAt });
-        return;
-      }
-      case 'REMOVE_STATIC_COLLIDER':
-        removeStaticCollider(command.handle);
+      case 'LEVEL':
+        applyLevelChange(command.change);
         respond({ id: command.id, type: 'ACK', latencyMs: telemetryNowMs() - receivedAt });
         return;
       case 'CONNECT_SIM':
         hullLink?.close();
         hullLink = createHullLinkClient(command.port as unknown as RapierHullPort);
-        respond({ id: command.id, type: 'ACK', latencyMs: telemetryNowMs() - receivedAt });
-        return;
-      case 'CLEAR_STATIC_COLLIDERS':
-        clearStaticColliders();
         respond({ id: command.id, type: 'ACK', latencyMs: telemetryNowMs() - receivedAt });
         return;
       default:

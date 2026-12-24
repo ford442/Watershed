@@ -9,6 +9,8 @@ import type { ChannelProfileSample, SegmentKind, TrackSegmentProps } from './typ
 import { usePlacementData, usePlacementInput } from './hooks/usePlacementData';
 import { useGeometries } from './hooks/useGeometries';
 import { SPARE_SLOT_SEGMENT_ID } from './spareSlot';
+import { segmentPhysicsInput } from '../../physics/levelWorld/planInput';
+import { getRunHydro } from '../../systems/journey/runHydro';
 import { TrackSegmentMeshes } from './TrackSegmentMeshes';
 import { PoolOrdinalContext } from '../../rendering/instancing/InstancePools';
 import {
@@ -55,7 +57,7 @@ export default function TrackSegment({
   flowMap,
   verticalBias = 0,
   weatherWetnessRef,
-  usePooledStaticObstacles = false,
+  rockDensity,
   buildAhead = false,
 }: TrackSegmentProps) {
   const spawnStart = spawnTimingStart();
@@ -87,12 +89,51 @@ export default function TrackSegment({
 
   const placementInput = usePlacementInput({ type: segmentType, biome: biomeId, biomeProfile, config, flowSpeed });
 
+  // The raw props: the plan's obstacle rows read the segment as authored, not its biome defaults.
+  const physicsInput = useMemo(
+    () =>
+      active
+        ? segmentPhysicsInput(
+            {
+              segmentId,
+              type,
+              flowSpeed,
+              rockDensity,
+              width,
+              waterWidth: waterWidthOverride,
+              segmentState,
+              slipperiness,
+              openFloor: Boolean(config?.openFloor),
+              washedOutGap: Boolean(config?.washedOutGap),
+              hasBridge: Boolean(config?.hasBridge),
+              biomeProfile,
+            },
+            getRunHydro(),
+          )
+        : null,
+    [
+      active,
+      segmentId,
+      type,
+      flowSpeed,
+      rockDensity,
+      width,
+      waterWidthOverride,
+      segmentState,
+      slipperiness,
+      config?.openFloor,
+      config?.washedOutGap,
+      config?.hasBridge,
+      biomeProfile,
+    ],
+  );
+
   const geometryStart = spawnTimingStart();
   const {
     source: geometrySource,
     placements,
     canyonGeometry,
-    collisionGeometry,
+    physicsPlan,
     wallShellGeometry,
     waterGeometry,
     waterfallPos,
@@ -106,6 +147,7 @@ export default function TrackSegment({
     biomeProfile,
     isSlotCanyon,
     placementInput,
+    physicsInput,
     canyonWidth,
     waterWidth,
     biome: biomeId,
@@ -133,7 +175,6 @@ export default function TrackSegment({
     !active ||
     !rockMaterial ||
     !canyonGeometry ||
-    !collisionGeometry ||
     !wallShellGeometry ||
     !waterGeometry
   ) {
@@ -160,7 +201,7 @@ export default function TrackSegment({
         showDebug={showDebug}
         placementData={placementData}
         canyonGeometry={canyonGeometry}
-        collisionGeometry={collisionGeometry}
+        physicsPlan={physicsPlan}
         wallShellGeometry={wallShellGeometry}
         waterGeometry={waterGeometry}
         waterfallPos={waterfallPos}
@@ -168,7 +209,6 @@ export default function TrackSegment({
         isSlotCanyon={isSlotCanyon}
         waterLevel={waterLevel}
         segmentState={segmentState}
-        slipperiness={slipperiness}
         particleCount={particleCount}
         particleDensity={particleDensity}
         raftRef={raftRef}
@@ -176,7 +216,6 @@ export default function TrackSegment({
         flowMap={flowMap}
         verticalBias={verticalBias}
         weatherWetnessRef={weatherWetnessRef}
-        usePooledStaticObstacles={usePooledStaticObstacles}
       />
     </PoolOrdinalContext.Provider>
   );

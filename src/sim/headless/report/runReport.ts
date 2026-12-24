@@ -56,8 +56,6 @@ export interface RunSpec {
   /** The map's procedural seed (`?seed=`); default the page's. */
   proceduralSeed?: number;
   quality?: QualityPreset;
-  /** Mount the static obstacle colliders (default true: the page has them). */
-  obstacleColliders?: boolean;
   /** `--set` overrides, applied for this run only. */
   overrides?: Record<string, number>;
   /** Deaths before the pilot gives up (default 5). */
@@ -77,14 +75,13 @@ export interface RunSpec {
   river?: UserRiver;
 }
 
-type SpecDefaults = Required<Pick<RunSpec, 'seedIndex' | 'launchHour' | 'conditions' | 'quality' | 'obstacleColliders' | 'maxDeaths' | 'maxFrames' | 'stallSec'>>;
+type SpecDefaults = Required<Pick<RunSpec, 'seedIndex' | 'launchHour' | 'conditions' | 'quality' | 'maxDeaths' | 'maxFrames' | 'stallSec'>>;
 
 export const REPORT_DEFAULTS: Readonly<SpecDefaults> = Object.freeze({
   seedIndex: 0,
   launchHour: 18,
   conditions: Object.freeze({ temperature: 0, snowpackIndex: 0.3 }),
   quality: 'medium',
-  obstacleColliders: true,
   maxDeaths: 5,
   maxFrames: 60_000,
   stallSec: 90,
@@ -209,7 +206,6 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
       conditions: cfg.conditions,
       seed: spec.proceduralSeed,
       quality: cfg.quality,
-      obstacleColliders: cfg.obstacleColliders,
       vehicle: cfg.vehicle,
       native,
       ...(spec.river ? { river: spec.river } : {}),
