@@ -110,8 +110,7 @@ node scripts/check-no-glsl.mjs
 - **Three.js**: 0.185.0
 - **React Three Fiber**: 9.8.2
 - **drei**: 10.7.9
-- **@react-three/rapier**: 2.2.0
-- **Rapier (rapier3d-compat)**: 0.19.2
+- **Rapier (rapier3d-deterministic)**: 0.19.2
 - **Zustand**: 5.1.0
 - **Vite**: 7.3.2
 - **TypeScript**: 5.9.3

@@ -38,6 +38,8 @@ describe('createHeadlessRun', () => {
     live = await createHeadlessRun({ mapId: 'meander' });
     // The meander starts at segment -3 (a glacial lead-in); the pool holds MAX_ACTIVE_SEGMENTS = 7.
     expect(live.segmentWorld.ids()).toEqual([-3, -2, -1, 0, 1, 2, 3]);
+    const p = live.body.translation();
+    expect([p.x, p.y, p.z]).toEqual([...PLAYER_SPAWN.position]);
     // Only the runner's capsule yet: the level goes solid inside the physics step (#657), each
     // segment's floor, rocks and debris from its plan, for the window around the run.
     expect(live.world.colliders.len()).toBe(1);
@@ -49,8 +51,6 @@ describe('createHeadlessRun', () => {
       expect(plan.indices.length).toBeGreaterThan(0);
       for (let i = 0; i < plan.bodyCount; i += 1) expect(live.level.body(plan, i)).not.toBeNull();
     }
-    const p = live.body.translation();
-    expect([p.x, p.y, p.z]).toEqual([...PLAYER_SPAWN.position]);
     // Every live segment has its bed: segment 0 too, since the spare pool slots stopped withdrawing it (#577 A.3).
     expect(getRegisteredBathymetryCount()).toBe(7);
   });

@@ -1,7 +1,7 @@
 /**
  * WaterForceRegistry — bodies that receive WASM buoyancy / current-drag each frame.
  *
- * FloatingObjectManager registers debris instances; WaterForceSystem registers
+ * The level's world registers floating debris (LevelPhysicsWorld); WaterForceSystem registers
  * the active player vehicle.
  */
 

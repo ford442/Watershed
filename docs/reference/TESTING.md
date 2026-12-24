@@ -226,14 +226,23 @@ drives it, so a map can be proven finishable and a tuning change has a ruler:
 - `runUntil(run, pilot, { maxFrames, until })` steps 60-frame batches and stops on the map's end, a wipeout,
   `until` or the cap. `RunResult`: `stop`, `frames`, `finished`, `wipeout` (frame, segment, position, the
   vertical envelope and whether the body was above / below it) and the recorded `splits`.
-- `obstacleColliders: true` mounts the page's pooled rocks and logs (cuboids; `ObstacleWorld`). Default off.
+- Rocks, logs, planks, debris and pillars are always solid: they come from the segment's level plan (SYSTEMS.md, *Level Physics*).
 
 `pilots/pilots.campaign.test.ts`: the ghost pilot reproduces the B pin through `runUntil`; the centreline
-pilot finishes meander (colliders off and on), hydro and delta on a clear day at launch hour 18 (the default
+pilot finishes meander, hydro and delta on a clear day at launch hour 18 (the default
 launch hour floods / washes out the meander, which no pilot crosses); glacial and lumber are `it.todo` with
 the measured reason. About 15 s of wall time.
 
-What the harness does not do: mount decorations, crumbling pillars or the lumber trestle, and the
+**The collision route (#657 E, D.3).** `verification/fixtures/input/lumber_trestle_run.json` rides the lumber
+flume into floating logs and through a trestle plank, so its outcome hangs on dynamic bodies.
+`pnpm test:input-smoke:lumber` (part of `pnpm test:input-smoke`) runs it on the page, requires a broken
+plank and verifies the page's `.wsrun` headless; `collisionRoute.campaign.test.ts` runs it in Node. The
+record itself is committed (`verification/fixtures/runs/lumber_trestle.wsrun`): the **Cross-arch verify** CI job
+re-simulates it on `ubuntu-24.04` and `ubuntu-24.04-arm`, and both must reach its splits, SWE checksums and
+pose exactly. A change to the sim, the WASM pair or the level re-records it with `pnpm campaign --record-route
+--write` (`--baselines --write` does it too). A change that moves the runner off the logs or the plank needs a new script.
+
+What the harness does not do: mount decorations, and the
 raft is not on it yet (its step is on SimCore since #586; the harness builds the runner only).
 
 **Run reports, baselines, `pnpm campaign` (#577 C–E): [`BALANCE.md`](./BALANCE.md).** `racer` and
@@ -302,15 +311,7 @@ useFrame(() => {
 
 ### Physics Debug View
 
-Rapier supports physics debug rendering. Add to Experience.tsx:
-
-```jsx
-<Physics debug>
-  {/* ... existing content */}
-</Physics>
-```
-
-This will show wireframe overlays of all physics colliders.
+On `?debug=1`, **F** draws the page's Rapier world (every collider's outline, `src/debug/PhysicsDebugLines.tsx`).
 
 ## Browser Compatibility
 

@@ -84,7 +84,7 @@ When both attempts fail, one more bare `getContext('webgl2')` runs purely to cla
 The obvious alternative ("catch the constructor throw, retry once at `low`") is rejected:
 
 1. **A retry cannot know why it failed.** THREE wraps context creation in a generic `Error`. Hardware acceleration disabled, a blocklisted driver, a dead GPU process, headless, and the per-origin context limit are indistinguishable from an actual performance caveat, and only one of those is fixed by retrying at `low`.
-2. **A retry *is* a remount**, and a remount unmounts `<Physics>` and re-initialises the Rapier WASM world — the exact failure mode live quality apply exists to remove.
+2. **A retry *is* a remount**, and a remount unmounts `<PhysicsStage>` and re-initialises the Rapier WASM world — the exact failure mode live quality apply exists to remove.
 3. **Relaxing the caveat check is not a software-rendering fallback on modern Chrome.** Chrome no longer hands out SwiftShader automatically; it is behind `--enable-unsafe-swiftshader` (this repo's own visual-smoke harness passes that flag). The second probe attempt is therefore understood as *"any context at all"*, not *"a software context"*. **Not yet confirmed on a real desktop Chrome with a live GPU** — see the open item in the PR.
 
 ### The preset no longer touches the context

@@ -109,8 +109,8 @@ procedural *source*, not a build step: a hull exported from Blender can replace 
 no code change. The wet-hull tint scales the instance's own material from its dry colour.
 
 The colliders did not change: `RAFT_HULL_COLLIDERS` is the pair of cuboids
-`@react-three/rapier` used to derive from the primitive boxes (pinned by `raftHull.test.ts`),
-now declared explicitly so the auto-collider pass can never pick up the authored mesh. The
+that bound the primitive boxes (pinned by `raftHull.test.ts`), declared explicitly, so the authored
+mesh never reaches physics. The
 worker body keeps its own half-extents.
 
 Loading: the hull's pack is requested when the raft chunk lands (the idle prefetch in

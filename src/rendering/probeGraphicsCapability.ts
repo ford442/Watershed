@@ -11,7 +11,7 @@
  *    disabled, a blocklisted driver, a dead GPU process, a headless browser, the
  *    per-origin live-context limit, and an actual performance caveat all look
  *    identical from there. Retrying at `low` addresses exactly one of those.
- * 2. A retry *is* a Canvas remount, and a Canvas remount unmounts `<Physics>`
+ * 2. A retry *is* a Canvas remount, and a Canvas remount unmounts `<PhysicsStage>`
  *    and re-initialises the Rapier WASM world. That is the failure mode the live
  *    quality-apply work (#373/#384) exists to remove; adding a second instance
  *    of it to recover from a weak GPU is the wrong trade.

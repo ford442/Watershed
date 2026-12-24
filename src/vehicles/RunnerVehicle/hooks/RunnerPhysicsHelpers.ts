@@ -132,8 +132,7 @@ export function sampleSlope({
   // Primary path: use castRayAndGetNormal to obtain the true trimesh face normal.
   // This gives accurate per-triangle surface orientation on the canyon walls and U-banks,
   // which the height-gradient fallback cannot capture for near-vertical faces.
-  // Note: castRayAndGetNormal exists in rapier3d-compat 0.19+ but @react-three/rapier's
-  // TypeScript types may not declare it, hence the optional member on RapierWorldQueries.
+  // Optional on RapierWorldQueries: a test's stub world may leave it out.
   const centerNormalRay = scratchDownRay(rapier, pos);
   const normalHit = world.castRayAndGetNormal
     ? world.castRayAndGetNormal(

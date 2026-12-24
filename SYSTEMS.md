@@ -40,13 +40,13 @@ WaterReflection (LOD high/ultra) ──> WebGLRenderTarget ──> waterReflecti
         <SceneLighting … />
         <WaterReflectionLayer … />              // WaterStack.tsx (outside Physics)
 
-        <Physics>
+        <PhysicsStage>                          // the page's Rapier world + LevelPhysicsWorld
           <VehicleMount … />                    // RunnerVehicle | RaftVehicle
           <WaterPhysicsEffects … />             // WaterStack.tsx
             <WaterForceSystem … />
             <SplashSystem playerRef={vehicleRef} isRaft={…} />  // palette foam/flow via useBiomeSelector
           <TrackManager | ReachManager | LevelLoader … />
-        </Physics>
+        </PhysicsStage>
 
         <PostProcessingPipeline … />
         <ExperienceUI … />
@@ -419,7 +419,7 @@ There is no CPU / WASM integrate. SWE height-field disturbances inject only on t
 `injectSWEDisturbance`, decided before either particle path runs, so the sim sees the same run on both.
 
 **Runs in:** React render (component) + `useFrame` (particle update + instanced mesh write).
-Mounted inside Rapier `<Physics>` by `WaterPhysicsEffects` in `src/experience/WaterStack.tsx`.
+Mounted inside `<PhysicsStage>` by `WaterPhysicsEffects` in `src/experience/WaterStack.tsx`.
 
 **Exports:**
 - `SplashSystem` (named React component)
@@ -610,8 +610,7 @@ produced this frame's `InputFrame`, before `SkyClockTick` (−85, sun placement 
 default-priority subscriber (the raft, TrackManager, the camera follow). It samples the camera, the vehicle
 body, the segment frame and the paused flag into the run's core (`runSimCore().ctx`), then `advance(frameDelta)`.
 Each run has its own core (#593, `docs/reference/RUN_CONTEXT.md`): the page's is the browser run's.
-The main-thread Rapier world is stepped *by* the core (`physics-world`, below): `<Physics paused>`
-runs no loop of its own (#556 A).
+The main-thread Rapier world is stepped *by* the core (`physics-world`, below).
 
 **The step:** `advance(delta)` turns a frame delta into 0..`SIM_MAX_SUBSTEPS` (5) calls of `step()`;
 a backlog past the clamp is dropped, not owed. `step()` is the only place a system runs, with
@@ -644,11 +643,11 @@ to dormant each time (`SimCoreTick.test.tsx`).
 **Systems (order bands):** 10 `weather-director` · 20 `sky-clock` · 30 `chunk-biome` (ChunkManager's
 biome detection and its 0.4 s sim-time debounce, which also commits the segment's `GameplayProfile`)
 · 35 `gameplay-profile` (publishes the active profile) · 40 `survival` (`stepRunSurvival`) · 45 `hazards`
-(the map's `hazards[]`, below) · 50 `pillars`
-(crack timers and debris age, `pillarSimClock.ts`) · 90 `score` (score + the ghost's 10 Hz sample
-clock, which splits are read off) · 92 `physics-world` (the Rapier world's step, `useRapier().step(SIM_DT)`:
-before/after-step hooks, collision events and the mesh sync run inside it, as in the library's own loop;
-registered by `experience/RapierSimStep.tsx`) · 95 `vehicle-runner` (the runner's physics step,
+(the map's `hazards[]`, below) · 90 `score` (score + the ghost's 10 Hz sample
+clock, which splits are read off) · 92 `physics-world` (`physics/rapierWorldSimSystem.ts`:
+bring the level's window up to date, `world.step`, drain the `EventQueue`, crack and shatter) · 93
+`physics-events` (what broke, onto `gameEvents`: `trestleBreak`, `pillarBreak`); both registered by
+`physics/PhysicsStage.tsx` and by `createHeadlessRun` · 95 `vehicle-runner` (the runner's physics step,
 `vehicles/RunnerVehicle/runnerSimSystem.ts`, registered by RunnerVehicle for its mount) or
 `vehicle-raft` (the raft's, `vehicles/RaftVehicle/raftSimSystem.ts`, registered by `useRaftControls`
 for RaftVehicle's mount; one vehicle is mounted at a time) · 96 `vehicle-swimmer` (the raft's mode
@@ -658,7 +657,7 @@ over the pure `vehicles/vehicleMode.ts`, state in the `vehicle-mode` slot; regis
 riding, the jump-press boost and the speed cap, `systems/vehicle/vehicleTunerSimSystem.ts`, registered
 by TrackManager through `hooks/useVehicleTunerSim`; #577 A.2; it acts only while the player is aboard,
 `vehicle-aboard`). The list lives in
-`experience/simSystems.ts`; the world and the vehicles register from inside `<Physics>`.
+`experience/simSystems.ts`; the world and the vehicles register from inside `<PhysicsStage>`.
 
 **The vehicle step (#556 A, #577 A):** world (92), then the vehicle (95), then the tuner (96), so the
 vehicle reads the stepped body and its impulses ride the next world step; everything after the sim
@@ -691,14 +690,14 @@ host); the camera follow and FOV kick are the host's per-frame `syncRunnerCamera
 last step left it (what the vehicle reads at the top of its step). TrackManager's treadmill, the
 water forces (WaterForceSystem) and the dam's vortex (VortexForceSystem) are still priority-0
 `useFrame`s (#577). On a display faster than 60 Hz the world, and the
-meshes `<Physics>` syncs, now move at the sim rate (the library's own loop interpolated them).
+bodies drawn from it, move at the sim rate.
 
 **The headless harness (#556 B, `src/sim/headless/`):** the same step with no browser.
 `createHeadlessRun({ mapId, launchHour?, seed?, conditions?, quality? })` builds, in Node, what the page
 builds for the runner, inside a run of its own (`run.ctx`, #593): its `SimCore` with the page's own systems list (`experience/simSystems.ts`), the
-world step (92) over a `@dimforge/rapier3d-compat` world with the page's `<Physics>` settings, the
+world step (92, 93) over the same `createPhysicsHost` world and level as the page, the
 runner (95) on the capsule `RunnerVehicle` mounts, the chunk treadmill (`MapSystem` + `ChunkManager`) with
-each segment's hull built by `segmentMeshBuild` and mounted as a fixed trimesh body, its bed registered
+each segment's hull and `LevelPhysicsPlan` built by `segmentMeshBuild` and published to the level, its bed registered
 with `bathymetrySampler` and its erosion plane with `erosionField` (`segmentWorld.ts`), and the SWE
 field on the shipped `watershed_native` pair (`nativeNode.ts`: `fs` bytes as `wasmBinary`, the browser's
 loader, the glue's `ENVIRONMENT` untouched) with its router (`headlessWater.ts`). No three scene, no
@@ -714,11 +713,8 @@ A run's state is its own (#593): one process holds any number of runs, stepped i
 (`headless.interleave.campaign.test.ts`), and `readHeadless(run, fn)` reads one's state; `run.dispose()` drops it.
 The page's React commits between 60-frame `stepScripted` batches, not between frames; `commitEvery: 60`
 reproduces that cadence for treadmill mounts and erosion remeshes (default 1, a real 60 Hz game).
-**What a headless run does not mount:** decorations, crumbling pillars, the lumber trestle, water meshes.
-The static rocks and logs a runner can hit are the page's `ObstaclePool` cuboids (TrackManager renders
-every segment with `usePooledStaticObstacles`, so `placement.rocks` have no mesh or collider on the page,
-and the headless run does not invent one): `obstacleColliders: true` mounts them (`ObstacleWorld` in
-`segmentWorld.ts`; default off, so the B pin is unchanged). **Pilots (#556 C, `src/sim/headless/pilots/`):**
+**What a headless run does not mount:** decorations and water meshes. Everything solid is there: it comes
+from the segment's `LevelPhysicsPlan` (next section). **Pilots (#556 C, `src/sim/headless/pilots/`):**
 a pilot is a `HeadlessInput` that reads the run (`run.body`, `getSegmentFrames()`, the store) and writes
 the frame's `moveX` / `moveY` / buttons and the camera yaw (the runner steers by looking; the hub's axes
 are digital): `centrelinePilot` (pure pursuit on the segments' sampled centreline, sprint on stamina, a
@@ -930,6 +926,54 @@ scripted runs neither load nor save the eroded bed. `pnpm test:replay-smoke` gat
 
 ---
 
+## Level Physics (#657)
+
+### `src/physics/levelWorld/` — one description, three worlds
+
+**Purpose:** what is solid in a segment is one value, the **`LevelPhysicsPlan`**: a single transferable
+buffer (`planFormat.ts`: a `Uint32` header, `Float32` body records, the floor trimesh) that is a pure
+function of the segment's tile, placement buffer and seed. No three, no React. Browser page, the raft's
+Rapier worker and a headless run all build their bodies from it, so they cannot disagree about the level.
+
+| File | Holds |
+|------|-------|
+| `planFormat.ts` | The buffer, its fields and kinds (rock, log, boulder, plank, debris, pillar), `physicsPlanDigest` |
+| `planInput.ts` / `planBuilder.ts` | What a plan is a function of; building it. Runs in `segmentMeshBuild`: on the sim worker with `BUILD_TILE`, or on the main thread, byte for byte the same (`planParity.test.ts`, every map's first 40 segments) |
+| `levelPlans.ts` | The run's published plans and eroded floors (`level-plans` slot): the treadmill writes, the world reads |
+| `floorCollar.ts` | The ramp around each floor's upstream edge (below) |
+| `levelBodies.ts` | Rapier bodies from a plan. The one place a level collider is created, in every world |
+| `LevelPhysicsWorld.ts` | The live window (5 behind, 1 ahead of the player's segment), breaking, the floor swap, the change feed the mirror follows |
+| `pillarBreak.ts` / `hullShapes.ts` | Fragments of a shattered pillar; the hulls' unit point sets, shared with the meshes that draw them |
+
+**The flow:** `useLevelPlan` (page) and `segmentWorld.ts` (headless) publish a segment's plan →
+`physics-world` (92) opens and closes the window *inside* the step, by the segment the player is in, so
+when React committed cannot change a run → `physics-events` (93) emits `trestleBreak` / `pillarBreak`.
+A plank or pillar breaks when a tracked player body touches it at or above the record's `BREAK_SPEED`,
+the speed read before the step (the solver has already spent it after). The page draws the bodies from
+the world's poses through the instance pools (`components/LevelBodies.tsx`, `LevelFragments.tsx`).
+
+**Seams.** Two neighbouring floors need not have the same cross-section: a glacial tube opens inside a wide
+bank, a flat bed runs into a narrower V. `hullFloor` therefore gives every floor (as built and eroded) a
+collar, its first row extruded outward and back up the river's slope. Where the profiles match it lies
+outside the previous floor; where they do not, it is a ramp up the lip or a funnel into the tube, where
+a runner used to slide past the mouth and out of the world. It is collision only, never drawn. For the
+same reason a respawn goes through `respawnPoint` (`systems/map/respawnPoint.ts`): the bare path point
+of a tube's first row is *under* its floor.
+
+**A new obstacle** is one record kind in the plan (`planBuilder.ts`) and one draw in `LevelBodies.tsx`.
+
+**The solver** is `@dimforge/rapier3d-deterministic`, named only in `src/physics/rapierModule.ts`: the same
+steps give the same bits on every machine, which the `campaign-cross-arch` CI job checks on x64 and arm64.
+
+**Boundaries (Do NOT):**
+- Do NOT create a level collider from a component or a vehicle; add it to the plan.
+- Do NOT read a rendered transform back into physics; the world's body is the only pose.
+- Do NOT put anything in the plan that is not a function of its input (a clock, a store, `Math.random`).
+- Do NOT change the record layout or what a kind means without bumping `PLAN_VERSION`: it is part of
+  `SIM_FINGERPRINT`, so old `.wsrun` records are refused by name.
+
+---
+
 ## Physics Worker (ADR v1)
 
 ### `src/physics/rapier.worker.ts` + `RapierWorkerProxy`
@@ -941,20 +985,18 @@ Settings → Physics > default on. The decision is made once per vehicle mount b
 `resolvePhysicsWorker` (`src/utils/physicsWorkerFlag.ts`); switching mid-session would strand
 the Rapier body between two authorities.
 
-**The worker's static world is the level (#465 C2).** There is no authored floor: the old
-`INIT` box at an absolute `y = LEVEL − 0.65` did not descend with the centreline, so the raft
-floated through walls and rocks. Static colliders register in `src/physics/workerColliderRegistry.ts`
-as they mount — track-segment trimesh (`seg:<id>`, `TrackSegmentCollisionMeshes`), rock and pillar
-hulls (`Rock.tsx`), canyon boulders (`CanyonDecorations.tsx`), active pooled obstacles, intact
-trestle planks — and unregister on unmount/shatter/break. Entries are lazy factories, so nothing is
-copied while no worker exists. `raftWorkerSession.ts` waits for the first `seg:` collider, `INIT`s
-the worker at the raft's current pose, replays the registry (`attachColliderRegistry`, ACKed), then
-hands the proxy to `RaftVehicle`; until then the main-thread path owns the raft. Shapes: `box`,
-`trimesh` (world-space), `hull` (`staticColliderBody.ts`); buffers are transferred. The worker
-runs commands in arrival order, so an add posted during `INIT` waits for it.
-Not mirrored: floating debris (dynamic) and the splash/pond safety box (absolute `y = −8`).
-Collision **events** (pillar cracks, trestle breaks, collision particles) still fire on the
-main-thread mirror body, which the worker's state overwrites each step.
+**The worker's world is the level (#465 C2, #657 C.2).** There is no authored floor.
+`attachLevelMirror` (`src/physics/levelMirror.ts`) follows the page's `LevelPhysicsWorld`: each
+segment that goes live is sent whole, as its `LevelPhysicsPlan` buffer (`LEVEL` command), and the
+worker builds the same bodies from it with the same `levelBodies.ts`; a floor swap, a broken plank
+or a segment leaving the window is one more change. Floating debris is mirrored too: the page's
+debris states ride every `STEP`, and the worker's copies are set to them before it steps.
+`raftWorkerSession.ts` waits until the level is live (`whenLevelLive`), `INIT`s the worker at the
+raft's current pose, attaches the mirror (ACKed), then hands the proxy to `RaftVehicle`; until then
+the main-thread path owns the raft. The worker runs commands in arrival order, so a change posted
+during `INIT` waits for it. Not mirrored: a shattered pillar's fragments.
+Breaks (pillar cracks, trestle planks) are decided on the page's world, against the main-thread
+body the worker's state overwrites each step.
 
 **Who owns the raft's water force (#455 Phase B):** the **sim worker**. The Rapier worker does
 not load `watershed_native` (no `workerWasm.ts` in its module graph —
@@ -1194,11 +1236,10 @@ every consumer reads is `h − E` clamped to ±0.4 m: the trimesh and the bed ta
 vertices, the visual floor interpolates it over the hull's own triangles — the three agree to
 1e-4 at every hull vertex (`erosion.test.ts`). A segment re-meshes (floor, trimesh swap,
 bathymetry re-register) when its plane has moved 1 cm since its last mesh, at most every 3 s
-of solver time — so a replay refreshes on the same step. The floor collider is an explicit
-`TrimeshCollider` keyed on the geometry inside a body that stays (`TrackSegmentCollisionMeshes`),
-so the old floor's removal and the new one's creation land in one commit; the auto collider it
-replaced was built a render after its body remounted, and a body standing on a refreshing floor
-(the hydro basin under a dam release's surge, #578 A) fell through the gap. The plane outlives the mount: it is
+of solver time — so a replay refreshes on the same step. `setSegmentFloor`
+(`levelBodies.ts`) adds the new floor's trimesh to the segment's body before it removes the old one,
+between two steps, so a body standing on a refreshing floor (the hydro basin under a dam release's
+surge, #578 A) is never over a gap. The plane outlives the mount: it is
 saved per `mapId:segmentIndex` (`PersistenceSystem` `erosion`, quantized and run-length
 coded, ≤ 200 kB, oldest first out) and the next mount — later today or tomorrow's river —
 starts from it. Scripted / replay runs neither load nor save it. After a storm, meander's
@@ -1303,8 +1344,8 @@ These are used in unit tests and in any code path that does not need the SWE gri
 - `buoyancyFallback`, `dragForceFallback`
 - Interfaces: `Vec3`, `WatershedNativeModule`, `SWEGrid`
 
-**Current integration:** debris registers into `WaterForceSystem` (via
-`WaterForceRegistry`), not `FloatingObjectManager.tsx` calling `getWasm()` itself —
+**Current integration:** `LevelPhysicsWorld` registers floating debris into
+`WaterForceSystem` (via `WaterForceRegistry`);
 `WaterForceSystem` owns the lazy `getWasm()` load and falls back to the TS
 implementations when the module is unavailable.
 

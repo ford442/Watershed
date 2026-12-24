@@ -1,9 +1,8 @@
 /**
  * createPhysicsHost.ts — the Rapier world every run steps (#657): the page's and a headless run's.
  *
- * The solver settings are the ones the game has always run at (they were
- * `@react-three/rapier`'s defaults, a step looser than Rapier's own); the movement and raft
- * tuning is balanced on them.
+ * The solver settings are a step looser than Rapier's own defaults: the movement and raft tuning
+ * is balanced on them.
  */
 import { PHYSICS } from '../constants/game';
 import { LevelPhysicsWorld } from './levelWorld/LevelPhysicsWorld';

@@ -30,7 +30,7 @@ import { pathTangent } from '../../terrain/placement/frame';
 import { BOULDER_SQUASH, LARGE_BOULDER_SCALE, layoutSlotDecor } from '../../terrain/slotDecor';
 import type { GeometryBuffers, SegmentPath } from '../../terrain/segmentMeshBuild';
 import { HullShape } from './hullShapes';
-import { DEBRIS_KINDS, packPlan, PlanKind, PlanMotion, PlanShape, type PlanBody } from './planFormat';
+import { DEBRIS_KINDS, hullFloor, packPlan, PlanKind, PlanMotion, PlanShape, type PlanBody } from './planFormat';
 import type { SegmentPhysicsInput } from './planInput';
 
 /** Metres below the sheet a floating object is released at. */
@@ -260,13 +260,14 @@ export function buildSegmentPhysicsPlan(
 ): ArrayBuffer {
   const { segmentPath: path, segmentId, waterWidth } = ctx;
   const hull = input.openFloor ? null : collision;
+  const floor = hullFloor(hull);
   return packPlan(
     segmentId,
     {
       friction: input.floorFriction,
       restitution: input.floorRestitution,
-      vertices: hull?.attributes['position']?.array ?? null,
-      indices: hull?.index ?? null,
+      vertices: floor?.vertices ?? null,
+      indices: floor?.indices ?? null,
     },
     input.trestleWashout ?? 0,
     [

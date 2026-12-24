@@ -20,6 +20,8 @@ import { VEHICLE_TUNING } from '../constants/vehicleTuning';
 import { WATER_PHYSICS } from '../constants/waterPhysics';
 import { INPUT_FIXED_DT_MS } from '../input/InputFrame';
 import { fnv1a32 } from '../math/hash';
+import { PLAN_VERSION } from '../physics/levelWorld/planFormat';
+import { RAPIER_BUILD } from '../physics/rapierBuild';
 import { SIM_DT } from '../sim/core/SimCore';
 import { canonicalJson } from '../utils/canonicalJson';
 import { SWIM, VEHICLE_MODE_TUNING } from '../vehicles/vehicleMode';
@@ -42,8 +44,12 @@ export const SIM_TUNABLE_TABLES: Readonly<Record<string, TunableTable>> = Object
   SWIM: SWIM as unknown as TunableTable,
 });
 
-/** 8-hex FNV-1a over the canonical JSON of the step lengths and every table's current values. */
+/**
+ * 8-hex FNV-1a over the canonical JSON of the step lengths, the level plan's version, the solver
+ * build and every table's current values. The two versions are the level's half (#657): a record
+ * made over other colliders or another Rapier is refused by name as well.
+ */
 export function simFingerprint(): string {
-  const text = canonicalJson({ simDt: SIM_DT, inputDtMs: INPUT_FIXED_DT_MS, tables: SIM_TUNABLE_TABLES });
+  const text = canonicalJson({ simDt: SIM_DT, inputDtMs: INPUT_FIXED_DT_MS, levelPlan: PLAN_VERSION, rapier: RAPIER_BUILD, tables: SIM_TUNABLE_TABLES });
   return fnv1a32(text).toString(16).padStart(8, '0');
 }

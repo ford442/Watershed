@@ -53,13 +53,10 @@ describe('Rapier worker module graph', () => {
 });
 
 /**
- * #485 B — Rapier's wasm is one hashed asset, not base64 text in two bundles.
+ * #485 B, #657 D — Rapier's wasm is one hashed asset, never base64 text in two bundles.
  *
- * `@dimforge/rapier3d-compat` inlines its 1.57 MB .wasm as a 2.09 M-char base64
- * literal; bundled into both the main-thread `<Physics>` world and this worker
- * that was 2 x 2.2 MB of JS the parser had to chew through. vite.config.ts
- * (`rapierWasmAssetPlugin`) now emits `rapier_wasm3d_bg-*.wasm` once and both
- * bundles load it by URL. This inspects the real production output, so it only
+ * vite.config.ts (`rapierWasmPlugin`) loads the deterministic package's `rapier_wasm3d_bg.wasm`
+ * by URL in the page and in this worker. This inspects the real production output, so it only
  * runs where `vite build` has run (CI builds before `pnpm test`).
  */
 const repoRoot = resolve(srcDir, '..');
@@ -70,7 +67,7 @@ describe.skipIf(!built)('Rapier wasm in the production build', () => {
   const files = built ? readdirSync(assetsDir) : [];
   const chunks = files.filter((f) => f.endsWith('.js'));
   const wasm = files.filter((f) => /^rapier_wasm3d_bg-[^/]+\.wasm$/.test(f));
-  // Rapier's literal is 2.09 M chars; the third-party wasm decoder and the SMAA
+  // Inlined, Rapier's wasm would be 2.1 M chars; the third-party wasm decoder and the SMAA
   // lookup PNG that legitimately sit in the entry are both under 50 k. A linear
   // scan: a `{100000,}` regex over 1 MB chunks backtracks past the test timeout.
   const RAPIER_SIZED_BASE64 = 100_000;
@@ -90,7 +87,7 @@ describe.skipIf(!built)('Rapier wasm in the production build', () => {
   it('ships exactly one rapier .wasm, byte-for-byte the one in the package', () => {
     expect(wasm).toHaveLength(1);
     const shipped = readFileSync(join(assetsDir, wasm[0]));
-    const pkg = readFileSync(join(repoRoot, 'node_modules/@dimforge/rapier3d-compat/rapier_wasm3d_bg.wasm'));
+    const pkg = readFileSync(join(repoRoot, 'node_modules/@dimforge/rapier3d-deterministic/rapier_wasm3d_bg.wasm'));
     expect(shipped.equals(pkg)).toBe(true);
   });
 
@@ -111,7 +108,7 @@ describe.skipIf(!built)('Rapier wasm in the production build', () => {
     const name = wasm[0];
     const refs = chunks.filter((f) => readFileSync(join(assetsDir, f), 'utf8').includes(name));
     expect(refs.some((f) => f.startsWith('rapier.worker-'))).toBe(true);
-    // The main thread's copy of the glue lives in the vendor-rapier chunk (with @react-three/rapier).
-    expect(refs.some((f) => f.startsWith('vendor-rapier-'))).toBe(true);
+    // The page's half of `virtual:rapier-wasm` is emitted with the entry, not with the engine's glue.
+    expect(refs.some((f) => f.startsWith('index-'))).toBe(true);
   });
 });

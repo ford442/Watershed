@@ -219,7 +219,7 @@ import { GLACIER_START_INDEX } from '../maps/meander_to_waterfall';
 | God rays | `src/systems/volumetric/VolumetricGodRays.tsx` | Screen-space ray marching |
 | Sun shafts | `src/components/TrackSegment/` (placement) | Narrow vertical beams from above |
 | Mist/spray | `src/components/TrackSegment/` (placement) | Enhanced density, taller mist columns |
-| Floating debris | `src/components/Environment/FloatingObjectManager.tsx` | Physics-enabled driftwood/pinecones |
+| Floating debris | `src/physics/levelWorld/planBuilder.ts` | Dynamic driftwood / pinecones in the segment's level plan, drawn by `LevelBodies.tsx` |
 | Rock decorations | `src/components/CanyonDecorations.tsx` | Instanced boulders with colliders |
 
 ### Performance Budget

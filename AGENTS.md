@@ -49,7 +49,7 @@ CI path check: `node scripts/validate-markdown-paths.js` (living markdown only; 
 | UI/Framework | React 19 + TypeScript 5.9 | Component architecture, state |
 | 3D Rendering | Three.js 0.185 + React Three Fiber 9.8 | Scene graph, rendering |
 | Post-processing | three's node `RenderPipeline` (TSL) via `PostProcessingPipeline.tsx` / `nodePostPipeline.ts` (`@react-three/postprocessing` / `postprocessing` are not dependencies — nothing imports them) | Bloom, vignette, SSAO, speed FX |
-| Physics | Rapier 0.19 (WASM) via `@react-three/rapier` | Rigid bodies, collisions |
+| Physics | Rapier 0.19 (`@dimforge/rapier3d-deterministic`, WASM), named only in `src/physics/rapierModule.ts`; level bodies from `LevelPhysicsPlan` | Rigid bodies, collisions |
 | Build | Vite 7.3 | Dev server + production bundle → `build/` |
 | Tests | Vitest + Testing Library | Unit / component tests |
 | Audio | Three.js `AudioLoader` via `AudioSystem.ts` | Ambient + SFX (not Howler) |
@@ -63,9 +63,8 @@ CI path check: `node scripts/validate-markdown-paths.js` (living markdown only; 
 {
   "@react-three/fiber": "~9.8.2",
   "@react-three/drei": "^10.7.9",
-  "@react-three/rapier": "^2.2.0",
   "three": "0.185.0",
-  "@dimforge/rapier3d-compat": "0.19.2",
+  "@dimforge/rapier3d-deterministic": "0.19.2",
   "zustand": "^5.1.0",
   "ajv": "^8.20.0"
 }
@@ -244,9 +243,9 @@ node scripts/validate-markdown-paths.js
 
 | Status | Module group | Notes |
 |--------|--------------|-------|
-| **Typed** | `Environment/*`, `CanyonDecorations`, `PooledObstacles`, `VFX/*` | Decoration hosts (`.tsx`); shared props in `Environment/types.ts` |
+| **Typed** | `Environment/*`, `CanyonDecorations`, `LevelBodies`, `VFX/*` | Decoration hosts (`.tsx`); shared props in `Environment/types.ts` |
 | **Typed** | `FlowingWater`, `EnhancedSky`, `PostProcessingPipeline`, `WaterReflection` | Frame-hot render hosts (`.tsx`) |
-| **Typed** | `ObstaclePool`, `RockShader`, `TreeShader`, `VegetationShader` | Pure logic / shader injection (`.ts`) |
+| **Typed** | `RockShader`, `TreeShader`, `VegetationShader` | Pure logic / shader injection (`.ts`) |
 | **Typed** | `maps/registry.ts` | `assertLevelData()` at load — shipped maps validate under `level.schema.json` |
 
 Shared decoration prop shapes live in `src/components/Environment/types.ts` (`BiomeDecorationProps`, built on `PlacementTransform` / `TreePlacement` / `FlowerPlacement` / `MistPlacement` from `TrackSegment/types.ts`). `KNOWN_LEVEL_SCHEMA_DEBT` is empty.

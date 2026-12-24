@@ -14,7 +14,7 @@
  *
  * Breaking. A plank or a pillar reports its contacts; the player's speed is read *before* the
  * world step, since after it the solver has already taken the speed out of the hit. Only a
- * tracked player body breaks anything. `physics-events` (physicsEventsSimSystem.ts) turns `events`
+ * tracked player body breaks anything. `physics-events` (rapierWorldSimSystem.ts) turns `events`
  * into game events after the step.
  */
 import { WATER_LEVEL, FLOATING_OBJECT } from '../../constants/game';
@@ -213,6 +213,11 @@ export class LevelPhysicsWorld {
       }
     }
     return out;
+  }
+
+  /** Where each live debris body is. */
+  eachDebris(visit: (at: { x: number; y: number; z: number }) => void): void {
+    for (const { debris, bodies } of this.live.values()) for (const index of debris) visit(bodies[index]!.translation());
   }
 
   /** Triangles in the live floors (the debug panel's collider cost). */

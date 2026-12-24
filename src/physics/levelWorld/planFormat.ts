@@ -19,6 +19,7 @@
  *
  * Three-free and React-free; imports nothing outside `math/`-level helpers.
  */
+import { withFloorCollar } from './floorCollar';
 
 export const PLAN_MAGIC = 0x57504859; // 'WPHY'
 export const PLAN_VERSION = 1;
@@ -114,13 +115,13 @@ export interface LevelFloor {
   readonly indices: Uint32Array;
 }
 
-/** A segment's collision hull as a floor (the index widened to what Rapier takes); null without one. */
+/** A segment's collision hull as a floor with its upstream collar; null without one. */
 export function hullFloor(
   hull: { attributes: Record<string, { array: Float32Array }>; index: Uint16Array | Uint32Array | null } | null,
 ): LevelFloor | null {
   const vertices = hull?.attributes['position']?.array;
   if (!vertices || !hull?.index) return null;
-  return { vertices, indices: hull.index instanceof Uint32Array ? hull.index : Uint32Array.from(hull.index) };
+  return withFloorCollar(vertices, hull.index);
 }
 
 /** Views over a plan's buffer. */

@@ -45,6 +45,7 @@
   "src/sim/headless/segmentWorld.ts",
   "src/sim/headless/stepHeadless.ts",
   "src/sim/headless/vehicle.ts",
+  "src/sim/headless/verify/recordRoute.ts",
   "src/sim/headless/verify/recordedInput.ts",
   "src/sim/headless/verify/verifyRun.ts",
   "src/sim/hullLinkProtocol.ts",
