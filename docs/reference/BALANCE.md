@@ -159,32 +159,32 @@ breaks it, and the ceiling goes up there in review. Lowering the ceiling is how 
 
 ## Current numbers
 
-A clear day (`temperature 0`, `snowpackIndex 0.3`), medium SWE, the page's obstacle colliders, the
+A clear day (`temperature 0`, `snowpackIndex 0.3`), medium SWE, the page's own level bodies, the
 runner on every map and the raft on the delta. Finish time at 06:00 / 14:00 / 18:00, deaths in
 brackets with their segments:
 
 | map | pilot | 06:00 | 14:00 | 18:00 |
 |-----|-------|-------|-------|-------|
-| glacial | cautious | 1:49.7 (1: seg 9) | 2:34.5 (2: seg 2, 9) | 2:03.0 (1: seg 9) |
-| glacial | racer | 1:37.5 (1: seg 9) | 1:45.4 (1: seg 9) | 1:40.0 (1: seg 9) |
-| glacial | novice | 1:36.5 (2: seg 8, 12) | 2:03.8 (3: seg 3, 8, 12) | 1:46.8 (2: seg 8, 12) |
-| lumber | cautious | 1:34.0 | 1:38.7 | 1:48.3 |
-| lumber | racer | 1:18.1 | 1:24.6 | 1:23.5 |
-| lumber | novice | 1:36.2 | 1:44.4 | 1:51.0 |
-| meander | cautious | 5:42.6 | 5:53.8 | 5:55.1 |
-| meander | racer | 4:18.6 | 4:25.4 | 4:16.5 |
-| meander | novice | 5:56.7 | 6:04.0 | 6:07.6 |
-| hydro | cautious | 1:55.4 | 2:19.1 | 1:54.1 |
-| hydro | racer | 1:36.3 | 1:47.1 | 1:33.5 |
-| hydro | novice | 1:55.6 | 2:20.3 | 1:56.5 |
-| delta | cautious | 3:43.2 | 3:56.4 | 3:35.8 |
-| delta | racer | 2:44.8 | 2:49.6 | 2:46.2 |
-| delta | novice | 3:49.4 | 4:07.7 | 3:47.2 |
-| delta (raft) | cautious | 9:50.3 (5 capsizes, 1 portage) | 10:12.5 (7, 1) | 9:49.0 (8, 1) |
-| delta (raft) | racer | 8:23.9 (4 capsizes) | 7:33.3 (3) | 7:44.6 (10) |
-| delta (raft) | novice | 12:17.4 (5 capsizes) | 11:53.2 (7) | 11:41.9 (5) |
+| glacial | cautious | 1:30.8 (1: seg 9) | 1:38.5 (1: seg 9) | 1:39.8 (1: seg 9) |
+| glacial | racer | 1:21.5 (1: seg 9) | 1:25.3 (1: seg 9) | 1:20.3 (1: seg 9) |
+| glacial | novice | 1:30.1 (1: seg 9) | 1:54.2 (2: seg 8, 11) | 1:31.8 (1: seg 9) |
+| lumber | cautious | 1:37.0 | 1:42.4 | 1:52.4 |
+| lumber | racer | 1:24.8 | 1:25.9 | 1:22.4 |
+| lumber | novice | 1:38.2 | 1:44.4 | 2:08.7 |
+| meander | cautious | 5:46.7 | 5:58.3 | 5:56.1 |
+| meander | racer | 4:12.8 | 4:26.8 | 4:16.8 |
+| meander | novice | 5:52.1 | 6:14.1 | 6:09.5 |
+| hydro | cautious | 1:57.5 | 2:20.1 | 1:54.8 |
+| hydro | racer | 1:38.8 | 1:48.4 | 1:38.4 |
+| hydro | novice | 1:55.0 | 2:22.6 | 1:57.0 |
+| delta | cautious | 3:39.5 | 3:57.9 | 3:37.9 |
+| delta | racer | 2:53.3 | 2:56.7 | 2:39.1 |
+| delta | novice | 3:53.8 | 4:10.6 | 3:49.6 |
+| delta (raft) | cautious | 10:06.5 (4 capsizes, 1 portage) | 10:10.2 (7 capsizes, 1 portage) | 10:19.1 (16 capsizes, 1 portage) |
+| delta (raft) | racer | 7:42.8 (11 capsizes) | 7:36.0 (6 capsizes) | 7:57.5 (9 capsizes) |
+| delta (raft) | novice | 11:42.6 (5 capsizes) | 11:17.8 (1 capsize) | 11:56.6 (2 capsizes) |
 
-Every run finishes. Racer ÷ cautious time runs from 0.68 (glacial 14:00) to 0.89 (glacial 06:00).
+Every run finishes. Racer ÷ cautious time runs from 0.72 (meander 18:00) to 0.90 (glacial 06:00: 0.897 against the rule's 0.9).
 
 The delta's mouth follows a tide (#624 B: `tide { amplitude 0.35, periodHours 12.42, phaseHour 6 }`,
 segments 15–21 `tidal`), so the delta rows moved by a few seconds at every hour; `--set
@@ -194,9 +194,10 @@ run, and none came without a cue (`uncued` 0). Before #624 the raft's tip was a 
 its last safe position (`raft-tip`): 5 for the cautious pilot, 24 for the racer and 7 for the novice
 at 18:00.
 
-The dam over the day (`--map hydro --pilot cautious,racer --sweep hour=0..23`): 1:53–1:56 for the
-cautious pilot at every hour but 13–15, where the release telegraphs and it holds for the surge
-(2:19.1 at 14:00); the racer runs through it. Nobody dies to it at any hour.
+The dam over the day (`--map hydro --pilot cautious,racer --sweep hour=0..23`, re-run after #657):
+1:54–2:00 for the cautious pilot at every hour but 14:00 and 15:00, where the release telegraphs and it
+holds for the surge (2:20.1 and 2:05.9). The racer takes 1:34–1:39, and 1:48.4 and 1:43.7 at those two
+hours. Nobody dies to it at any hour.
 
 What these say:
 
@@ -209,7 +210,7 @@ What these say:
   entered when the best checkpoint is more than `RESPAWN_MAX_SEGMENTS_BEHIND` (4) back — the
   treadmill keeps 7 — a fix in the frame, on the page as here.
 - **Glacial segment 9 kills almost everyone once**, a death above the vertical envelope (the runner,
-  airborne, overshoots a steep tube); segments 8 and 12 add the novice's. Every pilot respawns and
+  airborne, overshoots a steep tube); at 14:00 the novice dies at 8 and 11 instead. Every pilot respawns and
   finishes.
 - **The runner's air speed is the speed cap.** Ground speed sits near 9 m/s, so sprint buys
   little. What makes a run fast is carrying speed through drops (doing that over a drop steeper
@@ -218,7 +219,7 @@ What these say:
 - **The delta raft floats, drifts and finishes** (#617 A). It never left segment 0 before, on the
   page as here, for six stacked reasons, each fixed in shared code (page, Rapier worker, headless):
   1. *The force was scaled for the wrong body.* The page's hull is two density-1 cuboids, 2.568 kg
-     (`RaftVehicle`'s `mass={150}` is stripped by @react-three/rapier), and the water force
+     (its declared 150 kg never reached Rapier), and the water force
      (forces.cpp, for a 150 kg raft) reached it through `WATER_FORCE_IMPULSE_SCALE` 0.001: buoyancy
      lost to gravity and the hull sat on the bed. It is now `RAFT_WATER_IMPULSE_SCALE`, the body /
      model mass ratio times the game / real gravity ratio, on every path; the hull floats about
@@ -243,8 +244,33 @@ What these say:
   the water at the spawn runs *upstream* (the routed stage is below rest, about −0.13 m, and the
   riffles drain back), so the raft drifts back until it paddles. The raft is slow: 8–13 minutes
   down the delta, against the runner's 3–4.
+- **The raft has nothing that rights it** (#657, open). Once something starts it rolling the roll goes on at a
+  steady rate, in open water with no contact, until it tips; the righting torque only acts past 45°, about one
+  world axis. A pilot that let go or paddled when the HUD said "Capsizing — paddle to level" hung at 50–70°
+  and stalled. Floating debris now starts more of those rolls, so the racer and the cautious pilot capsize more
+  often than before #657. Every capsize still has its cue and is climbed back from.
 - **`PHYSICS.RIVER_FLOW_FORCE` does not reach the runner**: 14 → 20 leaves every baseline
   unchanged.
+
+### What #657 changed
+
+The headless level is now the page's own (`LevelPhysicsPlan`, SYSTEMS.md, *Level Physics*), so the harness sees what
+it used to leave out, and `SIM_FINGERPRINT` moved: it also hashes the plan format (`PLAN_VERSION`) and the Rapier
+build (`RAPIER_BUILD`). Every baseline and rival was re-recorded. What moved the numbers:
+
+- **Floating debris** is in the headless world and on the Rapier worker. It is most of the change on the raft. The raft
+  pilots see it as a player does and steer round it (`steerClear`, `pilots/raft.ts`).
+- **Every solid rock** counts. The page kept 16 obstacle colliders at a time; that cap is gone.
+- **Seams are closed.** A floor starts with a collar (`floorCollar.ts`), so a runner beside a glacial tube's mouth
+  rides into the tube instead of falling past it. That removed glacial's deaths at segments 2, 3 and 12, and most
+  of its time.
+- **A respawn stands on the bed** (`respawnPoint`). It used to start *under* the floor of a tube and slide down the
+  outside, which counted as a finish.
+- **Page and harness agree on every map.** The meander is pinned frame by frame (`headless.campaign.test.ts`); the delta
+  runner, hydro, glacial and lumber are pinned to the page's splits, SWE checksums and final pose, all `===`
+  (`browserPins.campaign.test.ts`). Glacial and lumber used to part from the page, which looked like water
+  (#617 D.2) and was the level: bodies one side had and the other did not.
+- **The deterministic Rapier build** rounds differently from `-compat`, which moves every chaotic run a little.
 
 ## The Workshop's Verify river (#611 B)
 
@@ -282,14 +308,6 @@ map): no stat changes, so the baselines do not move.
   and holds each decision for a whole window: the ghost keeps a time-weighted mean per window, so
   a one-frame stroke replays as a sixth of a stroke held for six frames.
 - **The seamless map hand-off chain** (`performSeamlessMapHandoff`): each map runs alone.
-- **Browser pins for glacial and lumber** (#617 D.2: still open). The meander is pinned `===` to the page's own numbers
-  (`headless.campaign.test.ts`), the delta runner too, and hydro's splits and SWE checksums
-  (`browserPins.campaign.test.ts`). Glacial's SWE checksum parts from the page's at segment 2. Lumber
-  is bit-exact, pose and water, through frame 440 of a page trace
-  (`MAP=lumber node verification/headless_trace.mjs`); at frame 450 the SWE stage at the runner is
-  the first value to differ (2.000148 here, 2.000240 on the page), as the water front reaches the
-  runner wedged on the bank, and the pose follows. Both are water, not the runner: the lead is a
-  source of SWE inflow or disturbance those two maps have and the harness does not reproduce.
 - **Wall distances in the pilot's view.** Segment frames carry the centreline, not the banks.
 - **Rival ghosts from the racer** (#577 F).
 
@@ -300,7 +318,7 @@ hours × cautious, racer and three novices; deterministic pilots run once per ce
 **6 min 44 s of wall time on 4 cores** (25 CPU-minutes) before #617. Lumber was 40 % of it,
 because it never finished and every run played to its fifth death; it now finishes in under two
 minutes. Every meander, hydro and delta run finishes. On
-glacial, 73 of 120 finish: novice seeds 1 and 2 die five times at segment 8 at almost every hour
+glacial (counted before #657, which made it faster and less deadly), 73 of 120 finish: novice seeds 1 and 2 die five times at segment 8 at almost every hour
 (seed 0 gets past it), and the cautious pilot fails at 05:00. That is the glacial balance finding
 the sweep was built to surface.
 

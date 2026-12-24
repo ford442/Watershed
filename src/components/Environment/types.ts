@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import type * as THREE from 'three';
+import type { TrackBiomeProfile } from '../../configs/TrackBiomes';
 import type { BiomeId } from '../../configs/biomes';
-import type { ObstacleSlot } from '../../systems/pools/ObstaclePool';
 import type {
   FlowerPlacement,
   MistPlacement,
@@ -126,16 +126,9 @@ export interface CanyonBackgroundProps {
 
 export interface CanyonDecorationsProps {
   riverPath: THREE.CatmullRomCurve3 | null;
-  trackWidth?: number;
-  wallHeight?: number;
-  segmentSeed?: number;
-  wallTightness?: number;
+  segmentId: number;
+  biomeProfile: TrackBiomeProfile;
   waterLevel?: number;
-  rockDensityBias?: number;
-  onRockFoamUpdate?: (foam: PlacementTransform[]) => void;
+  onRockFoamUpdate?: (transforms: PlacementTransform[]) => void;
 }
 
-export interface PooledObstaclesProps {
-  slots: ObstacleSlot[];
-  rockMaterial?: THREE.MeshStandardMaterial;
-}

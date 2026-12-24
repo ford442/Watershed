@@ -35,6 +35,7 @@ function view(over: Partial<PilotView> = {}): PilotView {
     frames: FRAMES,
     flow: { wet: true, speed: 0, dirX: 0, dirZ: -1, depth: 1 },
     hazards: [],
+    afloat: [],
     raftMode: { mode: 'raft', capsizeWarning: false, portageSeconds: null, inWater: false, toRaftX: 0, toRaftZ: 0, nearRaft: false },
     ...over,
   };
@@ -43,6 +44,23 @@ function view(over: Partial<PilotView> = {}): PilotView {
 const command = (): PilotCommand => ({ moveX: 0, moveY: 0, buttons: 0, yaw: 0, pitch: 0, paddleL: 0, paddleR: 0 });
 
 describe('raft paddler', () => {
+  it('steers round a floating log on its line, and leaves one off to the side alone', () => {
+    const steer = (afloat: PilotView['afloat']): number => {
+      const out = command();
+      // Strokes own their frame; the steer shows between them.
+      const policy = raftPolicy();
+      policy(view({ afloat }), out);
+      policy(view({ afloat, frame: 1 }), out);
+      return out.moveX;
+    };
+    expect(steer([])).toBe(0);
+    // Just left of the line (−X): pass it on the right. And the mirror image.
+    expect(steer([{ x: -0.5, z: -16 }])).toBe(1);
+    expect(steer([{ x: 0.5, z: -16 }])).toBe(-1);
+    expect(steer([{ x: 6, z: -16 }])).toBe(0);
+    expect(steer([{ x: 0, z: -4 }])).toBe(0);
+  });
+
   it('lined up and slow: both paddles push, then rests between strokes', () => {
     const policy = raftCautiousPolicy({ strokeEvery: 10 });
     const out = command();

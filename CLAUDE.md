@@ -39,7 +39,7 @@ pnpm check:textures # CI: re-encode in a temp dir; public/textures/ byte-identic
 |------|-----|
 | Framework | React 19 + TypeScript |
 | 3D rendering | Three.js 0.185 + React Three Fiber 9.8 |
-| Physics | Rapier 0.19 (WASM) via @react-three/rapier |
+| Physics | Rapier 0.19 (`@dimforge/rapier3d-deterministic`, WASM; named only in `src/physics/rapierModule.ts`) — [`SYSTEMS.md`, Level Physics](./SYSTEMS.md) |
 | Build | Vite 7 |
 | Shaders | NodeMaterial / TSL only (#609); no `ShaderMaterial` or `onBeforeCompile` in `src/` (`scripts/check-no-glsl.mjs`) |
 | Package manager | pnpm only (`packageManager`, `preinstall` guard) |
@@ -87,7 +87,8 @@ src/
 │   ├── PostProcessingPipeline.tsx
 │   ├── GameHUD.tsx / PauseMenu.tsx / Loader.tsx
 │   ├── Environment/             # Biome decorations (~34 types, all `.tsx`), drawn through treadmill-wide pools (`rendering/instancing/`, #595 B)
-│   └── Obstacles/               # Rocks, pillar break VFX, breakable trestle
+│   ├── LevelBodies.tsx          # Draws the level's bodies (rocks, logs, planks, debris, pillars) from the world, through the pools
+│   └── Obstacles/               # Rock geometry / variants, pillar break VFX
 │
 ├── input/                       # ★ InputHub (#486): every device → one InputFrame per sim frame
 │   ├── InputHub.ts / InputFrame.ts / InputHubTick.tsx   # merge + tick at useFrame −100
@@ -135,7 +136,8 @@ src/
 │   └── tsl/                     # Shared TSL noise helpers
 ├── rendering/                   # createRenderer, gpuChores, WireframeDebug, rendererConfig
 │   └── compute/                 # GPU particle fields (#595 A): one TSL kernel (emit / integrate / collide / die / spray gate), bursts + CPU reference, draw materials; the visual water field (#595 C); node renderer only
-├── physics/                     # Rapier worker proxy, collider registry (worker world = streamed level)
+├── physics/                     # PhysicsStage (the page's world), rapierModule, the raft's Rapier worker + levelMirror
+│   └── levelWorld/              # ★ LevelPhysicsPlan (#657): a segment's solid things as one buffer, applied by page, Rapier worker and headless alike
 ├── sim/                         # Sim worker (#455): SWE step, river router, water forces — proxy, protocol, SimFrame, hull link
 │   ├── core/SimCore.ts          # ★ The one fixed-step gameplay clock + system registry (#521 A); ticked by experience/SimCoreTick
 │   ├── core/runScope.ts         # ★ A run as a value (#593): `defineRunState` slots, `withRun`; the page holds one run, headless N (RUN_CONTEXT.md)
@@ -335,14 +337,14 @@ With the above in place:
 pnpm test                         # unit tests (Vitest), behaviour only
 pnpm test:perf                    # wall-time / heap budgets, retried (*.perf.test.ts)
 pnpm test:campaign                # headless runs in Node (SimCore + Rapier + the shipped WASM) pinned to the browser's splits / SWE checksums (*.campaign.test.ts)
-pnpm campaign --baselines         # every map × cautious / racer / novice vs verification/campaign-baselines/ (a gameplay PR re-records them with --write, which also refreshes SIM_FINGERPRINT)
+pnpm campaign --baselines         # every map × cautious / racer / novice vs verification/campaign-baselines/ (a gameplay PR re-records them with --write, which also refreshes SIM_FINGERPRINT and the cross-arch run record, `--record-route --write`)
 pnpm campaign --verify run.wsrun  # re-simulate a `.wsrun` (#642 A: per-step input log + claim) headless; exit 1 unless verified (docs/reference/RUN_RECORD.md)
 pnpm lint                         # ESLint — CI runs it with --max-warnings 0: no errors, no warnings
 pnpm typecheck                    # tsc + repo layout / tracked-junk guards + knip
 pnpm typecheck:test               # tsc over test files (tsconfig.test.json)
 pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm preview`); includes the 390×844 touch layout (10_touch_layout) and a GPU-loss gate (`?debugGpuLoss=1`: forced WebGL2 context loss, plus a native-WebGPU device loss when a hardware adapter exists — `VISUAL_REQUIRE_WEBGPU=1` fails instead of skipping — must end with a new canvas drawing again)
 pnpm test:warmup-report           # boot shader warm-up: programs the first 3 s of a run still compiled (`WARMUP_RUNS` boots, worst-run gate; needs `pnpm preview`)
-pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`)
+pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`); then `:lumber`, the collision route (#657 E): logs hit, a trestle plank broken, verified headless too
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
 pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)
 pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)
@@ -416,6 +418,7 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/terrain/terrainTile.ts` | Canyon floor / tube fold / wall shell as planes; the canyon and hull builders read the tile on both threads (#487; the C++ twin was retired at ABI 16 — WASM.md, Terrain tiles) |
 | `src/terrain/segmentMeshBuild.ts` | Canyon / collision / wall / water meshes as typed arrays; the sim worker builds treadmill appends with it (`BUILD_TILE`), `pnpm profile:spawn` measures mounts (#487 B) |
 | `src/terrain/placement.ts` | All 31 prop categories as a pure function of (tile, frame, layout spec, seed): `sampleTile` heights in the tile datum, seed per map + segment, `snap: false` keeps an authored set-piece's legacy height (#487 D). The entry and the per-row step order; the buffer format + reader (`placement/format.ts`), writer, and one file per category family (rocks, vegetation, atmosphere, fauna, glacial, authored) live in `src/terrain/placement/` (#559 C) |
+| `src/physics/levelWorld/planBuilder.ts` / `LevelPhysicsWorld.ts` | What is solid in a segment, and the one class that puts it in a Rapier world. A new obstacle is one plan record kind + one draw in `components/LevelBodies.tsx`; bump `PLAN_VERSION` when a record's meaning changes (it is in `SIM_FINGERPRINT`) |
 | `src/rendering/instancing/InstancePools.tsx` / `instancePool.ts` | Decoration pools (#595 B): one InstancedMesh per kind × variant for every mounted segment (`<PooledInstances>`; `InstancePoolHost` in `TrackManager`), blocks in camera order, CPU prefix cull per camera to the fog's far end. `main/renderer draw calls` in `pnpm test:perf-trace` gates it |
 | `src/rendering/sceneLightPool.tsx` | Fixed scene light count — segment content borrows pooled lights so a mount never recompiles every lit program (#487 B) |
 | `src/utils/lazyModule.ts` / `lazyComponent.ts` | Entry-chunk budget tools: a dynamic import with a sync `get()`, and `React.lazy` + `preload()`; `build-budget.json` gates entry and boot JS |

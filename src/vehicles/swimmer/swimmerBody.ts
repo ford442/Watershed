@@ -1,8 +1,8 @@
 /**
  * swimmerBody.ts — the swimmer's Rapier body, and the groups that keep it off the hull (#624 A).
  *
- * The swimmer is a ball on the main-thread Rapier world (the page's @react-three/rapier
- * world, a headless run's own), made on a capsize and removed on the climb aboard: a swimmer
+ * The swimmer is a ball on the main-thread Rapier world (the page's,
+ * a headless run's own), made on a capsize and removed on the climb aboard: a swimmer
  * lies in the water, so the shape is low (an upright capsule stood on the delta's shallow bed
  * and never swam). It is a
  * floating water body (WaterForceRegistry), so the SWE field's buoyancy and current drag move it
@@ -14,7 +14,7 @@
  * the worker overwrites each step). Every other collider keeps Rapier's default all-groups, so
  * the hull still meets everything it met before, and the swimmer meets the canyon.
  */
-import type RAPIER_NS from '@dimforge/rapier3d-compat';
+import type { Rapier, RapierPhysicsWorld, RapierRigidBody } from '../../physics/rapierModule';
 import type { RapierBody, Vec3Like } from '../../physics/rapierTypes';
 import { WATER_PHYSICS } from '../../constants/waterPhysics';
 import type { SwimmerSimBinding } from './swimmerSimSystem';
@@ -48,8 +48,8 @@ export const SWIMMER_BODY = {
 /** Rapier's mass for the model mass: the water force's scale. */
 export const SWIMMER_RAPIER_MASS = SWIMMER_BODY.MASS * 0.001;
 
-type RapierLike = Pick<typeof RAPIER_NS, 'RigidBodyDesc' | 'ColliderDesc'>;
-type WorldLike = Pick<RAPIER_NS.World, 'createRigidBody' | 'createCollider' | 'removeRigidBody'>;
+type RapierLike = Pick<Rapier, 'RigidBodyDesc' | 'ColliderDesc'>;
+type WorldLike = Pick<RapierPhysicsWorld, 'createRigidBody' | 'createCollider' | 'removeRigidBody'>;
 
 /** Make the swimmer at `at`: upright (rotations locked), its velocity `vel`. */
 export function createSwimmerBody(rapier: RapierLike, world: WorldLike, at: Vec3Like, vel: Vec3Like): RapierBody {
@@ -74,7 +74,7 @@ export function createSwimmerBody(rapier: RapierLike, world: WorldLike, at: Vec3
 
 /** Remove a body `createSwimmerBody` made (its collider goes with it). */
 export function removeSwimmerBody(world: WorldLike, body: RapierBody): void {
-  world.removeRigidBody(body as unknown as RAPIER_NS.RigidBody);
+  world.removeRigidBody(body as unknown as RapierRigidBody);
 }
 
 /** A swimmer binding on `world` (the page's, a headless run's) for the raft `getRaftBody` returns. */

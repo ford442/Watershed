@@ -3,7 +3,7 @@
  *
  * The vehicles used `body: any` / `world: any` / `rapier: any` everywhere, so a
  * misspelt method or a wrong argument shape compiled. Rapier's `RigidBody`
- * (`RapierRigidBody` from @react-three/rapier) satisfies `RapierBody`
+ * (`RapierRigidBody`, rapierModule.ts) satisfies `RapierBody`
  * structurally; tests pass small stubs that implement only this.
  */
 

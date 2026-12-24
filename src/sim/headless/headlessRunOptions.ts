@@ -29,12 +29,6 @@ export interface HeadlessRunOptions {
    */
   river?: UserRiver;
   /**
-   * Mount the page's static obstacle colliders (the pooled rocks and logs, `ObstacleWorld`).
-   * Default off: the B pin touches none, and a run through the authored centreline does not
-   * reach them. A pilot that leaves the centreline does.
-   */
-  obstacleColliders?: boolean;
-  /**
    * The vehicle (default: the map's own when it allows only one — the delta's raft — else the
    * runner). The raft runs main-thread physics, the page's `?physicsWorker=0` path: the page's
    * default hands the body to the Rapier worker, which steps the same raft system and water force

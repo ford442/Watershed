@@ -9,6 +9,7 @@
  *   - a pilot run exports a `.wsghost` that the ghost pilot replays to the same finish;
  *   - a `--set` override is the run's alone, and a gameplay change shows up as a readable diff.
  */
+import { breathe } from '../../../testing/breathe';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -60,8 +61,10 @@ describe('run reports', () => {
     expect(racer.finished).toBe(true);
     expect(racer.timeSec!).toBeLessThan(cautious.timeSec! * 0.95);
 
+    await breathe();
     const novice0 = await runReport({ map: 'hydro', pilot: 'novice', seedIndex: 0 });
     const novice1 = await runReport({ map: 'hydro', pilot: 'novice', seedIndex: 1 });
+    await breathe();
     const novice0again = await runReport({ map: 'hydro', pilot: 'novice', seedIndex: 0 });
     expect(pure(novice0again)).toEqual(pure(novice0));
     expect(novice1.splits).not.toEqual(novice0.splits);
@@ -83,7 +86,6 @@ describe('run reports', () => {
       seed: ghost.plan.seed,
       conditions: ghost.plan.conditions,
       quality: 'medium',
-      obstacleColliders: true,
     });
     try {
       const replay = runUntil(run, ghost.input, { maxFrames: 20_000 });
@@ -104,10 +106,10 @@ describe('run reports', () => {
   it('applies a --override set to its run only, and a gameplay change reads as a diff against the baseline', async () => {
     const gravity = PHYSICS.GRAVITY;
     const baseline = readBaseline({ map: 'hydro', pilot: 'cautious' });
-    const heavier = await runReport({ ...baseline.spec, overrides: { 'PHYSICS.GRAVITY': gravity * 1.15 } });
+    const heavier = await runReport({ ...baseline.spec, overrides: { 'PHYSICS.GRAVITY': gravity * 1.3 } });
     expect(PHYSICS.GRAVITY).toBe(gravity);
-    expect(heavier.overrides).toEqual({ 'PHYSICS.GRAVITY': gravity * 1.15 });
+    expect(heavier.overrides).toEqual({ 'PHYSICS.GRAVITY': gravity * 1.3 });
     const diff = compareToBaseline(baseline, heavier);
-    expect(diff.some((line) => /^hydro\/cautious h18: timeSec 114\.1 → [\d.]+ \([+-][\d.]+ %, tolerance 5 %\)$/.test(line))).toBe(true);
+    expect(diff.some((line) => /^hydro\/cautious h18: timeSec 114\.75 → [\d.]+ \([+-][\d.]+ %, tolerance 5 %\)$/.test(line))).toBe(true);
   });
 });

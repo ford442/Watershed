@@ -11,6 +11,7 @@ import { SimCore, SIM_DT } from '../../sim/core/SimCore';
 import { createPlainSimGame } from '../../sim/core/simGame';
 import { createInputFrame, InputButton } from '../../input/InputFrame';
 import { createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
+import { fakePhysicsHost } from '../../physics/__tests__/fakePhysicsHost';
 import { gameEvents } from '../../systems/events/GameEvents';
 import type { QuatLike, RapierBody, RapierRay, RapierWorld, Vec3Like } from '../../physics/rapierTypes';
 import { createRunnerPhysicsState } from './hooks/runnerPhysicsState';
@@ -66,10 +67,12 @@ function setup() {
   const state = createRunnerPhysicsState();
   const order: string[] = [];
   core.register(
-    createRapierWorldSimSystem((dt) => {
-      order.push('world');
-      body.integrate(dt);
-    }),
+    createRapierWorldSimSystem(
+      fakePhysicsHost((dt) => {
+        order.push('world');
+        body.integrate(dt);
+      }),
+    ),
   );
   core.register(
     createRunnerSimSystem({

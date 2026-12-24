@@ -10,10 +10,10 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useRapier } from '@react-three/rapier';
 import type * as THREE from 'three';
 import { runSimCore } from '../../../sim/core/SimCore';
 import { getComfort } from '../../../systems/settings/comfortRuntime';
+import { usePhysics } from '../../../physics/PhysicsStage';
 import type { RapierBody } from '../../../physics/rapierTypes';
 import type { ShelfTrigger } from '../../utils/shelfLaunch';
 import { createRaftSimSystem, type RaftWorkerLink } from '../raftSimSystem';
@@ -47,7 +47,7 @@ function tintWetHull(p: UseRaftControlsParams, body: RapierBody): void {
 
 /** The raft's swimmer on the page's Rapier world; a pose goes to the worker too when it owns the hull. */
 function useSwimmerSystem(bodyRef: { current: RapierBody | null }, worker: RaftWorkerLink | null): SwimmerSimSystem {
-  const { world, rapier } = useRapier();
+  const { world, rapier } = usePhysics();
   return useMemo(
     () =>
       createSwimmerSimSystem({

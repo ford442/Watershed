@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import FlowingWater from '../FlowingWater';
 import CanyonDecorations from '../CanyonDecorations';
-import FloatingObjectManager from '../Environment/FloatingObjectManager';
+import LevelBodies from '../LevelBodies';
 import {
     CanyonBackground,
     IceSheets,
@@ -16,7 +16,6 @@ import {
 } from '../Environment/lazyExtras';
 import Rock from '../Obstacles/Rock';
 import VortexVisual from '../VortexVisual';
-import BreakableTrestle from '../Obstacles/BreakableTrestle';
 import { effectiveVortexStrength } from '../../physics/vortexForces';
 import { useSlotCanyonFill } from '../../rendering/sceneLightPool';
 
@@ -25,12 +24,9 @@ import { useBiomeTimeOfDay } from '../../systems/biome/BiomeSystem';
 import { useSunPosition } from '../../systems/lighting/SunPositionSystem';
 import { getTrackBiomeProfile, isGlacialBiome } from '../../configs/TrackBiomes';
 import { isAutumnLike, isSummerLike } from '../../configs/biomes';
-import { parseHydroEvents } from '../../systems/water/hydroEvents';
-import { getActiveLaunchHour, getRunMap } from '../../systems/journey/runSession';
-import { resolveTrestleSpan } from '../../systems/lumber/trestleSpan';
+import { getRunHydro } from '../../systems/journey/runHydro';
 import { resolveSurfaceSwirl, resolveVortexDecoration } from '../../systems/water/sweSwirl';
 import PondFog from './PondFog';
-import { TrackSegmentCollisionMeshes } from './TrackSegmentCollisionMeshes';
 import { TrackSegmentDecorations } from './TrackSegmentDecorations';
 import {
     buildIndustrialPositions,
@@ -51,7 +47,7 @@ export function TrackSegmentMeshes({
     segmentId,
     active,
     canyonGeometry,
-    collisionGeometry,
+    physicsPlan,
     wallShellGeometry,
     waterGeometry,
     rockMaterial,
@@ -60,7 +56,6 @@ export function TrackSegmentMeshes({
     flowSpeed,
     type,
     segmentState,
-    slipperiness = 0,
     placementData,
     biome,
     waterfallPos,
@@ -76,7 +71,6 @@ export function TrackSegmentMeshes({
     verticalBias = 0,
     weatherWetnessRef,
     isSlotCanyon = false,
-    usePooledStaticObstacles = false,
     config,
 }: TrackSegmentMeshesProps) {
     const { quality: lodQuality } = useLOD();
@@ -88,7 +82,6 @@ export function TrackSegmentMeshes({
     const isGlacier = isGlacialBiome(biome, biomeProfile);
     const isLumberFlume = biomeProfile.id === 'lumberFlume';
     const isHydroDam = biomeProfile.id === 'hydroDam';
-    const openFloor = Boolean(config?.openFloor) || Boolean(config?.washedOutGap);
     const vortexConfig = config?.vortex;
     const catwalkWashedOut = Boolean(config?.washedOutGap) && Boolean(config?.hasBridge);
     const biomeSlush = isGlacier
@@ -107,47 +100,9 @@ export function TrackSegmentMeshes({
      * is resolved once per mount rather than per frame (same contract as
      * VortexForceSystem's `liveHydroVortices`).
      */
-    const runHydro = useMemo(() => {
-      try {
-        return {
-          events: parseHydroEvents(getRunMap().levelData.hydroEvents),
-          hour: getActiveLaunchHour(),
-        };
-      } catch {
-        return { events: [], hour: 0 };
-      }
-    }, []);
+    const runHydro = useMemo(getRunHydro, []);
 
-    /**
-     * Lumber trestle deck. `hasBridge` authors it; the forecast state and the
-     * segment's live braid / roughness events decide how much of it is left,
-     * so 14:00 opens a wider hole than 06:00 over the same authored gap.
-     */
-    const trestleSpan = useMemo(
-      () =>
-        resolveTrestleSpan({
-          hasBridge: isLumberFlume && Boolean(config?.hasBridge),
-          segmentState,
-          washedOutGap: Boolean(config?.washedOutGap),
-          events: runHydro.events,
-          segmentIndex: segmentId,
-          hour: runHydro.hour,
-          waterWidth,
-          pathLength,
-        }),
-      [
-        isLumberFlume,
-        config?.hasBridge,
-        config?.washedOutGap,
-        runHydro,
-        segmentId,
-        segmentState,
-        waterWidth,
-        pathLength,
-      ],
-    );
-
-    // Floating lumber debris — decoration. The load-bearing deck is BreakableTrestle.
+    // Floating lumber debris — decoration. The load-bearing deck is in the physics plan (LevelBodies).
     const lumberPropPositions = useMemo(
       () =>
         buildLumberPropPositions({
@@ -321,17 +276,12 @@ export function TrackSegmentMeshes({
 
     return (
         <group name={`track-segment-${segmentId}`} visible={true}>
-            {/* Visual canyon — no Rapier collider (physics uses low-poly collisionGeometry). */}
+            {/* Visual canyon — no Rapier collider (the floor is the physics plan's low-poly hull). */}
             <mesh geometry={canyonGeometry} material={floorMaterial ?? rockMaterial} />
 
-            <TrackSegmentCollisionMeshes
-                segmentId={segmentId}
-                openFloor={openFloor}
-                collisionGeometry={collisionGeometry}
-                biomeProfile={biomeProfile}
-                slipperiness={slipperiness}
-                segmentState={segmentState}
-            />
+            {physicsPlan && (
+                <LevelBodies plan={physicsPlan} rockMaterial={rockMaterial as THREE.MeshStandardMaterial} />
+            )}
 
             {/* Goal 3: Pond fog override */}
             {type === 'pond' && <PondFog segmentCenter={segmentCenterRef.current} waterLevel={waterLevel} />}
@@ -371,15 +321,6 @@ export function TrackSegmentMeshes({
                 vortexRadius={surfaceSwirl.radius || undefined}
                 vortexIntensity={vortexVisualIntensity}
             />
-
-            {trestleSpan.present && (
-                <BreakableTrestle
-                    segmentId={segmentId}
-                    span={trestleSpan}
-                    segmentPath={segmentPath}
-                    waterLevel={waterLevel}
-                />
-            )}
 
             {vortexCenter && vortexDecoration.visible && (
                 <VortexVisual
@@ -438,18 +379,14 @@ export function TrackSegmentMeshes({
             {isSlotCanyon && segmentPath && (
                 <CanyonDecorations
                     riverPath={segmentPath}
-                    trackWidth={biomeProfile.canyonWidth}
-                    wallHeight={biomeProfile.wallHeight}
-                    segmentSeed={segmentId * 137}
-                    wallTightness={biomeProfile.wallTightness}
+                    segmentId={segmentId}
+                    biomeProfile={biomeProfile}
                     waterLevel={waterLevel}
-                    rockDensityBias={biomeProfile.decorationBias?.rocks ?? 1.0}
                     onRockFoamUpdate={handleCanyonRockFoamUpdate}
                 />
             )}
 
             <Rock
-                transforms={usePooledStaticObstacles ? [] : placementData.rocks}
                 scatterTransforms={placementData.scatterRocks}
                 material={rockMaterial as THREE.MeshStandardMaterial}
                 castShadow={lodQuality !== 'high'}
@@ -477,18 +414,6 @@ export function TrackSegmentMeshes({
                 waterLevel={waterLevel}
                 mergedRockFoam={mergedRockFoam}
             />
-
-            {/* Goal 2: Dynamic floating objects (logs, tires, boats, debris) */}
-            {segmentPath && (
-                <FloatingObjectManager
-                    path={segmentPath}
-                    waterWidth={waterWidth}
-                    flowSpeed={flowSpeed}
-                    waterLevel={waterLevel}
-                    count={Math.min(8, Math.floor(pathLength / 5))}
-                    segmentId={segmentId}
-                />
-            )}
 
             {/* Waterfall Particles - with dynamic scaling (E4) */}
             {type === 'waterfall' && waterfallPos && (

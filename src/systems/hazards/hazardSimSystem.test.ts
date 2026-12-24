@@ -83,7 +83,7 @@ describe('hazards sim system (#522 A)', () => {
     gameEvents.clear();
   });
 
-  it('sits in the hazards band, after survival and before pillars', () => {
+  it('sits in the hazards band, after survival and before scoring', () => {
     expect(HAZARD_SIM_ORDER).toBeGreaterThan(40);
     expect(HAZARD_SIM_ORDER).toBeLessThan(50);
   });

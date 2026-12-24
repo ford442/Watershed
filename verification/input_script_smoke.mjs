@@ -9,12 +9,14 @@
  *
  * Gates:
  *   - a split for segment SPLIT_SEGMENT exists and its tMs < SIM_SECONDS × 1000
- *   - speed at every split > 0
+ *   - speed at every split > 0 (but the spawn's own, at 0 ms, on a map that starts at segment 0)
  *   - RUNS consecutive runs of the same script produce identical split tMs
  *     (the determinism contract a `?replay=` needs; both tables print on failure)
  *   - each run's `.wsrun` (`getRunRecord`, #642 A) verifies headless: `pnpm campaign --verify`
  *     re-simulates it in Node from its step log alone and must reach this page's own splits,
  *     split SWE checksums and final SWE checksum, verdict `verified` (INPUT_SMOKE_VERIFY=0 skips)
+ *
+ *   - INPUT_SMOKE_BREAKS=1: a trestle plank broke (`getPlanksBroken`)
  *
  * The fixture is served from verification/fixtures/ by request interception,
  * so it never ships in build/.
@@ -26,6 +28,11 @@
  * second; both must reach segment 3 and be deterministic. The gamepad source
  * itself (dead zone, curve, bindings) is covered by GamepadSource.test.ts.
  *
+ * `pnpm test:input-smoke:lumber` (#657 E, part of `pnpm test:input-smoke`) is the collision route:
+ * the lumber flume at its default hour, pushing through floating logs and dropping onto the
+ * trestle fast enough to break a plank, then on into segment 11. Every body it meets comes from
+ * the segment's LevelPhysicsPlan, so the headless verify holds the page's level to Node's.
+ *
  * Usage:
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173
  *   WATERSHED_URL=http://127.0.0.1:4173 pnpm test:input-smoke
@@ -34,6 +41,9 @@
  *   WATERSHED_URL              Base URL (default http://127.0.0.1:4173)
  *   INPUT_SCRIPT               Script path under the site root
  *                              (default /verification/fixtures/input/meander_run.json)
+ *   INPUT_SMOKE_MAP            Map to run (default meander)
+ *   INPUT_SMOKE_QUALITY        `?quality=` (default: the page's own)
+ *   INPUT_SMOKE_BREAKS         1 requires a broken trestle plank (default 0)
  *   INPUT_SMOKE_SECONDS        Sim seconds to run (default 40)
  *   INPUT_SMOKE_SPLIT_SEGMENT  Segment whose split must land (default 3)
  *   INPUT_SMOKE_RUNS           Runs compared for determinism (default 2)
@@ -55,9 +65,12 @@ const SIM_SECONDS = Math.max(1, Number(process.env.INPUT_SMOKE_SECONDS ?? '40'))
 const SPLIT_SEGMENT = Number(process.env.INPUT_SMOKE_SPLIT_SEGMENT ?? '3');
 const RUNS = Math.max(1, Number(process.env.INPUT_SMOKE_RUNS ?? '2'));
 const FRAMES_PER_SECOND = 60;
+const MAP = process.env.INPUT_SMOKE_MAP ?? 'meander';
+const QUALITY = process.env.INPUT_SMOKE_QUALITY ?? '';
+const NEED_BREAK = process.env.INPUT_SMOKE_BREAKS === '1';
 const VERIFY = process.env.INPUT_SMOKE_VERIFY !== '0';
 const OUT_DIR = path.join(__dirname, 'output', 'input-smoke');
-const QUERY = `map=meander&cleanTest=1&renderer=webgl&screenshot=1&input=script:${SCRIPT_PATH}`;
+const QUERY = `map=${MAP}&cleanTest=1&renderer=webgl&screenshot=1${QUALITY ? `&quality=${QUALITY}` : ''}&input=script:${SCRIPT_PATH}`;
 
 // SwiftShader is no longer an automatic fallback: ask for it explicitly.
 const CHROME_ARGS = [
@@ -182,16 +195,16 @@ async function runOnce(runIdx) {
     }
     const stepMs = Date.now() - stepStart;
     // The run as the page recorded it, and the page's own SWE checksums to hold the verifier to.
-    const { runRecord, checksums, finalChecksum } = await page.evaluate(() => {
+    const { runRecord, checksums, finalChecksum, planksBroken } = await page.evaluate(() => {
       const api = window.__watershedScreenshot;
       const text = api.getRunRecord?.(60) ?? null;
-      return { runRecord: text, checksums: api.getSplitChecksums(), finalChecksum: text ? JSON.parse(text).claim.finalChecksum : null };
+      return { runRecord: text, checksums: api.getSplitChecksums(), planksBroken: api.getPlanksBroken(), finalChecksum: text ? JSON.parse(text).claim.finalChecksum : null };
     });
     console.log(
       `  stepped ${telemetry.simTimeSec.toFixed(1)} sim s in ${(stepMs / 1000).toFixed(1)} s wall; ` +
         `hub tick ${(telemetry.hubTickMeanMs * 1000).toFixed(1)} µs/frame over ${telemetry.hubTicks} ticks`,
     );
-    return { ok: true, splits, checksums, finalChecksum, runRecord, telemetry, pageErrors, bootMs, stepMs };
+    return { ok: true, splits, checksums, finalChecksum, runRecord, planksBroken, telemetry, pageErrors, bootMs, stepMs };
   } catch (err) {
     return { ok: false, reason: String(err?.message || err), pageErrors };
   } finally {
@@ -252,7 +265,7 @@ function printSplits(label, splits) {
 }
 
 async function main() {
-  console.log(`[input-smoke] script=${SCRIPT_PATH} seconds=${SIM_SECONDS} gate=segment ${SPLIT_SEGMENT} runs=${RUNS}`);
+  console.log(`[input-smoke] map=${MAP} script=${SCRIPT_PATH} seconds=${SIM_SECONDS} gate=segment ${SPLIT_SEGMENT} runs=${RUNS}`);
   const fixture = path.join(REPO_ROOT, SCRIPT_PATH);
   if (!fs.existsSync(fixture)) {
     console.error(`[input-smoke] fixture not found: ${fixture}`);
@@ -276,7 +289,14 @@ async function main() {
   if (!gate) failures.push(`no split for segment ${SPLIT_SEGMENT}`);
   else if (gate.tMs >= SIM_SECONDS * 1000) failures.push(`segment ${SPLIT_SEGMENT} split ${gate.tMs} ms ≥ ${SIM_SECONDS * 1000} ms`);
   for (const s of first.splits) {
-    if (!(s.speed > 0)) failures.push(`non-positive speed ${s.speed} at segment ${s.segmentIndex}`);
+    if (s.tMs > 0 && !(s.speed > 0)) failures.push(`non-positive speed ${s.speed} at segment ${s.segmentIndex}`);
+  }
+
+  if (NEED_BREAK) {
+    results.forEach((r, k) => {
+      console.log(`  run ${k + 1}: planks broken ${JSON.stringify(r.planksBroken)}`);
+      if (r.planksBroken.length === 0) failures.push(`run ${k + 1}: the route broke no trestle plank`);
+    });
   }
 
   for (let i = 1; i < results.length; i += 1) {

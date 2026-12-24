@@ -98,7 +98,7 @@ Per-run: one value per run, made on first read, gone with the run.
 | `launch-scoring` | `systems/score/LaunchScoringSession.ts` | The launch in flight, physics step count | Vehicle steps | Launch rewards |
 | `launch-rewards` | `systems/score/launchRewards.ts` | Popup / reward ids, its listeners | Launch events | Store |
 | `floating-platforms` | `systems/pools/FloatingObjectRegistry.ts` | Floating platform body handles | Floating objects | Runner ground ray |
-| `pillar-fragments` | `systems/pools/PillarFragmentRegistry.ts` | Live pillar debris count | Pillar breaks | Pillar breaks |
+| `level-plans` | `physics/levelWorld/levelPlans.ts` | The mounted segments' physics plans and eroded floors | Treadmill (page), segment world (headless) | `LevelPhysicsWorld`, the bodies' draw |
 | `runner-auto-jump` | `vehicles/RunnerVehicle/hooks/runnerStep/applyInput.ts` | Which gap the auto-jump assist last took | Runner step | Runner step |
 | `vehicle-mode` | `vehicles/vehicleModeRun.ts` | The raft's mode machine (raft / capsizing / swimming / reboarding / portage), its `vehicleEvents` log, breath + cold, the portage offer (#624) | `vehicle-swimmer` system | Raft step, HUD, captions, `.wsghost`, run report |
 | `vehicle-aboard` | `systems/vehicle/vehicleAboard.ts` | Whether the player is on the raft (#624): the tuner's boost / drift act only aboard | `vehicle-swimmer` system | `vehicle-tuner` system |
@@ -116,7 +116,7 @@ declared, one of:
 | `// run-state: session — …` | Outlives every run: one per page / process | Settings (`useSettingsStore`, `accessRuntime`, `comfortRuntime`), persistence, the WASM module and loaders, the page's sim / physics workers, worker-local globals, audio, debug readouts, `runScope` itself |
 | `// run-state: cache — …` | A memo of a pure function, keyed so any run reads a right answer | `routingReach` chains, `sweHost` hydro-event parse, per-object `WeakMap`s |
 | `// run-state: scratch — …` | Reused inside one call, never read before it is written | `THREE.Vector3` temporaries, reused argument records |
-| `// run-state: #<issue> — …` | Per-run state not yet in a slot: **debt**, the list only shrinks | `workerColliderRegistry` (the browser run's colliders mirrored to its physics worker) |
+| `// run-state: #<issue> — …` | Per-run state not yet in a slot: **debt**, the list only shrinks | None at present |
 
 `node scripts/check-run-state.mjs --list` prints every annotated site by kind.
 

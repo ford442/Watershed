@@ -11,7 +11,6 @@
       "snowpackIndex": 0.3
     },
     "quality": "medium",
-    "obstacleColliders": true,
     "maxDeaths": 5,
     "maxFrames": 60000,
     "stallSec": 90
@@ -19,16 +18,15 @@
   "expect": {
     "finished": true,
     "stop": "finished",
-    "timeSec": 123.8,
+    "timeSec": 114.25,
     "finishSegment": 17,
     "furthestSegment": 14,
-    "deaths": 3,
+    "deaths": 2,
     "deathsBySegment": {
-      "3": 1,
       "8": 1,
-      "12": 1
+      "11": 1
     },
-    "respawns": 3,
+    "respawns": 2,
     "hazards": {
       "telegraphed": 1,
       "activated": 1,

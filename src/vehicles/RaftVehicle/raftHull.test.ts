@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { buildRaftHullPrimitive, RAFT_HULL_COLLIDERS } from './raftHull';
 
 describe('raft hull', () => {
-  it('declares the colliders the auto-collider pass derived from the primitive hull', () => {
-    // @react-three/rapier `colliders="cuboid"`: one cuboid per child mesh, half its
-    // bounding box, at the mesh position plus the box centre — in child order.
+  it('declares one cuboid per primitive box, its bounding box', () => {
+    // Half of each child mesh's bounding box, at the mesh position plus the box centre,
+    // in child order.
     const { object, dispose } = buildRaftHullPrimitive();
     const derived: { halfExtents: number[]; position: number[] }[] = [];
     object.traverseVisible((child) => {

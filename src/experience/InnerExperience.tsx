@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react';
 import { PointerLockControls } from '@react-three/drei';
-import { Physics } from '@react-three/rapier';
 import EnhancedSky from '../components/EnhancedSky';
 import FlowForecast from '../components/FlowForecast';
 import { PostProcessingPipeline } from '../components/PostProcessingPipeline';
@@ -8,17 +7,17 @@ import TrackManager from '../components/TrackManager';
 import SpeedWindAudio from '../components/SpeedWindAudio';
 import RiverVoiceAudio from '../components/RiverVoiceAudio';
 import { useLOD } from '../systems/lod/LODManager';
-import { PHYSICS } from '../constants/game';
+import { PhysicsStage } from '../physics/PhysicsStage';
 import { DAM_RELEASE_SCHEDULE, NOOP_DEBUG } from './constants';
 import ExperienceUI from './ExperienceUI';
 import HeadlessSkySphere from './HeadlessSkySphere';
 import SceneLighting, { isTightCanyonSegment, waterfallFxIntensityForSegment } from './SceneLighting';
 import VehicleMount from './VehicleMount';
+import LevelFragments from '../components/LevelFragments';
 import PillarDustVFX from '../components/Obstacles/PillarDustVFX';
 import WindLeaves from '../components/Environment/WindLeaves';
 import SurvivalMarkers from '../components/Survival/SurvivalMarkers';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
-import PillarFragmentPool from '../components/Obstacles/PillarFragmentPool';
 import GhostReplayer from '../components/GhostReplayer';
 import { VisualWaterFieldLayer, WaterReflectionLayer, WaterPhysicsEffects } from './WaterStack';
 import SettingsLookSync from '../ui/SettingsLookSync';
@@ -30,7 +29,6 @@ import { weatherScriptHasWeather } from '../systems/weather/weatherScript';
 import { WeatherDirectorTick } from '../systems/weather/WeatherDirectorTick';
 import { SkyClockTick } from '../systems/sky/SkyClockTick';
 import { SimCoreTick } from './SimCoreTick';
-import { RapierSimStep } from './RapierSimStep';
 import type { InnerExperienceProps } from './types';
 import { InputHubTick } from '../input/InputHubTick';
 import { isTouchInputMode } from '../input/touchMode';
@@ -96,7 +94,7 @@ export default function InnerExperience({
 
       {debug.isStageEnabled('visualization') && <EnhancedSky />}
 
-      {/* The fixed-step gameplay clock (−90): weather, sky clock, biome detection, survival, pillars, scoring. */}
+      {/* The fixed-step gameplay clock (−90): weather, sky clock, biome detection, survival, scoring, the physics step. */}
       <SimCoreTick debug={debug} vehicleRef={state.vehicleRef} />
       {/* Keeps the weather director's ambient in step with the biome (SimCore steps the director). */}
       <WeatherDirectorTick />
@@ -119,9 +117,7 @@ export default function InnerExperience({
       {worldEnabled && <VisualWaterFieldLayer enabled={debug.isStageEnabled('worldSystems')} />}
 
       {worldEnabled && debug.isStageEnabled('physics') && (
-        <Physics paused debug={state.isDebug || state.physicsDebugEnabled} gravity={[0, PHYSICS.GRAVITY, 0]}>
-          {/* paused: SimCore steps the world (`physics-world`, #556 A), not the library's frame loop. */}
-          <RapierSimStep />
+        <PhysicsStage debug={state.isDebug || state.physicsDebugEnabled}>
           {(debug.debugEnabled || isCleanTestMode()) && (
             <Suspense fallback={null}>
               <PhysicsPerfMonitor />
@@ -170,7 +166,7 @@ export default function InnerExperience({
             </Suspense>
           )}
 
-          <PillarFragmentPool castShadow={lodQuality !== 'high'} />
+          <LevelFragments castShadow={lodQuality !== 'high'} />
           <PillarDustVFX />
           <WindLeaves />
           <GhostReplayer />
@@ -243,7 +239,7 @@ export default function InnerExperience({
                 {scriptHasWeather && <WeatherSystem targetRef={state.vehicleRef} />}
               </>
             ))}
-        </Physics>
+        </PhysicsStage>
       )}
 
       {worldEnabled && debug.isStageEnabled('postProcessing') && (

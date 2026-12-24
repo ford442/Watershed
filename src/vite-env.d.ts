@@ -2,6 +2,11 @@
 /// <reference types="@webgpu/types" />
 /// <reference types="vite-plugin-pwa/vanillajs" />
 
+/** vite.config.ts `rapierWasmPlugin`: instantiate Rapier's wasm and hand it to the package's glue. */
+declare module 'virtual:rapier-wasm' {
+  export function initRapierWasm(): Promise<void>;
+}
+
 interface Window {
   // Diagnostics: one `window.__watershed` object, declared and installed by src/harness/debugApi.ts.
   __watershedScreenshot?: {
@@ -36,6 +41,8 @@ interface Window {
     /** SWE state checksum at each split, aligned with getSplits() (null where SWE was off). */
     getSplitChecksums: () => Array<string | null>;
     /** The run's hazard log so far (hazardLog.ts): each phase change and hit on the ghost clock. */
+    /** Trestle planks broken this run (#657 E: the scripted lumber route has to break one). */
+    getPlanksBroken: () => Array<{ segmentIndex: number; plankIndex: number; tMs: number }>;
     getHazardLog: () => Array<{ hazardId: string; event: string; tMs: number }>;
     /** The run's vehicle-mode transitions so far (#624 C): capsize, swim, reboard, portage, on the step clock. */
     getVehicleEvents: () => Array<{ step: number; mode: string }>;

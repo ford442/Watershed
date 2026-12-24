@@ -10,6 +10,7 @@ import { SimCore, SIM_DT } from '../../sim/core/SimCore';
 import { createPlainSimGame } from '../../sim/core/simGame';
 import { createInputFrame } from '../../input/InputFrame';
 import { createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
+import { fakePhysicsHost } from '../../physics/__tests__/fakePhysicsHost';
 import { gameEvents } from '../../systems/events/GameEvents';
 import type { QuatLike, RapierBody, Vec3Like } from '../../physics/rapierTypes';
 import { createRaftSimSystem, RAFT_SIM_ID, type RaftWorkerLink } from './raftSimSystem';
@@ -53,7 +54,7 @@ function setup(worker: RaftWorkerLink | null = null) {
   core.ctx.input = input;
   const body = new RaftBody();
   const order: string[] = [];
-  core.register(createRapierWorldSimSystem(() => order.push('world')));
+  core.register(createRapierWorldSimSystem(fakePhysicsHost(() => order.push('world'))));
   const raft = createRaftSimSystem({ getBody: () => body, worker, sampleWaterLevel: () => SHEET });
   core.register(raft);
   return { core, game, input, body, raft, order };

@@ -246,7 +246,8 @@ Budgets: 60 FPS, <300 MB memory post-load.
 
 Both prior figures still hold. Neither *should*.
 
-**`vendor-rapier` at 2.237 MB is not a Rapier-sized number.** It is
+**`vendor-rapier` at 2.237 MB is not a Rapier-sized number.** *(Historical: #485 took the wasm out,
+#657 replaced the package, §10.)* It is
 `@dimforge/rapier3d-compat` with its 1.57 MB `.wasm` base64-inlined into JavaScript — a single
 2,092,530-character string literal. Base64 costs 33% over the wire *and* forces the whole module
 through the JS parser before `WebAssembly.compile` ever sees it. It is then shipped **twice** (see
@@ -432,7 +433,7 @@ blocks this one transitive `fflate`, and nothing else in the audit.
 
 > **Follow-up at the r178 bump ([#434](https://github.com/ford442/Watershed/issues/434) phase B1):**
 > the bump does **not** clear this group. `@types/three@0.178.0` still depends on `fflate ~0.8.2`,
-> and `three-stdlib@2.36.1` reaches the tree through drei and `@react-three/rapier`, not through the
+> and `three-stdlib@2.36.1` reaches the tree through drei (and, until #657, `@react-three/rapier`), not through the
 > `three` pin, so it still resolves `fflate@0.6.10`. Neither ships — re-checked on the r178 build,
 > no `build/assets/*.js` contains `fflate` or `unzipSync`.
 
@@ -578,18 +579,37 @@ wall-riding physics, SimCore's `vehicle-tuner` (`systems/vehicle/vehicleTunerSim
 treemap and raw module graph to `build-analyze/` (git-ignored).
 
 `three-stdlib` is no longer a direct dependency (the 8 `mergeBufferGeometries` imports now use three's
-`BufferGeometryUtils.mergeGeometries`), but `@react-three/drei` and `@react-three/rapier` still depend on
+`BufferGeometryUtils.mergeGeometries`), but `@react-three/drei` still depends on
 it, so ~17 kB of it remains inside `vendor-three`. `pnpm audit --prod` lists two moderate `fflate`
 advisories through that path; `fflate` is tree-shaken to 0 bytes and no chunk contains `unzipSync`.
 
-**Rapier, and why it is a build plugin.** `@dimforge/rapier3d-compat@0.19.2`'s `init()` takes no
-argument (there is no `module_or_path` on the -compat build), `@react-three/rapier` hard-codes
-`import('@dimforge/rapier3d-compat'); r.init()` against a peer-dep pin, and the non-compat package
-has no `init()` at all. `rapierWasmAssetPlugin` in `vite.config.ts` therefore rewrites the one base64
-decode site in `rapier.mjs` to load the emitted asset by URL, and fails the build if the site is not
-found exactly once or the literal is not byte-identical to the package's `.wasm`. A Rapier bump
-fails the build on purpose; re-audit the plugin then. It runs for production builds only, so dev
-and vitest use the stock package.
+**Rapier, and why it is a build plugin.** *(Rewritten at #657 D.)* `@dimforge/rapier3d-deterministic` is
+a wasm-bindgen *bundler* package: its entry does `import * as wasm from './rapier_wasm3d_bg.wasm'`, which
+Vite does not load, and it has no `init()`. `rapierWasmPlugin` in `vite.config.ts` rewrites that one entry
+module to take its instance from `virtual:rapier-wasm`, whose `initRapierWasm()` streams the `.wasm` as a
+hashed asset on the page and in workers, and reads it from disk under Node (vitest, `pnpm campaign`).
+Nothing is base64 and nothing is patched in the engine's own glue. `src/physics/rapierModule.ts` is the one
+module that names the package. `rapierBuild.test.ts` holds `RAPIER_BUILD`, which `SIM_FINGERPRINT` hashes, to the
+version in `package.json`: a Rapier bump refuses old `.wsrun` records by name and re-records the baselines.
+
+**What #657 did to the bundle** (raw bytes, same installed dependencies otherwise):
+
+| | Before (`-compat` + `@react-three/rapier`) | After (`-deterministic`, no wrapper) |
+|---|---|---|
+| Boot JS (entry + `modulepreload`ed chunks) | 2,009,575 | **1,985,845** (−23,730) |
+| `vendor-rapier` | 168,376 | 141,268 (−27,108) |
+| entry | 677,758 | 683,245 (+5,487) |
+| `vendor-three` | 1,163,441 | 1,161,332 (−2,109) |
+| Rapier's `.wasm` | 1,569,397 | 1,601,253 (+31,856) |
+| Rapier worker | 149,429 | 153,039 (+3,610) |
+| sim worker | 70,835 | 80,614 (+9,779) |
+| Verify river worker (lazy) | 523,143 | 562,342 (+39,199) |
+| Total JS | 4,907,027 | 4,937,174 (+30,147) |
+| Precache | 6,841,274 | 6,864,160 (+22,886) |
+
+The wrapper leaves `vendor-rapier`. The entry carries what replaced it, `PhysicsStage` and
+`LevelPhysicsWorld`. The sim worker builds the level plans; the Verify river worker (lazy, not
+precached) now needs the placement builder, because a headless level includes every solid prop.
 
 ---
 
@@ -607,7 +627,7 @@ and vitest use the stock package.
 
 | Chunk (raw) | Holds | Loaded by |
 |---|---|---|
-| `vendor-rapier` 167 kB | `@dimforge/rapier3d-compat` glue + `@react-three/rapier` | static import, so `index.html` modulepreloads it next to the wasm; counted in boot JS |
+| `vendor-rapier` 167 kB | Rapier's JS glue (`@react-three/rapier` too, until #657) | static import, so `index.html` modulepreloads it next to the wasm; counted in boot JS |
 | `GLTFLoader` 44 kB | glTF loader | first `ReachStreamer.preloadModel` (a manifest that lists models) |
 | `KTX2Loader` 60 kB | KTX2 loader + zstddec + ktx-parse | `ktx2Textures.ts`; never fetched on a GPU with no compressed format (`rendererMayUseKtx2`) |
 | `RaftVehicle` 23 kB | the raft, its controls and physics runtime | `raftVehicleChunk.ts`; prefetched at idle in a runner session and at once for a raft-first map |

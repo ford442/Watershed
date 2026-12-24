@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import type { RapierRigidBody } from '@react-three/rapier';
+import type { RapierRigidBody } from '../../physics/rapierModule';
 import type { BiomeId } from '../../configs/biomes';
 import type { GameplayProfileOverride } from '../gameplay/gameplayProfile';
 import type { HazardConfig } from '../hazards/hazardTypes';

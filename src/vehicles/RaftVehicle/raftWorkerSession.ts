@@ -2,12 +2,11 @@
  * The raft's Rapier-worker lifecycle, one session per mount (#465 C2/C3).
  *
  * Order:
- * 1. Wait until the track's own collision mesh is registered
- *    (workerColliderRegistry). The worker world has no authored floor, so it
- *    must not start before there is ground under the raft. Until then the
- *    main-thread path owns the raft.
+ * 1. Wait until the level has a live segment (levelMirror). The worker world has
+ *    no authored floor, so it must not start before there is ground under the
+ *    raft. Until then the main-thread path owns the raft.
  * 2. INIT the worker at the raft's *current* pose.
- * 3. Replay the registry into the worker and wait for the ACKs.
+ * 3. Mirror the level into the worker and wait for the ACKs.
  * 4. Hand the proxy to the caller (`onReady`), then link the sim worker.
  *
  * Every async continuation checks this session's `stopped` flag and touches
@@ -16,25 +15,21 @@
  * unlink handle.
  */
 import type { RapierWorkerInitPayload, Vec3Tuple, WorkerRaftState } from '../../physics/rapierWorkerProtocol';
-import {
-  attachColliderRegistry,
-  whenWorkerColliderRegistered,
-  type StaticColliderSink,
-} from '../../physics/workerColliderRegistry';
+import { attachLevelMirror, whenLevelLive, type LevelMirrorSink } from '../../physics/levelMirror';
+import type { LevelPhysicsWorld } from '../../physics/levelWorld/LevelPhysicsWorld';
 import type { SimLinkablePhysics } from '../../sim/linkPhysicsToSim';
 
 /** The slice of RapierWorkerProxy a session drives. */
-export interface RaftSessionProxy extends StaticColliderSink, SimLinkablePhysics {
+export interface RaftSessionProxy extends LevelMirrorSink, SimLinkablePhysics {
   init(payload?: RapierWorkerInitPayload): Promise<WorkerRaftState>;
   applyImpulse(impulse: Vec3Tuple, wake?: boolean): Promise<void>;
   dispose(): void;
 }
 
-/** Registry key prefix of track-segment trimeshes (TrackSegmentCollisionMeshes). */
-export const TRACK_COLLIDER_PREFIX = 'seg:';
-
 export interface RaftWorkerSessionOptions<P extends RaftSessionProxy> {
   createProxy: () => P;
+  /** The page's level, mirrored into the worker. */
+  level: LevelPhysicsWorld;
   raft: Omit<NonNullable<RapierWorkerInitPayload['raft']>, 'position'>;
   /** Where the raft is when the worker takes over. */
   getRaftPosition: () => Vec3Tuple;
@@ -55,13 +50,13 @@ export function startRaftWorkerSession<P extends RaftSessionProxy>(
   let stopped = false;
   let disposed = false;
   let unlinkSim = () => {};
-  let detachColliders = () => {};
-  const trackWait = whenWorkerColliderRegistered(TRACK_COLLIDER_PREFIX);
+  let detachLevel = () => {};
+  const trackWait = whenLevelLive(options.level);
 
   const disposeOnce = () => {
     if (disposed) return;
     disposed = true;
-    detachColliders();
+    detachLevel();
     proxy.dispose();
   };
 
@@ -71,13 +66,12 @@ export function startRaftWorkerSession<P extends RaftSessionProxy>(
 
     const state = await proxy.init({
       raft: { ...options.raft, position: options.getRaftPosition() },
-      staticColliders: [],
     });
     if (stopped) return;
 
-    const colliders = attachColliderRegistry(proxy);
-    detachColliders = colliders.detach;
-    await colliders.settled();
+    const mirror = attachLevelMirror(options.level, proxy);
+    detachLevel = mirror.detach;
+    await mirror.settled();
     if (stopped) return;
 
     options.onReady(proxy, state);

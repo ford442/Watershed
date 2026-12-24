@@ -210,6 +210,11 @@ export interface SimTileResult {
    * placement build threw (the main thread then builds them itself).
    */
   placements: ArrayBuffer | null;
+  /**
+   * The segment's `LevelPhysicsPlan` (#657 A), built from the hull and placements
+   * above; null when the spec asked for none or either build threw.
+   */
+  physicsPlan: ArrayBuffer | null;
   error?: string;
   buildMicros: number;
 }

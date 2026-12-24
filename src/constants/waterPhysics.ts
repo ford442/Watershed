@@ -11,7 +11,7 @@ import { PHYSICS, RAFT } from './game';
 /**
  * What the raft's rigid body weighs: the hull and deck cuboids (raftHull.ts) at Rapier's default
  * density 1, 2.568 kg — on the page's main-thread body, the Rapier worker's and the headless
- * harness's alike. (`<RigidBody mass={150}>` never reached Rapier: @react-three/rapier strips it.)
+ * harness's alike.
  */
 const RAFT_DECK_VOLUME = RAFT.WIDTH * 0.8 * 0.2 * RAFT.LENGTH * 0.8;
 const RAFT_BODY_MASS = RAFT.WIDTH * RAFT.HEIGHT * RAFT.LENGTH + RAFT_DECK_VOLUME;

@@ -4,6 +4,7 @@ import { PLAYER_SPAWN } from '../../constants/game';
 import { useBiomeSetters } from '../../systems/biome/BiomeSystem';
 import { normalizeBiomeId, type BiomeId } from '../../configs/biomes';
 import { getLiveChunkManager } from '../../systems/map/ChunkManager';
+import { respawnPoint } from '../../systems/map/respawnPoint';
 import { commitJourneyScore, resetScoreSystemState } from '../../systems/score/ScoreSystem';
 import { isScriptedInputMode } from '../../input/scriptedRun';
 import { flushErosion, setErosionStore } from '../../systems/water/erosionField';
@@ -298,7 +299,7 @@ export function useExperienceWorld({
     try {
       setIsWipeout(false);
       if (vehicleRef.current) {
-        const spawn = spawnPoints[respawnSegmentIndex];
+        const spawn = respawnPoint(spawnPoints, respawnSegmentIndex);
         const fallback = {
           x: PLAYER_SPAWN.position[0],
           y: PLAYER_SPAWN.position[1],

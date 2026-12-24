@@ -51,6 +51,7 @@ describe('useScreenshotApi (#521 C2)', () => {
         'advanceTreadmill',
         'getGhostFile',
         'getHazardLog',
+        'getPlanksBroken',
         'getRenderScale',
         'getRunRecord',
         'getScriptedReadiness',

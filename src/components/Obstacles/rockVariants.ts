@@ -5,19 +5,13 @@
 import * as THREE from 'three';
 import { createRockSurfaceMaterial } from '../../materials/foliage/createFoliageSurfaceMaterial';
 
-export const VARIANTS_BY_TYPE = {
-  boulder: ['boulderRiverworn', 'boulderAngular'],
-  slab: ['slab'],
-  column: ['columnFractured', 'columnLayered'],
-} as const;
-
 export const SCATTER_VARIANTS_BY_TYPE = {
   boulder: ['boulderRiverworn', 'boulderAngular'],
   slab: ['slab'],
   column: ['scree'],
 } as const;
 
-export const VARIANT_SHADER_OPTIONS: Record<
+const VARIANT_SHADER_OPTIONS: Record<
   string,
   {
     mossStrength: number;

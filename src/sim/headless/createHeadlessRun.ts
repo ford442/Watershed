@@ -3,9 +3,9 @@
  *
  * Builds what the page builds for the runner on a map, in Node, with no three
  * scene and no React: SimCore and the same systems list the page registers
- * (experience/simSystems.ts), a Rapier world (@dimforge/rapier3d-compat, the
- * library the page's <Physics> wraps) with the player's capsule and the
- * treadmill's hull colliders, the shallow-water field on the shipped WASM with
+ * (experience/simSystems.ts), the physics host the page steps
+ * (createPhysicsHost: a Rapier world with a LevelPhysicsWorld in it) with the
+ * player's body, the shallow-water field on the shipped WASM with
  * its router, and the chunk treadmill (MapSystem + ChunkManager +
  * segmentMeshBuild). `stepHeadless` (stepHeadless.ts) advances it frame by
  * frame the way `stepScripted` advances the page.
@@ -27,9 +27,6 @@
  * only when no module is given, so a browser bundle never evaluates it.
  */
 import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
-import { PHYSICS, PLAYER_SPAWN, RAFT } from '../../constants/game';
-import { WATER_PHYSICS } from '../../constants/waterPhysics';
 import { getMapDefinition } from '../../maps/registry';
 import { setActiveUserRiver, userRiverMapDefinition } from '../../systems/map/userRiverSession';
 import { ProceduralMapManager } from '../../systems/map/MapSystem';
@@ -53,21 +50,25 @@ import { resolveRespawnSegment } from '../../systems/survival';
 import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
 import { CLEAR_WEATHER } from '../../systems/GameState';
 import { createSimSystems } from '../../experience/simSystems';
-import { createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
+import { createPhysicsHost, disposePhysicsHost } from '../../physics/createPhysicsHost';
+import type { LevelPhysicsWorld } from '../../physics/levelWorld/LevelPhysicsWorld';
+import { loadRapier, type Rapier, type RapierPhysicsWorld, type RapierRigidBody } from '../../physics/rapierModule';
+import { createPhysicsEventsSimSystem, createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
+import { createRunnerBody } from '../../vehicles/RunnerVehicle/runnerBody';
+import { createRaftBody } from '../../vehicles/RaftVehicle/raftBody';
 import { createRunnerSimSystem } from '../../vehicles/RunnerVehicle/runnerSimSystem';
 import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/runnerPhysicsState';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
 import { createRaftSimSystem, type RaftSimSystem } from '../../vehicles/RaftVehicle/raftSimSystem';
 import { createRaftCameraState, type RaftCameraState } from '../../vehicles/RaftVehicle/raftCameraSync';
-import { RAFT_HULL_COLLIDERS } from '../../vehicles/RaftVehicle/raftHull';
-import { RAFT_COLLISION_GROUPS, swimmerWorldBinding } from '../../vehicles/swimmer/swimmerBody';
+import { swimmerWorldBinding } from '../../vehicles/swimmer/swimmerBody';
 import { createSwimmerSimSystem, type SwimmerSimSystem } from '../../vehicles/swimmer/swimmerSimSystem';
 import { computeShelfTrigger, type ShelfTrigger } from '../../vehicles/utils/shelfLaunch';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
 import { enterRun, withRun } from '../core/runScope';
 import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rapierTypes';
-import { ObstacleWorld, SegmentWorld } from './segmentWorld';
+import { SegmentWorld } from './segmentWorld';
 import { createHeadlessWater, type HeadlessWater } from './headlessWater';
 import { defaultHeadlessVehicle, type HeadlessVehicle } from './vehicle';
 import type { HeadlessRunOptions } from './headlessRunOptions';
@@ -90,14 +91,14 @@ export interface HeadlessRun {
   readonly ctx: RunContext;
   readonly options: Readonly<HeadlessRunOptions>;
   readonly map: ReturnType<typeof getMapDefinition>;
-  readonly world: RAPIER.World;
-  readonly rapier: typeof RAPIER;
-  readonly body: RAPIER.RigidBody;
+  readonly world: RapierPhysicsWorld;
+  readonly rapier: Rapier;
+  readonly body: RapierRigidBody;
   readonly camera: THREE.PerspectiveCamera;
   readonly chunk: ChunkManager;
   readonly segmentWorld: SegmentWorld;
-  /** The static obstacle colliders, when `obstacleColliders` is on. */
-  readonly obstacles: ObstacleWorld | null;
+  /** The level's bodies: floors, rocks, debris, breakables (the class the page steps). */
+  readonly level: LevelPhysicsWorld;
   readonly water: HeadlessWater;
   readonly native: WatershedNativeModule;
   readonly runnerState: ReturnType<typeof createRunnerPhysicsState>;
@@ -131,86 +132,6 @@ function createCamera(): THREE.PerspectiveCamera {
 }
 
 /**
- * RaftVehicle.tsx's body: dynamic, damped, the hull's two cuboids (raftHull.ts) at density 1
- * (`WATER_PHYSICS.RAFT_BODY_MASS`, ~2.6 kg — the water force is scaled to it, #617 A) with the
- * hull's restitution and slick, `Min`-combined friction; then the mount effect's spawn placement
- * and its small upward kick.
- */
-function createRaftBody(world: RAPIER.World): RAPIER.RigidBody {
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
-  const [x, y, z] = PLAYER_SPAWN.position;
-  body.setTranslation({ x, y, z }, false);
-  body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, false);
-  body.setLinearDamping(WATER_PHYSICS.LINEAR_DAMPING);
-  body.setAngularDamping(WATER_PHYSICS.ANGULAR_DAMPING);
-  body.userData = { isPlayer: true };
-  for (const c of RAFT_HULL_COLLIDERS) {
-    const desc = RAPIER.ColliderDesc.cuboid(c.halfExtents[0], c.halfExtents[1], c.halfExtents[2])
-      .setTranslation(c.position[0], c.position[1], c.position[2])
-      .setRestitution(RAFT.HULL_RESTITUTION)
-      .setFriction(RAFT.HULL_FRICTION)
-      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
-      .setCollisionGroups(RAFT_COLLISION_GROUPS);
-    world.createCollider(desc, body);
-  }
-  // mountRaftSession: at spawn, then a nudge off whatever it was created on.
-  body.setTranslation({ x, y, z }, true);
-  body.applyImpulse({ x: 0, y: 2, z: 0 }, true);
-  return body;
-}
-
-/** <Physics gravity={[0, PHYSICS.GRAVITY, 0]}> with the library's defaults (react-three-rapier). */
-function createWorld(): RAPIER.World {
-  const world = new RAPIER.World({ x: 0, y: PHYSICS.GRAVITY, z: 0 });
-  const p = world.integrationParameters;
-  p.numSolverIterations = 4;
-  p.numInternalPgsIterations = 1;
-  p.normalizedAllowedLinearError = 0.001;
-  p.minIslandSize = 128;
-  p.maxCcdSubsteps = 1;
-  p.normalizedPredictionDistance = 0.002;
-  p.contact_natural_frequency = 30;
-  world.lengthUnit = 1;
-  return world;
-}
-
-/** RunnerVehicle.tsx's body: dynamic, damped, one capsule collider. */
-function createPlayerBody(world: RAPIER.World): RAPIER.RigidBody {
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic());
-  const [x, y, z] = PLAYER_SPAWN.position;
-  body.setTranslation({ x, y, z }, false);
-  body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, false);
-  body.setLinearDamping(0.35);
-  body.setAngularDamping(0.9);
-  body.userData = { isPlayer: true };
-  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(0.4, 0.5), body);
-  collider.setFriction(0.04);
-  collider.setRestitution(0.15);
-  body.setTranslation({ x, y, z }, true);
-  return body;
-}
-
-// run-state: session — `RAPIER.init()` once per process
-let rapierReady: Promise<void> | null = null;
-
-/** `RAPIER.init()` once per process. The compat build warns about its own call signature (the page's `useRapier` init does too); a campaign log is not the place for it. */
-function initRapier(): Promise<void> {
-  rapierReady ??= (async () => {
-    const warn = console.warn;
-    console.warn = (...args: unknown[]) => {
-      if (typeof args[0] === 'string' && args[0].startsWith('using deprecated parameters')) return;
-      warn(...args);
-    };
-    try {
-      await RAPIER.init();
-    } finally {
-      console.warn = warn;
-    }
-  })();
-  return rapierReady;
-}
-
-/**
  * The Node loader (nativeNode.ts), for a caller that hands no module in. Its specifier is a value,
  * not a literal, on purpose: vite-node (vitest, `pnpm campaign`) resolves it at run time like any
  * import, while the browser bundle (the Verify river worker, which always passes `native`) and the
@@ -223,20 +144,20 @@ async function loadNodeNative(): Promise<WatershedNativeModule> {
 }
 
 export async function createHeadlessRun(options: HeadlessRunOptions): Promise<HeadlessRun> {
-  await initRapier();
+  const rapier = await loadRapier();
   const native = options.native ?? (await loadNodeNative());
   // The map's hazards are a lazy chunk; frame 0 must not race it (the page's readiness gate).
   // Loaded before the build: everything after this is synchronous, inside the run.
   await loadHazardRuntime();
   // A fresh run is a clean state by construction: nothing a previous run left needs resetting.
   const ctx = createRunContext(`headless:${options.mapId}`);
-  const run = withRun(ctx.run, () => buildHeadlessRun(ctx, options, native));
+  const run = withRun(ctx.run, () => buildHeadlessRun(ctx, options, native, rapier));
   // The last run created is the active one (a single-run test reads its modules directly).
   enterRun(ctx.run);
   return run;
 }
 
-function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: WatershedNativeModule): HeadlessRun {
+function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: WatershedNativeModule, rapier: Rapier): HeadlessRun {
   const quality = options.quality ?? 'medium';
   const map = options.river ? userRiverMapDefinition(options.river, options.mapId) : getMapDefinition(options.mapId);
   // The run's session resolves its map through the active river (runSession.getRunMap), as the page's does.
@@ -274,13 +195,14 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   setSegmentFlow(1, 0);
 
   // --- Physics ------------------------------------------------------------
-  const world = createWorld();
-  const body = vehicle === 'raft' ? createRaftBody(world) : createPlayerBody(world);
+  const physics = createPhysicsHost(rapier);
+  const { world, level } = physics;
+  const body = vehicle === 'raft' ? createRaftBody(rapier, world) : createRunnerBody(rapier, world);
+  level.trackPlayer(body);
   const camera = createCamera();
   const runnerState = createRunnerPhysicsState();
   const shelfTriggerRef: { current: ShelfTrigger | null } = { current: null };
-  const segmentWorld = new SegmentWorld(world, RAPIER);
-  const obstacles = options.obstacleColliders ? new ObstacleWorld(world, RAPIER) : null;
+  const segmentWorld = new SegmentWorld();
 
   // --- The treadmill ------------------------------------------------------
   const mapManager = new ProceduralMapManager(map.levelData, map.fallbackProgression, {}, map.continuation ?? null);
@@ -300,8 +222,6 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       const slipperiness = (mapManager.getChunkConfig?.(segment.id)?.slipperiness ?? 0) + (segment.slipperinessAdd ?? 0);
       segmentWorld.mount(segment, slipperiness);
     }
-    // TrackManager's effect on the active set: the pooled obstacles follow the live segments.
-    obstacles?.sync(active);
   };
   const publishFrames = () => {
     publishSegmentFrames(
@@ -413,13 +333,8 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     },
   };
   for (const system of createSimSystems(stages)) sim.register(system);
-  const eventQueue = new RAPIER.EventQueue(false);
-  sim.register(
-    createRapierWorldSimSystem((dt) => {
-      world.timestep = dt;
-      world.step(eventQueue);
-    }),
-  );
+  sim.register(createRapierWorldSimSystem(physics));
+  sim.register(createPhysicsEventsSimSystem(level));
   // One vehicle is mounted at a time (VehicleMount): the runner's step, or the raft's.
   let raft: RaftSimSystem | null = null;
   let swimmer: SwimmerSimSystem | null = null;
@@ -433,13 +348,13 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     // mountRaftSession: the tipping reset's first safe position is the spawn.
     raft.state.tippingState.current.lastSafePosition.copy(body.translation());
     sim.register(raft);
-    swimmer = createSwimmerSimSystem(swimmerWorldBinding(RAPIER, world, () => body as unknown as RapierBody));
+    swimmer = createSwimmerSimSystem(swimmerWorldBinding(rapier, world, () => body as unknown as RapierBody));
     sim.register(swimmer);
   } else {
     sim.register(
       createRunnerSimSystem({
         world: world as unknown as RapierWorld,
-        rapier: RAPIER as unknown as RapierNamespace,
+        rapier: rapier as unknown as RapierNamespace,
         getBody: () => body as unknown as RapierBody,
         camera,
         vehicleState: runnerState,
@@ -452,7 +367,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   sim.register(
     createVehicleTunerSimSystem({
       world: world as unknown as RapierWorld,
-      rapier: RAPIER as unknown as RapierNamespace,
+      rapier: rapier as unknown as RapierNamespace,
       getBody: () => body as unknown as TunedBody,
       isRaft: () => vehicle === 'raft',
     }),
@@ -468,12 +383,12 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     options,
     map,
     world,
-    rapier: RAPIER,
+    rapier,
     body,
     camera,
     chunk,
     segmentWorld,
-    obstacles,
+    level,
     water,
     native,
     runnerState,
@@ -509,11 +424,10 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       withRun(ctx.run, () => {
         for (const off of offs) off();
         water.dispose();
-        obstacles?.dispose();
         segmentWorld.dispose();
         chunk.dispose();
+        disposePhysicsHost(physics);
       });
-      world.free();
       // Dropping the run is the whole reset: its frames, beds, erosion, recorders, store and core go with it.
       disposeRunContext(ctx);
     },

@@ -8,10 +8,9 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "0.19.2",
+    "@dimforge/rapier3d-deterministic": "0.19.2",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "~9.8.2",
-    "@react-three/rapier": "^2.2.0",
     "fflate": "^0.8.2",
     "idb-keyval": "^6.3.0",
     "mediabunny": "^1.66.6",
@@ -47,7 +46,8 @@
     "test:visual-smoke": "node verification/visual_smoke.mjs",
     "test:visual-smoke:update": "UPDATE_BASELINES=1 node verification/visual_smoke.mjs",
     "test:visual-smoke:biomes": "VISUAL_BIOME_POSES=1 VISUAL_ONLY=20_biome_glacier,20_biome_glacialMelt,20_biome_lumberFlume,20_biome_hydroDam,20_biome_delta node verification/visual_smoke.mjs",
-    "test:input-smoke": "node verification/input_script_smoke.mjs",
+    "test:input-smoke": "node verification/input_script_smoke.mjs && pnpm test:input-smoke:lumber",
+    "test:input-smoke:lumber": "INPUT_SMOKE_MAP=lumber INPUT_SMOKE_QUALITY=medium INPUT_SCRIPT=/verification/fixtures/input/lumber_trestle_run.json INPUT_SMOKE_SECONDS=115 INPUT_SMOKE_SPLIT_SEGMENT=11 INPUT_SMOKE_BREAKS=1 INPUT_SMOKE_RUNS=1 node verification/input_script_smoke.mjs",
     "test:input-smoke:gamepad": "INPUT_SCRIPT=/verification/fixtures/input/meander_run_gamepad.json node verification/input_script_smoke.mjs",
     "test:replay-smoke": "node verification/replay_smoke.mjs",
     "test:director-smoke": "node verification/director_smoke.mjs",
@@ -76,11 +76,6 @@
     "perf:compare": "node verification/perf_compare.mjs",
     "verify:deploy": "node verification/verify_deploy.mjs",
     "deploy:rehearse": "node scripts/deploy-rehearse.mjs"
-  },
-  "pnpm": {
-    "overrides": {
-      "@dimforge/rapier3d-compat": "0.19.2"
-    }
   },
   "devDependencies": {
     "@axe-core/puppeteer": "4.14.0",

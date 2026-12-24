@@ -127,55 +127,66 @@ function sourcemapsOutOfBuildPlugin(): Plugin {
   };
 }
 
-/** One Rapier wasm, shipped once, as a real hashed asset (#485 B).
+/** Rapier's wasm as one hashed asset (#485 B, #657 D).
  *
- *  `@dimforge/rapier3d-compat` inlines its 1.57 MB `.wasm` as a 2.09 M-char
- *  base64 literal and decodes it in `init()`. Bundled into both the main-thread
- *  `<Physics>` world and `physics/rapier.worker.ts`, that was two copies of the
- *  bytes as JS text (+33 %, all through the JS parser). `-compat`'s `init()`
- *  takes no argument and `@react-three/rapier` hard-codes
- *  `import('@dimforge/rapier3d-compat'); r.init()` against a peer-dep pin, while
- *  the non-compat package has no `init()` at all — so neither swapping packages
- *  nor passing `module_or_path` is available without forking r3r. Instead this
- *  rewrites the one decode site so the glue's own wasm-bindgen loader is handed
- *  the asset URL (it already accepts a URL: fetch + instantiateStreaming).
+ *  `@dimforge/rapier3d-deterministic` is written for a bundler with the wasm/ESM integration:
+ *  its `rapier_wasm3d.js` does `import * as wasm from './rapier_wasm3d_bg.wasm'`, which neither
+ *  Vite nor Node does. This drops that import and serves `virtual:rapier-wasm` in its place,
+ *  whose `initRapierWasm()` instantiates the package's own file and hands the exports to the
+ *  glue (`__wbg_set_wasm`); `src/physics/rapierModule.ts` awaits it before anyone calls Rapier.
+ *  In a page or a worker the file is a `?url` asset — both bundles emit the same content-hashed
+ *  name, so build/assets holds one copy. In Node (vitest, `pnpm campaign`) it is read from disk.
  *
- *  Safety: the literal must decode to exactly the `.wasm` file shipped in the
- *  package, and the pattern must match exactly once, or the build fails — a
- *  rapier bump that moves either is a build error, never a silent re-inline.
- *  Build only: dev's dependency optimizer and vitest keep the stock package.
- *  Registered for the worker build too (`worker.plugins`); both emit the same
- *  content-hashed file name, so build/assets holds a single copy. */
-const RAPIER_COMPAT_ESM = /[\\/]@dimforge[\\/]rapier3d-compat[\\/]rapier\.mjs$/;
-const RAPIER_WASM_DECODE = /yield (\w+)\((\w+)\.toByteArray\("([A-Za-z0-9+/=]{100000,})"\)\.buffer\)/g;
+ *  The one rewritten module must have exactly the shape expected here, or the build fails: a
+ *  Rapier bump that moves it is an error, never a second or an inlined copy. */
+const RAPIER_PACKAGE = path.resolve('node_modules/@dimforge/rapier3d-deterministic');
+const RAPIER_WASM_MODULE = /[\\/]@dimforge[\\/]rapier3d-deterministic[\\/]rapier_wasm3d\.js$/;
+const RAPIER_WASM_INIT = 'virtual:rapier-wasm';
 
-function rapierWasmAssetPlugin(): Plugin {
-  const wasmFile = path.resolve('node_modules/@dimforge/rapier3d-compat/rapier_wasm3d_bg.wasm');
+function rapierWasmPlugin(): Plugin {
+  const glue = JSON.stringify(path.join(RAPIER_PACKAGE, 'rapier_wasm3d_bg.js'));
+  const wasm = path.join(RAPIER_PACKAGE, 'rapier_wasm3d_bg.wasm');
+  // vite-node transforms in "web" mode too, so `options.ssr` cannot tell; scripts/campaign.mjs says so itself.
+  const node = Boolean(process.env.VITEST || process.env.WATERSHED_NODE_RUN);
   return {
-    name: 'watershed-rapier-wasm-asset',
-    apply: 'build',
+    name: 'watershed-rapier-wasm',
+    enforce: 'pre',
+    resolveId(id) {
+      if (id === RAPIER_WASM_INIT) return `\0${RAPIER_WASM_INIT}`;
+      // Its package.json names only a `module` entry, which Vite's Node resolution does not read.
+      return id === '@dimforge/rapier3d-deterministic' ? path.join(RAPIER_PACKAGE, 'rapier.js') : null;
+    },
+    load(id) {
+      if (id !== `\0${RAPIER_WASM_INIT}`) return null;
+      const init = (instance: string) =>
+        `import * as glue from ${glue};\nconst imports = { './rapier_wasm3d_bg.js': glue };\n` +
+        `export async function initRapierWasm() {\n${instance}\n  glue.__wbg_set_wasm(instance.exports);\n}\n`;
+      if (node) {
+        return `import { readFileSync } from 'node:fs';\n${init(
+          `  const { instance } = await WebAssembly.instantiate(readFileSync(${JSON.stringify(wasm)}), imports);`,
+        )}`;
+      }
+      // A server that mislabels .wasm refuses the streaming path: instantiate from the bytes then.
+      return `import url from ${JSON.stringify(`${wasm}?url`)};\n${init(
+        `  const response = await fetch(url);
+  if (!response.ok) throw new Error('rapier wasm: HTTP ' + response.status);
+  const { instance } = await WebAssembly.instantiateStreaming(response.clone(), imports).catch(async () =>
+    WebAssembly.instantiate(await response.arrayBuffer(), imports));`,
+      )}`;
+    },
     transform(code, id) {
-      if (!RAPIER_COMPAT_ESM.test(id.split('?')[0])) return null;
-      const sites = [...code.matchAll(RAPIER_WASM_DECODE)];
-      if (sites.length !== 1) {
-        this.error(
-          `watershed-rapier-wasm-asset: expected exactly 1 inlined wasm decode site in ${id}, ` +
-            `found ${sites.length}. @dimforge/rapier3d-compat changed shape — re-audit this plugin.`,
-        );
+      if (!RAPIER_WASM_MODULE.test(id.split('?')[0])) return null;
+      const statements = code.split(';').map((part) => part.trim()).filter(Boolean);
+      const expected = [
+        'import * as wasm from "./rapier_wasm3d_bg.wasm"',
+        'export * from "./rapier_wasm3d_bg.js"',
+        'import { __wbg_set_wasm } from "./rapier_wasm3d_bg.js"',
+        '__wbg_set_wasm(wasm)',
+      ];
+      if (statements.join('\n') !== expected.join('\n')) {
+        this.error(`watershed-rapier-wasm: ${id} is not the module this plugin was written for — re-audit it.`);
       }
-      const [site, initFn, , base64] = sites[0];
-      const bytes = fs.readFileSync(wasmFile);
-      if (!Buffer.from(base64, 'base64').equals(bytes)) {
-        this.error(
-          'watershed-rapier-wasm-asset: the base64 literal in rapier.mjs does not decode to ' +
-            `${wasmFile}. Refusing to ship a wasm the package does not contain.`,
-        );
-      }
-      const ref = this.emitFile({ type: 'asset', name: 'rapier_wasm3d_bg.wasm', source: bytes });
-      return {
-        code: code.replace(site, `yield ${initFn}(import.meta.ROLLUP_FILE_URL_${ref})`),
-        map: null,
-      };
+      return { code: 'export * from "./rapier_wasm3d_bg.js";\n', map: null };
     },
   };
 }
@@ -331,7 +342,7 @@ export default defineConfig({
     buildIdentityPlugin(BUILD_IDENTITY),
     sourcemapsOutOfBuildPlugin(),
     devIsolationOptInPlugin(),
-    rapierWasmAssetPlugin(),
+    rapierWasmPlugin(),
     rapierWasmPreloadPlugin(),
     nativeWasmPreloadPlugin(),
     ...pwaPlugins(),
@@ -341,6 +352,8 @@ export default defineConfig({
     // Prevent duplicate Three.js when three/webgpu is lazy-loaded in a separate chunk.
     dedupe: ['three'],
   },
+  // The dev optimizer pre-bundles without the plugins above: Rapier must go through rapierWasmPlugin.
+  optimizeDeps: { exclude: ['@dimforge/rapier3d-deterministic'] },
   server: {
     port: 3000,
   },
@@ -359,7 +372,7 @@ export default defineConfig({
   // default) cannot code-split, es matches what the browser is told to load.
   worker: {
     format: 'es',
-    plugins: () => [rapierWasmAssetPlugin()],
+    plugins: () => [rapierWasmPlugin()],
   },
   build: {
     outDir: 'build',
@@ -380,7 +393,7 @@ export default defineConfig({
           // is filed here with PointerLockControls' barrel: the Workshop uses
           // three's JSM addons instead, src/workshop/viewportPrimitives.tsx.)
           'vendor-three': ['three', '@react-three/fiber', ...DREI_GAMEPLAY_MODULES],
-          'vendor-rapier': ['@dimforge/rapier3d-compat', '@react-three/rapier'],
+          'vendor-rapier': ['@dimforge/rapier3d-deterministic'],
         },
       },
     },

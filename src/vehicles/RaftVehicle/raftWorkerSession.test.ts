@@ -1,8 +1,6 @@
 import { startRaftWorkerSession, type RaftSessionProxy } from './raftWorkerSession';
-import {
-  registerWorkerCollider,
-  resetWorkerColliderRegistry,
-} from '../../physics/workerColliderRegistry';
+import type { LevelChange, LevelPhysicsWorld } from '../../physics/levelWorld/LevelPhysicsWorld';
+import { packPlan, readPlan } from '../../physics/levelWorld/planFormat';
 import type { RapierWorkerInitPayload, WorkerRaftState } from '../../physics/rapierWorkerProtocol';
 import { RapierWorkerProxy } from '../../physics/RapierWorkerProxy';
 import { LoopbackRapierWorker } from '../../physics/__tests__/loopbackRapierWorker';
@@ -13,6 +11,29 @@ const STATE: WorkerRaftState = {
   velocity: [0, 0, 0],
   angularVelocity: [0, 0, 0],
 };
+
+/** The slice of the level a session reads: one segment that may already be live. */
+function fakeLevel(live: boolean) {
+  const plan = readPlan(packPlan(0, { friction: 1, restitution: 0, vertices: null, indices: null }, 0, []))!;
+  const add: LevelChange = { type: 'add', plan, floor: null };
+  const listeners = new Set<(change: LevelChange) => void>();
+  let present = live;
+  const level = {
+    subscribe(listener: (change: LevelChange) => void) {
+      if (present) listener(add);
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as LevelPhysicsWorld;
+  return {
+    level,
+    /** Segment 0 goes live. */
+    enter() {
+      present = true;
+      listeners.forEach((listener) => listener(add));
+    },
+  };
+}
 
 /** A proxy whose INIT resolves only when the test says so. */
 class FakeProxy implements RaftSessionProxy {
@@ -35,12 +56,10 @@ class FakeProxy implements RaftSessionProxy {
   failInit() {
     this.rejectInit?.(new Error('wasm blew up'));
   }
-  addStaticCollider = vi.fn(async (spec: unknown) => {
+  applyLevelChange = vi.fn(async (change: unknown) => {
     if (this.disposed) throw new Error('Rapier worker disposed');
-    this.added.push(spec);
-    return this.added.length;
+    this.added.push(change);
   });
-  removeStaticCollider = vi.fn(async () => {});
   applyImpulse = vi.fn(async () => {});
   connectSim = vi.fn(async () => {});
   dispose() {
@@ -52,13 +71,14 @@ const flush = async () => {
   for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-function start(proxy: FakeProxy) {
+function start(proxy: FakeProxy, level = fakeLevel(true).level) {
   const unlink = vi.fn();
   const linkSim = vi.fn(() => unlink);
   const onReady = vi.fn();
   const onFallback = vi.fn();
   const session = startRaftWorkerSession({
     createProxy: () => proxy,
+    level,
     raft: { mass: 150 },
     getRaftPosition: () => [1, -5, -30],
     linkSim,
@@ -69,18 +89,16 @@ function start(proxy: FakeProxy) {
 }
 
 describe('raft worker session (#465 C2/C3)', () => {
-  beforeEach(() => resetWorkerColliderRegistry());
-
-  it('waits for the track collider, inits at the current pose, replays colliders, then links', async () => {
+  it('waits for a live segment, inits at the current pose, mirrors the level, then links', async () => {
     const proxy = new FakeProxy();
-    const { linkSim, onReady } = start(proxy);
+    const { level, enter } = fakeLevel(false);
+    const { linkSim, onReady } = start(proxy, level);
     await flush();
     expect(proxy.initPayload).toBeUndefined(); // no ground yet → no worker world
 
-    registerWorkerCollider('seg:0', () => ({ halfExtents: [1, 1, 1], position: [0, -6, 0] }));
+    enter();
     await flush();
     expect(proxy.initPayload?.raft?.position).toEqual([1, -5, -30]);
-    expect(proxy.initPayload?.staticColliders).toEqual([]);
 
     proxy.finishInit();
     await flush();
@@ -90,7 +108,6 @@ describe('raft worker session (#465 C2/C3)', () => {
   });
 
   it('an INIT that resolves after stop never links, never reports ready, and disposes once', async () => {
-    registerWorkerCollider('seg:0', () => ({ halfExtents: [1, 1, 1], position: [0, -6, 0] }));
     const proxy = new FakeProxy();
     const { session, linkSim, onReady, onFallback } = start(proxy);
     await flush();
@@ -108,7 +125,6 @@ describe('raft worker session (#465 C2/C3)', () => {
   });
 
   it('a stale session (worker toggle) never disposes the next session\'s proxy', async () => {
-    registerWorkerCollider('seg:0', () => ({ halfExtents: [1, 1, 1], position: [0, -6, 0] }));
     const first = new FakeProxy();
     const second = new FakeProxy();
     const a = start(first);
@@ -128,7 +144,6 @@ describe('raft worker session (#465 C2/C3)', () => {
   });
 
   it('stop after ready unlinks the sim and disposes', async () => {
-    registerWorkerCollider('seg:0', () => ({ halfExtents: [1, 1, 1], position: [0, -6, 0] }));
     const proxy = new FakeProxy();
     const { session, unlink } = start(proxy);
     await flush();
@@ -141,7 +156,6 @@ describe('raft worker session (#465 C2/C3)', () => {
   });
 
   it('a failed INIT falls back once and disposes its own proxy', async () => {
-    registerWorkerCollider('seg:0', () => ({ halfExtents: [1, 1, 1], position: [0, -6, 0] }));
     const proxy = new FakeProxy();
     const { session, onFallback, linkSim } = start(proxy);
     await flush();
@@ -161,6 +175,7 @@ describe('raft worker session (#465 C2/C3)', () => {
       const onFallback = vi.fn();
       startRaftWorkerSession({
         createProxy: () => new RapierWorkerProxy(worker, { initTimeoutMs }),
+        level: fakeLevel(true).level,
         raft: { mass: 150 },
         getRaftPosition: () => [0, -5, -10],
         linkSim: () => () => {},
@@ -172,7 +187,6 @@ describe('raft worker session (#465 C2/C3)', () => {
 
     it('a 404 on the worker chunk reaches onFallback, not a raft that is never ready', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      registerWorkerCollider('seg:0', () => ({ halfExtents: [1, 1, 1], position: [0, -6, 0] }));
       const worker = new LoopbackRapierWorker();
       worker.silent = true;
       const { onReady, onFallback } = startReal(worker, 60_000);
@@ -188,7 +202,6 @@ describe('raft worker session (#465 C2/C3)', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       vi.useFakeTimers();
       try {
-        registerWorkerCollider('seg:0', () => ({ halfExtents: [1, 1, 1], position: [0, -6, 0] }));
         const worker = new LoopbackRapierWorker();
         worker.silent = true;
         const { onFallback } = startReal(worker, 2_000);

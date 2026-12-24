@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import TrackSegment from './TrackSegment';
 import { SPARE_SLOT_SEGMENT_ID } from './TrackSegment/spareSlot';
-import PooledObstacles from './PooledObstacles';
 import { InstancePoolHost } from '../rendering/instancing/InstancePools';
 import { useNightMode } from '../hooks/useNightMode';
 import { useVehicleTunerSim } from '../hooks/useVehicleTunerSim';
@@ -34,14 +33,12 @@ import {
 import { POSITION_SANE, resolveActiveEnvelopeInto } from '../vehicles/RunnerVehicle/hooks/runnerAirControl';
 import type { SegmentEnvelope } from '../systems/map/segmentFrames';
 
-import { createObstaclePool } from '../systems/pools/ObstaclePool';
 import { useGameStore } from '../systems/GameState';
 import { samplesToForecastByIndex } from '../systems/map/flowForecast';
 import VortexForceSystem from '../systems/water/VortexForceSystem';
 import type { NormalizedSegment } from '../systems/reach/ReachNormalizer';
 import type { BiomeId } from '../configs/biomes';
 import { gameEvents } from '../systems/events/GameEvents';
-import { debugTapsEnabled, setDebugTap } from '../debug/debugTaps';
 import { setSegmentFlow } from '../systems/water/segmentFlow';
 import type { VehicleRigidBodyRef } from '../experience/types';
 
@@ -201,8 +198,6 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
     ),
   );
   const reachSegmentsRef = useRef(reachSegments);
-  const obstaclePoolRef = useRef(createObstaclePool(16));
-  const [pooledObstacleSlots, setPooledObstacleSlots] = useState(() => obstaclePoolRef.current.getSnapshot());
 
   // Keep reachSegments ref in sync — soft update on append (seamless handoff),
   // hard reset only when the array identity is a full reload (null → data or shrink).
@@ -435,23 +430,6 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
 
   const { renderedSlots, activeSegments } = pool;
 
-  useEffect(() => {
-    obstaclePoolRef.current.syncSegments(activeSegments);
-    setPooledObstacleSlots(obstaclePoolRef.current.getSnapshot());
-  }, [activeSegments]);
-
-  useEffect(() => {
-    if (!debugTapsEnabled()) return;
-    setDebugTap('obstaclePool', {
-      size: pooledObstacleSlots.length,
-      active: pooledObstacleSlots.filter((slot) => slot.active).length,
-      types: pooledObstacleSlots.reduce((acc: Record<string, number>, slot) => {
-        if (slot.active) acc[slot.type] = (acc[slot.type] || 0) + 1;
-        return acc;
-      }, {}),
-    });
-  }, [pooledObstacleSlots]);
-
   return (
     <group name="track-manager">
       {/* One pool per decoration kind for every mounted segment (#595 B.1). */}
@@ -472,7 +450,6 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
             biome={segment?.biome || 'canyonSummer'}
             isNight={isNight}
             weatherWetnessRef={weatherWetnessRef}
-            usePooledStaticObstacles
             slipperiness={
               (mapManagerRef.current?.getChunkConfig?.(segment?.id ?? 0)?.slipperiness ?? 0) +
               (segment?.slipperinessAdd ?? 0)
@@ -481,7 +458,6 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
         ))}
       </InstancePoolHost>
 
-      <PooledObstacles slots={pooledObstacleSlots} rockMaterial={rockMaterial} />
       {raftRef && <VortexForceSystem targetRef={raftRef} segments={activeSegments} />}
     </group>
   );

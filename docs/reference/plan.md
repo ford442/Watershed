@@ -46,14 +46,12 @@ Collision mesh notes (`TrackSegment`):
 
 #### Physics profiling baseline + trimesh-vs-decomposition decision (2026-09-10)
 
-Instrumentation added: `src/debug/PhysicsPerfMonitor.tsx` wraps `useBeforePhysicsStep`/`useAfterPhysicsStep`
-(from `@react-three/rapier`) directly around the live `<Physics>` world's own `world.step()` call — the
-same hook points `@react-three/rapier` uses internally, so this times Rapier's own step cost, not
-React/render work sharing the frame. It samples every 60 steps into `src/debug/physicsPerfMetrics.ts`
-(module-level store, mirrors the existing `perfMetrics.ts` pattern) and surfaces avg/p95/max step time,
-live rigid body/collider counts, and the summed active trimesh triangle count (via
-`src/debug/physicsColliderRegistry.ts`, fed by `TrackSegmentCollisionMeshes.tsx`) in a new "Physics step"
-section of `DebugPanel`. Press **O** in-game to console-dump the latest snapshot (mirrors the existing
+Instrumentation: `src/debug/PhysicsPerfMonitor.tsx` observes the `world.step` trace span
+(`rapierWorldSimSystem.ts`; since #657), so it times Rapier's own step cost, not React/render work sharing
+the frame. It samples every 60 steps into `src/debug/physicsPerfMetrics.ts` (module-level store, mirrors
+the existing `perfMetrics.ts` pattern) and surfaces avg/p95/max step time, live rigid body/collider counts,
+and the summed live floor triangles (`LevelPhysicsWorld.floorTriangles`) in the "Physics step" section of
+`DebugPanel`. Press **O** in-game to console-dump the latest snapshot (mirrors the existing
 F/G/P debug hotkeys in `App.tsx`).
 
 Baseline capture: `npm run profile:physics` (`verification/physics_profile.mjs`, puppeteer + headless
