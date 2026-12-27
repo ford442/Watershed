@@ -97,6 +97,7 @@ src/
 │   └── InputLookApply.tsx       # gamepad right stick + touch drag → camera rotation
 │
 ├── vehicles/
+│   ├── vehicleKind.ts           # `VehicleKind`, declared once (#656); switch on it with assertNever — ESLint bans kind-to-kind ternaries
 │   ├── RunnerVehicle/           # ★ Default first-person runner
 │   └── RaftVehicle/             # Third-person raft mode
 │

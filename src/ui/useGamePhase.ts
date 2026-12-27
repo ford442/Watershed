@@ -30,6 +30,7 @@ import { stopHaptics } from '../input/haptics';
 import { queryFlags } from '../config/queryFlags';
 import { restartRun } from './restartRun';
 import type { LevelData } from '../systems/map/MapSystem.types';
+import type { VehicleKind } from '../vehicles/vehicleKind';
 
 /** Spawns a raft run's Rapier worker thread at Start (rapierWorkerSpawn.ts); lazy, preloaded with the raft. */
 const raftWorkerSpawn = lazyModule(() => import('../physics/rapierWorkerSpawn'));
@@ -50,7 +51,7 @@ export interface StartOptions {
   loadoutId?: string;
   journeyMode?: 'single' | 'journey';
   conditions?: Partial<RunConditions> | undefined;
-  vehicle?: 'runner' | 'raft' | null;
+  vehicle?: VehicleKind | null;
   userRiver?: UserRiver;
 }
 

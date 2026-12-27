@@ -13,7 +13,6 @@ export interface VehicleRigidBodyRef {
   userData?: unknown;
 }
 
-export type VehicleType = 'runner' | 'raft';
 
 export interface InnerExperienceProps {
   debug?: DebugStageController;

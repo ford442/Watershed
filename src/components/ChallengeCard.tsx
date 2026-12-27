@@ -29,11 +29,11 @@ import {
 import type { MapRegistryId } from '../maps/registry';
 import type { LoadoutId } from '../systems/survival';
 import { setRivalGhost } from '../systems/persistence/PersistenceSystem';
-import type { VehicleType } from '../experience/types';
 import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { currentSearch } from '../config/queryFlags';
 import { readFileText } from '../utils/readFileText';
 import { createUserRiver, type UserRiver } from '../systems/map/userRiverSession';
+import type { VehicleKind } from '../vehicles/vehicleKind';
 
 registerEnglish(history);
 
@@ -69,7 +69,7 @@ export interface ChallengeCardProps {
       placedCacheIds: string[];
       loadoutId: LoadoutId;
       journeyMode: 'single' | 'journey';
-      vehicle?: VehicleType | null;
+      vehicle?: VehicleKind | null;
       conditions?: Partial<RunConditions>;
       userRiver?: UserRiver;
     },

@@ -246,7 +246,7 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
       ...(river ? { river: river.level, name: river.label } : {}),
       launchHour: thisFairness.launchHour ?? 0,
       conditions: getActiveConditions(),
-      vehicle: useGameStore.getState().vehicleType === 'raft' ? 'raft' : 'runner',
+      vehicle: useGameStore.getState().vehicleType,
       ghost,
     });
     const result = share.shareChallenge(challenge);

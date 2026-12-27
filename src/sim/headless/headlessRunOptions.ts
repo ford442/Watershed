@@ -9,7 +9,7 @@ import type { QualityPreset } from '../../systems/GameState';
 import type { RunConditions } from '../../systems/journey/runSessionTypes';
 import type { UserRiver } from '../../systems/map/userRiverSession';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
-import type { HeadlessVehicle } from './vehicle';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 export interface HeadlessRunOptions {
   mapId: MapRegistryId;
@@ -34,7 +34,7 @@ export interface HeadlessRunOptions {
    * default hands the body to the Rapier worker, which steps the same raft system and water force
    * one frame behind (RaftVehicle.tsx).
    */
-  vehicle?: HeadlessVehicle | undefined;
+  vehicle?: VehicleKind | undefined;
   /** The survival loadout (the Start menu's pick; default the page default). */
   loadoutId?: string | undefined;
   /** Portage caches placed at launch (slot ids). */

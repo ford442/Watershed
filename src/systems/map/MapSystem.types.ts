@@ -10,6 +10,7 @@ import type { RapierRigidBody } from '../../physics/rapierModule';
 import type { BiomeId } from '../../configs/biomes';
 import type { GameplayProfileOverride } from '../gameplay/gameplayProfile';
 import type { HazardConfig } from '../hazards/hazardTypes';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 // =============================================================================
 // JSON LEVEL FORMAT INTERFACES
@@ -129,7 +130,7 @@ export interface LevelSegment {
    * Force a vehicle swap when the player enters this segment
    * (e.g. raft at delta entry).
    */
-  forceVehicle?: 'runner' | 'raft';
+  forceVehicle?: VehicleKind;
   slipperiness?: number;
   /** Gameplay overrides for this segment (see `SegmentProgressionConfig.gameplay`). */
   gameplay?: GameplayProfileOverride;
@@ -337,7 +338,7 @@ export interface SegmentProgressionConfig {
   /** When true, entering this segment triggers the journey-complete sequence. */
   journeyComplete?: boolean | undefined;
   /** Force vehicle swap on segment entry (delta raft launch, etc.). */
-  forceVehicle?: 'runner' | 'raft' | undefined;
+  forceVehicle?: VehicleKind | undefined;
   /** Authored decoration positions (array) or procedural density counts (number). */
   decorations?: Record<string, number | DecorationPlacement[]> | undefined;
   /** Optional launch-shelf gameplay trigger for waterfall set-pieces. */

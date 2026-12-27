@@ -8,17 +8,18 @@
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
-export type HeadlessVehicle = 'runner' | 'raft';
 
 /** The vehicle a run of `mapId` takes when none is named: the map's only allowed vehicle, else the runner. */
-export function defaultHeadlessVehicle(mapId: MapRegistryId): HeadlessVehicle {
+export function defaultHeadlessVehicle(mapId: MapRegistryId): VehicleKind {
   const allowed = getMapDefinition(mapId).allowedVehicles;
   return allowed && allowed.length === 1 ? allowed[0] : 'runner';
 }
 
 /** The vehicles the campaign's baselines cover on `mapId`: the runner everywhere, and the raft where it is the map's own. */
-export function campaignVehicles(mapId: MapRegistryId): HeadlessVehicle[] {
+export function campaignVehicles(mapId: MapRegistryId): VehicleKind[] {
   const def = getMapDefinition(mapId);
-  return def.preferredVehicle === 'raft' ? ['runner', 'raft'] : ['runner'];
+  const own = def.preferredVehicle;
+  return own && own !== 'runner' ? ['runner', own] : ['runner'];
 }

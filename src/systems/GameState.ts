@@ -23,6 +23,7 @@ import { DEFAULT_BIOME_ID } from '../configs/biomes';
 import { RENDER_SCALE_MAX, clampRenderScale } from '../rendering/renderScale';
 import type { WeatherBroadcast } from './weather/weatherBroadcast';
 import type { LaunchLabelKey, TierLabelKey } from './score/scoreLaunch';
+import type { VehicleKind } from '../vehicles/vehicleKind';
 
 /** Combo flash catalog keys (#566: the store carries keys, the HUD translates). */
 export type ComboLabelKey =
@@ -101,7 +102,7 @@ export interface GameState {
   /** Sprint stamina for the runner (0.0–1.0). Single source of truth — never expose via vehicleRef. */
   sprintStamina: number;
   /** Active vehicle type — gates HUD elements and post-processing. */
-  vehicleType: 'runner' | 'raft';
+  vehicleType: VehicleKind;
   /** Show best-run ghost replay during the current run. */
   ghostEnabled: boolean;
   /** Instant tier label popup at shelf launch (not the committed score). */
@@ -149,7 +150,7 @@ export interface GameActions {
   setRenderScale: (scale: number) => void;
   /** Clamps value to [0, 1] before writing. Call from useFrame via getState() — never via the hook. */
   setSprintStamina: (v: number) => void;
-  setVehicleType: (type: 'runner' | 'raft') => void;
+  setVehicleType: (type: VehicleKind) => void;
   setGhostEnabled: (enabled: boolean) => void;
   setLastSplitDelta: (delta: { deltaSeconds: number; id: number } | null) => void;
   setWeather: (weather: WeatherBroadcast) => void;

@@ -32,6 +32,7 @@ import type { JourneyMode, RunConditions } from '../journey/runSessionTypes';
 import { isRunConditionsShape } from '../persistence/persistenceShape';
 import { decodeRunSteps, encodeRunSteps } from './runRecordCodec';
 import type { RunStepLog } from './runStepLog';
+import { isVehicleKind, type VehicleKind } from '../../vehicles/vehicleKind';
 
 export const WSRUN_FORMAT = 'wsrun';
 export const WSRUN_VERSION = 1;
@@ -51,7 +52,7 @@ export interface RunRecordSetup {
   mapId: string;
   /** Hash of the map definition the treadmill read (`mapRevisionHash`). */
   mapRevision: string;
-  vehicle: 'runner' | 'raft';
+  vehicle: VehicleKind;
   launchHour: number;
   /** The procedural base seed in force (`getProceduralBaseSeed()`). */
   seed: number;
@@ -162,7 +163,7 @@ function isSetup(v: unknown): v is RunRecordSetup {
     typeof v['mapId'] === 'string' &&
     v['mapId'].length > 0 &&
     typeof v['mapRevision'] === 'string' &&
-    (v['vehicle'] === 'runner' || v['vehicle'] === 'raft') &&
+    isVehicleKind(v['vehicle']) &&
     isInt(v['launchHour']) &&
     v['launchHour'] <= 23 &&
     isFiniteNumber(v['seed']) &&

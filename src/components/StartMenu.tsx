@@ -12,7 +12,6 @@ import {
 } from '../maps/campaign';
 import type { MapRegistryId } from '../maps/registry';
 import { playerVehiclesForMap } from '../systems/journey/vehicleAccess';
-import type { VehicleType } from '../experience/types';
 import { setVehicleChoice } from '../utils/runContext';
 import { getMapSurvivalMetadata, mapHasSurvivalFeatures } from '../maps/survivalMetadata';
 import {
@@ -40,6 +39,7 @@ import { useT } from '../i18n/useT';
 import { formatMinutes, formatNumber } from '../i18n/format';
 import { mapLabel } from '../i18n/mapLabel';
 import { promptInstall, useCanInstall } from '../platform/installPrompt';
+import type { VehicleKind } from '../vehicles/vehicleKind';
 
 // Today's River pulls in the day generator; it loads after the menu paints.
 const TodaysRiverChunk = lazyComponent(() => import('./TodaysRiverCard'));
@@ -57,7 +57,7 @@ interface StartMenuProps {
       loadoutId: LoadoutId;
       journeyMode: 'single' | 'journey';
       /** The picked vehicle; null = "River decides" (the map's own preference). */
-      vehicle?: VehicleType | null;
+      vehicle?: VehicleKind | null;
       /** The day's conditions (Today's River); absent = the picked hour and weather. */
       conditions?: Partial<RunConditions>;
       /** A player's river to run over `mapId` (Your Rivers); absent = the campaign map. */
@@ -88,7 +88,13 @@ const VEHICLE_OPTIONS = [
   { id: null, labelKey: 'menu.vehicle.auto' },
   { id: 'runner', labelKey: 'menu.vehicle.runner' },
   { id: 'raft', labelKey: 'menu.vehicle.raft' },
-] as const satisfies ReadonlyArray<{ id: VehicleType | null; labelKey: string }>;
+] as const satisfies ReadonlyArray<{ id: VehicleKind | null; labelKey: string }>;
+
+/** The line shown when a map allows one vehicle only. */
+const ONLY_VEHICLE_KEYS = {
+  runner: 'menu.vehicle.onlyRunner',
+  raft: 'menu.vehicle.onlyRaft',
+} as const satisfies Record<VehicleKind, string>;
 
 const difficultyKey = (difficulty: MapMenuEntry['difficulty']) => `difficulty.${difficulty}` as const;
 
@@ -127,7 +133,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   const [launchWeather, setLaunchWeatherLocal] = useState<WeatherType>(() => getLaunchWeather().type);
   const [placedCacheIds, setPlacedCacheIds] = useState<string[]>([]);
   const [loadoutId, setLoadoutId] = useState<LoadoutId>(DEFAULT_LOADOUT_ID);
-  const [vehiclePick, setVehiclePick] = useState<VehicleType | null>(null);
+  const [vehiclePick, setVehiclePick] = useState<VehicleKind | null>(null);
 
   const effectiveMapId = playMode === 'journey' ? journeyStack[0] ?? 'glacial' : selectedMapId;
   // The Journey's "Raft on every map" (#611) widens a map that offers only the runner.
@@ -335,9 +341,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                 </div>
               ) : (
                 <p className="start-menu-map-hint">
-                  {allowedVehicles[0] === 'raft'
-                    ? t('menu.vehicle.onlyRaft', { map: mapLabel(effectiveMapId) })
-                    : t('menu.vehicle.onlyRunner', { map: mapLabel(effectiveMapId) })}
+                  {t(ONLY_VEHICLE_KEYS[allowedVehicles[0] ?? 'runner'], { map: mapLabel(effectiveMapId) })}
                 </p>
               )}
             </div>

@@ -18,6 +18,7 @@ import type { WeatherType } from '../../constants/weather';
 import { decodeErosionPlane, encodeErosionPlane } from '../../terrain/erosionCodec';
 import { STORE_KEYS, storeGet, storeRemove, storeSet } from './store';
 import { PERSISTENCE_VERSION, isPersistencePayload } from './persistenceShape';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 // =============================================================================
 // TYPES
@@ -44,7 +45,7 @@ export interface RunBest {
 export interface PersistencePayload {
   version: typeof PERSISTENCE_VERSION;
   settings: GameSettings;
-  vehicleType: 'runner' | 'raft';
+  vehicleType: VehicleKind;
   ghostEnabled: boolean;
   /** Last map selected or completed — used by StartMenu / map resolver. */
   lastMapId?: string | undefined;

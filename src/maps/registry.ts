@@ -33,6 +33,7 @@ import {
   HYDRO_DAM_START_INDEX,
   HYDRO_DAM_FALLBACK_PROGRESSION,
 } from './hydro_dam';
+import { VEHICLE_KINDS, type VehicleKind } from '../vehicles/vehicleKind';
 
 /** Stable registry keys — declared early so MapDefinition can reference them. */
 export type MapRegistryId = 'glacial' | 'lumber' | 'meander' | 'hydro' | 'delta';
@@ -76,13 +77,13 @@ export interface MapDefinition {
    * Preferred vehicle when this map becomes active (URL `?vehicle=` still wins
    * at boot; segment `forceVehicle` can override mid-run).
    */
-  preferredVehicle?: 'runner' | 'raft';
+  preferredVehicle?: VehicleKind;
   /**
    * Vehicles a player may pick for this map in the StartMenu. Omitted = both.
    * A single entry is a map that forces it (the glacial tube is a runner
    * course; the delta is a raft finale). `?vehicle=` still wins at boot.
    */
-  allowedVehicles?: ReadonlyArray<'runner' | 'raft'>;
+  allowedVehicles?: ReadonlyArray<VehicleKind>;
   /** Optional second authored map chained after primary segments are exhausted. */
   continuation?: MapContinuation;
   /**
@@ -213,8 +214,8 @@ export function getActiveMap(): MapDefinition {
 }
 
 /** The vehicles a player may pick for `mapId` (both unless the map forces one). */
-export function allowedVehiclesForMap(mapId: MapRegistryId): ReadonlyArray<'runner' | 'raft'> {
-  return MAP_REGISTRY[mapId].allowedVehicles ?? ['runner', 'raft'];
+export function allowedVehiclesForMap(mapId: MapRegistryId): ReadonlyArray<VehicleKind> {
+  return MAP_REGISTRY[mapId].allowedVehicles ?? VEHICLE_KINDS;
 }
 
 /** Resolve `?map=` URL tokens (and registry ids) to a MapRegistryId. */
