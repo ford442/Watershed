@@ -106,35 +106,26 @@ describe('deriveRendererContextOptions', () => {
 });
 
 describe('the boot-negotiated envelope owns every creation attribute', () => {
-  it.each(ALL_PRESETS)('takes antialias / power / caveat from the envelope on %s', (preset) => {
-    expect(deriveRendererContextOptions(preset, { envelope: HARDWARE_ENVELOPE })).toMatchObject({
-      // No backbuffer MSAA on any envelope the game boots with: the post chain owns AA.
-      antialias: false,
-      powerPreference: 'high-performance',
-      failIfMajorPerformanceCaveat: true,
-    });
-    expect(deriveRendererContextOptions(preset, { envelope: DEGRADED_ENVELOPE })).toMatchObject({
-      antialias: false,
-      powerPreference: 'default',
-      failIfMajorPerformanceCaveat: false,
-    });
+  it.each(ALL_PRESETS)('carries the boot envelope unchanged on %s', (preset) => {
+    for (const envelope of [HARDWARE_ENVELOPE, DEGRADED_ENVELOPE, CAPTURE_ENVELOPE]) {
+      expect(deriveRendererContextOptions(preset, { envelope }).envelope).toBe(envelope);
+    }
   });
 
   it('defaults to the hardware envelope when no probe result is threaded', () => {
-    expect(deriveRendererContextOptions('low')).toMatchObject(HARDWARE_ENVELOPE);
+    expect(deriveRendererContextOptions('low').envelope).toBe(HARDWARE_ENVELOPE);
   });
 
   it('gives the capture harness the hardware attributes with the caveat check off', () => {
     // Visual smoke runs SwiftShader: the caveat check must be off; everything
     // else matches what a real GPU boots with, so baselines show the player's image.
-    const opts = deriveRendererContextOptions('high', { envelope: CAPTURE_ENVELOPE });
-    expect(opts.antialias).toBe(HARDWARE_ENVELOPE.antialias);
-    expect(opts.failIfMajorPerformanceCaveat).toBe(false);
+    expect(CAPTURE_ENVELOPE).toEqual({ ...HARDWARE_ENVELOPE, failIfMajorPerformanceCaveat: false });
   });
 
   it('never asks the game backbuffer for MSAA it cannot show', () => {
     for (const envelope of [HARDWARE_ENVELOPE, DEGRADED_ENVELOPE, CAPTURE_ENVELOPE]) {
-      expect(envelope.antialias).toBe(false);
+      const options = deriveRendererContextOptions('ultra', { envelope });
+      expect(toContextAttributes(options).antialias).toBe(false);
     }
   });
 
@@ -208,7 +199,7 @@ describe('resolveCanvasDpr', () => {
 
 describe('pinned context attributes', () => {
   it.each(ALL_PRESETS)('pins the opaque/depth/stencil attributes on %s', (preset) => {
-    expect(deriveRendererContextOptions(preset)).toMatchObject({
+    expect(toContextAttributes(deriveRendererContextOptions(preset))).toMatchObject({
       alpha: false,
       premultipliedAlpha: true,
       depth: true,
@@ -348,11 +339,11 @@ describe('deriveEditorContextOptions', () => {
   });
 
   it('keeps backbuffer MSAA: the editor has no post chain to do AA for it', () => {
-    expect(deriveEditorContextOptions().antialias).toBe(true);
+    expect(toContextAttributes(deriveEditorContextOptions(), 'tool').antialias).toBe(true);
   });
 
   it('allows software GL so the authoring tool always boots', () => {
-    expect(deriveEditorContextOptions().failIfMajorPerformanceCaveat).toBe(false);
+    expect(deriveEditorContextOptions().envelope.failIfMajorPerformanceCaveat).toBe(false);
   });
 });
 

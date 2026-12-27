@@ -262,7 +262,7 @@ The following previously-listed debug items have been cleaned up:
 
 1. **`App.tsx` — Green debug overlay** — ✅ Removed. The always-visible "Canvas Ready / Loading Active" panel is gone from production builds.
 2. **`RaftVehicle/` — Hotpink debug cube** — ✅ Removed. The pink `[0.3, 0.3, 0.3]` box is no longer present.
-3. **`App.tsx` — `antialias`** — ✅ Now driven by `rendererContextOptions.antialias`, which comes from the boot-negotiated `GraphicsEnvelope` (`probeGraphicsCapability.ts`) — a session constant, deliberately *not* preset-aware, so a quality change can never remount the Canvas.
+3. **`App.tsx` — `antialias`** — ✅ Fixed at context creation by `nodeRendererAntialias()` (`rendering/contextAttributes.ts`), deliberately *not* preset-aware, so a quality change can never remount the Canvas.
 4. **`EnhancedSky.tsx` — Stars always rendered** — Stars are gated on time-of-day / biome; still visible at dusk by design.
 
 Legacy top-level `Player` duals were removed; player movement lives under `src/vehicles/`.

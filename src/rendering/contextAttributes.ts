@@ -35,6 +35,23 @@ export const SHARED_CONTEXT_ATTRIBUTES = {
   stencil: false,
 } as const;
 
+/** Which Canvas a renderer serves: the run, or an authoring tool (the Workshop). */
+export type RendererSurface = 'game' | 'tool';
+
+/**
+ * Whether the renderer multisamples what it draws into — the one owner of that
+ * answer, for the boot probe, the WebGL2 context and the node renderer alike.
+ *
+ * The game never does: its post chain renders the scene into its own PassNode
+ * target and owns edge AA (SMAA for `smaa`, the scene pass's `samples: 4` for
+ * `msaa4`, on native WebGPU and its WebGL2 backend), so MSAA on the output
+ * target would only resolve a fullscreen quad. A tool surface has no post chain
+ * and draws straight into that target, where this is the only AA it gets.
+ */
+export function nodeRendererAntialias(surface: RendererSurface = 'game'): boolean {
+  return surface === 'tool';
+}
+
 /**
  * The context name THREE r185 asks for. WebGL1 is not a fallback anywhere in
  * this codebase — the node backend emits GLSL ES 3.00.

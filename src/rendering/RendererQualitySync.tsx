@@ -49,9 +49,9 @@ export default function RendererQualitySync() {
       envelope: getSessionGraphicsEnvelope(),
     });
 
-    // `failIfMajorPerformanceCaveat`, `antialias`, `alpha`, `depth`, `stencil`
-    // are creation-time attributes and are deliberately NOT touched here — a
-    // preset change that moves any of them changes the Canvas key instead.
+    // The envelope and the fixed context attributes are creation-time and are
+    // deliberately NOT touched here — a different envelope changes the Canvas
+    // key instead.
     applyRendererQualityUpdate(gl, options, scene);
     traceCounter(DPR_CEILING_COUNTER, options.dprCeiling);
   }, [gl, quality, scene]);
