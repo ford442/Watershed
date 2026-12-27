@@ -13,6 +13,9 @@
  *     src/systems/audio/riverVoice/voiceAbi.generated.ts
  *     WASM.md                                 its table between the gen-abi:voice markers
  *
+ * Every live Markdown file (the root's and docs/, not docs/archive/) that states
+ * a module's version as `WASM_ABI_VERSION` (**N**) gets N stamped from the .def.
+ *
  *   node scripts/gen-abi.mjs          # (re)write every file (pnpm gen:abi)
  *   node scripts/gen-abi.mjs --check  # exit 1 on drift, or when an implementation
  *                                     # header's prototype disagrees with its .def
@@ -21,7 +24,7 @@
  * (emscripten/CMakeLists.txt, target abi_check), so a parameter swap in a
  * .def, in a header, or in a generated file fails the native build.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -330,6 +333,22 @@ export function emitMd(model, current, mod = MODULES.native) {
   return current.slice(0, a) + mdTable(model, mod) + current.slice(b + mod.mdEnd.length);
 }
 
+/** The root's Markdown and docs/ (the archive records what was true then). */
+export function versionedDocs() {
+  const md = (dir, recurse) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => {
+    const path = dir ? `${dir}/${e.name}` : e.name;
+    if (e.isDirectory()) return recurse && path !== 'docs/archive' ? md(path, true) : [];
+    return e.name.endsWith('.md') ? [path] : [];
+  });
+  return [...md('', false), ...md('docs', true)];
+}
+
+/** `text` with each "`WASM_ABI_VERSION` (**N**)" statement set to the .def's N. */
+export function stampVersion(text, version, mod = MODULES.native) {
+  const stated = new RegExp(String.raw`(\b${mod.tsVersion}\b\`[^.\n]*?\*\*)\d+(?=\*\*)`, 'g');
+  return text.replace(stated, `$1${version}`);
+}
+
 /**
  * Each implementation prototype, read out of its header: same return, same C
  * parameter types, same names, same order as abi.def. A forwarder that
@@ -374,6 +393,12 @@ export function checkAbi(mods = Object.values(MODULES)) {
       try { current = readFileSync(mod.outputs[key], 'utf8'); } catch { /* missing = stale */ }
       if (current !== text) problems.push(`${mod.outputs[key].slice(root.length + 1)} is stale (${mod.defName}): run pnpm gen:abi`);
     }
+    for (const doc of versionedDocs()) {
+      const current = readFileSync(join(root, doc), 'utf8');
+      if (stampVersion(current, model.version, mod) !== current) {
+        problems.push(`${doc} states an old ${mod.tsVersion} (${mod.defName} is at ${model.version}): run pnpm gen:abi`);
+      }
+    }
   }
   return problems;
 }
@@ -393,6 +418,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       writeFileSync(mod.outputs.header, emitHeader(model, mod));
       writeFileSync(mod.outputs.ts, emitTs(model, mod));
       writeFileSync(mod.outputs.md, emitMd(model, readFileSync(mod.outputs.md, 'utf8'), mod));
+      for (const doc of versionedDocs()) {
+        const current = readFileSync(join(root, doc), 'utf8');
+        const stamped = stampVersion(current, model.version, mod);
+        if (stamped !== current) writeFileSync(join(root, doc), stamped);
+      }
       const problems = checkImplementations(model);
       if (problems.length) {
         failed = true;
