@@ -16,7 +16,6 @@
 import {
   WASM_ABI,
   WS_BAD_ARG,
-  WS_OK,
   WS_PARTIAL,
   WS_REJECTED,
   type WasmAbiEntry,
