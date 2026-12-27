@@ -52,6 +52,7 @@
   "src/sim/linkPhysicsToSim.ts",
   "src/sim/linkVoiceToSim.ts",
   "src/sim/nativeOwner.ts",
+  "src/sim/riverVoiceFrame.ts",
   "src/sim/simForceRequests.ts",
   "src/sim/simForces.ts",
   "src/sim/simWorker.ts",
