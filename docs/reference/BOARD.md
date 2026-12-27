@@ -62,8 +62,7 @@ IndexedDB store and installable offline shell (#597 E), the headless raft and ru
 | Entry / boot / total JS | ceilings in `build-budget.json` | [`BUILD_HYGIENE.md`](./BUILD_HYGIENE.md) |
 | WASM toolchain | `emscripten/EMCC_VERSION` | [`WASM.md`](../../WASM.md) |
 | `noUncheckedIndexedAccess` | every file under the ratcheted dirs in `scripts/check-strict-buffers.mjs` listed in `scripts/strict-buffers.json` (0 errors left there since #574 D.5) | `tsconfig.strict-buffers.json` |
-| `exactOptionalPropertyTypes` | files still in `scripts/exact-optional.json` may have errors; any other file may not; a listed file that goes clean must be removed (list only shrinks) | `tsconfig.exact-optional.json` |
-| `noImplicitOverride`, `noPropertyAccessFromIndexSignature` | global, `tsconfig.json` | — |
+| `exactOptionalPropertyTypes`, `noImplicitOverride`, `noPropertyAccessFromIndexSignature` | global, `tsconfig.json` | — |
 | Module size | no `src` module over 550 lines (tests excluded) | `scripts/check-systems-layout.mjs` |
 | Native build tree / compile DB | `pnpm typecheck:native`: no `emscripten/build*` older than the emcc pin; DB flags match `CMakeLists.txt` | [`WASM.md`](../../WASM.md) |
 | No GLSL materials | `scripts/check-no-glsl.mjs` in `pnpm typecheck`: no `ShaderMaterial` / `onBeforeCompile` in non-test `src/`, empty `ALLOWED` | [`RENDERER.md`](./RENDERER.md#materials-256-path-a) |

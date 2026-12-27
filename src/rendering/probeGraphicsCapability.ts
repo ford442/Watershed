@@ -230,13 +230,13 @@ export function rendererContextAttributesFor(
 
 export interface GraphicsProbeInput {
   /** Test seam. Defaults to a detached `<canvas>`; null means "no DOM". */
-  createCanvas?: () => HTMLCanvasElement | null;
+  createCanvas?: (() => HTMLCanvasElement | null) | undefined;
   /**
    * Skip the optimistic strict attempt and go straight to the relaxed one.
    * Used after a boot that never reached a steady frame rate: the fast path is
    * exactly what we suspect, so do not pay for it twice.
    */
-  skipStrictAttempt?: boolean;
+  skipStrictAttempt?: boolean | undefined;
 }
 
 /**

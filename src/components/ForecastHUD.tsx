@@ -17,7 +17,7 @@ import { formatFixed, formatLaunchHour, formatList } from '../i18n/format';
 
 type ForecastHUDProps = {
   samples: FlowForecastSample[];
-  launchHour?: number;
+  launchHour?: number | undefined;
   damReleaseSchedule?: ReadonlyArray<DamReleaseEntry>;
   currentSegmentIndex?: number;
   /** Authored SWE events for the active map (#397). */

@@ -51,7 +51,7 @@ export interface SweStepInput {
    * edge transmissive (the pre-routing step); 0 is the reference discharge and
    * leaves still water still. See swe.h `stepShallowWaterInflow`.
    */
-  edgeEta?: Metres;
+  edgeEta?: Metres | undefined;
   /**
    * Tide stage at the downstream (−Z, row 0) edge (ABI 19, #624 B): the mouth's
    * level as a free-surface perturbation (m), `routingDownstreamStage` on a
@@ -59,7 +59,7 @@ export interface SweStepInput {
    * stepShallowWaterTidal, `downEta` undefined keeps the downstream edge
    * transmissive (stepShallowWaterInflow, bit for bit). See swe.h.
    */
-  downEta?: Metres;
+  downEta?: Metres | undefined;
 }
 
 /**

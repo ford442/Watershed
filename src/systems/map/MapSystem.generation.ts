@@ -258,7 +258,7 @@ export function ensureTangentContinuity(
 
 export interface BuildProceduralSegmentOptions {
   seed?: number;
-  baseSeed?: number;
+  baseSeed?: number | undefined;
   ensureContinuity?: boolean;
   initialPoints?: THREE.Vector3[];
 }

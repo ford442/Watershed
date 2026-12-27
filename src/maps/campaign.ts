@@ -25,8 +25,8 @@ export interface MapMenuEntry {
   /** Estimated duration in seconds (from authored map metadata). */
   estimatedDurationSec: number;
   /** Soft-lock prerequisite map id, if any. */
-  unlockAfter?: MapRegistryId;
-  nextMapId?: MapRegistryId;
+  unlockAfter?: MapRegistryId | undefined;
+  nextMapId?: MapRegistryId | undefined;
 }
 
 export type JourneyCompletionDecision =

@@ -151,7 +151,8 @@ describe('applyLiveForecast', () => {
   });
 
   it('without a forecast base only the state is updated', () => {
-    const seg = { ...base(), _forecastBase: undefined };
+    const seg = base();
+    delete seg._forecastBase;
     const out = applyLiveForecast(seg, FLOODED);
     expect(out.segmentState).toBe(FLOODED);
     expect(out.width).toBe(seg.width);

@@ -43,10 +43,10 @@ interface UseExperienceWorldOptions {
   trackManagerRef: RefObject<TrackManagerRef | null>;
   awardedWaterfallSegmentsRef: RefObject<Set<number>>;
   /** Controlled map id from App / StartMenu (URL parity). */
-  mapId?: MapRegistryId;
-  onMapChange?: (mapId: MapRegistryId) => void;
-  onReturnToMenu?: () => void;
-  launchHour?: number;
+  mapId?: MapRegistryId | undefined;
+  onMapChange?: ((mapId: MapRegistryId) => void) | undefined;
+  onReturnToMenu?: (() => void) | undefined;
+  launchHour?: number | undefined;
 }
 
 /**

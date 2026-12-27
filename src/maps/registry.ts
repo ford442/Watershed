@@ -59,7 +59,7 @@ export interface MapDefinition {
   startIndex: number;
   initialBiome: BiomeId;
   /** Authored difficulty label for StartMenu. */
-  difficulty?: string;
+  difficulty?: string | undefined;
   /** Estimated run length in seconds (StartMenu). */
   estimatedDurationSec?: number;
   /**

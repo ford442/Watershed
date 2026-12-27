@@ -51,12 +51,12 @@ interface ExperienceUIProps {
   onRespawn: () => void;
   onRestartJourney: () => void;
   onLoopMap: () => void;
-  onContinueJourney?: () => void;
+  onContinueJourney?: (() => void) | undefined;
   onReturnToMenu?: () => void;
   /** The run's campaign map; a player's river shows its own name instead. */
   mapId: MapRegistryId;
   /** Where Continue goes, when the journey continues. */
-  continueMapId?: MapRegistryId;
+  continueMapId?: MapRegistryId | undefined;
   isFinalMap?: boolean;
   ghostBestScore?: number;
   isLoadingLevel: boolean;

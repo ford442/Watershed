@@ -10,7 +10,7 @@ import type { SimWorkerResponse } from './simWorkerProtocol';
 
 function core() {
   const { mod, order } = stubModule();
-  const out: { response: SimWorkerResponse; transfer?: Transferable[] }[] = [];
+  const out: { response: SimWorkerResponse; transfer?: Transferable[] | undefined }[] = [];
   const c = createSimWorkerCore(mod, (response, transfer) => out.push({ response, transfer }));
   return { mod, order, out, c };
 }

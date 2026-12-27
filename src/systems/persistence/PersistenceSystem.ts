@@ -31,10 +31,10 @@ export interface RunBest {
   bestScore: number;
   bestAirTime: number;
   /** Fastest completion time in milliseconds (lower = better). Absent until first timed finish. */
-  bestTimeMs?: number;
-  ghostData?: string;
+  bestTimeMs?: number | undefined;
+  ghostData?: string | undefined;
   /** Checkpoint splits from the run that set bestTimeMs. Absent until a timed PB exists. */
-  splits?: RunSplitEntry[];
+  splits?: RunSplitEntry[] | undefined;
   /** Launch hour of the run that set bestTimeMs — PB ghost hides at other hours (#438). */
   launchHour?: number;
   /** hydroEvents hash of the run that set bestTimeMs. */
@@ -47,7 +47,7 @@ export interface PersistencePayload {
   vehicleType: 'runner' | 'raft';
   ghostEnabled: boolean;
   /** Last map selected or completed — used by StartMenu / map resolver. */
-  lastMapId?: string;
+  lastMapId?: string | undefined;
   /** Soft-lock progress for campaign maps. */
   completedMaps?: string[];
   /** Last selected pre-run launch hour (0–23). */
@@ -270,7 +270,7 @@ export function updatePBGhost(
   timeMs: number,
   ghostData: string,
   splits?: RunSplitEntry[],
-  fairness?: { launchHour?: number; hydroEventHash?: string },
+  fairness?: { launchHour?: number | undefined; hydroEventHash?: string | undefined },
 ): boolean {
   const current = getRunBest(runKey);
   if (current.bestTimeMs !== undefined && current.bestTimeMs <= timeMs) {

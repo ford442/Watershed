@@ -174,7 +174,7 @@ export interface NodeRendererParameters extends Omit<THREE.WebGLRendererParamete
 
 /** What the native WebGPU path passes — and nothing else. */
 export interface NativeWebGPURendererParameters {
-  canvas?: THREE.WebGLRendererParameters['canvas'];
+  canvas?: THREE.WebGLRendererParameters['canvas'] | undefined;
   /** WebGPUBackend maps this straight to the canvas `alphaMode`. */
   alpha: true;
   /**
@@ -186,7 +186,7 @@ export interface NativeWebGPURendererParameters {
   /** No pass in the node post pipeline uses stencil. */
   stencil: false;
   /** Forwarded by three to `requestAdapter` only. Absent means the UA default. */
-  powerPreference?: GPUPowerPreference;
+  powerPreference?: GPUPowerPreference | undefined;
   forceWebGL: false;
   /**
    * GPU frame time for the render-scale valve (#466 Phase B). Native WebGPU
@@ -269,7 +269,7 @@ interface NodeRendererModule extends NodeClassExports {
 
 interface NodeRendererRequest {
   parameters: NodeRendererParameters | NativeWebGPURendererParameters;
-  contextOptions?: RendererContextOptions;
+  contextOptions?: RendererContextOptions | undefined;
   /**
    * Native path: `alpha: true` makes the renderer's default clear alpha 0, which
    * on a premultiplied canvas lets the page show through. Clear opaque instead,

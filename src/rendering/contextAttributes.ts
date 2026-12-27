@@ -52,13 +52,13 @@ export const GL_CONTEXT_NAME = 'webgl2';
  * from this object, and passed in as `context` — one context, the probed one.
  */
 export function webGLContextAttributesFor(parameters: {
-  depth?: boolean;
-  stencil?: boolean;
-  antialias?: boolean;
-  premultipliedAlpha?: boolean;
-  preserveDrawingBuffer?: boolean;
-  powerPreference?: WebGLPowerPreference;
-  failIfMajorPerformanceCaveat?: boolean;
+  depth?: boolean | undefined;
+  stencil?: boolean | undefined;
+  antialias?: boolean | undefined;
+  premultipliedAlpha?: boolean | undefined;
+  preserveDrawingBuffer?: boolean | undefined;
+  powerPreference?: WebGLPowerPreference | undefined;
+  failIfMajorPerformanceCaveat?: boolean | undefined;
 }): WebGLContextAttributes {
   return {
     alpha: true,

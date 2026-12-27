@@ -193,7 +193,7 @@ export async function createWgslSweSim(
 
   const writeParams = (
     target: GPUBuffer,
-    step: { dt: number; g: number; H: number; originX: number; originZ: number; edgeEta?: number; downEta?: number },
+    step: { dt: number; g: number; H: number; originX: number; originZ: number; edgeEta?: number | undefined; downEta?: number | undefined },
     eventCount: number,
     scrollBy?: { shiftX: number; shiftZ: number; inflow: SweInflow },
   ) => {
