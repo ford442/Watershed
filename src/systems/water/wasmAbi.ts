@@ -25,7 +25,6 @@ import {
 } from './wasmAbi.generated';
 
 export {
-  PARTICLE_SOA_PLANES,
   ROUTING_SUBREACHES,
   SWE_EVENT_MAX_RADIUS,
   SWE_EVENT_MAX_STRENGTH,
@@ -135,7 +134,7 @@ export function heapF32(mod: { HEAPF32: Float32Array }, ptr: number, count: numb
 
 /**
  * The module as game code sees it: the generated exports plus the heap views.
- * Pointers are WASM heap byte offsets from allocateGrid / allocateParticleSoA.
+ * Pointers are WASM heap byte offsets from allocateGrid.
  * Field conventions (h is a free-surface perturbation, b the bed above the
  * floor datum, …) are documented in emscripten/swe.h and WASM.md.
  */
@@ -273,7 +272,7 @@ export function bindNativeModule(raw: RawWatershedModule): WatershedNativeModule
   };
   const outPtr = allocateGrid(outFloats);
   const outAt = outPtr >>> 2;
-  const heap = { HEAPF32: raw.HEAPF32, HEAP32: raw.HEAP32 };
+  const heap = { HEAPF32: raw.HEAPF32 };
 
   // The heap cannot grow, so the glue's views are final: bind them as values.
   const bound: Record<string, unknown> = {
@@ -288,16 +287,6 @@ export function bindNativeModule(raw: RawWatershedModule): WatershedNativeModule
     const out = entry.out;
     if (name === 'allocateGrid') {
       bound[name] = allocateGrid;
-    } else if (out && entry.fold !== undefined) {
-      // A status export whose TS face is its out value (the particle seeds):
-      // a refused call warns and hands back the argument it would replace.
-      const fold = entry.fold;
-      bound[name] = (...args: number[]) => {
-        const status = call(...args, outPtr);
-        if (status === WS_OK) return out.read(heap, outAt);
-        warnRejected(name, `status ${status}`, status);
-        return args[fold];
-      };
     } else if (out) {
       bound[name] = (...args: number[]) => {
         call(...args, outPtr);

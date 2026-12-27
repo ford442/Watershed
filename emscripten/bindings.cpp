@@ -18,7 +18,7 @@
  * caller-reserved scratch block; abi_generated.h static_asserts its layout.
  *
  * This is the only translation unit that includes <emscripten/emscripten.h> —
- * every other header (common.h, forces.h, swe.h, chores.h, particles.h,
+ * every other header (common.h, forces.h, swe.h, chores.h,
  * routing.h) compiles on the host too.
  *
  * Build:
@@ -28,7 +28,6 @@
 #include "forces.h"
 #include "swe.h"
 #include "chores.h"
-#include "particles.h"
 #include "routing.h"
 
 // lint:native (#502) runs clang-tidy over this TU with the HOST compile
@@ -103,6 +102,9 @@
 //       returns WS_BAD_ARG for a radius / strength / dt past SWE_EVENT_MAX_*.
 //       initWaterfallParticles / stepWaterfallParticles return a status and
 //       write the seed through a trailing out-pointer.
+//  19 — the tide (#624 B): stepShallowWaterTidal, routingDownstreamStage.
+//  20 — BREAKING (#656): the particle SoA exports are gone with particles.cpp;
+//       no caller since the GPU particle fields (#595 A).
 // ---------------------------------------------------------------------------
 
 namespace {

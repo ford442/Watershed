@@ -6,8 +6,8 @@
  * phantom property on `number`, so it is erased (zero cost, nothing at
  * runtime) and a plain number still passes. What it buys: a value typed
  * `Seconds` passed where `Metres` is declared — two locals swapped at a call
- * site, say `dt` and `dx` — is a tsc error, and so is a `Ptr<ParticleSoA>`
- * handed to a grid export. Brand a local where it is made (`const dt: Seconds
+ * site, say `dt` and `dx` — is a tsc error, and so is a `Ptr<U32>`
+ * handed where an f32 plane goes. Brand a local where it is made (`const dt: Seconds
  * = …`) and the call sites that pass it are checked.
  */
 
@@ -21,12 +21,10 @@ export type Unit<U extends string> = number & { readonly [unit]?: U };
 export type F32 = 'f32';
 export type U32 = 'u32';
 export type U8 = 'u8';
-/** A PARTICLE_SOA_PLANES-plane particle block (allocateParticleSoA). */
-export type ParticleSoA = 'particle-soa';
 /** A river voice (watershed_voice createVoice, emscripten/voice_abi.def). */
 export type RiverVoice = 'river-voice';
 
-/** A WASM heap byte offset to `T` elements (allocateGrid / allocateParticleSoA; 0 = none). */
+/** A WASM heap byte offset to `T` elements (allocateGrid; 0 = none). */
 export type Ptr<T extends string> = number & { readonly [pointee]?: T };
 
 export type Seconds = Unit<'s'>;
@@ -38,7 +36,6 @@ export type Kilograms = Unit<'kg'>;
 export type CubicMetres = Unit<'m³'>;
 export type SquareMetres = Unit<'m²'>;
 export type PerSecond = Unit<'1/s'>;
-export type Radians = Unit<'rad'>;
 /** A grid extent or shift, in cells. */
 export type Cells = Unit<'cells'>;
 

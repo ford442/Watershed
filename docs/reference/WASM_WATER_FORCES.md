@@ -4,10 +4,10 @@ Architecture decision: see [ADR_WASM_RAPIER_WATER_FORCES.md](./ADR_WASM_RAPIER_W
 
 Watershed's native module lives in `emscripten/` — `common.h` / `forces.h` / `swe.h`
 plus `forces.cpp` (water force math), `swe.cpp` (shallow-water solver + heap grids),
-`chores.cpp` (optional gpu-chores; not SWE), `particles.cpp` (waterfall / splash SoA),
+`chores.cpp` (optional gpu-chores; not SWE),
 `routing.cpp` (channel routing),
-and `bindings.cpp` (the plain C ABI, `extern "C" ws_*`; ABI `getVersion()` = 17, and the
-loader requires exactly that — `WASM_ABI_VERSION`, no floor since #533). The terrain tile
+and `bindings.cpp` (the plain C ABI, `extern "C" ws_*`; the loader requires
+`getVersion()` to equal `WASM_ABI_VERSION` (**20**) exactly, no floor since #533). The terrain tile
 (#487) is TypeScript-only since ABI 16.
 It builds to:
 
