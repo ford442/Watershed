@@ -10,7 +10,7 @@
 import { wallClockEpochMs } from '../../utils/wallClock';
 import { GHOST_CODEC_VERSION, type RunSplitEntry } from './ghostCodec';
 import { fairnessFromGhostFile, judgeGhostFairness, type GhostHydroFairness } from './hydroFairness';
-import type { QualityPreset } from '../GameState';
+import type { QualityPreset } from '../session/sessionStore';
 import type { RunConditions } from '../journey/runSessionTypes';
 import { isHazardLogShape, isRunConditionsShape } from '../persistence/persistenceShape';
 import type { HazardLogEntry } from '../hazards/hazardTypes';

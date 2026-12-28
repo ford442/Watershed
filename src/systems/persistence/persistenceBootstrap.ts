@@ -1,10 +1,12 @@
 /**
- * persistenceBootstrap.ts — Hydrates Zustand from PersistenceSystem on boot.
+ * persistenceBootstrap.ts — Hydrates the session and run stores from PersistenceSystem on boot.
  *
  * Kept separate from PersistenceSystem to avoid circular imports with GameState.
  */
 
-import { useGameStore } from '../GameState';
+import { runGameStore, useGameStore } from '../GameState';
+import { followRun } from '../session/RunStoreBridge';
+import { useSessionStore } from '../session/sessionStore';
 import {
   getRunBest,
   initPersistenceStore,
@@ -32,12 +34,8 @@ export function hydrateStoreForRun(runKey: string): void {
   const data = loadPersistence();
   const run = getRunBest(runKey);
 
-  useGameStore.setState({
-    settings: { ...data.settings },
-    vehicleType: data.vehicleType,
-    ghostEnabled: data.ghostEnabled,
-    highScore: run.bestScore,
-  });
+  useSessionStore.setState({ settings: { ...data.settings }, ghostEnabled: data.ghostEnabled });
+  useGameStore.setState({ vehicleType: data.vehicleType, highScore: run.bestScore });
 }
 
 export function initPersistence(runKey: string): void {
@@ -45,21 +43,31 @@ export function initPersistence(runKey: string): void {
 
   if (unsubscribeStore) return;
 
-  unsubscribeStore = useGameStore.subscribe((state, prev) => {
+  const offSession = useSessionStore.subscribe((state, prev) => {
     const settingsChanged =
       state.settings.quality !== prev.settings.quality ||
       state.settings.soundVolume !== prev.settings.soundVolume;
-    const vehicleChanged = state.vehicleType !== prev.vehicleType;
     const ghostChanged = state.ghostEnabled !== prev.ghostEnabled;
-
-    if (!settingsChanged && !vehicleChanged && !ghostChanged) return;
+    if (!settingsChanged && !ghostChanged) return;
 
     schedulePreferencePersist((data) => {
       if (settingsChanged) data.settings = { ...state.settings };
-      if (vehicleChanged) data.vehicleType = state.vehicleType;
       if (ghostChanged) data.ghostEnabled = state.ghostEnabled;
     });
   });
+  // The vehicle is the run's: follow the page's run, or a restart would leave this on the old store.
+  const offRun = followRun((run) =>
+    runGameStore(run).hook.subscribe((state, prev) => {
+      if (state.vehicleType === prev.vehicleType) return;
+      schedulePreferencePersist((data) => {
+        data.vehicleType = state.vehicleType;
+      });
+    }),
+  );
+  unsubscribeStore = () => {
+    offSession();
+    offRun();
+  };
 }
 
 /** Test helper — reset bootstrap subscriptions. */

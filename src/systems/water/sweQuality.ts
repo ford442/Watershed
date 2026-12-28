@@ -13,7 +13,7 @@
  * Pure module — no React, no THREE, no WASM. Unit-tested in sweQuality.test.ts.
  */
 
-import type { QualityPreset } from '../GameState';
+import type { QualityPreset } from '../session/sessionStore';
 
 /** Still-water depth over a zero bed (m) — the solver's `H`. */
 export const SWE_MEAN_DEPTH = 1.0;

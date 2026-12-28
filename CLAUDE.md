@@ -59,7 +59,7 @@ src/
 ├── harness/                     # Dev / test only, lazy behind their flags: dev toggles + overlays, ?replay= / ?river= autostart, the ?screenshot=1 harness API (which also starts Director mode)
 ├── director/                    # Director mode (lazy, off the precache): `?director=<ghost>` replays a run from cinematic cameras (chase / drone / water / flyby / auto / rails) and exports a 1080p60 MP4 (WebCodecs + mediabunny, OfflineAudioContext soundtrack) — docs/reference/DIRECTOR.md
 ├── workshop/                    # River Workshop (lazy chunk, StartMenu → RIVER WORKSHOP; ?editor=1 opens it at boot): workshopStore (zustand + zundo undo/redo, LevelData as truth), editorSegments, inspector / biome / path / validation panels
-│                                #   timeline/ (segments × biome / hazards / weather / gameplay / verify, drag-reorder), schemaForm/ (inspector fields derived from level.schema.json), verify/ (Verify river: headless novice in a worker, #611 B)
+│                                #   timeline/ (segments × biome / hazards / weather / gameplay / verify, drag-reorder), schemaForm/ (inspector fields derived from level.schema.json), verify/ (Verify river: headless novice in a worker, re-run on every edit, its line in the viewport), preview/ (lazy: live water on the selected reach, a run of its own on its own sim worker), share/ (link / file with Verify stamp + picture)
 ├── i18n/                        # ★ t() / useT() over typed catalogs (#566): en/*.ts is the key source (entry), locales/<id>.json lazy; format.ts on Intl. ESLint bans JSX literals in components/ + ui/
 ├── config/queryFlags.ts         # ★ The only reader of the query string (queryFlags / queryParam / editQuery); ESLint bans location.search elsewhere
 ├── platform/                    # Installable offline shell (#597 E): sw.ts (the service worker → build/sw.js), swRoutes / swPolicy (pure), lazy registration + update notice (startPlatform → serviceWorker), installPrompt (Start menu INSTALL)
@@ -106,7 +106,8 @@ src/
 │   ├── map/ChunkManager.ts      # Segment pool / treadmill
 │   ├── reach/ReachStreamer.ts   # Reach manifest streaming (ReachManager host: experience/)
 │   ├── events/GameEvents.ts     # The one typed event bus (gameEvents.emit / on) — no window CustomEvents
-│   ├── GameState.ts             # ★ Zustand store — the only root *.ts (no barrel)
+│   ├── GameState.ts             # ★ One run's Zustand store — the only root *.ts (no barrel)
+│   ├── session/                 # What outlives a run (#658 A): sessionStore (graphics settings mirror, render scale, ghost toggle), RunStoreBridge (useActiveRun / followRun: the page re-binds when a restart replaces the run)
 │   ├── persistence/store.ts     # ★ The device's saved data: IndexedDB snapshot read before React mounts, sync storeGet / storeSet; ESLint owns localStorage here
 │   ├── biome/BiomeSystem.tsx    # Biome look only: per-provider store (useBiomeStore / useBiomeSelector / useBiomeId / useBiomeTimeOfDay) + useBiomeSetters
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
@@ -164,7 +165,7 @@ Since April 2026, an orchestration layer wraps the track treadmill with streamin
 biome-context transitions, and adaptive LOD. The live wiring runs in `Experience.tsx`:
 `LODProvider` → `BiomeProvider` → `SunPositionProvider` → `InnerExperience`
 (track / vehicle / `WaterStack` with `SplashSystem` + `WaterForceSystem`).
-Shared state flows through a Zustand store (`GameState.ts`).
+A run's state flows through its Zustand store (`GameState.ts`); the player's settings mirror and render scale are the page's (`session/sessionStore.ts`).
 
 **All details, contract cards, dependency graph, and architectural constraints are in
 [`SYSTEMS.md`](./SYSTEMS.md).**
@@ -353,7 +354,7 @@ pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless C
 pnpm test:particle-compute        # GPU particle kernel + the visual water field's drivers on WebGPU + the WebGL2 node backend vs their CPU references, every particle material drawn (headless Chromium)
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
-pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles; PERF_TRACE_MAPS=<map>|all for the other maps (needs `pnpm preview`)
+pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop to pick (needs `pnpm preview`)
 ```
 
 **One timeline** (#559 D, [`docs/reference/TRACE.md`](./docs/reference/TRACE.md)): `?trace=1` records from boot, and on `?debug=1` F3 → **Record 10 s trace** (Shift+F3) downloads `watershed-<build>.trace.json` for ui.perfetto.dev. It covers main-thread frame phases, every SimSystem, the post passes, segment mounts, and the sim / Rapier workers aligned to one clock, plus GPU and heap counters. Instrument with `traceName` / `traceStart` / `traceEnd` from `src/debug/trace/traceProbe.ts`. Intern the name at module scope; when not recording, a probe is a null check.
@@ -438,9 +439,10 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/workshop/timeline/RiverTimeline.tsx` / `timelineOps.ts` | Workshop timeline: one column per segment, rows per track, pointer drag + Alt+Arrow reorder; ops remap hazards / hydro events / checkpoints / respawn on move, add, duplicate, delete |
 | `src/workshop/schemaForm/` | Inspector fields generated from `level.schema.json` (the precompiled validator exports its schema; `scripts/compile-validators.mjs`), errors mapped per field |
 | `src/workshop/verify/verifyRiver.worker.ts` | Verify river: `runReport` (novice) on the edited river in a lazy, non-precached worker — the one page module that imports `sim/headless/` |
+| `src/workshop/preview/previewSession.ts` | Live reach preview (#658 B): a scoped run (`withRun`) with SWE, router and hazards, no vehicle; an edit is debounced 250 ms, rebuilds only the tiles whose build key changed and warm-restarts the window. May not import `sim/headless/`. `PERF_TRACE_MAPS=workshop pnpm test:perf-trace` gates edit → flood line at 1 s |
 | `src/systems/journey/stones.ts` / `unlocks.ts` | River Stones per run (splits, hazards survived, no assists, daily streak) and the unlock catalog; the Journey screen is `src/ui/JourneyPanel.tsx` |
 | `src/director/DirectorStage.tsx` / `exportRun.ts` | Director mode: the stage on the R3F frame loop (camera lent for the render, restored bit for bit — `cameraSwap.ts`), the offline 60 Hz export loop; `docs/reference/DIRECTOR.md` |
-| `src/systems/map/riverShare.ts` | `#river=` share link + `.wsriver` v2 (deflate) envelope; lazy (fflate) |
+| `src/systems/map/riverShare.ts` | `#river=` share link + `.wsriver` v2 (deflate) envelope; lazy (fflate); optional Verify stamp (kept only when its hash is the river's) and thumbnail |
 | `src/systems/persistence/store.ts` | Saved data: one IndexedDB namespace (`STORE_KEYS`), sync reads from the boot snapshot, one-time migration from `localStorage`, fallback to it |
 | `src/platform/sw.ts` / `scripts/precache-plan.mjs` | Service worker (Workbox, `injectManifest`) and what it precaches: the boot path + every lazy chunk a default player reaches, not the opt-in GPU backends (`precacheMaxBytes`) |
 | `src/style.css` | All UI chrome |

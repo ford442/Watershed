@@ -51,7 +51,7 @@
  * frames it is the same field every time.
  */
 import { WATER_SHADER } from '../../constants/game';
-import type { QualityPreset } from '../../systems/GameState';
+import type { QualityPreset } from '../../systems/session/sessionStore';
 import { SWE_DRY_DEPTH } from '../../systems/water/sampleSWEFlow';
 import { advanceSweWindow, type SweWindow, type SweWindowStep } from '../../systems/water/sweScroll';
 import { pcgHash } from './particleBursts';

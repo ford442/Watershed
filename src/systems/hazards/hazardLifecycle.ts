@@ -76,6 +76,15 @@ export function resetHazardRuntime(rt: HazardRuntime): void {
   rt.strain = 0;
 }
 
+/**
+ * Send a hazard into its telegraph whatever its trigger says (#658 B: the Workshop's preview has
+ * no vehicle to set one off). From the top of the lifecycle, so a spent hazard can go again.
+ */
+export function forceTelegraph(rt: HazardRuntime): HazardPhase {
+  resetHazardRuntime(rt);
+  return enter(rt, 'telegraph');
+}
+
 const within = (distance: number | null, limit: number): boolean => distance !== null && distance <= limit;
 
 /**

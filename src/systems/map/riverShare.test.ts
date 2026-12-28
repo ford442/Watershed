@@ -7,12 +7,15 @@ import {
   decodeRiverPayload,
   encodeRiverFile,
   encodeRiverPayload,
+  RIVER_THUMB_MAX_BYTES,
   riverFileName,
+  riverShareExtras,
+  riverThumb,
   riverShareFragment,
   shareRiver,
   unwrapRiverDocument,
 } from './riverShare';
-import { parseRiverText, parseSharedRiver } from './userRiverImport';
+import { openSharedRiver, parseRiverFileText, parseRiverText, parseSharedRiver } from './userRiverImport';
 import { createUserRiver, hashUserRiverLevel } from './userRiverSession';
 import { canonicalJson } from '../../utils/canonicalJson';
 import type { LevelData } from './MapSystem';
@@ -118,5 +121,53 @@ describe('riverShareFragment', () => {
     expect(riverShareFragment('#river=')).toBeNull();
     expect(riverShareFragment('#rivers=abc')).toBeNull();
     expect(riverShareFragment('')).toBeNull();
+  });
+});
+
+describe('Verify stamp and picture', () => {
+  const thumb = `data:image/webp;base64,${Buffer.from(Uint8Array.from({ length: 900 }, (_, i) => (i * 37) % 251)).toString('base64')}`;
+  const verified = { hash: hashUserRiverLevel(lumber), timeSec: 72.4 };
+
+  it('round-trips through a .wsriver', () => {
+    const shared = parseRiverFileText(encodeRiverFile(lumber, { verified, thumb }), 'Flume.wsriver');
+    expect(shared.river.level).toEqual(lumber);
+    expect(shared.extras).toEqual({ verified, thumb });
+  });
+
+  it('round-trips through a link, which older readers still open', () => {
+    const result = shareRiver(lumber, 'https://example.test/', { verified, thumb });
+    if (result.kind !== 'link') throw new Error('should fit');
+    const { hash } = new URL(result.url);
+    expect(openSharedRiver(hash)?.extras).toEqual({ verified, thumb });
+    expect(parseSharedRiver(riverShareFragment(hash)!).level).toEqual(lumber);
+  });
+
+  it('drops the stamp when the river is not the one verified', () => {
+    const edited = { ...lumber, metadata: { ...lumber.metadata, name: 'Edited since' } };
+    expect(parseRiverFileText(encodeRiverFile(edited, { verified, thumb })).extras).toEqual({ thumb });
+  });
+
+  it('leaves the picture out of a link it would make too long, and keeps the stamp', () => {
+    const big = `data:image/webp;base64,${'A'.repeat(SHARE_LINK_MAX_CHARS)}`;
+    const result = shareRiver(lumber, 'https://example.test/', { verified, thumb: big });
+    if (result.kind !== 'link') throw new Error('should fit');
+    const { hash } = new URL(result.url);
+    expect(hash.length).toBeLessThanOrEqual(SHARE_LINK_MAX_CHARS + '#river='.length);
+    expect(riverShareExtras(hash)).toEqual({ verified });
+  });
+
+  it('takes only a small WebP or AVIF as a picture', () => {
+    expect(riverThumb(thumb)).toBe(thumb);
+    for (const bad of [
+      'https://example.test/x.webp',
+      'data:image/svg+xml;base64,PHN2Zz4=',
+      'data:image/webp;base64,"onerror="',
+      `data:image/webp;base64,${'A'.repeat(RIVER_THUMB_MAX_BYTES * 2)}`,
+      42,
+    ]) {
+      expect(riverThumb(bad)).toBeUndefined();
+    }
+    expect(riverShareExtras('#river=abc&rv=zz-1&rt=x123')).toEqual({});
+    expect(riverShareExtras('#river=abc')).toEqual({});
   });
 });

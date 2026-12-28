@@ -27,8 +27,8 @@ vi.mock('@react-three/fiber', () => ({
   },
 }));
 
-vi.mock('../GameState', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../GameState')>()),
+vi.mock('../session/sessionStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../session/sessionStore')>()),
   useQualityPreset: () => 'high',
 }));
 

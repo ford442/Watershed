@@ -46,7 +46,11 @@ export interface SegmentFrame {
   canyonWidth: number;
   waterWidth: number;
   /** The floor tile placement samples; null when the segment's numbers are not buildable. */
-  tile: TerrainTile | null;
+  readonly tile: TerrainTile | null;
+  /** What the segment's meshes are built from (the live preview sends it to its worker). */
+  ctx: GeometryBuildContext;
+  /** Everything `ctx` was derived from, as text: equal keys build equal meshes. */
+  key: string;
 }
 
 interface LevelFrames {
@@ -67,6 +71,16 @@ function mainCurve(level: LevelData): THREE.CatmullRomCurve3 | null {
     'catmullrom',
     0.5,
   );
+}
+
+function cachedTile(key: string, ctx: GeometryBuildContext, pathLength: number): TerrainTile | null {
+  let tile = tileCache.get(key);
+  if (tile === undefined) {
+    tile = buildCanyonTile(ctx, pathLength, 'visual');
+    if (tileCache.size >= TILE_CACHE_MAX) tileCache.delete(tileCache.keys().next().value as string);
+    tileCache.set(key, tile);
+  }
+  return tile;
 }
 
 function buildFrame(level: LevelData, seg: LevelSegment, main: THREE.CatmullRomCurve3): SegmentFrame | null {
@@ -111,13 +125,19 @@ function buildFrame(level: LevelData, seg: LevelSegment, main: THREE.CatmullRomC
   // Edits to other segments leave this one's tile alone: the key is everything it is built from.
   const pointsKey = points.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`).join(';');
   const key = [seg.index, seg.type ?? '', biome, canyonWidth, waterWidth, pathLength.toFixed(3), pointsKey].join('|');
-  let tile = tileCache.get(key);
-  if (tile === undefined) {
-    tile = buildCanyonTile(ctx, pathLength, 'visual');
-    if (tileCache.size >= TILE_CACHE_MAX) tileCache.delete(tileCache.keys().next().value as string);
-    tileCache.set(key, tile);
-  }
-  return { index: seg.index, path, pathLength, canyonWidth, waterWidth, tile };
+  return {
+    index: seg.index,
+    path,
+    pathLength,
+    canyonWidth,
+    waterWidth,
+    ctx,
+    key,
+    // Built when placement first samples it: the live preview only wants `ctx`.
+    get tile() {
+      return cachedTile(key, ctx, pathLength);
+    },
+  };
 }
 
 /** The frame of the segment whose `index` is `index`; null when it does not exist or cannot be built. */

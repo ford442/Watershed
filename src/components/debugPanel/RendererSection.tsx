@@ -9,7 +9,7 @@ import React, { useSyncExternalStore } from 'react';
 import { getRendererDiagnostics, subscribeRendererDiagnostics } from '../../rendering/rendererState';
 import type { RendererPreference } from '../../rendering/types';
 import type { RendererApiReason } from '../../rendering/rendererApi';
-import { useQualityPreset, useRenderScale } from '../../systems/GameState';
+import { useQualityPreset, useRenderScale } from '../../systems/session/sessionStore';
 import { RENDER_SCALE_MAX } from '../../rendering/renderScale';
 import { canvasDprRange, deriveRendererContextOptions } from '../../rendering/deriveRendererContextOptions';
 import type { PerfMetrics } from '../../debug/perfMetrics';

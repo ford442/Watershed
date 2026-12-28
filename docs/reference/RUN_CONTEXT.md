@@ -20,7 +20,8 @@ impossible (#577 A.4).
 | `defineRunState(name, create, dispose?)` | Declare a piece of per-run state at module scope. Returns an accessor: `slot(run = activeRun())` gives the run's value, creating it on first read. |
 | `createRun(label)` | A new, empty run. Nothing is entered. |
 | `activeRun()` | The run accessors resolve against: the entered run, else the browser's. |
-| `getBrowserRun()` | The page's run, made on first use. The page never enters another. |
+| `getBrowserRun()` | The page's run, made on first use. |
+| `replaceBrowserRun()` / `onRunReplaced(fn)` | Dispose the page's run and make the next one; whoever follows the run is told (see *The page and its run*). |
 | `enterRun(run)` / `withRun(run, fn)` | Make a run active (and, for `withRun`, restore the previous one after `fn`, also on a throw). |
 | `disposeRun(run)` | Drop a run: every slot it made is disposed, last declared first. |
 | `freshRun(label)` | Tests: drop the active run and enter a new one — what every `*ForTests` reset used to do, by construction. |
@@ -54,7 +55,7 @@ export function setSegmentFlow(speed: number, slipperiness: number): void {
 
 | Who | Active run |
 |-----|-----------|
-| The page | `getBrowserRun()`, always. Nothing in the app enters another, so the page reads exactly the state it read when it was module-level. |
+| The page | `getBrowserRun()`. A second run on the page (the Workshop's live preview) is entered only inside a synchronous `withRun`, so every other read is the page's own run. |
 | A headless run (`src/sim/headless/`) | `createHeadlessRun` builds inside its own run (`withRun`); `stepHeadless` enters it for its frames. The run created or stepped last is left active, so a single-run test reads its modules directly; `readHeadless(run, fn)` reads any run's state. |
 | A unit test | The browser run, unless it calls `freshRun()` (in `beforeEach` / `afterEach`) for a clean one. |
 
@@ -70,7 +71,8 @@ Per-run: one value per run, made on first read, gone with the run.
 | `sim-core` | `sim/core/SimCore.ts` (`runSimCore`) | Fixed-step clock, run stream, system registry, `SimContext` | `SimCoreTick` (page), `stepHeadless` | Every SimSystem |
 | `game-events` | `systems/events/GameEvents.ts` (`runEvents`; `gameEvents` resolves it) | The event bus and its listeners | Systems, the vehicle step, hosts | Recorders, HUD, audio cues, hosts |
 | `input-hub` | `input/InputHub.ts` (`runInputHub`; `inputHub` resolves it) | Input sources, the frame, the ghost latch (sources disposed with the run) | Input sources, `InputHubTick`, `stepHeadless` | SimCore sample, ghost recorder |
-| `game-store` | `systems/GameState.ts` (`runGameStore`; `useGameStore` resolves it) | The Zustand store (segment, speed, wipeout, score, weather, settings mirror) + the frame throttle | Hosts (`useExperienceLifecycle`, `TrackManager`), `ctx.game` setters, the headless lifecycle | HUD, `ctx.game`, recorders |
+| `game-store` | `systems/GameState.ts` (`runGameStore`; `useGameStore` resolves it) | The run's Zustand store (segment, speed, wipeout, score, weather, vehicle, the river's best) + the frame throttle | Hosts (`useExperienceLifecycle`, `TrackManager`), `ctx.game` setters, the headless lifecycle | HUD, `ctx.game`, recorders |
+| `run-quality` | `systems/session/sessionStore.ts` | A preset pinned for this run apart from the player's | `createHeadlessRun` | Ghost fairness, `.wsrun` setup |
 | `run-session` | `systems/journey/runSession.ts` | The session snapshot, awarded caches, run ids, the raft's float | `initRunSession`, journey hand-off, survival | Everything that asks "which map / hour / conditions" |
 | `run-overrides` | `utils/runContext.ts` | Pinned seed and vehicle (`?replay=`, a headless run) | Replay boot, `createHeadlessRun` | Procedural seed, vehicle pick |
 | `run-assists` | `systems/settings/accessRuntime.ts` | Assist bits that were on at any point of the run | `beginRunAssists`, `setLiveAssists` | Run key, ghost fairness |
@@ -124,24 +126,37 @@ Settings, comfort and access stay per session: they are the player's, not the
 run's. What a run *takes* from them at its start (the sticky assist bits) is
 per run.
 
+## The page and its run
+
+The page outlives its runs, so what it subscribes to a run has to move when the run is replaced
+(`systems/session/RunStoreBridge.ts`, #658 A):
+
+- **React** — `useGameStore(selector)` binds through `useActiveRun()`: replacing the run re-renders every
+  subscriber, which subscribes to the new run's store. The snapshot is taken from the store it is bound to,
+  never from whichever run is stepping, so a second run on the page cannot show through.
+- **Page-lifetime listeners** (the settings persistence, the `?screenshot=1` harness) — `followRun(bind)`:
+  binds on the active run now and on each one that replaces it. A plain `useGameStore.subscribe` /
+  `gameEvents.on` stays on the run it was called in; that is right for anything mounted under `runEpoch`.
+
+What is the player's rather than the run's is not in the game store at all: `systems/session/sessionStore.ts`
+(`useSessionStore`) holds the graphics settings mirror, the adaptive render scale and the ghost toggle, one
+per page. `resetGameState` and a restart cannot touch it, so nothing is carried over by hand.
+
+`headless.twoRuns.campaign.test.ts` holds the isolation: 600 steps of run B leave every slot of run A
+byte-identical (`sim/core/runDigest.ts` hashes a run slot by slot, so a failure names the slot).
+
 ## Restart
 
-PauseMenu's RESTART no longer reloads the page. `useGamePhase.handleRestart` unmounts the world, then
-(next frame) `ui/restartRun.ts` → `sim/core/browserRestart.ts` disposes the browser run and carries the
-graphics settings across; `runEpoch` remounts `Experience` / `SettingsSync` on the new run (their mount
-effects re-attach the listeners) and the same run starts again. `browserRestart.test.ts`: N restarts leave
-`liveRunCount()`, the slot count and the bus's `listenerCount()` where the first run had them. A `?replay=`
-pin (`run-overrides`) lives in the run, so a restart of a replay is a plain run.
+PauseMenu's RESTART does not reload the page. `useGamePhase.handleRestart` unmounts the world, then (next
+frame) `sim/core/browserRestart.ts` replaces the browser run; `runEpoch` remounts `Experience` /
+`SettingsSync` on the new run (their mount effects re-attach the listeners) and the same run starts again.
+`browserRestart.test.ts`: N restarts leave `liveRunCount()`, the slot count and the bus's `listenerCount()`
+where the first run had them. A `?replay=` pin (`run-overrides`) lives in the run, so a restart of a replay
+is a plain run.
 
 ## Not done yet
 
-- **D.3 — restart drops the context.** The page still restarts inside its one
-  browser run (`resetRunSession`, `watershed-run-reset`). Making restart
-  `disposeRun(getBrowserRun())` + a new run needs the page's React subscribers
-  (stores, event listeners, input sources) to re-bind to the new run first.
 - **Explicit context everywhere.** Module accessors resolve the *active* run;
   SimSystems also get `ctx.run`. Passing the context through every call (no
   ambient run at all) is the end state; the accessors already take a `run`
   argument for it.
-- **Store split.** The game store is per run as a whole. Splitting its run
-  fields from its UI fields (`RunStoreBridge`) is a follow-up.

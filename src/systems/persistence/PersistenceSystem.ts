@@ -8,7 +8,7 @@
  * device store (`store.ts`: IndexedDB, read once at boot, #597 E.1).
  */
 
-import type { GameSettings } from '../GameState';
+import type { GameSettings } from '../session/sessionStore';
 import type { RunSplitEntry } from '../ghost/ghostCodec';
 import type { WsGhostFile } from '../ghost/ghostExport';
 import { launchHourOverride } from '../../utils/launchHourOverride';

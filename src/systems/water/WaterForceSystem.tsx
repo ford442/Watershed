@@ -37,7 +37,7 @@ import { getSessionGpuDevice } from '../../rendering/gpuChores/device';
 import { setSWEActiveBudget, updateSWEHeightFieldSnapshot, clearSWEHeightField } from './SWEHeightField';
 import { sweBudgetForQuality } from './sweQuality';
 import { clearSWEBedSnapshot } from './sweBedDebug';
-import { useQualityPreset } from '../GameState';
+import { useQualityPreset } from '../session/sessionStore';
 import { queryFlags } from '../../config/queryFlags';
 import { getActiveGameplayProfile } from '../gameplay/activeGameplayProfile';
 import {

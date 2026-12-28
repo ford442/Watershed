@@ -13,6 +13,7 @@ import { esHistory } from './es.history';
 import { esPhoto } from './es.photo';
 import { esWorkshop } from './es.workshop';
 import { esRaftHud } from './es.raftHud';
+import { esUserRivers } from './es.userRivers';
 
 export const es = {
   "biome.canyonAutumn": "CAÑÓN EN OTOÑO",
@@ -222,22 +223,6 @@ export const es = {
   "menu.playMode.aria": "Modo de juego",
   "menu.preparing": "Preparando recursos del juego…",
   "menu.ready": "Listo — pulsa INICIAR o Intro",
-  "menu.rivers": "Tus ríos",
-  "menu.rivers.aria": "Tus ríos",
-  "menu.rivers.edit": "Editar",
-  "menu.rivers.editAria": "Editar {name} en el Taller de ríos",
-  "menu.rivers.hint": "Un .wsriver es un río guardado desde el Taller de ríos. Suelta uno aquí para jugarlo.",
-  "menu.rivers.load": "Cargar río…",
-  "menu.rivers.meta": {"one": "{count} segmento · {hash}", "many": "{count} segmentos · {hash}", "other": "{count} segmentos · {hash}"},
-  "menu.rivers.openWorkshop": "Abrir en el Taller",
-  "menu.rivers.paste": "Pegar",
-  "menu.rivers.pasteAria": "JSON del río",
-  "menu.rivers.pastePlaceholder": "Pega un enlace de río o el JSON exportado desde el Taller de ríos",
-  "menu.rivers.play": "Jugar",
-  "menu.rivers.playPasted": "Jugar el río pegado",
-  "menu.rivers.shared": "Compartido contigo: {name}",
-  "menu.rivers.sharedAria": "Río compartido",
-  "menu.rivers.sharedError": "No se pudo abrir el enlace del río compartido: {error}",
   "menu.selectMap.aria": "Elegir mapa",
   "menu.softLockHint": "El bloqueo suave marca el orden de la campaña — todos los mapas siguen siendo jugables.",
   "menu.start.aria": "Empezar partida - Haz clic o pulsa Intro",
@@ -543,6 +528,7 @@ export const es = {
   ...esJourney,
   ...esHistory,
   ...esPhoto,
+  ...esUserRivers,
   ...esWorkshop,
   ...esRaftHud,
 } as const satisfies LocaleCatalog;

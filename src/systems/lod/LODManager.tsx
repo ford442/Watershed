@@ -11,7 +11,7 @@
 import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { useGameStore } from '../GameState';
+import { useSessionStore } from '../session/sessionStore';
 import {
   ADAPTIVE_LIVE_BAND,
   stepAdaptiveQuality,
@@ -177,13 +177,13 @@ export const LODProvider: React.FC<LODProviderProps> = ({
   targetFPS = 60,
 }) => {
   // Sync with Zustand store so menu settings affect LOD
-  const storeQuality = useGameStore((s) => s.settings.quality);
-  const storeSetSettings = useGameStore((s) => s.setSettings);
+  const storeQuality = useSessionStore((s) => s.settings.quality);
+  const storeSetSettings = useSessionStore((s) => s.setSettings);
   // The render-scale valve lives in the store because it has to cross the
   // Canvas boundary: this provider is inside it (useFrame), the `dpr` prop that
   // applies the valve is on the Canvas element itself, in App.
-  const storeRenderScale = useGameStore((s) => s.renderScale);
-  const storeSetRenderScale = useGameStore((s) => s.setRenderScale);
+  const storeRenderScale = useSessionStore((s) => s.renderScale);
+  const storeSetRenderScale = useSessionStore((s) => s.setRenderScale);
 
   // The capture harness pins the valve wide open, for the same reason it pins
   // `CAPTURE_ENVELOPE` instead of probing: headless Chromium on SwiftShader is

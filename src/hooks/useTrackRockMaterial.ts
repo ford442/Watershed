@@ -13,7 +13,7 @@ import { sweStageRise } from '../components/TrackSegment/hooks/sweStageRise';
 import { FLOOR_SURFACE_OPTIONS } from '../materials/river/surfaceRecipes';
 import { WATER_LEVEL, REACH_API_BASE } from '../constants/game';
 import { AssetCache } from '../systems/reach/reachAssetCache';
-import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 
 /** The treadmill's rock material (PBR maps or fallbacks, reach overrides) and its normal map. Split from TrackManager. */
 export function useTrackRockMaterial(reachId: string | null) {
@@ -22,7 +22,7 @@ export function useTrackRockMaterial(reachId: string | null) {
   // format, else the JPGs. A session constant per renderer, decided inside
   // the one resource BootAssetPreloader already started (#466 Phase D).
   const gl = useThree((state) => state.gl);
-  const settingsQuality = useGameStore((state) => state.settings.quality);
+  const settingsQuality = useSessionStore((state) => state.settings.quality);
   const rockTextures = readRockTextures(gl);
   const [colorMap, normalMap, roughnessMap, aoMap, displacementMap] = rockTextures;
 

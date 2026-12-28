@@ -21,7 +21,7 @@
 import { stepScripted } from '../input/scriptedRun';
 import { getRecordedSplitChecksums, getRecordedSplits } from '../systems/ghost/SplitRecorder';
 import { getAudioManager } from '../systems/audio/AudioSystem';
-import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 import { browserAudioProbe, browserVideoProbe, pickAudioCodec, pickVideoCodec } from './codecPick';
 import { AUDIO_SAMPLE_RATE } from './codecPick';
 import { createMp4Session, ENCODE_QUEUE_HIGH_WATER } from './mp4Writer';
@@ -139,7 +139,7 @@ export async function runDirectorExport(options: ExportOptions): Promise<ExportR
     const am = getAudioManager();
     const automation = automateMix(recorder, {
       fps: DIRECTOR_FPS,
-      lowQuality: useGameStore.getState().settings.quality === 'low',
+      lowQuality: useSessionStore.getState().settings.quality === 'low',
       musicVolume: am?.getMusicVolume() ?? 1,
       sfxVolume: am?.getSfxVolume() ?? 1,
     });

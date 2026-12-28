@@ -1,6 +1,6 @@
 /**
- * viewportPrimitives.tsx — orbit controls and fat lines for the Workshop
- * viewport, on three's own JSM addons rather than drei's wrappers.
+ * viewportPrimitives.tsx — orbit controls (three's own JSM addon rather than
+ * drei's wrapper) and lines with a width, for the Workshop viewport.
  *
  * Why not drei's `OrbitControls` / `Line`: they import from the `three-stdlib`
  * barrel, which the game's `PointerLockControls` (in vendor-three, on the boot
@@ -13,10 +13,7 @@
 import React, { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Line2 } from 'three/examples/jsm/lines/Line2.js';
-import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 
 interface OrbitProps {
   enableRotate?: boolean;
@@ -50,41 +47,38 @@ export function WorkshopOrbitControls({ enableRotate = true, minDistance = 0, ma
 }
 
 interface LineProps {
-  points: ReadonlyArray<THREE.Vector3 | readonly [number, number, number]>;
+  points: ReadonlyArray<THREE.Vector3>;
   color: string;
-  /** Width in pixels. */
-  lineWidth?: number;
-  transparent?: boolean;
+  /** Width in metres. */
+  width: number;
   opacity?: number;
 }
 
-/** A screen-space-width polyline (three's Line2). */
-export function WorkshopLine({ points, color, lineWidth = 1, transparent = false, opacity = 1 }: LineProps) {
-  const size = useThree((s) => s.size);
-  const geometry = useMemo(() => {
-    const g = new LineGeometry();
-    const flat: number[] = [];
-    for (const p of points) {
-      if (Array.isArray(p)) flat.push(p[0], p[1], p[2]);
-      else {
-        const v = p as THREE.Vector3;
-        flat.push(v.x, v.y, v.z);
-      }
-    }
-    if (flat.length >= 6) g.setPositions(flat);
-    return g;
-  }, [points]);
-  const material = useMemo(
-    () => new LineMaterial({ color, linewidth: lineWidth, transparent, opacity }),
-    [color, lineWidth, transparent, opacity],
+/**
+ * A line with a width: a thin tube. Not three's `Line2`, whose `LineMaterial` is a GLSL
+ * ShaderMaterial the node renderer refuses ("not compatible": the path was never drawn), and
+ * not a plain line, which is one pixel wide at any zoom.
+ */
+export function WorkshopLine({ points, color, width, opacity = 1 }: LineProps) {
+  const geometry = useMemo(
+    () =>
+      points.length < 2
+        ? null
+        : new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...points]), Math.max(8, points.length), width / 2, 5),
+    [points, width],
   );
-  const line = useMemo(() => new Line2(geometry, material), [geometry, material]);
-
-  useEffect(() => {
-    material.resolution.set(size.width, size.height);
-  }, [material, size.width, size.height]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
-
-  return <primitive object={line} />;
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  if (!geometry) return null;
+  // Keyed: a mesh whose geometry is swapped draws one more frame from the disposed buffers.
+  return (
+    <mesh key={geometry.uuid} geometry={geometry} raycast={NO_RAYCAST}>
+      <meshBasicMaterial color={color} transparent={opacity < 1} opacity={opacity} />
+    </mesh>
+  );
 }
+
+/** `userData` flag of what is the editor's, not the river's: a shared picture is taken without it. */
+export const EDITOR_ONLY = 'editorOnly';
+
+/** Drawn, never picked: a click goes on to the segment planes behind it. */
+export const NO_RAYCAST = () => undefined;

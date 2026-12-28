@@ -28,6 +28,7 @@ exporter are lazy chunks, and a worker loads its side only on `TRACE_CONNECT`.
 | `main: longtask` | `longtask` entries (Chromium) |
 | `sim worker` | One span per command: `STEP`, `BUILD_TILE`, `SCROLL`, `FORCES`, `CHORES`, … |
 | `rapier worker` | `STEP` and its `world.step` (raft runs with the physics worker) |
+| `preview worker` | The Workshop's live preview (#658 B): the same commands on its own sim worker. `workshop/preview frame` is its share of the main thread |
 | counters | `gpu frame ms` (`gpuTimer.ts`, resolved 2–4 frames late), `js heap MB` (Chromium; a drop is a GC — a page cannot observe GC events, only DevTools can), `renderer draw calls` (the whole frame's draws, every pass, from `frameRenderInfo.ts`; `drawCalls` on the node renderer; gated as a raw count by `pnpm test:perf-trace`, #595 B.3) |
 
 Spans on one track nest; anything that can overlap the frame names its own

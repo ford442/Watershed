@@ -29,6 +29,7 @@ import { loadReplayPlan } from '../input/replay';
 import { decodeGhostFromBase64 } from '../systems/ghost/ghostCodec';
 import { gameEvents } from '../systems/events/GameEvents';
 import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 import { getActiveSurvivalModifiers } from '../systems/journey/runSession';
 import { isGlacialBiome } from '../configs/TrackBiomes';
 import { sampleSweStage } from '../systems/water/sweStageProbe';
@@ -171,7 +172,7 @@ export function startDirectorStage(vehicleRef: RefObject<VehicleRigidBodyRef | n
       // The output size must not reshape the gameplay camera: its lens is sim
       // state too, and a replay at another window shape must stay the same run.
       game.manual = true;
-      useGameStore.getState().setRenderScale(1);
+      useSessionStore.getState().setRenderScale(1);
       root.setDpr(1);
       root.setSize(width, height);
       document.body.classList.add('director-output');

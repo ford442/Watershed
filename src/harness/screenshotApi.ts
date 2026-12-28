@@ -19,12 +19,16 @@ import { getRecordedHazardLog } from '../systems/hazards/hazardLog';
 import { getRecordedVehicleEvents } from '../vehicles/vehicleModeRun';
 import { isHazardRuntimeSettled } from '../systems/hazards/hazardSimSystem';
 import { currentRunFairness } from '../systems/ghost/raceFairness';
-import { gameEvents } from '../systems/events/GameEvents';
+import { runDigest } from '../sim/core/runDigest';
+import { getBrowserRun } from '../sim/core/runScope';
+import { runEvents } from '../systems/events/GameEvents';
 import { inputHub } from '../input/InputHub';
 import { getScriptedSimTimeSec, isScriptedRunLive, stepScripted } from '../input/scriptedRun';
 import { getSweReadiness, isSweSettled, isWaterForceSystemActive } from '../systems/water/WaterForceRegistry';
 import { resolveActiveEnvelope } from '../vehicles/RunnerVehicle/hooks/runnerAirControl';
 import { useGameStore, type GameStore } from '../systems/GameState';
+import { followRun } from '../systems/session/RunStoreBridge';
+import { useSessionStore } from '../systems/session/sessionStore';
 import { getProceduralBaseSeed } from '../utils/runContext';
 import { getActiveConditions, getRunMap } from '../systems/journey/runSession';
 import type { TrackManagerRef } from '../components/TrackManager';
@@ -62,11 +66,16 @@ runRecordHarness.load().then(
 /** What broke this run (`trestleBreak`), for a smoke to assert a scripted collision really happened. */
 // run-state: session — the page holds one run; cleared with it
 const planksBroken: Array<{ segmentIndex: number; plankIndex: number; tMs: number }> = [];
-gameEvents.on('trestleBreak', ({ segmentIndex, plankIndex }) => {
-  planksBroken.push({ segmentIndex, plankIndex, tMs: getGhostElapsedMs() });
-});
-gameEvents.on('watershed-run-reset', () => {
-  planksBroken.length = 0;
+followRun((run) => {
+  const offs = [
+    runEvents(run).on('trestleBreak', ({ segmentIndex, plankIndex }) => {
+      planksBroken.push({ segmentIndex, plankIndex, tMs: getGhostElapsedMs() });
+    }),
+    runEvents(run).on('watershed-run-reset', () => {
+      planksBroken.length = 0;
+    }),
+  ];
+  return () => offs.forEach((off) => off());
 });
 
 /** Publish the API on `window`; returns the uninstall. */
@@ -116,9 +125,9 @@ export function installScreenshotApi({
     },
     getSpawnPoints: () => ({ ...spawnPoints }),
     advanceTreadmill: () => trackManagerRef.current?.appendSegmentForHarness() ?? false,
-    setQuality: (quality) => useGameStore.getState().setSettings({ quality }),
-    setRenderScale: (scale) => useGameStore.getState().setRenderScale(scale),
-    getRenderScale: () => useGameStore.getState().renderScale,
+    setQuality: (quality) => useSessionStore.getState().setSettings({ quality }),
+    setRenderScale: (scale) => useSessionStore.getState().setRenderScale(scale),
+    getRenderScale: () => useSessionStore.getState().renderScale,
     stepScripted: (n: number) => stepScripted(n),
     // Also wait for the SWE field to settle (a grid, or a definitive TS
     // fallback): forces sample a different field before and after, so a run
@@ -140,6 +149,7 @@ export function installScreenshotApi({
       hazards: isHazardRuntimeSettled(),
       recorder: recorderInstalled,
     }),
+    getRunDigest: () => runDigest(getBrowserRun()),
     getSplits: () => getRecordedSplits(),
     getSplitChecksums: () => getRecordedSplitChecksums(),
     getGhostFile: () => {

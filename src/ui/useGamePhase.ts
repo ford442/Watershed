@@ -28,7 +28,7 @@ import { useInputStore } from '../input/InputHub';
 import { isTouchInputMode } from '../input/touchMode';
 import { stopHaptics } from '../input/haptics';
 import { queryFlags } from '../config/queryFlags';
-import { restartRun } from './restartRun';
+import { restartBrowserRun } from '../sim/core/browserRestart';
 import type { LevelData } from '../systems/map/MapSystem.types';
 import type { VehicleKind } from '../vehicles/vehicleKind';
 
@@ -289,7 +289,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     // After the world's unmount has painted: nothing still holds the old run's slots.
     const frame = requestAnimationFrame(() => {
       const last = lastStartRef.current;
-      restartRun();
+      restartBrowserRun();
       setRunEpoch((n) => n + 1);
       setRestartPending(false);
       if (last) handleStart(last.mapId, last.options);

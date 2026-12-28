@@ -41,8 +41,7 @@ What earlier epics did not land, checked again at `9a65354` (#656 A). Rows owned
 
 | From | Remainder | Now owned by |
 |---|---|---|
-| #597 D.3/D.4 · #641 B–D | live SWE preview, inline Verify, share thumbnails | #658 |
-| #593 D.3 / C.3 | `RunStoreBridge` store split (restart already disposes the run, a08fa14) | #658 A |
+| #658 | the Workshop draws a river along `waypoints`, the treadmill lays it out from meander and drop ([`BALANCE.md`](./BALANCE.md)) | no issue |
 | #642 B–D | verification service, boards, submit queue | #660 |
 | #574 | three green `main` runs in a row | no issue |
 | #576 · #594 | the quality preset walk still compiles programs (`presetMaxCompiles`, `verification/perf-baselines/tolerance.json`) | no issue |

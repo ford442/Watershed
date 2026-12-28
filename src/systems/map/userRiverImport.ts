@@ -11,7 +11,21 @@
 
 import { listUserLevels, loadUserLevel, parseAndValidateUserLevel, saveUserLevel } from './userLevelStore';
 import { createUserRiver, type UserRiver } from './userRiverSession';
-import { decodeRiverPayload, unwrapRiverDocument } from './riverShare';
+import {
+  decodeRiverPayload,
+  extrasFor,
+  riverFileExtras,
+  riverShareExtras,
+  riverShareFragment,
+  unwrapRiverDocument,
+  type RiverExtras,
+} from './riverShare';
+
+/** A river someone handed over, and what came with it (the stamp only when it is this river's). */
+export interface SharedRiver {
+  river: UserRiver;
+  extras: RiverExtras;
+}
 
 /** A river file is a few hundred kB at most; anything larger is not one. */
 export const MAX_RIVER_BYTES = 2 * 1024 * 1024;
@@ -31,6 +45,11 @@ export function riverIdFromName(name: string): string {
  * menu: not JSON, too large, or the validator's list of what is wrong.
  */
 export function parseRiverText(text: string, name = 'river'): UserRiver {
+  return parseRiverFileText(text, name).river;
+}
+
+/** `parseRiverText`, with the picture and the Verify stamp a v2 file may carry. */
+export function parseRiverFileText(text: string, name = 'river'): SharedRiver {
   if (text.length > MAX_RIVER_BYTES) {
     throw new Error(`That file is ${(text.length / 1024 / 1024).toFixed(1)} MB — a river is under 2 MB.`);
   }
@@ -40,7 +59,8 @@ export function parseRiverText(text: string, name = 'river'): UserRiver {
   } catch {
     throw new Error('That is not a river file (not JSON). Export one from the River Workshop.');
   }
-  return riverFromDocument(unwrapRiverDocument(raw), riverIdFromName(name));
+  const river = riverFromDocument(unwrapRiverDocument(raw), riverIdFromName(name));
+  return { river, extras: extrasFor(riverFileExtras(raw), river.hash) };
 }
 
 function riverFromDocument(raw: unknown, id: string): UserRiver {
@@ -61,12 +81,20 @@ export function parseSharedRiver(payload: string): UserRiver {
   return riverFromDocument(raw, riverIdFromName(typeof named === 'string' && named ? named : 'shared-river'));
 }
 
+/** The river in a `#river=` fragment (default: the page's), with its extras; null when there is none. */
+export function openSharedRiver(hash?: string): SharedRiver | null {
+  const payload = riverShareFragment(hash);
+  if (!payload) return null;
+  const river = parseSharedRiver(payload);
+  return { river, extras: extrasFor(riverShareExtras(hash), river.hash) };
+}
+
 /** Read a picked / dropped file as a river. */
-export async function importRiverFile(file: File): Promise<UserRiver> {
+export async function importRiverFile(file: File): Promise<SharedRiver> {
   if (file.size > MAX_RIVER_BYTES) {
     throw new Error(`That file is ${(file.size / 1024 / 1024).toFixed(1)} MB — a river is under 2 MB.`);
   }
-  return parseRiverText(await file.text(), file.name);
+  return parseRiverFileText(await file.text(), file.name);
 }
 
 /** Keep an imported river in the saved list (the device store) so it is there next visit. */

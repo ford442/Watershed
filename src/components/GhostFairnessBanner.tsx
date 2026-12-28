@@ -9,6 +9,7 @@
 
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 import { getActiveMapId } from '../utils/runContext';
 import { currentRunFairness, judgeStoredPB, judgeStoredRival } from '../systems/ghost/raceFairness';
 import { formatLaunchHour } from '../i18n/format';
@@ -24,7 +25,7 @@ interface GhostFairnessBannerProps {
 export default function GhostFairnessBanner({ mapLabel }: GhostFairnessBannerProps) {
   const t = useT();
   const isPaused = useGameStore((s) => s.isPaused);
-  const ghostEnabled = useGameStore((s) => s.ghostEnabled);
+  const ghostEnabled = useSessionStore((s) => s.ghostEnabled);
   const [visible, setVisible] = useState(true);
   const [resetTick, setResetTick] = useState(0);
 

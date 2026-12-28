@@ -2,7 +2,7 @@
 // Pause overlay with resume, restart, quit, and settings
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 import { useMenuFocus } from '../hooks/useMenuFocus';
 import { getActiveMapId } from '../utils/runContext';
 import { getRivalGhost, setRivalGhost, clearRivalGhost } from '../systems/persistence/PersistenceSystem';
@@ -44,8 +44,8 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
   const resumeRef = useRef<HTMLButtonElement>(null);
   const rivalFileInputRef = useRef<HTMLInputElement>(null);
 
-  const ghostEnabled = useGameStore((s) => s.ghostEnabled);
-  const setGhostEnabled = useGameStore((s) => s.setGhostEnabled);
+  const ghostEnabled = useSessionStore((s) => s.ghostEnabled);
+  const setGhostEnabled = useSessionStore((s) => s.setGhostEnabled);
 
   const mapId = getActiveMapId();
   const [rivalLoaded, setRivalLoaded] = useState(() => Boolean(getRivalGhost(mapId)));

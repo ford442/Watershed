@@ -9,23 +9,24 @@
  *     undo / redo (toolbar, Ctrl/Cmd+Z, Shift+Z / Ctrl+Y, gamepad LB / RB);
  *   - Test run plays the draft as a player river and comes back here, to the
  *     same level, history and camera;
- *   - Share makes a `#river=` link, or a compressed `.wsriver` when the river
- *     is too big for one.
+ *   - Verify follows every edit (verify/), live water shows the selected reach
+ *     (preview/, a chunk of its own), and Share, open only while the river as
+ *     drawn is verified, makes a `#river=` link or a `.wsriver` (share/).
  *
  * The Workshop is drawn over the game (which idles in its menu state under
  * it), on its own Canvas with the game's renderer contract.
  */
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { WorkshopOrbitControls } from './viewportPrimitives';
+import { EDITOR_ONLY, WorkshopOrbitControls } from './viewportPrimitives';
 import { CameraMemory } from './CameraMemory';
 import { SegmentInspector } from './SegmentInspector';
 import { BiomeSelector } from './BiomeSelector';
 import { ErrorPanel } from './ErrorPanel';
 import { PathVisualizer } from './PathVisualizer';
 import type { EditorSegmentConfig } from './editorSegments';
-import { levelWaypoints } from './editorSegments';
+import { levelToEditorSegments, levelWaypoints } from './editorSegments';
 import { createGameRenderer } from '../rendering/createRenderer';
 import {
   deriveEditorContextOptions,
@@ -37,14 +38,16 @@ import type { UserRiver } from '../systems/map/userRiverSession';
 import { parseRiverText, rememberRiver, riverIdFromName } from '../systems/map/userRiverImport';
 import { createUserRiver } from '../systems/map/userRiverSession';
 import { parseAndValidateUserLevel } from '../systems/map/userLevelStore';
-import { shareRiver } from '../systems/map/riverShare';
-import { saveRiverFile } from './saveRiverFile';
+import { ShareDialog, type WorkshopModal } from './share/ShareDialog';
+import { ThumbnailRig } from './share/ThumbnailRig';
+import { saveWorkshopRiver, shareWorkshopRiver } from './share/shareWorkshopRiver';
 import { selectSegments, useWorkshop, useWorkshopHistory, workshopStore } from './workshopStore';
 import { useHistoryInput } from './useHistoryInput';
 import { createBlankRiver, levelFromCampaignMap, listStartFromMaps } from './workshopTemplates';
 import { RiverTimeline } from './timeline/RiverTimeline';
 import { setSegmentValue } from './schemaForm/segmentPatch';
-import { useVerifyRiver } from './verify/useVerifyRiver';
+import { greenVerify, useVerifyRiver } from './verify/useVerifyRiver';
+import { VerifyRibbon } from './verify/VerifyRibbon';
 import { VerifyStatus } from './verify/VerifyStatus';
 import { registerEnglish } from '../i18n/i18n';
 import { workshop } from '../i18n/en/lazy/workshop';
@@ -53,6 +56,8 @@ import { lazyComponent } from '../utils/lazyComponent';
 import { PlacementBar, PlacementReadout } from './placement/PlacementBar';
 import { onPlacementKeyDown, onPlacementKeyUp } from './placement/placementKeys';
 import { gizmoBusy } from './placement/dragState';
+import { PreviewBar } from './preview/PreviewBar';
+import { usePreview } from './preview/previewStore';
 
 registerEnglish(workshop);
 
@@ -61,6 +66,9 @@ registerEnglish(workshop);
  * only matters once a river is open, so the start-from screen never pays for it.
  */
 const GizmoChunk = lazyComponent(() => import('./placement/PlacementGizmo'));
+
+/** The live reach preview (#658 B): its session, water and flood line are a chunk of their own too. */
+const PreviewChunk = lazyComponent(() => import('./preview/PreviewStage'));
 
 /**
  * The editor Canvas honours the same renderer contract as the game Canvas
@@ -122,7 +130,21 @@ function openFilePicker(onText: (text: string, name: string) => void) {
   input.click();
 }
 
-type Modal = { kind: 'export'; json: string } | { kind: 'share'; url: string } | null;
+/** The draft as a playable river, or why it is not one. */
+function readDraft(draft: LevelData): UserRiver {
+  const id = riverIdFromName(draft.metadata?.name || 'river');
+  return createUserRiver(id, parseAndValidateUserLevel(draft, id));
+}
+
+/** For Verify, which runs by itself: a draft that does not validate is not run, and the Validation panel says why. */
+function verifiableDraft(draft: LevelData): UserRiver | null {
+  if (validateEditorLevel(levelToEditorSegments(draft)).errors.length > 0) return null;
+  try {
+    return readDraft(draft);
+  } catch {
+    return null;
+  }
+}
 
 function StartFrom({ onPick, onOpen, onClose, notice }: {
   onPick: (level: LevelData) => void;
@@ -162,8 +184,10 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
   const canUndo = useWorkshopHistory((h) => h.pastStates.length > 0);
   const canRedo = useWorkshopHistory((h) => h.futureStates.length > 0);
   const [showErrors, setShowErrors] = useState(true);
-  const [modal, setModal] = useState<Modal>(null);
+  const [modal, setModal] = useState<WorkshopModal | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const previewOn = usePreview((s) => s.enabled);
+  const waypoints = useMemo(() => (level ? levelWaypoints(level) : []), [level]);
   const t = useT();
 
   useHistoryInput(true);
@@ -200,7 +224,8 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
       .editLevel((l) => setSegmentValue(l, position, path, value), { coalesce: `field:${position}:${path.join('.')}` });
   }, []);
 
-  const { state: verifyState, verify } = useVerifyRiver();
+  const { state: verifyState, last: lastVerify, verify } = useVerifyRiver(level, verifiableDraft);
+  const green = greenVerify(verifyState, level);
 
   const handleNavigateToField = useCallback((field: string) => {
     const match = field.match(/segments\[(\d+)\]/);
@@ -221,9 +246,8 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
   const validDraft = useCallback((): UserRiver | null => {
     const draft = workshopStore.getState().level;
     if (!draft) return null;
-    const id = riverIdFromName(draft.metadata?.name || 'river');
     try {
-      return createUserRiver(id, parseAndValidateUserLevel(draft, id));
+      return readDraft(draft);
     } catch (err) {
       setNotice(errorText(err));
       return null;
@@ -238,14 +262,6 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
     onTestRun(river);
   }, [onTestRun, validDraft]);
 
-  const handleVerify = useCallback(() => {
-    const draft = workshopStore.getState().level;
-    const river = validDraft();
-    if (!river || !draft) return;
-    setNotice(null);
-    verify(river.level, draft);
-  }, [validDraft, verify]);
-
   const handleSave = useCallback(() => {
     const river = validDraft();
     if (!river) return;
@@ -256,28 +272,23 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
   const handleShare = useCallback(() => {
     const river = validDraft();
     if (!river) return;
-    const result = shareRiver(river.level);
-    if (result.kind === 'link') {
-      setModal({ kind: 'share', url: result.url });
-      return;
-    }
-    setNotice(`This river is too big for a link (${result.payloadChars} characters). Saving it as a .wsriver file instead.`);
-    saveRiverFile(river.level).then(
-      (outcome) => {
-        if (outcome !== 'cancelled') setNotice('Saved as a .wsriver file — send it to a friend, who loads it under Your Rivers.');
+    shareWorkshopRiver(river, green).then(
+      (shared) => {
+        if (shared.kind === 'link') {
+          setNotice(null);
+          setModal({ kind: 'share', url: shared.url, timeSec: shared.timeSec, ...(shared.thumb ? { thumb: shared.thumb } : {}) });
+        } else if (shared.kind === 'unverified') setNotice(t('workshop.share.locked'));
+        else if (shared.outcome !== 'cancelled') setNotice(t('workshop.share.asFile'));
       },
       (err: unknown) => setNotice(errorText(err)),
     );
-  }, [validDraft]);
+  }, [green, t, validDraft]);
 
   const handleSaveFile = useCallback(() => {
     const draft = workshopStore.getState().level;
     if (!draft) return;
-    saveRiverFile(draft).then(
-      () => undefined,
-      (err: unknown) => setNotice(errorText(err)),
-    );
-  }, []);
+    saveWorkshopRiver(draft, green).catch((err: unknown) => setNotice(errorText(err)));
+  }, [green]);
 
   if (!level) {
     return (
@@ -291,8 +302,6 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
       </div>
     );
   }
-
-  const waypoints = levelWaypoints(level);
 
   return (
     <div className="workshop-root" aria-label="River Workshop">
@@ -344,12 +353,18 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
           type="button"
           style={{ ...toolbarButtonStyle, ...(hasErrors || verifyState.status === 'running' ? disabledStyle : {}) }}
           disabled={hasErrors || verifyState.status === 'running'}
-          onClick={handleVerify}
-          title="Run the river headless with the novice pilot and mark where it falls and finishes"
+          onClick={() => verify(level)}
+          title={t('workshop.verify.button')}
         >
           {verifyState.status === 'running' ? 'Verifying…' : '✓ Verify river'}
         </button>
-        <button type="button" style={{ ...toolbarButtonStyle, ...(hasErrors ? disabledStyle : {}) }} disabled={hasErrors} onClick={handleShare}>
+        <button
+          type="button"
+          style={{ ...toolbarButtonStyle, ...(green ? {} : disabledStyle) }}
+          disabled={!green}
+          title={t(green ? 'workshop.share.ready' : 'workshop.share.locked')}
+          onClick={handleShare}
+        >
           Share
         </button>
         <button
@@ -402,6 +417,7 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
             </span>
           </div>
 
+          <PreviewBar />
           {/* The viewport is one focus stop: G / R / S, arrows and Delete act on the selected item (placementKeys.ts). */}
           <div
             className="workshop-viewport"
@@ -430,20 +446,27 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
             >
               <ambientLight intensity={0.5} />
               <directionalLight position={[10, 20, 10]} intensity={1} />
-              {/* Plain line grids: the node renderer draws LineBasicMaterial, not drei's shader grid. */}
-              <gridHelper args={[2000, 200, '#333', '#333']} position={[0, -5, 0]} />
-              <gridHelper args={[2000, 40, '#444', '#444']} position={[0, -5, 0]} />
-              <PathVisualizer
-                waypoints={waypoints}
-                segments={segments}
-                selectedSegment={selectedSegmentIndex}
-                onSelectSegment={(i) => {
-                  // A drag's own pointer-up lands on these planes too: it is not a pick.
-                  if (!gizmoBusy()) store.selectSegment(i);
-                }}
-              />
+              <group userData={{ [EDITOR_ONLY]: true }}>
+                {/* Plain line grids: the node renderer draws LineBasicMaterial, not drei's shader grid. */}
+                <gridHelper args={[2000, 200, '#333', '#333']} position={[0, -5, 0]} />
+                <gridHelper args={[2000, 40, '#444', '#444']} position={[0, -5, 0]} />
+                <PathVisualizer
+                  waypoints={waypoints}
+                  segments={segments}
+                  selectedSegment={selectedSegmentIndex}
+                  onSelectSegment={(i) => {
+                    // A drag's own pointer-up lands on these planes too: it is not a pick.
+                    if (!gizmoBusy()) store.selectSegment(i);
+                  }}
+                />
+                {lastVerify && <VerifyRibbon result={lastVerify.result} level={level} stale={lastVerify.level !== level} />}
+                <Suspense fallback={null}>
+                  <GizmoChunk.Component />
+                </Suspense>
+              </group>
+              <ThumbnailRig />
               <Suspense fallback={null}>
-                <GizmoChunk.Component />
+                {previewOn && <PreviewChunk.Component />}
               </Suspense>
               <WorkshopOrbitControls
                 enableRotate={viewportMode === '3d'}
@@ -455,11 +478,11 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
           </div>
           </div>
 
-          <VerifyStatus state={verifyState} level={level} />
+          <VerifyStatus state={verifyState} level={level} blocked={hasErrors} />
           <RiverTimeline
             level={level}
             selectedIndex={selectedSegmentIndex}
-            verify={verifyState.status === 'done' ? { result: verifyState.result, stale: verifyState.level !== level } : null}
+            verify={lastVerify && { result: lastVerify.result, stale: lastVerify.level !== level }}
           />
 
           {showErrors && (
@@ -491,44 +514,7 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
       </div>
 
       {modal && (
-        <div className="workshop-modal" role="dialog" aria-label={modal.kind === 'share' ? 'Share river' : 'Export JSON'}>
-          <div className="workshop-modal-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, color: '#fff', fontSize: '16px' }}>
-                {modal.kind === 'share' ? 'Share this river' : 'Export JSON'}
-              </h3>
-              <button type="button" className="workshop-icon-btn" onClick={() => setModal(null)} aria-label="Close">×</button>
-            </div>
-            {modal.kind === 'share' && (
-              <p style={{ margin: 0, color: '#aaa', fontSize: '12px' }}>
-                Anyone who opens this link gets the river in their own copy of the game — no server, works offline.
-                The river travels in the link’s #fragment, which browsers never send to a host.
-              </p>
-            )}
-            <textarea
-              value={modal.kind === 'share' ? modal.url : modal.json}
-              readOnly
-              className="workshop-modal-text"
-              style={{ minHeight: modal.kind === 'share' ? '96px' : '320px' }}
-            />
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  const text = modal.kind === 'share' ? modal.url : modal.json;
-                  navigator.clipboard?.writeText(text).then(
-                    () => setNotice(modal.kind === 'share' ? 'Link copied.' : 'JSON copied.'),
-                    (err: unknown) => console.warn('[Workshop] copy to clipboard failed', err),
-                  );
-                }}
-                style={toolbarButtonStyle}
-              >
-                Copy
-              </button>
-              <button type="button" onClick={() => setModal(null)} style={toolbarButtonStyle}>Close</button>
-            </div>
-          </div>
-        </div>
+        <ShareDialog modal={modal} onClose={() => setModal(null)} onCopied={(what) => setNotice(t(`workshop.share.copied.${what}`))} />
       )}
     </div>
   );

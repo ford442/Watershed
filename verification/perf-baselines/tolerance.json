@@ -100,6 +100,14 @@
       },
       "presetMaxCompiles": 31
     },
+    "workshop": {
+      "$comment": "#658 B.4: the River Workshop's live preview while a canyon width is edited. perf_trace_workshop.mjs gates by itself, on any box: edit to flood line within 1 s, the play run's digest unchanged, the heap under the 300 MB ceiling. The spans below join once perf-baselines/workshop.json is committed from CI's perf-trace artifact (workshop.candidate.json).",
+      "gated": {
+        "main: workshop/preview frame": {
+          "floorMs": 0.5
+        }
+      }
+    },
     "swe": {
       "$comment": "Node wasm bench: two back-to-back runs moved the 128x80 p95 by 40 %, so only a large regression on the Ultra grid fails; the small grids are reported.",
       "gated": {

@@ -1,4 +1,4 @@
-import type { QualityPreset } from '../GameState';
+import type { QualityPreset } from '../session/sessionStore';
 import {
   isRenderScaleAtCeiling,
   isRenderScaleAtFloor,

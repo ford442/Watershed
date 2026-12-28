@@ -27,7 +27,7 @@
  * Docs: docs/reference/RUN_RECORD.md.
  */
 import type { RunSplitEntry } from '../ghost/ghostCodec';
-import type { QualityPreset } from '../GameState';
+import type { QualityPreset } from '../session/sessionStore';
 import type { JourneyMode, RunConditions } from '../journey/runSessionTypes';
 import { isRunConditionsShape } from '../persistence/persistenceShape';
 import { decodeRunSteps, encodeRunSteps } from './runRecordCodec';

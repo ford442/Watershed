@@ -58,7 +58,7 @@ vi.mock('./Experience', () => {
 });
 
 import App from './App';
-import { useGameStore, type QualityPreset } from './systems/GameState';
+import { type QualityPreset, useSessionStore } from './systems/session/sessionStore';
 import { useSettingsStore } from './systems/settings/useSettingsStore';
 
 const bootFor = (
@@ -84,14 +84,14 @@ const bootFor = (
 
 const setQuality = (quality: QualityPreset) =>
   act(() => {
-    useGameStore.getState().setSettings({ quality });
+    useSessionStore.getState().setSettings({ quality });
   });
 
 beforeEach(() => {
   mounts.canvas = 0;
   mounts.experience = 0;
   window.localStorage.clear();
-  useGameStore.getState().setSettings({ quality: 'high' });
+  useSessionStore.getState().setSettings({ quality: 'high' });
 });
 
 describe('quality changes never remount the Canvas', () => {
@@ -146,7 +146,7 @@ describe('safe graphics badge', () => {
     const user = (await import('@testing-library/user-event')).default.setup();
     render(<App graphicsBoot={bootFor('degraded')} />);
 
-    const badge = screen.getByTestId('safe-graphics-badge');
+    const badge = await screen.findByTestId('safe-graphics-badge');
     expect(badge).toBeInTheDocument();
 
     // "why?" explains the downgrade in place — no toast, nothing auto-dismissed.
@@ -171,7 +171,7 @@ describe('safe graphics badge', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: /why/i }));
+    await user.click(await screen.findByRole('button', { name: /why/i }));
     expect(screen.getByText(/lost its WebGL context/i)).toBeInTheDocument();
   });
 
@@ -195,7 +195,7 @@ describe('boot-crash guard', () => {
     );
 
     await waitFor(() => expect(useSettingsStore.getState().quality).toBe('low'));
-    expect(useGameStore.getState().settings.quality).toBe('low');
+    expect(useSessionStore.getState().settings.quality).toBe('low');
     // Still one Canvas: the clamp is a quality change, and quality changes are live.
     expect(mounts.canvas).toBe(1);
   });
@@ -204,7 +204,7 @@ describe('boot-crash guard', () => {
     useSettingsStore.setState({ quality: 'high', _hasHydrated: true });
     render(<App graphicsBoot={bootFor('degraded')} />);
 
-    await waitFor(() => expect(useGameStore.getState().settings.quality).toBe('low'));
+    await waitFor(() => expect(useSessionStore.getState().settings.quality).toBe('low'));
     expect(useSettingsStore.getState().quality).toBe('high');
     expect(mounts.canvas).toBe(1);
   });

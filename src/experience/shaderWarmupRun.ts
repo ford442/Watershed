@@ -33,7 +33,7 @@ import {
   type ShaderWarmupResult,
   type WarmupRenderer,
 } from '../rendering/shaderWarmup';
-import type { QualityPreset } from '../systems/GameState';
+import type { QualityPreset } from '../systems/session/sessionStore';
 import { createNodeDriver, nodeStructureFor } from '../components/postProcessing/nodeDriver';
 import type { WebGPURenderer } from 'three/webgpu';
 import {

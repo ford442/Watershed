@@ -5,7 +5,7 @@
  * the replay smoke needs the water on to checksum it. Session-only and
  * read-only like `?hour=`: it never writes the player's settings.
  */
-import type { QualityPreset } from '../systems/GameState';
+import type { QualityPreset } from '../systems/session/sessionStore';
 import { currentSearch } from '../config/queryFlags';
 
 const PRESETS: readonly QualityPreset[] = ['low', 'medium', 'high', 'ultra'];

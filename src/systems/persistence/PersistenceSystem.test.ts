@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useGameStore } from '../GameState';
+import { restartBrowserRun } from '../../sim/core/browserRestart';
+import { useSessionStore } from '../session/sessionStore';
 import {
   buildRunKey,
   clearRivalGhost,
@@ -62,25 +64,36 @@ describe('PersistenceSystem', () => {
 
     initPersistence(runKey);
 
+    const session = useSessionStore.getState();
+    expect(session.settings.quality).toBe('low');
+    expect(session.settings.soundVolume).toBe(0.25);
+    expect(session.ghostEnabled).toBe(false);
     const state = useGameStore.getState();
-    expect(state.settings.quality).toBe('low');
-    expect(state.settings.soundVolume).toBe(0.25);
     expect(state.vehicleType).toBe('raft');
-    expect(state.ghostEnabled).toBe(false);
     expect(state.highScore).toBe(900);
   });
 
   it('persists debounced preference changes from the store subscriber', async () => {
     const runKey = buildRunKey('meander', 1);
     initPersistence(runKey);
-    useGameStore.getState().setSettings({ quality: 'ultra' });
-    useGameStore.getState().setGhostEnabled(false);
+    useSessionStore.getState().setSettings({ quality: 'ultra' });
+    useSessionStore.getState().setGhostEnabled(false);
 
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     expect(stored.settings.quality).toBe('ultra');
     expect(stored.ghostEnabled).toBe(false);
+  });
+
+  it('still persists the vehicle after a restart replaced the run', async () => {
+    initPersistence(buildRunKey('meander', 1));
+    restartBrowserRun();
+    useGameStore.getState().setVehicleType('raft');
+
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}').vehicleType).toBe('raft');
   });
 
   it('tracks per-run bests independently', () => {

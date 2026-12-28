@@ -5,7 +5,7 @@
  * keep `import type { HeadlessRunOptions } from './createHeadlessRun'`.
  */
 import type { MapRegistryId } from '../../maps/registry';
-import type { QualityPreset } from '../../systems/GameState';
+import type { QualityPreset } from '../../systems/session/sessionStore';
 import type { RunConditions } from '../../systems/journey/runSessionTypes';
 import type { UserRiver } from '../../systems/map/userRiverSession';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';

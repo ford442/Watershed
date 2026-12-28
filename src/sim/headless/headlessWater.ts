@@ -53,7 +53,7 @@ import { getActiveWeather } from '../../systems/journey/runSession';
 import { weatherHullScale } from '../../systems/map/weatherInflow';
 import { resolveSplashFrameEvents } from '../../systems/water/splashSpawnMath';
 import { runSimCore } from '../core/SimCore';
-import type { QualityPreset } from '../../systems/GameState';
+import type { QualityPreset } from '../../systems/session/sessionStore';
 import type { RapierBody } from '../../physics/rapierTypes';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
 

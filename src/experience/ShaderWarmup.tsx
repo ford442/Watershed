@@ -27,7 +27,7 @@ import { liveProgramCount, liveProgramLabel, liveProgramList } from '../renderin
 import type * as THREE from 'three';
 import type { WarmupRenderer } from '../rendering/shaderWarmup';
 import type { ShaderWarmupSession } from './shaderWarmupRun';
-import { useGameStore, type QualityPreset } from '../systems/GameState';
+import { type QualityPreset, useSessionStore } from '../systems/session/sessionStore';
 import { lazyModule } from '../utils/lazyModule';
 
 /** The core + recipes + the factories they call: fetched while the menu is up. */
@@ -80,7 +80,7 @@ export function ShaderWarmup({ worldEnabled }: { worldEnabled: boolean }) {
   const camera = useThree((s) => s.camera);
   const getRoot = useThree((s) => s.get);
   const loading = useProgress((s) => s.active);
-  const quality = useGameStore((s) => s.settings.quality);
+  const quality = useSessionStore((s) => s.settings.quality);
   const result = useRef<ShaderWarmupSession | null>(null);
   /** Set once the compile has landed: the next frame draws the warm frame. */
   const pendingFrame = useRef(false);

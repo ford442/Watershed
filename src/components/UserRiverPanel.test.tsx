@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import lumberLevel from '../maps/lumber_flume.json';
 import UserRiverPanel from './UserRiverPanel';
 import { clearUserLevelsForTests, listUserLevels, saveUserLevel } from '../systems/map/userLevelStore';
-import { shareRiver } from '../systems/map/riverShare';
+import { encodeRiverFile, shareRiver } from '../systems/map/riverShare';
+import { createUserRiver } from '../systems/map/userRiverSession';
 import type { LevelData } from '../systems/map/MapSystem';
 
 beforeEach(() => clearUserLevelsForTests());
@@ -76,5 +77,43 @@ describe('UserRiverPanel', () => {
     render(<UserRiverPanel bootReady onPlay={vi.fn()} onOpenInWorkshop={onOpenInWorkshop} />);
     fireEvent.click(screen.getByLabelText(`Edit ${lumberLevel.metadata.name} in the River Workshop`));
     expect(onOpenInWorkshop).toHaveBeenCalledTimes(1);
+  });
+
+  const thumb = 'data:image/webp;base64,UklGRg==';
+
+  it('a shared link opens on a card: picture, length, biomes, Verify time; nothing runs until Play', () => {
+    const level = lumberLevel as unknown as LevelData;
+    const river = createUserRiver('x', level);
+    const link = shareRiver(level, 'https://example.test/', { verified: { hash: river.hash, timeSec: 72 }, thumb });
+    if (link.kind !== 'link') throw new Error('lumber should fit a link');
+    window.history.replaceState({}, '', `${window.location.pathname}${new URL(link.url).hash}`);
+    const onPlay = vi.fn();
+    render(<UserRiverPanel bootReady onPlay={onPlay} />);
+    const card = screen.getByRole('group', { name: 'Shared river' });
+    expect(within(card).getByRole('img').getAttribute('src')).toBe(thumb);
+    expect(card.textContent).toMatch(/\d+\.\d km · \d+ segments/);
+    expect(card.textContent).toContain('LUMBER FLUME');
+    expect(card.textContent).toContain('a novice finishes in 1:12');
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(listUserLevels()).toEqual([]);
+  });
+
+  it('says so when the river was never verified as it is', () => {
+    window.history.replaceState({}, '', `${window.location.pathname}${new URL(sharedLink()).hash}`);
+    render(<UserRiverPanel bootReady onPlay={vi.fn()} />);
+    expect(screen.getByText('Not verified')).toBeTruthy();
+  });
+
+  it('a file with a picture shows its card first; a plain one plays at once', async () => {
+    const level = lumberLevel as unknown as LevelData;
+    const onPlay = vi.fn();
+    render(<UserRiverPanel bootReady onPlay={onPlay} />);
+    const input = screen.getByTestId('user-river-file');
+    const file = (text: string) => ({ name: 'Flume.wsriver', size: text.length, text: () => Promise.resolve(text) });
+    fireEvent.change(input, { target: { files: [file(encodeRiverFile(level, { thumb }))] } });
+    expect(await screen.findByRole('img')).toBeTruthy();
+    expect(onPlay).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { files: [file(encodeRiverFile(level))] } });
+    await waitFor(() => expect(onPlay).toHaveBeenCalledTimes(1));
   });
 });

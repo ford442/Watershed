@@ -137,10 +137,16 @@ export interface SweHostState {
   bed: BedState;
   router: RouterState;
   workerRouter: WorkerRouterState;
+  /**
+   * Whether this field is the page's: it feeds the heightfield stats and the river voice, of
+   * which the page has one each. A second field on the page (the Workshop's preview) is not.
+   */
+  readonly page: boolean;
 }
 
-export function createSweHostState(): SweHostState {
+export function createSweHostState({ page = true }: { page?: boolean } = {}): SweHostState {
   return {
+    page,
     grid: null,
     texture: null,
     flowTexture: null,
@@ -408,7 +414,7 @@ export function sweHostFrame(
           weather,
           ...(release ? { release } : {}),
           ...(clockDt === stepDt ? {} : { advance: clockDt }),
-        }, voiceListenerForStep());
+        }, state.page ? voiceListenerForStep() : null);
       } else {
         // On this thread (wasm-main / wgsl): its own span; a worker's is the sim worker's STEP (#559 D).
         const traced = traceStart();
@@ -424,7 +430,7 @@ export function sweHostFrame(
     if (grid.fieldVersion !== state.uploadedVersion) {
       state.uploadedVersion = grid.fieldVersion;
       uploadHeightTexture(grid, texture, flowTexture, originX, originZ, budget);
-      runHeightfieldChores(grid.h, grid.width, grid.height);
+      if (state.page) runHeightfieldChores(grid.h, grid.width, grid.height);
     } else {
       // Grid didn't step, but the player moved — keep the sampling window
       // anchored so the displacement doesn't lag behind the camera.

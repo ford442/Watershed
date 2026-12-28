@@ -9,7 +9,7 @@ import {
   consumeSWEDisturbances,
   setSWEActiveBudget,
 } from './SWEHeightField';
-import type { QualityPreset } from '../GameState';
+import type { QualityPreset } from '../session/sessionStore';
 
 const PRESETS: QualityPreset[] = ['low', 'medium', 'high', 'ultra'];
 

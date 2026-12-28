@@ -3,11 +3,12 @@
  *
  * A restart used to be `location.reload()`. The run is a value now: drop the
  * browser run (every slot disposed, its input sources and event listeners with
- * it) and the next read makes a fresh one. The host re-attaches what it
- * attached at mount (`Experience`'s listener inits) by remounting under a new
- * key — `useGamePhase` owns that sequence.
+ * it) and make a fresh one. The host re-attaches what it attached at mount
+ * (`Experience`'s listener inits) by remounting under a new key — `useGamePhase`
+ * owns that sequence; what outlives the scene follows the run by itself
+ * (`systems/session/RunStoreBridge.ts`).
  */
-import { disposeRun, getBrowserRun, liveRunCount, type Run } from './runScope';
+import { getBrowserRun, liveRunCount, replaceBrowserRun, type Run } from './runScope';
 import { runEvents } from '../../systems/events/GameEvents';
 
 export interface RunFootprint {
@@ -29,7 +30,6 @@ export function runFootprint(run: Run = getBrowserRun()): RunFootprint {
 
 /** Dispose the browser run and make its replacement; returns the new run. */
 export function restartBrowserRun(): Run {
-  disposeRun(getBrowserRun());
-  return getBrowserRun();
+  return replaceBrowserRun();
 }
 

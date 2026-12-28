@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { getSWEHeightFieldSnapshot } from '../systems/water/SWEHeightField';
 import { getWaterFieldSnapshot } from '../rendering/compute/waterFieldSnapshot';
 import { useWaterReflectionStore } from '../systems/water/waterReflectionStore';
-import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 
 /**
  * The water material seen through its uniform contract — everything below only
@@ -208,7 +208,7 @@ export function updateFlowingWaterUniforms(
     const { texture, strength } = useWaterReflectionStore.getState();
     mat.uniforms['reflectionTexture'].value = texture || getBlackReflectionFallback();
     if (mat.uniforms['reflectionScale']) {
-      mat.uniforms['reflectionScale'].value = useGameStore.getState().renderScale;
+      mat.uniforms['reflectionScale'].value = useSessionStore.getState().renderScale;
     }
     if (mat.uniforms['reflectionStrength']) {
       mat.uniforms['reflectionStrength'].value = texture ? strength : 0.0;

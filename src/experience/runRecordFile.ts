@@ -27,6 +27,7 @@ import { INPUT_FIXED_DT_MS } from '../input/InputFrame';
 import type { MapDefinition } from '../maps/registry';
 import { fnv1a32 } from '../math/hash';
 import { useGameStore } from '../systems/GameState';
+import { getQualityPresetNow } from '../systems/session/sessionStore';
 import { getRecordedSplitChecksums, getRecordedSplits } from '../systems/ghost/SplitRecorder';
 import { getActiveConditions, getActiveLaunchHour, getRunMap, getRunSession } from '../systems/journey/runSession';
 import { getActiveUserRiver } from '../systems/map/userRiverSession';
@@ -79,7 +80,7 @@ export function currentRunRecordSetup(): RunRecordSetup {
     vehicle: game.vehicleType,
     launchHour: getActiveLaunchHour(),
     seed: getProceduralBaseSeed(),
-    quality: game.settings.quality,
+    quality: getQualityPresetNow(),
     conditions: getActiveConditions(),
     assists: getRunAssistBits(),
     journeyMode: session?.journeyMode ?? 'single',

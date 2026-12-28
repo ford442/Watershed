@@ -12,7 +12,7 @@
  */
 
 import type { MessageKey } from '../../i18n/i18n';
-import type { QualityPreset } from '../GameState';
+import type { QualityPreset } from '../session/sessionStore';
 
 // ---------------------------------------------------------------------------
 // Types

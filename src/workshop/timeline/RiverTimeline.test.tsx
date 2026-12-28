@@ -104,6 +104,7 @@ describe('RiverTimeline', () => {
         furthestSegment: 4,
         deaths: [{ segmentIndex: 2, cause: 'drown', tSec: 30 }],
         deathsBySegment: { '2': 1 },
+        trace: { legs: [], deaths: [], end: [0, 0, 0, 0] },
         hazards: { activated: 0, hits: 0, survived: 0 },
         steps: 4800,
         wallMs: 900,

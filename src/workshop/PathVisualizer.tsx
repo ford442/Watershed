@@ -106,7 +106,7 @@ export const PathVisualizer: React.FC<PathVisualizerProps> = ({
       <WorkshopLine
         points={pathPoints}
         color="#4a9eff"
-        lineWidth={2}
+        width={0.4}
       />
 
       {/* Difficulty-colored segments */}
@@ -115,8 +115,7 @@ export const PathVisualizer: React.FC<PathVisualizerProps> = ({
           key={`diff-${i}`}
           points={seg.points}
           color={seg.color}
-          lineWidth={4}
-          transparent
+          width={0.9}
           opacity={0.6}
         />
       ))}
