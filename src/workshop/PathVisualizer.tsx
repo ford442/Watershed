@@ -61,9 +61,6 @@ export const PathVisualizer: React.FC<PathVisualizerProps> = ({
     [river, showSegmentBoundaries],
   );
 
-  const start = pathPoints[0];
-  if (!start) return null;
-
   return (
     <group name="path-visualizer">
       {/* Main path line */}
@@ -147,32 +144,6 @@ export const PathVisualizer: React.FC<PathVisualizerProps> = ({
           </Html>
         </group>
       ))}
-
-      {/* Legend */}
-      <group position={[start.x + 30, start.y + 10, start.z]}>
-        <Html center>
-          <div style={{
-            background: 'rgba(10, 10, 10, 0.9)',
-            padding: '12px',
-            borderRadius: '8px',
-            color: 'white',
-            fontSize: '12px',
-          }}>
-            <div style={{ fontWeight: 'bold', marginBottom: '8px' }}>Difficulty</div>
-            {[
-              { label: 'Easy (0.0-0.2)', color: '#4ade80' },
-              { label: 'Medium (0.4-0.6)', color: '#facc15' },
-              { label: 'Hard (0.6-0.8)', color: '#fb923c' },
-              { label: 'Extreme (0.8+)', color: '#ef4444' },
-            ].map(item => (
-              <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                <span style={{ width: '12px', height: '12px', background: item.color, borderRadius: '2px' }} />
-                <span>{item.label}</span>
-              </div>
-            ))}
-          </div>
-        </Html>
-      </group>
     </group>
   );
 };

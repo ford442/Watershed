@@ -142,6 +142,25 @@
 .workshop-placebar-modes, .workshop-placebar-items { display: flex; gap: 0.25rem; align-items: center; }
 .workshop-placebar-items { flex: 1; min-width: 0; overflow-x: auto; }
 .workshop-placebar-note { color: #999; font-size: 0.6875rem; }
+.workshop-legend {
+  position: absolute;
+  right: 0.5rem;
+  top: 0.5rem;
+  z-index: 1;
+  max-width: calc(100% - 1rem);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 0.625rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(10, 10, 10, 0.82);
+  color: #fff;
+  font-size: 0.6875rem;
+  pointer-events: none;
+}
+.workshop-legend-item { display: inline-flex; align-items: center; gap: 0.25rem; }
+.workshop-legend-swatch { width: 0.625rem; height: 0.625rem; border-radius: 2px; }
 .workshop-placebar-readout {
   position: absolute;
   left: 0.5rem;

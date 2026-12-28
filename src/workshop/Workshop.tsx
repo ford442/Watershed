@@ -21,6 +21,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import { Canvas } from '@react-three/fiber';
 import { EDITOR_ONLY, WorkshopOrbitControls } from './viewportPrimitives';
 import { CameraMemory } from './CameraMemory';
+import { DifficultyLegend } from './DifficultyLegend';
 import { SegmentInspector } from './SegmentInspector';
 import { BiomeSelector } from './BiomeSelector';
 import { ErrorPanel } from './ErrorPanel';
@@ -431,8 +432,9 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
           <PlacementBar />
           <div className="workshop-canvas-wrap">
             <PlacementReadout />
+            <DifficultyLegend />
             <Canvas
-              camera={{ position: [50, 50, 50], fov: 50, up: [0, 1, 0] }}
+              camera={{ position: [50, 50, 50], fov: 50, up: [0, 1, 0], near: 0.5, far: 10000 }}
               dpr={[1, EDITOR_CONTEXT_OPTIONS.dprCeiling]}
               shadows={shadowModeToCanvasProp(EDITOR_CONTEXT_OPTIONS.shadowMode)}
               gl={async (props) =>
@@ -470,7 +472,7 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
               <WorkshopOrbitControls
                 enableRotate={viewportMode === '3d'}
                 minDistance={10}
-                maxDistance={300}
+                maxDistance={4000}
               />
               <CameraMemory />
             </Canvas>
