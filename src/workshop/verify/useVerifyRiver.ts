@@ -70,6 +70,8 @@ export function useVerifyRiver(
   const [state, setState] = useState<VerifyState>({ status: 'idle' });
   const [last, setLast] = useState<VerifyAnswer | null>(null);
   const worker = useRef<VerifyWorkerLike | null>(null);
+  /** The draft the button already asked about: the timer need not ask again. */
+  const asked = useRef<LevelData | null>(null);
 
   const stop = useCallback(() => {
     worker.current?.terminate();
@@ -79,6 +81,7 @@ export function useVerifyRiver(
   const verify = useCallback(
     (source: LevelData) => {
       stop();
+      asked.current = source;
       const river = validate(source);
       if (!river) {
         setState({ status: 'idle' });
@@ -124,10 +127,13 @@ export function useVerifyRiver(
   // Each committed edit: the run it made stale goes at once, the next one starts when the edit settles.
   useEffect(() => {
     if (!level) return undefined;
-    const id = setTimeout(() => verify(level), VERIFY_QUIET_MS);
+    const id = setTimeout(() => {
+      if (asked.current !== level) verify(level);
+    }, VERIFY_QUIET_MS);
     return () => {
       clearTimeout(id);
       stop();
+      asked.current = null;
       setState({ status: 'idle' });
     };
   }, [level, verify, stop]);

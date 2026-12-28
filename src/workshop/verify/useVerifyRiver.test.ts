@@ -98,6 +98,17 @@ describe('useVerifyRiver', () => {
     expect(now().state).toMatchObject({ status: 'running', level: b });
   });
 
+  it('the button runs it at once, and the timer does not run it again', () => {
+    const { workers, edit, settle, now } = setup();
+    const a = named('A');
+    edit(a);
+    act(() => now().verify(a));
+    expect(workers).toHaveLength(1);
+    settle();
+    expect(workers).toHaveLength(1);
+    expect(workers[0]?.terminated).toBe(false);
+  });
+
   it('a burst of edits is one run', () => {
     const { workers, edit, settle } = setup();
     for (const n of ['A', 'B', 'C', 'D']) {
