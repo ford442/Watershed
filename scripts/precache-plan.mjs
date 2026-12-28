@@ -54,6 +54,9 @@ export const PRECACHE_GLOBS = [
 export const PRECACHE_OPT_IN = [
   /^WgslSweSim-/, // ?swe=wgsl on native WebGPU
   /^verifyRiver\.worker-/, // the Workshop's Verify river (#611 B): the headless harness, on a click
+  // The one-sim-thread spike (`?simThread=1`, #661 A): the page's half. The run the sim worker
+  // loads for it is reached only through this chunk.
+  /^SimThreadRunner-/,
   // Director mode (`?director=`): a replay rendered to MP4. Its in-Canvas stage opens the
   // panel; not traversed, so nothing only it reaches is precached either: the panel, the
   // export loop and mediabunny.

@@ -151,6 +151,7 @@ src/
 │   └── levelWorld/              # ★ LevelPhysicsPlan (#657): a segment's solid things as one buffer, applied by page, Rapier worker and headless alike
 ├── sim/                         # Sim worker (#455): SWE step, river router, water forces — proxy, protocol, SimFrame, hull link
 │   ├── core/SimCore.ts          # ★ The one fixed-step gameplay clock + system registry (#521 A); ticked by experience/SimCoreTick
+│   ├── thread/                  # The one-sim-thread spike (#661 A, `?simThread=1`, off by default): a whole headless run in the sim worker, drawn by experience/SimThreadRunner — docs/reference/ADR_SIM_THREAD.md
 │   ├── core/runScope.ts         # ★ A run as a value (#593): `defineRunState` slots, `withRun`; the page holds one run, headless N (RUN_CONTEXT.md)
 │   └── headless/                # ★ Node-only campaign harness (#556 B): createHeadlessRun + stepHeadless run SimCore, Rapier, the shipped WASM and the treadmill with no browser; only tests and `pnpm campaign` import it. pilots/ (player-observation drivers), report/ (RunReport, baselines, --set), campaign/ (the CLI's worker job), verify/ (`.wsrun` re-simulation: `pnpm campaign --verify`)
 ├── assets/                      # Authored packs (#536): packManifest (validator), AssetPack (loadPack), AssetRegistry (prop → pack), useAssetInstance
@@ -369,6 +370,7 @@ pnpm test:particle-compute        # GPU particle kernel + the visual water field
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
 pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop to pick (needs `pnpm preview`)
+pnpm test:sim-thread              # today's page vs ?simThread=1 (#661 A): input-to-photon latency and thread times, reported; the scripted run on the sim thread must be the pinned one (needs `pnpm preview`)
 ```
 
 **One timeline** (#559 D, [`docs/reference/TRACE.md`](./docs/reference/TRACE.md)): `?trace=1` records from boot, and on `?debug=1` F3 → **Record 10 s trace** (Shift+F3) downloads `watershed-<build>.trace.json` for ui.perfetto.dev. It covers main-thread frame phases, every SimSystem, the post passes, segment mounts, and the sim / Rapier workers aligned to one clock, plus GPU and heap counters. Instrument with `traceName` / `traceStart` / `traceEnd` from `src/debug/trace/traceProbe.ts`. Intern the name at module scope; when not recording, a probe is a null check.

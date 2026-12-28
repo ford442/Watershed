@@ -61,6 +61,15 @@ export interface ShaderWarmupTap {
   firstRun: number | null;
 }
 
+/** `?simThread=` (#661 A): the run on the sim worker (experience/SimThreadRunner.tsx). */
+export interface SimThreadTap {
+  presentation: string;
+  /** Frames folded into a later send because the sim was behind. */
+  folded(): number;
+  /** The run as the worker has it: splits, SWE checksums, pose. */
+  snapshot(): Promise<unknown>;
+}
+
 export interface DebugTaps {
   /** The runner's last physics step (RunnerPhysicsStep, PhysicsDebugOverlay). */
   physicsDebug?: PhysicsDebugSnapshot;
@@ -70,6 +79,8 @@ export interface DebugTaps {
   waterForce?: WaterForceTap;
   /** The raft's physics-worker water-force diagnostics (dev builds). */
   physicsWorker?: PhysicsWorkerTap;
+  /** The run on the sim worker, while `?simThread=` has one. */
+  simThread?: SimThreadTap | undefined;
   /** The camera pose at the end of the last frame (NaN-guard diagnostics). */
   cameraDiag?: CameraDiagTap;
   /** `?debugGpuLoss`: force a context / device loss on the live renderer. */

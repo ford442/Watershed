@@ -5,9 +5,10 @@
  * queued and replayed in order; a load failure answers with a fatal ERROR so
  * the main thread falls back to the main-thread stepper instead of waiting.
  */
-import { getWorkerWasm, peekWorkerWasmInitError } from './workerWasm';
+import { getWorkerWasm, peekWorkerWasm, peekWorkerWasmInitError } from './workerWasm';
 import { createSimWorkerCore, type SimWorkerCore } from './simWorkerCore';
 import type { SimWorkerCommand, SimWorkerResponse } from './simWorkerProtocol';
+import type { SimThreadRealm, SimThreadReply } from './thread/simThreadProtocol';
 import { withTrapFunction } from '../systems/water/wasmTrap';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
 
@@ -76,6 +77,16 @@ ctx.addEventListener('message', (event: MessageEvent<SimWorkerCommand>) => {
   if (event.data.type === 'TRACE_CONNECT') {
     const { port } = event.data;
     void import('../debug/trace/traceWorkerSide').then((m) => m.attachWorkerTrace(port));
+    return;
+  }
+  if (event.data.type === 'SIM_THREAD_CONNECT') {
+    // `?simThread=1` (#661 A). The page sends it after READY, so the module is there. The host is
+    // a bundle of its own, named by the page: an `import('./…')` here would keep every export it
+    // uses of this worker's modules in the chunk each player loads (+15 kB).
+    const { port, hostUrl } = event.data;
+    void import(/* @vite-ignore */ hostUrl)
+      .then(async () => (globalThis as SimThreadRealm).serveSimThread!(port, await peekWorkerWasm()))
+      .catch((error: unknown) => port.postMessage({ type: 'ERROR', error: String(error) } satisfies SimThreadReply));
     return;
   }
   if (core) {

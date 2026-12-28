@@ -36,4 +36,8 @@ describe('sim worker module graph', () => {
     expect(reachable).not.toContain('systems/water/SWEHeightField.ts');
     expect([...packages].filter((p) => /^(three|react|@react-three)/.test(p))).toEqual([]);
   });
+
+  it('does not bundle the sim-thread run (`?simThread=1` loads it by URL, #661 A)', () => {
+    expect(reachable.filter((f) => /^sim\/(headless|thread)\//.test(f))).toEqual([]);
+  });
 });

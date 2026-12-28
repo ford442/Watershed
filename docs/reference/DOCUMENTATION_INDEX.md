@@ -45,6 +45,7 @@
 | [`WASM.md`](../../WASM.md) | Native module layout + ABI version |
 | [`WASM_WATER_FORCES.md`](./WASM_WATER_FORCES.md) | Emscripten build and TS bindings |
 | [`ADR_WASM_RAPIER_WATER_FORCES.md`](./ADR_WASM_RAPIER_WATER_FORCES.md) | Rapier ↔ WASM coupling decision |
+| [`ADR_SIM_THREAD.md`](./ADR_SIM_THREAD.md) | One sim thread (#661): the `?simThread=1` spike, its latency at 60 and 30 Hz, what gates it, and the plan for moving SimCore + Rapier off the main thread |
 
 ### Design & maps
 
