@@ -7,6 +7,17 @@
 
 export type VerifyStop = 'finished' | 'gave-up' | 'stalled' | 'maxFrames';
 
+/** Segment index, path t (0–1), metres off the centreline, metres above it (runReport's `RiverPoint`). */
+export type RiverPoint = [segment: number, t: number, lateral: number, rise: number];
+
+export interface VerifyTrace {
+  /** One line per attempt. */
+  legs: RiverPoint[][];
+  /** Where each of `deaths` happened, in order. */
+  deaths: RiverPoint[];
+  end: RiverPoint;
+}
+
 export interface VerifyResult {
   finished: boolean;
   stop: VerifyStop;
@@ -18,6 +29,8 @@ export interface VerifyResult {
   deaths: Array<{ segmentIndex: number; cause: string; tSec: number }>;
   /** Deaths per segment index (string keys: JSON). */
   deathsBySegment: Record<string, number>;
+  /** The line the novice took, and where it fell and stopped (drawn in the viewport). */
+  trace: VerifyTrace;
   hazards: { activated: number; hits: number; survived: number };
   /** Sim frames stepped, and the wall time they took. */
   steps: number;

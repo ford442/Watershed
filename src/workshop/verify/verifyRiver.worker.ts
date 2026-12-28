@@ -33,6 +33,7 @@ function toResult(report: RunReport): VerifyResult {
     deaths: report.deaths.map((d) => ({ segmentIndex: d.segmentIndex, cause: d.cause, tSec: d.tSec })),
     deathsBySegment: report.deathsBySegment,
     hazards: { activated: report.hazards.activated, hits: report.hazards.hits, survived: report.hazards.survived },
+    trace: report.trace ?? { legs: [], deaths: [], end: [0, 0, 0, 0] },
     steps: report.steps,
     wallMs: report.wallMs,
   };
@@ -46,7 +47,7 @@ self.onmessage = async (event: MessageEvent<VerifyRequest>) => {
   try {
     const native = await loadWatershedNativeWithRetry(request.assets, WASM_TIMEOUT_MS);
     const river = createUserRiver('workshop-verify', request.level as LevelData);
-    const report = await runReport({ map: BACKING_MAP, pilot: 'novice', river, maxFrames: MAX_FRAMES }, native);
+    const report = await runReport({ map: BACKING_MAP, pilot: 'novice', river, maxFrames: MAX_FRAMES, tracePath: true }, native);
     post({ type: 'result', result: toResult(report) });
   } catch (error) {
     post({ type: 'error', error: error instanceof Error ? error.message : String(error) });

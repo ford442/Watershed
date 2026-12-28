@@ -10,9 +10,12 @@ import { createGameRenderer } from '../rendering/createRenderer';
 import { isVisualCaptureMode } from '../rendering/rendererConfig';
 import { recordBootFailure } from '../rendering/bootCrashGuard';
 import RendererQualitySync from '../rendering/RendererQualitySync';
-import SafeGraphicsBadge from '../components/SafeGraphicsBadge';
+import { lazyComponent } from '../utils/lazyComponent';
 import { isScriptedInputMode } from '../input/scriptedRun';
 import type { RendererBootState } from './useRendererBoot';
+
+// Only a degraded session shows it, so it is not in every player's entry (#658: the store split's room).
+const SafeGraphicsBadge = lazyComponent(() => import('../components/SafeGraphicsBadge')).Component;
 
 interface RendererBootProps {
   boot: RendererBootState;
@@ -115,11 +118,13 @@ export function RendererBootNotices({ boot, cleanTest }: RendererBootNoticesProp
           persisted. Not a toast: see SafeGraphicsBadge. Hidden in clean-test
           and capture runs so it cannot land in a visual-smoke baseline. */}
       {!cleanTest && !isVisualCaptureMode() && capability.tier === 'degraded' && (
-        <SafeGraphicsBadge
-          reason={capability.reason}
-          statusMessage={capability.statusMessage}
-          bootFailure={previousFailure?.reason ?? null}
-        />
+        <React.Suspense fallback={null}>
+          <SafeGraphicsBadge
+            reason={capability.reason}
+            statusMessage={capability.statusMessage}
+            bootFailure={previousFailure?.reason ?? null}
+          />
+        </React.Suspense>
       )}
     </>
   );

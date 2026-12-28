@@ -24,7 +24,7 @@
  * RUNS runs; each metric keeps its smallest p95 (the run least disturbed by the
  * box), and the calibration likewise.
  *
- * Maps (#620 A.1): `PERF_TRACE_MAPS` (default `meander`) names the maps to
+ * Maps (#620 A.1): `PERF_TRACE_MAPS` (default `meander,workshop`) names the maps to
  * trace, one suite and one baseline file each (`perf-baselines/<map>.json`).
  * Runner maps reuse the meander input script; the delta is the raft with the
  * delta's own script (as replay_smoke.mjs). A map with no committed baseline is
@@ -46,6 +46,9 @@
  * isolation, which the web build does not have (public/.htaccess), and the GPU
  * holds no readable byte count: those are not measured. Written to
  * `<map>.resources.json`.
+ *
+ * The Workshop (#658 B.4), suite `workshop`: perf_trace_workshop.mjs opens the River Workshop
+ * with its live preview and edits a canyon width; see there for what it gates.
  *
  * Recompiles (#620 C.1), run 1 only, after the appends: the quality preset
  * walks PRESET_CYCLE twice (stepping frames at each) and every program a step
@@ -104,6 +107,7 @@ import puppeteer from 'puppeteer';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { traceWorkshop } from './perf_trace_workshop.mjs';
 import {
   CALIBRATE_SOURCE,
   baselinePath,
@@ -119,7 +123,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(__dirname, 'output', 'perf-trace');
-const BASE_URL = (process.env.WATERSHED_URL ?? 'http://127.0.0.1:4173').replace(/\/$/, '');
+export const BASE_URL = (process.env.WATERSHED_URL ?? 'http://127.0.0.1:4173').replace(/\/$/, '');
 /** #620 A.1: one suite per map. Runner maps reuse the meander script; the delta is the raft. */
 const MAP_CASES = {
   glacial: { script: '/verification/fixtures/input/meander_run.json', query: '' },
@@ -130,9 +134,9 @@ const MAP_CASES = {
   delta: { script: '/verification/fixtures/input/delta_raft_run.json', query: 'vehicle=raft&physicsWorker=0' },
 };
 const MAPS = (() => {
-  const raw = (process.env.PERF_TRACE_MAPS ?? 'meander').trim();
+  const raw = (process.env.PERF_TRACE_MAPS ?? 'meander,workshop').trim();
   const list = raw === 'all' ? Object.keys(MAP_CASES) : raw.split(',').map((m) => m.trim()).filter(Boolean);
-  for (const m of list) if (!MAP_CASES[m]) throw new Error(`unknown PERF_TRACE_MAPS entry '${m}' (${Object.keys(MAP_CASES).join(', ')})`);
+  for (const m of list) if (!MAP_CASES[m] && m !== 'workshop') throw new Error(`unknown PERF_TRACE_MAPS entry '${m}' (${Object.keys(MAP_CASES).join(', ')})`);
   return list;
 })();
 const REQUIRE_BASELINE = process.env.PERF_TRACE_REQUIRE_BASELINE === '1';
@@ -193,7 +197,7 @@ const CHROME_ARGS = [
   '--hide-scrollbars',
 ];
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function resolveChromePath() {
   if (process.env.PUPPETEER_EXECUTABLE_PATH) return process.env.PUPPETEER_EXECUTABLE_PATH;
@@ -318,7 +322,7 @@ function renderScaleSweepMetrics(trace, fromUs, toUs, dimensions, bootDimensions
 }
 
 /** Every worker track against the offset its thread's timeOrigin gives; returns failures. */
-function checkAlignment(label, trace) {
+export function checkAlignment(label, trace) {
   const failures = [];
   for (const t of trace.metadata.threads) {
     if (t.thread === 'main') continue;
@@ -331,7 +335,7 @@ function checkAlignment(label, trace) {
   return failures;
 }
 
-async function launch() {
+export async function launch() {
   return puppeteer.launch({
     headless: 'new',
     ignoreDefaultArgs: true,
@@ -674,21 +678,9 @@ function memoryGates(map, runs) {
   return { summary, failures };
 }
 
-async function traceMap(map) {
+/** Maps go through `runOnce`; the Workshop suite (perf_trace_workshop.mjs) hands its runs in here too. */
+export function gateMetrics(map, runs, note) {
   const failures = [];
-  const runs = [];
-  for (let i = 1; i <= RUNS; i += 1) {
-    const r = await runOnce(map, i);
-    if (!r.ok) {
-      console.error(`[perf-trace] ${map} run ${i} failed: ${r.reason}`);
-      for (const e of r.pageErrors.slice(0, 20)) console.error(`  page: ${e}`);
-      process.exit(1);
-    }
-    runs.push(r);
-    if (i === 1) fs.writeFileSync(path.join(OUT_DIR, `${map}-run1.trace.json`), JSON.stringify(r.trace));
-    failures.push(...checkAlignment(`${map} run ${i}`, r.trace));
-  }
-
   // Smallest p95 / p50 per metric across runs; the smallest calibration likewise.
   const perRun = runs.map((r) =>
     metricsOf(spanDurations(r.trace, r.fromUs), counterValues(r.trace, r.fromUs, r.steppedToUs)),
@@ -703,7 +695,6 @@ async function traceMap(map) {
     };
   }
   const current = { calibrationMs: Math.min(...runs.map((r) => r.calibrationMs)), metrics };
-  const note = `scripted ${map}, ${SECONDS} sim s, min of ${RUNS} runs; SwiftShader (render spans are not GPU numbers)`;
   writeBaseline(map, { ...current, note }, path.join(OUT_DIR, `${map}.candidate.json`));
 
   if (UPDATE) {
@@ -722,6 +713,27 @@ async function traceMap(map) {
     const result = compareToBaseline(map, current, baseline, tolerance);
     if (!reportComparison(`perf-trace ${map}`, result, current, baseline)) failures.push(`${map}: p95 regression past tolerance (above)`);
   }
+  return failures;
+}
+
+async function traceMap(map) {
+  const failures = [];
+  const runs = [];
+  for (let i = 1; i <= RUNS; i += 1) {
+    const r = await runOnce(map, i);
+    if (!r.ok) {
+      console.error(`[perf-trace] ${map} run ${i} failed: ${r.reason}`);
+      for (const e of r.pageErrors.slice(0, 20)) console.error(`  page: ${e}`);
+      process.exit(1);
+    }
+    runs.push(r);
+    if (i === 1) fs.writeFileSync(path.join(OUT_DIR, `${map}-run1.trace.json`), JSON.stringify(r.trace));
+    failures.push(...checkAlignment(`${map} run ${i}`, r.trace));
+  }
+
+  failures.push(
+    ...gateMetrics(map, runs, `scripted ${map}, ${SECONDS} sim s, min of ${RUNS} runs; SwiftShader (render spans are not GPU numbers)`),
+  );
 
   const memory = memoryGates(map, runs);
   fs.writeFileSync(path.join(OUT_DIR, `${map}.resources.json`), `${JSON.stringify(memory.summary, null, 2)}\n`);
@@ -733,7 +745,7 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   console.log(`[perf-trace] ${SECONDS} sim s × ${RUNS} runs, maps ${MAPS.join(', ')}${UPDATE ? ' (updating baselines)' : ''}`);
   const failures = [];
-  for (const map of MAPS) failures.push(...(await traceMap(map)));
+  for (const map of MAPS) failures.push(...(map === 'workshop' ? await traceWorkshop(RUNS) : await traceMap(map)));
 
   if (LIVE_MS > 0 && MAPS.includes('meander')) {
     const live = await liveRun();

@@ -13,6 +13,7 @@ import { frHistory } from './fr.history';
 import { frPhoto } from './fr.photo';
 import { frWorkshop } from './fr.workshop';
 import { frRaftHud } from './fr.raftHud';
+import { frUserRivers } from './fr.userRivers';
 
 export const fr = {
   "biome.canyonAutumn": "CANYON EN AUTOMNE",
@@ -222,22 +223,6 @@ export const fr = {
   "menu.playMode.aria": "Mode de jeu",
   "menu.preparing": "Préparation des ressources du jeu…",
   "menu.ready": "Prêt — appuyez sur LANCER ou Entrée",
-  "menu.rivers": "Vos rivières",
-  "menu.rivers.aria": "Vos rivières",
-  "menu.rivers.edit": "Modifier",
-  "menu.rivers.editAria": "Modifier {name} dans l’Atelier des rivières",
-  "menu.rivers.hint": "Un .wsriver est une rivière enregistrée depuis l’Atelier des rivières. Déposez-en une ici pour la jouer.",
-  "menu.rivers.load": "Charger une rivière…",
-  "menu.rivers.meta": {"one": "{count} segment · {hash}", "many": "{count} segments · {hash}", "other": "{count} segments · {hash}"},
-  "menu.rivers.openWorkshop": "Ouvrir dans l’Atelier",
-  "menu.rivers.paste": "Coller",
-  "menu.rivers.pasteAria": "JSON de la rivière",
-  "menu.rivers.pastePlaceholder": "Collez un lien de rivière, ou le JSON exporté depuis l’Atelier des rivières",
-  "menu.rivers.play": "Jouer",
-  "menu.rivers.playPasted": "Jouer la rivière collée",
-  "menu.rivers.shared": "Partagée avec vous : {name}",
-  "menu.rivers.sharedAria": "Rivière partagée",
-  "menu.rivers.sharedError": "Impossible d’ouvrir le lien de la rivière partagée : {error}",
   "menu.selectMap.aria": "Choisir une carte",
   "menu.softLockHint": "Le verrou souple indique l’ordre de la campagne — toutes les cartes restent jouables.",
   "menu.start.aria": "Lancer la partie - Cliquez ou appuyez sur Entrée",
@@ -543,6 +528,7 @@ export const fr = {
   ...frJourney,
   ...frHistory,
   ...frPhoto,
+  ...frUserRivers,
   ...frWorkshop,
   ...frRaftHud,
 } as const satisfies LocaleCatalog;

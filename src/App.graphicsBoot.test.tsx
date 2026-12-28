@@ -146,7 +146,7 @@ describe('safe graphics badge', () => {
     const user = (await import('@testing-library/user-event')).default.setup();
     render(<App graphicsBoot={bootFor('degraded')} />);
 
-    const badge = screen.getByTestId('safe-graphics-badge');
+    const badge = await screen.findByTestId('safe-graphics-badge');
     expect(badge).toBeInTheDocument();
 
     // "why?" explains the downgrade in place — no toast, nothing auto-dismissed.
@@ -171,7 +171,7 @@ describe('safe graphics badge', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: /why/i }));
+    await user.click(await screen.findByRole('button', { name: /why/i }));
     expect(screen.getByText(/lost its WebGL context/i)).toBeInTheDocument();
   });
 

@@ -26,6 +26,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { clampScale, dragLift, dragSnap, listPlaceables, readPose, ROTATION_STEP, snapRotation, type Pose } from './placeables';
 import { gizmoBusy, setGizmoDragging } from './dragState';
 import { segmentFrame, type SegmentFrame } from './segmentFrame';
+import { usePreview } from '../preview/previewStore';
 import { useWorkshop, workshopStore, type GizmoMode } from '../workshopStore';
 
 /** How close picking frames something, metres (OrbitControls' own minimum is 10). */
@@ -136,7 +137,7 @@ const Marker = forwardRef<THREE.Group, MarkerProps>(function Marker({ pose, sele
   );
 });
 
-/** The segment's floor, as the tile builds it: what a placement snaps to, drawn as a wire. */
+/** The segment's floor, as the tile builds it: what a placement snaps to, drawn as a wire (the live preview draws the floor itself). */
 function SegmentTerrain({ frame }: { frame: SegmentFrame }) {
   const geometry = useMemo(() => {
     const tile = frame.tile;
@@ -353,9 +354,12 @@ export default function PlacementGizmo() {
     proxy.scale.set(1, 1, 1);
   }, [proxy, selectedKey]);
 
+  // The live preview draws the same floor, solid and with its water: the wire would only cover it.
+  const previewed = usePreview((s) => s.enabled && (s.readout?.revision ?? 0) > 0);
+
   return (
     <group name="placement">
-      {frame && <SegmentTerrain frame={frame} />}
+      {frame && !previewed && <SegmentTerrain frame={frame} />}
       {poses.map((pose) => {
         const isSelected = selectedKey === pose;
         return (

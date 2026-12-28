@@ -1,6 +1,6 @@
-import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { type DebugStageController, DEBUG_STAGES, useDebugStages } from './debugStages';
+import React, { useEffect } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { type DebugStageController, DEBUG_STAGES, useDebugStages, useStageActions } from './debugStages';
 import { DebugPanel } from '../components/DebugPanel';
 
 const STORAGE_KEY = 'watershed.debug.stages';
@@ -113,5 +113,26 @@ describe('debug stage system', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: /show physics hud/i }));
     expect(onTogglePhysicsDebug).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('useStageActions', () => {
+  it('lets an effect report a stage without re-running itself for ever', async () => {
+    let renders = 0;
+    let runs = 0;
+    const Harness = () => {
+      const stages = useStageActions(useDebugStages());
+      renders += 1;
+      useEffect(() => {
+        runs += 1;
+        void stages.runStage('audio', () => undefined);
+        stages.setStageSuccess('physics');
+      }, [stages]);
+      return null;
+    };
+    render(<Harness />);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(runs).toBe(1);
+    expect(renders).toBeLessThan(6);
   });
 });

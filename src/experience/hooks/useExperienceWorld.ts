@@ -15,7 +15,7 @@ import { resetRunSession } from '../../utils/resetRunSession';
 import type { TrackManagerRef } from '../../components/TrackManager';
 import type { MapRegistryId } from '../../maps/registry';
 import { getJourneyCompletionDecision, syncMapUrl } from '../../maps/campaign';
-import type { DebugStageController } from '../../debug/debugStages';
+import { useStageActions, type DebugStageController } from '../../debug/debugStages';
 import { DEFAULT_MAPS } from '../constants';
 import type { VehicleRigidBodyRef } from '../types';
 import {
@@ -64,7 +64,7 @@ function runStartBiome(initialBiome: BiomeId): BiomeId {
 }
 
 export function useExperienceWorld({
-  debug,
+  debug: controller,
   vehicleRef,
   trackManagerRef,
   awardedWaterfallSegmentsRef,
@@ -73,6 +73,7 @@ export function useExperienceWorld({
   onReturnToMenu,
   launchHour: controlledLaunchHour,
 }: UseExperienceWorldOptions) {
+  const debug = useStageActions(controller);
   const launchHour = controlledLaunchHour ?? getActiveLaunchHour() ?? getLaunchHour();
   const { setBiome: setBiomeContext, snapBiome: snapBiomeContext } = useBiomeSetters();
 

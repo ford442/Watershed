@@ -4,7 +4,7 @@
  * browser has one, an `<a download>` everywhere else.
  */
 import type { LevelData } from '../systems/map/MapSystem.types';
-import { encodeRiverFile, riverFileName } from '../systems/map/riverShare';
+import { encodeRiverFile, riverFileName, type RiverExtras } from '../systems/map/riverShare';
 
 interface SaveFilePickerOptions {
   suggestedName?: string;
@@ -22,8 +22,8 @@ type ShowSaveFilePicker = (options?: SaveFilePickerOptions) => Promise<SaveFileH
 export type SaveOutcome = 'saved' | 'downloaded' | 'cancelled';
 
 /** Save `level` as `<name>.wsriver` (v2, deflated). */
-export async function saveRiverFile(level: LevelData): Promise<SaveOutcome> {
-  const blob = new Blob([encodeRiverFile(level)], { type: 'application/json' });
+export async function saveRiverFile(level: LevelData, extras: RiverExtras = {}): Promise<SaveOutcome> {
+  const blob = new Blob([encodeRiverFile(level, extras)], { type: 'application/json' });
   const name = riverFileName(level);
   const picker = (window as unknown as { showSaveFilePicker?: ShowSaveFilePicker }).showSaveFilePicker;
   if (typeof picker === 'function') {

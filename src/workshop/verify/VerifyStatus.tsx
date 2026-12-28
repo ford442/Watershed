@@ -1,36 +1,46 @@
 /**
- * VerifyStatus — one line on the last Verify river (#611 B): running, the
- * novice's outcome (finish time and falls, or where and why it stopped), or why
- * it could not run; and whether the river changed since. The marks themselves
- * are on the timeline's Verify row.
+ * VerifyStatus — one line on Verify (#611 B; inline since #658 C): waiting for
+ * the edit to settle, running, the novice's outcome (finish time and falls, or
+ * where and why it stopped), or why it could not run — and whether the river may
+ * be shared. The marks themselves are on the timeline's Verify row and in the viewport.
  */
 import React from 'react';
 import type { LevelData } from '../../systems/map/MapSystem.types';
+import { useT } from '../../i18n/useT';
 import type { VerifyState } from './useVerifyRiver';
 
-const clock = (sec: number): string => {
+export const clock = (sec: number): string => {
   const whole = Math.round(sec);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-export function VerifyStatus({ state, level }: { state: VerifyState; level: LevelData }) {
-  let text = '';
-  if (state.status === 'running') text = 'Verifying: the novice pilot is running this river headless…';
-  else if (state.status === 'failed') text = `Verify failed: ${state.error}`;
-  else if (state.status === 'done') {
+/** A segment index as the timeline numbers it (1-based position). */
+export const segmentNumber = (level: LevelData, index: number): number => {
+  const at = level.segments.findIndex((s) => s.index === index);
+  return at >= 0 ? at + 1 : index + 1;
+};
+
+export function VerifyStatus({ state, level, blocked }: { state: VerifyState; level: LevelData; blocked: boolean }) {
+  const t = useT();
+  let text: string;
+  if (blocked) text = t('workshop.verify.blocked');
+  else if (state.status === 'idle') text = t('workshop.verify.waiting');
+  else if (state.status === 'running') text = t('workshop.verify.running');
+  else if (state.status === 'failed') text = t('workshop.verify.failed', { error: state.error });
+  else {
     const r = state.result;
-    const falls = r.deaths.length;
-    const fallText = falls === 0 ? 'no falls' : falls === 1 ? '1 fall' : `${falls} falls`;
-    const where = level.segments.findIndex((s) => s.index === r.furthestSegment) + 1;
-    const why = r.stop === 'gave-up' ? 'gave up' : r.stop === 'stalled' ? 'got stuck' : 'ran out of time';
-    text = r.finished && r.timeSec !== null
-      ? `Verified: the novice finished in ${clock(r.timeSec)} with ${fallText}.`
-      : `Verified: the novice ${why} at segment ${where > 0 ? where : r.furthestSegment + 1} (${fallText}). Its marks are on the timeline.`;
-    if (!level.segments.some((s) => s.journeyComplete)) text += ' This river has no finish: tick Journey complete on its last segment.';
-    if (state.level !== level) text += ' The river changed since; verify again.';
+    const falls = t('workshop.verify.falls', { count: r.deaths.length });
+    if (r.finished && r.timeSec !== null) text = t('workshop.verify.finished', { time: clock(r.timeSec), falls });
+    else {
+      const why =
+        r.stop === 'gave-up' ? 'workshop.verify.gaveUp' : r.stop === 'stalled' ? 'workshop.verify.stalled' : 'workshop.verify.outOfTime';
+      text = t(why, { segment: segmentNumber(level, r.furthestSegment), falls });
+    }
+    if (!level.segments.some((s) => s.journeyComplete)) text += ` ${t('workshop.verify.noFinish')}`;
   }
+  const ok = state.status === 'done' && state.result.finished;
   return (
-    <p className={`ws-verify-status is-${state.status}`} role="status">
+    <p className={`ws-verify-status is-${blocked ? 'idle' : ok || state.status !== 'done' ? state.status : 'red'}`} role="status">
       {text}
     </p>
   );

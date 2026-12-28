@@ -24,7 +24,7 @@ import { workshop } from './en/lazy/workshop';
 const lazy = { captions, hazards, history, journey, pauseMenu, photo, platform, raftHud, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
 
 /** `alsoUnder`: a folder of modules only the owner imports, so they ride in its chunk (#559 C). */
-const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; alsoUnder?: string }> = {
+const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; alsoUnder?: string | string[] }> = {
   captions: { file: 'src/components/CaptionLayer.tsx' },
   hazards: { file: 'src/components/HazardBanner.tsx' },
   history: {
@@ -44,8 +44,8 @@ const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; als
   runResults: { file: 'src/components/RunResultsPanel.tsx' },
   touchControls: { file: 'src/components/TouchControls.tsx' },
   todaysRiver: { file: 'src/components/TodaysRiverCard.tsx' },
-  userRivers: { file: 'src/components/UserRiverPanel.tsx' },
-  workshop: { file: 'src/workshop/Workshop.tsx', alsoUnder: 'src/workshop/placement/' },
+  userRivers: { file: 'src/components/UserRiverPanel.tsx', alsoNames: ['src/components/RiverPreviewCard.tsx'] },
+  workshop: { file: 'src/workshop/Workshop.tsx', alsoUnder: ['src/workshop/placement/', 'src/workshop/preview/', 'src/workshop/share/', 'src/workshop/timeline/', 'src/workshop/verify/'] },
 };
 
 const sources = execSync("git ls-files -co --exclude-standard 'src/**/*.ts' 'src/**/*.tsx'", { encoding: 'utf8' })
@@ -58,6 +58,7 @@ describe('lazy English parts', () => {
   for (const [name, part] of Object.entries(lazy) as [keyof typeof lazy, Record<string, unknown>][]) {
     const { file, alsoNames = [], alsoUnder } = OWNER[name];
     const allowed = new Set([file, ...alsoNames]);
+    const folders = [alsoUnder ?? []].flat();
 
     it(`${name} is registered by ${file}`, () => {
       const text = readFileSync(file, 'utf8');
@@ -69,7 +70,7 @@ describe('lazy English parts', () => {
       for (const key of Object.keys(part)) {
         const prefixes = key.split('.').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join('.') + '.');
         for (const { file: f, text } of sources) {
-          if (allowed.has(f) || (alsoUnder !== undefined && f.startsWith(alsoUnder))) continue;
+          if (allowed.has(f) || folders.some((dir) => f.startsWith(dir))) continue;
           if (text.includes(`'${key}'`) || prefixes.some((p) => text.includes('`' + p + '${'))) offenders.push(`${key} in ${f}`);
         }
       }

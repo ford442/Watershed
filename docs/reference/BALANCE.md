@@ -272,17 +272,34 @@ build (`RAPIER_BUILD`). Every baseline and rival was re-recorded. What moved the
   (#617 D.2) and was the level: bodies one side had and the other did not.
 - **The deterministic Rapier build** rounds differently from `-compat`, which moves every chaotic run a little.
 
-## The Workshop's Verify river (#611 B)
+## The Workshop's Verify river (#611 B, inline since #658 C)
 
-The Workshop's **✓ Verify river** runs the same harness on the river being edited: `createHeadlessRun`
-takes `river` (a `UserRiver`, the edited `LevelData`) as well as a map id, and
-`src/workshop/verify/verifyRiver.worker.ts` calls `runReport` with the novice pilot in a module
-worker, on the WASM pair the page already ships (`loadWatershedNativeWithRetry`). The reply is the
-finish (or why the novice stopped), the time, and deaths by segment; the timeline's Verify row draws
-them per column and goes stale when the river changes after the run. The worker is the one page
-module allowed to import `src/sim/headless/` (`HEADLESS_IMPORTERS` in
-`scripts/check-dependency-direction.mjs`); it is lazy, about 500 kB, and not precached
-(`PRECACHE_OPT_IN`). `verifyRiver.campaign.test.ts` pins that a blank river and a reshaped one finish.
+Verify runs the same harness on the river being edited: `createHeadlessRun` takes `river` (a
+`UserRiver`, the edited `LevelData`) as well as a map id, and `src/workshop/verify/verifyRiver.worker.ts`
+calls `runReport` with the novice pilot in a module worker, on the WASM pair the page already ships
+(`loadWatershedNativeWithRetry`). The worker is the one page module allowed to import
+`src/sim/headless/` (`HEADLESS_IMPORTERS` in `scripts/check-dependency-direction.mjs`); it is lazy,
+about 500 kB, and not precached (`PRECACHE_OPT_IN`), so a Workshop that has never been online cannot
+verify, or share.
+
+- **It follows the draft** (`useVerifyRiver.ts`). One second after the last edit the draft is validated
+  and run; an edit in the meantime terminates the run it made stale. An answer belongs to a river's
+  content hash and the run is deterministic, so undoing back to a verified river answers at once.
+  **✓ Verify river** runs it again by hand.
+- **The line it took** is in the viewport (`VerifyRibbon.tsx`): a ribbon per attempt, a clickable marker
+  at each fall and where the run ended. It comes from `runReport`'s opt-in `tracePath`, whose points
+  are places on a segment (index, path t, lateral, rise), not world metres. Baselines never carry it.
+- **Green** means the novice finished the draft exactly as it is now (`greenVerify`). Share is closed
+  until then; see [`SHARING_AND_HISTORY.md`](./SHARING_AND_HISTORY.md).
+- `verifyRiver.campaign.test.ts` pins that a blank river and a reshaped one finish, and that tracing
+  changes nothing else in the report.
+
+**The Workshop's river is not laid out as the game's.** The Workshop draws a river along
+`world.track.waypoints`; the treadmill never reads them and lays each segment out from its meander and
+drop (`buildProceduralSegment`). Widths, biomes, hazards and segment order agree; bends, lengths and
+gradient do not. That is why the trace is segment-relative, and why the live preview's flood line is
+that of the drawn river: right about what an edit does, approximate about how deep the played river
+runs. The shared-river card measures the river as played (`systems/map/riverSummary.ts`).
 
 ## River Stones from a report (#611 A)
 

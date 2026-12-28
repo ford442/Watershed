@@ -49,7 +49,7 @@ IndexedDB store and installable offline shell (#597 E), the headless raft and ru
 | #578 · #597 F | Director (WebCodecs MP4) | #612 |
 | #578 · #597 G | River voice | #613 |
 | #597 C | pack pipeline (KTX toolchain, PARSE_GLB, biome packs) | #640 (first slice #646) |
-| #597 D.3/D.4 · #641 B–D | live SWE preview, inline Verify, share thumbnails (TransformControls landed, #650) | #658 |
+| #597 D.3/D.4 · #641 B–D | live SWE preview, inline Verify, share thumbnails (TransformControls landed, #650) | #658 (this change); left over: the Workshop draws `waypoints`, the treadmill does not ([`BALANCE.md`](./BALANCE.md)) |
 | #642 B–D | verification service, boards, submit queue (`.wsrun` landed, #652) | #660 |
 | #593 D.3 / C.3 | restart disposes the RunContext; `RunStoreBridge` store split | #658 A |
 | everything else the audit marks **NONE** | GPU indirect-draw cull (blocked on three), … — the audit is being re-cut in #656 A | no issue yet — see [`BOARD_AUDIT.md`](./BOARD_AUDIT.md) |

@@ -9,8 +9,9 @@
  * Screens: the start menu (also with its INSTALL button, #597 E.3), the Journey
  * screen (#611 A), Options (each page), the pause menu and its Options, the wipeout
  * overlay with the run results, the 390×844 touch layout, and the River Workshop's
- * timeline and schema-driven inspector, before and after a Verify river run (#611 B;
- * scoped to those parts). Each at 100 % and, for the start menu, Journey, Options
+ * timeline, schema-driven inspector and live preview bar, before and after its Verify
+ * run, its Share dialog and the card a shared link opens on (#611 B, #658; scoped to
+ * those parts). Each at 100 % and, for the start menu, Journey, Options
  * and touch layout, at 200 % UI scale (`?uiScale=2`). A serious or critical axe
  * violation fails the run.
  *
@@ -319,7 +320,7 @@ async function touchScreens(browser, scale) {
 async function workshopScreens(browser) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 720 });
-  const scope = ['.ws-timeline', '.ws-inspector', '.ws-verify-status'];
+  const scope = ['.ws-timeline', '.ws-inspector', '.ws-verify-status', '.ws-preview-bar'];
   await page.goto(`${BASE_URL}/?editor=1&${BASE_QUERY}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Blank river'), { timeout: 90_000 });
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Blank river').click());
@@ -339,13 +340,25 @@ async function workshopScreens(browser) {
   await sleep(300);
   await audit(page, 'workshop_placement', { include: ['.workshop-viewport'] });
   try {
-    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Verify river')).click());
-    await page.waitForSelector('.ws-verify-status.is-done, .ws-verify-status.is-failed', { timeout: 120_000 });
+    // Verify runs by itself after an edit (#658 C): the checkpoint above started one.
+    await page.waitForSelector('.ws-verify-status.is-done, .ws-verify-status.is-red, .ws-verify-status.is-failed', { timeout: 120_000 });
+    await page.waitForSelector('.ws-verify-marker', { timeout: 30_000 });
+    await page.waitForFunction(() => Number(document.querySelector('.ws-preview-bar')?.dataset.revision) > 0, { timeout: 60_000 });
     await sleep(200);
     await audit(page, 'workshop_verified', { include: scope });
+    // Share opens on the green river; its link opens a preview card on the start menu (#658 D).
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Share' && !b.disabled), { timeout: 10_000 });
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Share').click());
+    await page.waitForSelector('.ws-share-card', { timeout: 30_000 });
+    await audit(page, 'workshop_share', { include: ['.workshop-modal'] });
+    const link = await page.$eval('.workshop-modal textarea', (el) => el.value);
+    await openMenu(page, `${BASE_QUERY}${new URL(link).hash}`);
+    await page.waitForSelector('.user-river-shared img', { timeout: 30_000 });
+    await audit(page, 'shared_river_card', { include: ['.user-river-shared'] });
   } catch (err) {
-    report.skipped.push(`workshop verify: ${err.message}`);
-    console.warn(`  ⚠ workshop verify skipped: ${err.message}`);
+    // Not a run under SwiftShader's weather: Verify is headless, and these screens are what the audit is for.
+    report.failures.push(`workshop verify / share: ${err.message}`);
+    console.error(`  ✗ workshop verify / share: ${err.message}`);
   }
   await page.close();
 }

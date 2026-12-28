@@ -221,3 +221,27 @@ export function useDebugStages(): DebugStageController {
     ]
   );
 }
+
+type StageActions = Pick<
+  DebugStageController,
+  'isStageEnabled' | 'runStage' | 'setStageLoading' | 'setStageSuccess' | 'setStageFailure'
+>;
+
+/**
+ * What an effect that reports a stage may depend on: the controller's functions, the same object
+ * until a stage is toggled. The controller itself is new after every report (its `stageRuntime`),
+ * so an effect keyed on it that reports re-runs for ever, re-rendering the whole app each round;
+ * and after a click React flushes those rounds synchronously, which froze the tab (#658).
+ */
+export function useStageActions({
+  isStageEnabled,
+  runStage,
+  setStageLoading,
+  setStageSuccess,
+  setStageFailure,
+}: StageActions): StageActions {
+  return useMemo(
+    () => ({ isStageEnabled, runStage, setStageLoading, setStageSuccess, setStageFailure }),
+    [isStageEnabled, runStage, setStageLoading, setStageSuccess, setStageFailure],
+  );
+}

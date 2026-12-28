@@ -15,6 +15,8 @@ import { workshopStore } from '../workshopStore';
 import { biomeLook } from '../BiomeSelector';
 import { humanize } from '../schemaForm/segmentFields';
 import type { VerifyResult } from '../verify/verifyTypes';
+import { useT } from '../../i18n/useT';
+import { PREVIEW_TRIGGERS, previewStore } from '../preview/previewStore';
 import { MAX_SEGMENTS, duplicateSegment, insertSegment, moveSegment, removeSegment } from './timelineOps';
 
 export interface TimelineVerify {
@@ -65,6 +67,7 @@ function Notes({ items, empty }: { items: string[]; empty: string }) {
 }
 
 export function RiverTimeline({ level, selectedIndex, verify }: RiverTimelineProps) {
+  const t = useT();
   const segments = level.segments;
   const selectedPos = Math.max(0, segments.findIndex((s) => s.index === selectedIndex));
   const [announce, setAnnounce] = useState('');
@@ -294,6 +297,25 @@ export function RiverTimeline({ level, selectedIndex, verify }: RiverTimelinePro
                       .map((h) => `${HAZARD_GLYPHS[h.kind] ?? '!'} ${humanize(h.kind)}`)}
                     empty="—"
                   />
+                  {(level.hazards ?? [])
+                    .filter((h) => h.segmentIndex === seg.index && PREVIEW_TRIGGERS.has(h.kind))
+                    .map((h) => (
+                      <button
+                        key={h.id}
+                        type="button"
+                        className="ws-btn ws-tl-trigger"
+                        aria-label={t('workshop.preview.trigger', {
+                          hazard: t(h.kind === 'flashFlood' ? 'workshop.preview.flashFlood' : 'workshop.preview.damRelease'),
+                          segment: pos + 1,
+                        })}
+                        onClick={() => {
+                          workshopStore.getState().selectSegment(seg.index);
+                          previewStore.getState().trigger(h.id);
+                        }}
+                      >
+                        ▶
+                      </button>
+                    ))}
                 </td>
               ))}
             </tr>

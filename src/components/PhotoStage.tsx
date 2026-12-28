@@ -16,6 +16,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { createCameraSnapshot, lendView, restoreCamera } from '../director/cameraSwap';
 import { getSegmentFrames } from '../systems/map/segmentFrames';
+import { canvasBlob } from '../systems/photo/captureCanvas';
 import { clampToCanyon } from '../systems/photo/photoBounds';
 import { poseLooking, stepFly, type FlyInput, type FlyPose } from '../systems/photo/photoFly';
 import { clearPhotoInput, photoInput, usePhotoStore } from '../systems/photo/photoState';
@@ -185,26 +186,23 @@ export default function PhotoStage() {
       if (cap.scale === 2) setDpr(cap.prevDpr);
       usePhotoStore.getState().finishShot({ ok, name, width, height });
     };
-    try {
-      canvas.toBlob((blob) => {
-        if (!blob) {
-          done(false);
-          return;
-        }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        done(true);
-      }, 'image/png');
-    } catch {
-      done(false);
-    }
+    // Called in the frame that drew it; the copy is taken here, the encoding finishes later.
+    void canvasBlob(canvas, 'image/png').then((blob) => {
+      if (!blob) {
+        done(false);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      done(true);
+    });
   }, 3);
 
   return null;

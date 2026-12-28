@@ -115,12 +115,12 @@ export class SimWorkerProxy {
   /** The trace registration (#559 D): a recording hands the worker a trace port through it. */
   private readonly untrace: () => void;
 
-  constructor(worker: SimWorkerLike) {
+  constructor(worker: SimWorkerLike, traceLabel = 'sim worker') {
     this.worker = worker;
     worker.addEventListener('message', this.onMessage);
     worker.addEventListener('error', this.onError);
     worker.addEventListener('messageerror', this.onMessageError);
-    this.untrace = registerTraceWorker('sim worker', (port) => this.post({ type: 'TRACE_CONNECT', port }, [port]));
+    this.untrace = registerTraceWorker(traceLabel, (port) => this.post({ type: 'TRACE_CONNECT', port }, [port]));
   }
 
   /**
@@ -321,6 +321,46 @@ export type SimWorkerFactory = () => SimWorkerLike;
 const defaultFactory: SimWorkerFactory = () =>
   new Worker(new URL('./simWorker.ts', import.meta.url), { type: 'module' }) as unknown as SimWorkerLike;
 
+/**
+ * Start a sim worker and shake hands with it: READY, or a rejection with the worker gone.
+ * `wasmBytes` is the page's prefetched module, when the caller owns it.
+ */
+async function openProxy(
+  factory: SimWorkerFactory,
+  traceLabel: string,
+  prefetched: ((wasmTimeoutMs: number) => Promise<ArrayBuffer | null>) | null,
+): Promise<SimWorkerProxy> {
+  const proxy = new SimWorkerProxy(factory(), traceLabel);
+  const search = currentSearch();
+  const wasmTimeoutMs = resolveWasmInitTimeoutMs(search);
+  try {
+    const wasmBytes = prefetched ? await prefetched(wasmTimeoutMs) : null;
+    await proxy.ready(
+      retryBudgetMs(wasmTimeoutMs) + HANDSHAKE_SLACK_MS,
+      wasmTimeoutMs,
+      prefetched !== null && wantsWasmTrapTest(search),
+      wasmBytes,
+    );
+  } catch (error) {
+    proxy.dispose();
+    throw error;
+  }
+  return proxy;
+}
+
+/**
+ * A sim worker of the caller's own (#658 B): its own module, grid and router, so a second run
+ * on the page (the Workshop's live preview) never touches the played run's. The caller disposes
+ * it, which terminates the worker. It fetches the module itself: the boot's prefetched bytes
+ * belong to the session's worker.
+ */
+export function openSimWorkerProxy(
+  traceLabel: string,
+  factory: SimWorkerFactory = defaultFactory,
+): Promise<SimWorkerProxy> {
+  return openProxy(factory, traceLabel, null);
+}
+
 // run-state: session — the page's sim worker
 let proxyPromise: Promise<SimWorkerProxy> | null = null;
 // run-state: session — the page's sim worker
@@ -334,22 +374,8 @@ let readyProxy: SimWorkerProxy | null = null;
 export function getSimWorkerProxy(factory: SimWorkerFactory = defaultFactory): Promise<SimWorkerProxy> {
   if (!proxyPromise) {
     proxyPromise = (async () => {
-      const proxy = new SimWorkerProxy(factory());
-      const search = currentSearch();
-      const wasmTimeoutMs = resolveWasmInitTimeoutMs(search);
-      try {
-        // The page's boot fetch of the wasm (#554 B.4), handed over in INIT.
-        const wasmBytes = await takeNativeWasmBytes(wasmTimeoutMs);
-        await proxy.ready(
-          retryBudgetMs(wasmTimeoutMs) + HANDSHAKE_SLACK_MS,
-          wasmTimeoutMs,
-          wantsWasmTrapTest(search),
-          wasmBytes,
-        );
-      } catch (error) {
-        proxy.dispose();
-        throw error;
-      }
+      // The page's boot fetch of the wasm (#554 B.4), handed over in INIT.
+      const proxy = await openProxy(factory, 'sim worker', takeNativeWasmBytes);
       readyProxy = proxy;
       return proxy;
     })();

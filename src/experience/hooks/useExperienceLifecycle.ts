@@ -29,7 +29,7 @@ import {
 } from '../../systems/survival/portageCache';
 import { dispatchPortageCacheEvent, getRunSession } from '../../systems/journey/runSession';
 import { resolveRespawnSegment } from '../../systems/survival';
-import type { DebugStageController } from '../../debug/debugStages';
+import { useStageActions, type DebugStageController } from '../../debug/debugStages';
 import type { VehicleRigidBodyRef } from '../types';
 import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
 import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
@@ -46,11 +46,12 @@ interface UseExperienceLifecycleOptions {
 }
 
 export function useExperienceLifecycle({
-  debug,
+  debug: controller,
   vehicleRef,
   playerVelocityRef,
   awardedWaterfallSegmentsRef,
 }: UseExperienceLifecycleOptions) {
+  const debug = useStageActions(controller);
   const { camera } = useThree();
   const cameraShake = useCameraShake();
 

@@ -24,4 +24,8 @@ export const userRivers = {
   'menu.rivers.editAria': 'Edit {name} in the River Workshop',
   'menu.rivers.edit': 'Edit',
   'menu.rivers.hint': 'A .wsriver is a river saved from the River Workshop. Drop one here to run it.',
+  'menu.rivers.length': { one: '{km} km · {count} segment', other: '{km} km · {count} segments' },
+  'menu.rivers.verified': 'Verified: a novice finishes in {time}',
+  'menu.rivers.unverified': 'Not verified',
+  'menu.rivers.thumbAlt': 'Picture of {name}',
 } as const;

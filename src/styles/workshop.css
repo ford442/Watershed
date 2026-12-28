@@ -101,7 +101,7 @@
 /* Timeline */
 .ws-verify-status { margin: 0; padding: 0.3rem 0.75rem; min-height: 1.5rem; font-size: 0.75rem; color: #c4c4c4; background: #0d0d0d; border-top: 1px solid #222; }
 .ws-verify-status.is-done { color: #b8f0c0; }
-.ws-verify-status.is-failed { color: #ff9b9b; }
+.ws-verify-status.is-failed, .ws-verify-status.is-red { color: #ff9b9b; }
 .ws-verify-status:empty { display: none; }
 
 .ws-timeline { background: #0a0a0a; border-top: 1px solid #222; color: #e6e6e6; font-size: 0.75rem; }
@@ -149,3 +149,45 @@
 .ws-tl-empty { color: #a6a6a6; } /* ≥ 4.5:1 on the selected column too */
 .ws-tl-verify td { color: #ffd2a0; }
 .ws-tl-verify.is-stale td, .ws-tl-verify.is-stale th { opacity: 0.6; }
+
+/* Live reach preview (#658 B) */
+.ws-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.25rem 0.75rem;
+  background: #0d0d0d;
+  border-bottom: 1px solid #222;
+  min-height: 2rem;
+}
+.ws-preview-speeds { display: flex; gap: 0.25rem; }
+.ws-preview-readout { color: #c4c4c4; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.ws-preview-hazard { color: #ffb020; font-size: 0.75rem; font-weight: 600; }
+.ws-tl-trigger { margin-top: 0.25rem; min-width: 1.75rem; }
+
+/* Verify in the viewport, and Share (#658 C, D) */
+.ws-verify-marker {
+  padding: 0.2rem 0.45rem;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  background: #1a1a1a;
+  border: 1px solid #ff8a5c;
+  border-radius: 999px;
+  color: #ffd2a0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ws-verify-marker.is-finish { border-color: #4ade80; color: #b8f0c0; }
+.ws-verify-marker:hover { background: #2a2a2a; }
+.ws-verify-marker:focus-visible { outline: 2px solid #4a9eff; outline-offset: 1px; }
+.ws-modal-head { display: flex; justify-content: space-between; align-items: center; }
+.ws-modal-head h3 { margin: 0; color: #fff; font-size: 1rem; }
+.ws-modal-text--link { min-height: 6rem; }
+.ws-modal-text--json { min-height: 20rem; }
+.ws-modal-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+.ws-share-card { display: flex; gap: 0.75rem; align-items: flex-start; }
+.ws-share-card p { margin: 0; color: #b8b8b8; font-size: 0.75rem; }
+.ws-share-card img { border-radius: 0.25rem; }

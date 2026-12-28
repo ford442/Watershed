@@ -29,6 +29,7 @@ import { getActiveConditions, shockRunSurvival, getRunMap } from '../journey/run
 import { getSegmentFrame, getSegmentFramesVersion, resolveSegmentAnchor } from '../map/segmentFrames';
 import {
   createHazardRuntime,
+  forceTelegraph,
   hazardPhaseLength,
   hazardPhaseSecondsLeft,
   hazardReleaseDischarge,
@@ -103,6 +104,8 @@ const isUp = (rt: HazardRuntime): boolean =>
 export interface HazardStepper {
   step(ctx: SimContext, dt: number): void;
   reset(): void;
+  /** Set hazard `id` off on the next step, whatever its trigger or hour says; no-op for an unknown id. */
+  force(id: string): void;
 }
 
 export function createHazardStepper(): HazardStepper {
@@ -116,6 +119,8 @@ export function createHazardStepper(): HazardStepper {
   const input: HazardStepInput = { live: false, distance: null, stage: null, flow: null, reachable: true };
   /** The day the router routes (melt, launch weather): read once a run, for a `load` trigger's melt term. */
   let forecast: RoutingForecast | null = null;
+  /** Hazards to set off on the next step (`force`). */
+  const forced = new Set<string>();
   const releaseScratch: LiveRelease = { segmentIndex: 0, discharge: 0 };
 
   function syncSlots(): HazardSlot[] {
@@ -179,8 +184,9 @@ export function createHazardStepper(): HazardStepper {
       let changed = false;
       for (const slot of slots) {
         const { rt, anchor } = slot;
-        if (rt.phase === 'spent') continue;
         const c = rt.config;
+        const force = forced.size > 0 && forced.has(c.id);
+        if (rt.phase === 'spent' && !force) continue;
         input.live = isHazardLiveAtHour(c, ctx.water.launchHour, ctx.water.hydroEvents);
         input.distance = anchor && v.posOk ? Math.hypot(v.x - anchor[0], v.z - anchor[2]) : null;
         input.stage =
@@ -215,8 +221,8 @@ export function createHazardStepper(): HazardStepper {
           input.reachable = here === null || here >= c.release.stage * HAZARD_RELEASE_REACH_FRACTION;
         }
 
-        const event = stepHazard(rt, input, dt);
-        if (event === 'armed' && c.debris && slot.path) {
+        const event = force ? forceTelegraph(rt) : stepHazard(rt, input, dt);
+        if ((event === 'armed' || force) && c.debris && slot.path) {
           // The pieces are drawn once, from one draw of the run's stream and the hazard's id, so
           // the jam the player sees while it telegraphs is the one that lets go.
           const stream = createRng((fnv1a32(c.id) ^ Math.floor(ctx.rng() * 0x1_0000_0000)) >>> 0);
@@ -251,9 +257,14 @@ export function createHazardStepper(): HazardStepper {
           });
         }
       }
+      forced.clear();
       publish(changed);
     },
+    force(id) {
+      forced.add(id);
+    },
     reset() {
+      forced.clear();
       for (const slot of slots) {
         resetHazardRuntime(slot.rt);
         slot.live.phase = 'armed';

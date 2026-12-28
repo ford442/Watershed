@@ -2,7 +2,7 @@
  * UserRiverPanel — the StartMenu's "Your rivers": load a `.wsriver` (file,
  * drop or paste — a pasted `#river=` link works too), play or edit one the
  * River Workshop saved, and offer a river shared as a link (`#river=` in the
- * page's fragment, River Workshop D) as "Play / Open in Workshop".
+ * page's fragment, River Workshop D) on a preview card: Play / Open in Workshop.
  *
  * Loaded lazily by the StartMenu: it carries the level validator
  * (userRiverImport.ts), which must stay out of the entry chunk.
@@ -12,13 +12,16 @@ import {
   RIVER_FILE_ACCEPT,
   importRiverFile,
   listSavedRivers,
+  openSharedRiver,
   parseRiverText,
   parseSharedRiver,
   rememberRiver,
+  type SharedRiver,
 } from '../systems/map/userRiverImport';
 import type { UserRiver } from '../systems/map/userRiverSession';
 import type { LevelData } from '../systems/map/MapSystem.types';
 import { riverShareFragment } from '../systems/map/riverShare';
+import { RiverPreviewCard } from './RiverPreviewCard';
 import { useT } from '../i18n/useT';
 import { registerEnglish } from '../i18n/i18n';
 import { userRivers } from '../i18n/en/lazy/userRivers';
@@ -33,14 +36,13 @@ interface UserRiverPanelProps {
   onOpenInWorkshop?: (level: LevelData) => void;
 }
 
-type SharedState = { river: UserRiver; error?: undefined } | { river?: undefined; error: string } | null;
+type SharedState = { shared: SharedRiver; error?: undefined } | { shared?: undefined; error: string } | null;
 
 /** The page's `#river=` link, decoded and validated once per mount. */
 function readSharedRiver(): SharedState {
-  const payload = riverShareFragment();
-  if (!payload) return null;
   try {
-    return { river: parseSharedRiver(payload) };
+    const shared = openSharedRiver();
+    return shared && { shared };
   } catch (err) {
     return { error: errorMessage(err) };
   }
@@ -68,6 +70,9 @@ export default function UserRiverPanel({ bootReady, onPlay, onOpenInWorkshop }: 
   const [pasteText, setPasteText] = useState('');
   const saved = useMemo(() => listSavedRivers(), []);
   const shared = useMemo(() => readSharedRiver(), []);
+  /** A loaded file that came with a picture or a Verify stamp: shown first, like a link. */
+  const [loaded, setLoaded] = useState<SharedRiver | null>(null);
+  const offered = loaded ?? shared?.shared;
 
   const play = (river: UserRiver) => {
     setError(null);
@@ -78,7 +83,11 @@ export default function UserRiverPanel({ bootReady, onPlay, onOpenInWorkshop }: 
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      play(await importRiverFile(file));
+      const next = await importRiverFile(file);
+      if (next.extras.thumb || next.extras.verified) {
+        setError(null);
+        setLoaded(next);
+      } else play(next.river);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -104,35 +113,7 @@ export default function UserRiverPanel({ bootReady, onPlay, onOpenInWorkshop }: 
       }}
     >
       <div className="start-menu-map-select-label">{t('menu.rivers')}</div>
-      {shared?.river && (
-        <div className="user-river-shared" role="group" aria-label={t('menu.rivers.sharedAria')}>
-          <div className="start-menu-map-option-main">
-            <span className="start-menu-map-option-title">{t('menu.rivers.shared', { name: shared.river.label })}</span>
-            <span className="start-menu-map-option-meta">
-              {t('menu.rivers.meta', { count: shared.river.level.segments.length, hash: shared.river.hash })}
-            </span>
-          </div>
-          <div className="start-menu-mode-row">
-            <button
-              type="button"
-              className="start-menu-mode-option"
-              disabled={!bootReady}
-              onClick={() => play(shared.river)}
-            >
-              {t('menu.rivers.play')}
-            </button>
-            {onOpenInWorkshop && (
-              <button
-                type="button"
-                className="start-menu-mode-option"
-                onClick={() => onOpenInWorkshop(shared.river.level)}
-              >
-                {t('menu.rivers.openWorkshop')}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {offered && <RiverPreviewCard shared={offered} bootReady={bootReady} onPlay={play} {...(onOpenInWorkshop ? { onOpenInWorkshop } : {})} />}
       {shared?.error && (
         <p className="user-river-error" role="alert">
           {t('menu.rivers.sharedError', { error: shared.error })}

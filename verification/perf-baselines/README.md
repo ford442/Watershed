@@ -8,6 +8,7 @@ gate and by how much. Everything not listed there is reported only.
 |---|---|---|---|
 | `meander.json` | scripted meander under `?trace=1` | `pnpm test:perf-trace` | CI `perf-trace` job (ubuntu-latest) |
 | `glacial.json`, `lumber.json`, `hydro.json`, `delta.json` | the same, per map (#620 A.1) | `PERF_TRACE_MAPS=<map> pnpm test:perf-trace` | not yet committed: CI's `perf-trace-maps` job reports them and uploads `perf-trace-<map>/<map>.candidate.json` |
+| `workshop.json` | the River Workshop's live preview under width edits (#658 B.4) | `PERF_TRACE_MAPS=workshop pnpm test:perf-trace` | not yet committed: CI's `perf-trace` job uploads `workshop.candidate.json`. Edit → flood line (1 s), the play run's digest and the heap gate without it |
 | `swe.json` | SWE step bench (Node, shipped wasm) | `pnpm profile:swe` | see its `note` |
 | `spawn.json` | treadmill appends, Medium / High | `pnpm profile:spawn` | dev box: reported only, nothing gates |
 

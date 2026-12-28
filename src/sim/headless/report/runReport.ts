@@ -24,7 +24,9 @@ import { runGameStore } from '../../../systems/GameState';
 import type { QualityPreset } from '../../../systems/session/sessionStore';
 import type { RunConditions } from '../../../systems/journey/runSessionTypes';
 import { telemetryNowMs } from '../../../utils/wallClock';
+import { findSegmentFrameAt, getSegmentFrames, type SegmentFrame } from '../../../systems/map/segmentFrames';
 import { createHeadlessRun, type HeadlessRun } from '../createHeadlessRun';
+import { readHeadless } from '../stepHeadless';
 import { defaultHeadlessVehicle, type HeadlessVehicle } from '../vehicle';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { createNamedPilot, type PilotName } from '../pilots/registry';
@@ -42,6 +44,8 @@ export const RUN_REPORT_SCHEMA = 1;
 const SIM_HZ = 60;
 /** Frames per sample batch: the ghost's 10 Hz window. */
 const SAMPLE_FRAMES = 6;
+/** Batches between two points of a traced line (0.3 s: a few metres at speed). */
+const TRACE_BATCHES = 3;
 
 /** What to run. Missing fields take the campaign defaults (`REPORT_DEFAULTS`). */
 export interface RunSpec {
@@ -72,6 +76,11 @@ export interface RunSpec {
    * finish a hazard map). Absent = none, exactly as an unassisted baseline has always run.
    */
   assists?: Partial<AssistSettings>;
+  /**
+   * Put the line the pilot took on the report (`trace`), with where it died and where it stopped:
+   * the Workshop's Verify draws it (#658 C). Off for baselines, whose reports it would only swell.
+   */
+  tracePath?: boolean;
   /** A player's river to run over `map` as its backing map (the Workshop's Verify river, #611 B). */
   river?: UserRiver;
 }
@@ -96,6 +105,40 @@ export interface ReportDeath {
   cause: WipeoutCause;
   /** Run clock, s. */
   tSec: number;
+}
+
+/**
+ * A place on the river: segment index, path t (0–1), metres off the centreline and metres above
+ * it, by the canyon tile's convention (a cross-section is a line of constant Z, lateral is world X).
+ * Not world metres: the Workshop draws a river along its waypoints,
+ * the treadmill lays it out from each segment's meander and drop.
+ */
+export type RiverPoint = [segment: number, t: number, lateral: number, rise: number];
+
+function riverPointOn({ index, samples }: SegmentFrame, at: { x: number; y: number; z: number }): RiverPoint {
+  const last = samples.length - 1;
+  let i = 0;
+  while (i < last - 1 && samples[i + 1]![2] > at.z) i += 1;
+  const a = samples[i]!;
+  const b = samples[i + 1]!;
+  const dz = b[2] - a[2];
+  const k = dz === 0 ? 0 : Math.min(1, Math.max(0, (at.z - a[2]) / dz));
+  return [
+    index,
+    round((i + k) / last, 3),
+    round(at.x - (a[0] + (b[0] - a[0]) * k), 2),
+    round(at.y - (a[1] + (b[1] - a[1]) * k), 2),
+  ];
+}
+
+/** Where the run went (`tracePath`). */
+export interface ReportTrace {
+  /** One line per attempt: a respawn starts a new one, so no line joins a death to it. */
+  legs: RiverPoint[][];
+  /** Where each of `deaths` happened, in the same order. */
+  deaths: RiverPoint[];
+  /** Where the run ended: its finish, or where the pilot was left standing. */
+  end: RiverPoint;
 }
 
 export interface ReportHazard {
@@ -168,6 +211,8 @@ export interface RunReport {
   wallMs: number;
   /** Sim seconds per wall second. */
   simPerWall: number;
+  /** The line taken, when `tracePath` was asked for. */
+  trace?: ReportTrace;
   /** The run's `.wsghost` JSON when `exportGhost` was asked for (report/pilotGhost.ts). */
   ghost?: string;
 }
@@ -178,8 +223,8 @@ const round = (value: number, digits = 3): number => {
 };
 
 /** `spec` with every default filled in: what a baseline stores, so a default changing later cannot change what it pins. */
-export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost'> & SpecDefaults & { vehicle: HeadlessVehicle } {
-  const { exportGhost: _ghost, map, pilot, vehicle, ...rest } = spec;
+export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost' | 'tracePath'> & SpecDefaults & { vehicle: HeadlessVehicle } {
+  const { exportGhost: _ghost, tracePath: _trace, map, pilot, vehicle, ...rest } = spec;
   return {
     map,
     pilot,
@@ -293,7 +338,17 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
   let wetFrames = 0;
   let flowSum = 0;
   let flowMax = 0;
+  const trace: ReportTrace | null = cfg.tracePath ? { legs: [[]], deaths: [], end: [0, 0, 0, 0] } : null;
+  let batches = 0;
+  let lastPoint: RiverPoint = [0, 0, 0, 0];
+  const riverPoint = (at: { x: number; y: number; z: number }): RiverPoint => {
+    const frame = findSegmentFrameAt(readHeadless(run, getSegmentFrames), at);
+    if (frame) lastPoint = riverPointOn(frame, at);
+    return lastPoint;
+  };
+  const here = () => riverPoint(run.body.translation());
   const sample = (r: HeadlessRun, frames: number) => {
+    if (trace && batches++ % TRACE_BATCHES === 0) trace.legs[trace.legs.length - 1]!.push(here());
     if (r.swimmer?.swimmer()) swimFrames += frames;
     const flow = r.water.lastFlow;
     if (!flow?.wet) return;
@@ -326,6 +381,12 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
       }
       if (result.stop !== 'wipeout' || !result.wipeout) break;
       deaths.push({ segmentIndex: result.wipeout.segmentIndex, cause: result.wipeout.cause, tSec: sec(result.wipeout.frame) });
+      if (trace) {
+        const at = riverPoint(result.wipeout.position);
+        trace.legs[trace.legs.length - 1]!.push(at);
+        trace.legs.push([]);
+        trace.deaths.push(at);
+      }
       if (deaths.length >= cfg.maxDeaths) {
         stop = 'gave-up';
         break;
@@ -335,6 +396,14 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
     }
   } finally {
     for (const off of offs) off();
+  }
+
+  if (trace) {
+    trace.end = here();
+    // The last leg reaches the end; a run cut by its last death has an empty one.
+    const last = trace.legs[trace.legs.length - 1]!;
+    if (last.length > 0) last.push(trace.end);
+    else trace.legs.pop();
   }
 
   const deathsBySegment: Record<string, number> = {};
@@ -372,6 +441,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
       list,
     },
     vehicleModes: { ...modes, swimSec: sec(swimFrames) },
+    ...(trace ? { trace } : {}),
     steps: run.clock.frame,
     wallMs: 0,
     simPerWall: 0,
