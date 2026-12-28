@@ -105,6 +105,7 @@ export class VerifierPool {
     let allowanceMs = this.floorMs;
     let cpuMs = 0;
     let settled = false;
+    let answer: { result: VerifierResult } | null = null;
 
     const settle = (finish: () => void): void => {
       if (settled) return;
@@ -115,6 +116,10 @@ export class VerifierPool {
         this.pump();
       });
       finish();
+    };
+    const report = (): void => {
+      const found = answer;
+      if (found) settle(() => done({ ...found, cpuMs, wallMs: performance.now() - started }));
     };
     const readCpu = async (): Promise<void> => {
       const { user, system } = await worker.cpuUsage();
@@ -137,18 +142,17 @@ export class VerifierPool {
         case 'steps':
           allowanceMs = Math.max(this.floorMs, (message.steps / SIM_HZ) * 1000 * this.cpuPerSimSec);
           return;
-        case 'result': {
-          const { result } = message;
-          const report = () => settle(() => done({ result, cpuMs, wallMs: performance.now() - started }));
+        case 'result':
+          answer = { result: message.result };
           // The last poll may be half a second old: ask once more before the thread goes.
           if (!settled) readCpu().then(report, report);
           return;
-        }
         case 'error':
           settle(() => fail(new Error(message.message)));
       }
     });
     worker.once('error', (error) => settle(() => fail(error)));
-    worker.once('exit', (code) => settle(() => fail(new Error(`the verifier exited (${code}) without an answer`))));
+    // A thread with nothing left to do may be gone before it has said what it cost: its answer stands.
+    worker.once('exit', (code) => (answer ? report() : settle(() => fail(new Error(`the verifier exited (${code}) without an answer`)))));
   }
 }

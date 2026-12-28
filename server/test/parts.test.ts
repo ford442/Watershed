@@ -208,6 +208,16 @@ describe('VerifierPool', () => {
     await expect(pool.run(bundle('late', ''), JOB)).rejects.toThrow(/closed/);
   });
 
+  it('takes the answer of a thread that is gone the moment it has given it', async () => {
+    // A race between two threads: one try in twenty or so lost it, so many tries at once.
+    const tries = 200;
+    const pool = new VerifierPool({ size: 16 });
+    const quick = bundle('quick', "parentPort.postMessage({ type: 'result', result: { kind: 'describe' } });");
+    const found = await Promise.all(Array.from({ length: tries }, () => pool.run(quick, JOB)));
+    expect(found.map((o) => o.result)).toEqual(Array(tries).fill({ kind: 'describe' }));
+    await pool.close();
+  });
+
   it('gives a worker none of the service’s environment', async () => {
     vi.stubEnv('LEAGUE_SECRET_FOR_TEST', 'x');
     const pool = new VerifierPool({ size: 1 });

@@ -170,7 +170,9 @@ edited result cannot be ranked. It does not mean a person made the inputs in one
 
 ## Cost
 
-COST_TABLE
+CPU per minute of run, 13 runs of 24 s to 2 min 45 s on 4 x64 cores, all busy (2026-12-28): median **3.7 s**, p95
+**8.7 s**, against an allowance of 300 s. Loading the bundle and building the river is a fixed second or so, so
+short runs cost the most per minute. A two-minute daily is about 5–10 s of one core.
 
 The league jobs in CI print this for x64 and ARM on every run ("Verification time" in the job summary).
 

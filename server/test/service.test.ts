@@ -24,6 +24,7 @@ import { isoWeekKey, LEAGUE_ENVELOPE_VERSION, LEAGUE_RIVER_BACKING_MAP, type Lea
 import { RunStepField } from '../../src/systems/runRecord/runStepLog';
 import { exportWsRunToJson, type WsRunFile } from '../../src/systems/runRecord/wsrunFile';
 import { NO_ASSISTS } from '../../src/systems/settings/access';
+import { runDigest } from '../src/http/intake.ts';
 import { startService, type Service } from '../src/service.ts';
 import { createDatabase, DAY, NOW, Player, testConfig, type TestDatabase } from './support.ts';
 
@@ -84,7 +85,17 @@ const records = (): Array<[string, string]> => {
   if (browserRuns) {
     const names = readdirSync(browserRuns).filter((n) => n.endsWith('.wsrun'));
     if (names.length === 0) throw new Error(`no .wsrun in LEAGUE_BROWSER_RUNS (${browserRuns})`);
-    for (const name of names) list.push([`${name} (browser)`, readFileSync(join(browserRuns, name), 'utf8')]);
+    // A smoke plays its script twice, to the same inputs: one run to the service. It has to have come out the same.
+    const seen = new Map<string, WsRunFile['claim']>();
+    for (const name of names.sort()) {
+      const text = readFileSync(join(browserRuns, name), 'utf8');
+      const run = parse(text);
+      const digest = runDigest({ run }).toString('hex');
+      const before = seen.get(digest);
+      if (before) expect(run.claim, `${name}: the same inputs, another claim`).toEqual(before);
+      else list.push([`${name} (browser)`, text]);
+      seen.set(digest, run.claim);
+    }
   }
   return list;
 };
