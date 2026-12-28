@@ -83,6 +83,8 @@ export interface DebugTaps {
   simThread?: SimThreadTap | undefined;
   /** The camera pose at the end of the last frame (NaN-guard diagnostics). */
   cameraDiag?: CameraDiagTap;
+  /** The anti-aliasing tier the post chain has committed to (after its hold). */
+  postAaTier?: string;
   /** `?debugGpuLoss`: force a context / device loss on the live renderer. */
   loseGpu?: () => string | null;
   /** WasmWaterForceTest's probe body. */

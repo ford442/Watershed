@@ -248,6 +248,8 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     if (cfg?.journeyComplete && !store.getState().isJourneyComplete) {
       if (options.onSeamlessHandoff) {
         options.onSeamlessHandoff({ segmentIndex: index, fromMapId: activeMapId });
+        // The journey's last map has no next one: the callee completes it instead.
+        if (store.getState().isJourneyComplete) finish = { segmentIndex: index, stepIndex: sim.ctx.stepIndex };
         return;
       }
       finish = { segmentIndex: index, stepIndex: sim.ctx.stepIndex };

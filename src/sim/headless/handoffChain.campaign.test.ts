@@ -109,6 +109,8 @@ describe('seamless journey: glacial → lumber → meander → hydro → delta',
     expect(changes).toEqual(CHAIN.slice(1));
     expect(run.activeMapId).toBe('delta');
     expect(useGameStore.getState().isJourneyComplete).toBe(true);
+    // The harness's own finish too, which is what stops a driven run.
+    expect(run.finish).not.toBeNull();
     expect(resetDefaultMapRun).not.toHaveBeenCalled();
 
     // Glacial ends at 17 and lumber 15 segments after its start; the meander's finish is past its

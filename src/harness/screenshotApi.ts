@@ -23,6 +23,7 @@ import { runDigest } from '../sim/core/runDigest';
 import { getBrowserRun } from '../sim/core/runScope';
 import { runEvents } from '../systems/events/GameEvents';
 import { inputHub } from '../input/InputHub';
+import { setAaTierHold } from '../components/postProcessing/postFrameParams';
 import { getScriptedSimTimeSec, isScriptedRunLive, stepScripted } from '../input/scriptedRun';
 import { getSweReadiness, isSweSettled, isWaterForceSystemActive } from '../systems/water/WaterForceRegistry';
 import { resolveActiveEnvelope } from '../vehicles/RunnerVehicle/hooks/runnerAirControl';
@@ -126,6 +127,7 @@ export function installScreenshotApi({
     getSpawnPoints: () => ({ ...spawnPoints }),
     advanceTreadmill: () => trackManagerRef.current?.appendSegmentForHarness() ?? false,
     setQuality: (quality) => useSessionStore.getState().setSettings({ quality }),
+    setAaTierHold: (frames) => setAaTierHold(frames),
     setRenderScale: (scale) => useSessionStore.getState().setRenderScale(scale),
     getRenderScale: () => useSessionStore.getState().renderScale,
     stepScripted: (n: number) => stepScripted(n),

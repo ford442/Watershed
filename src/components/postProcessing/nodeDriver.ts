@@ -10,6 +10,7 @@ import {
 } from './postFrameParams';
 import type { EffectPresence } from '../../systems/settings/settingsDerive';
 import { requireNodePost } from './nodePostLoader';
+import { setDebugTap } from '../../debug/debugTaps';
 import type { NodePostPipeline, NodePostStructure } from './nodePostPipeline';
 
 /** What `PostProcessingPipeline` drives once per frame. */
@@ -74,6 +75,7 @@ export function createNodeDriver(
   return {
     apply(p) {
       const aa = aaLatch.update(p.aa);
+      setDebugTap('postAaTier', aa);
       const structure = nodeStructureFor(p, aa);
       const samples = aaSceneSamples(aa);
       if (samples !== pipeline.samples) {

@@ -87,6 +87,10 @@ export default function VisualWaterField() {
     return created;
   }, [gpu, budget]);
   const spray = useKeyedResources(gpu, fieldKey && gpu ? String(fieldSprayCapacity(budget)) : null, createSpray);
+  // As the field: kept, but its droplets are not left frozen mid-air from before the preset change.
+  useEffect(() => {
+    spray?.reset();
+  }, [spray]);
 
   const stateRef = useRef<{
     window: SweWindow | null;

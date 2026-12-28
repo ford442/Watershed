@@ -294,6 +294,36 @@ async function runScenario(
   }
 }
 
+/** A reset field is empty on the GPU, and still takes bursts: what a parked, kept field needs. */
+async function resetCheck(renderer: WebGPURenderer): Promise<string> {
+  const scenario = SCENARIOS[0];
+  const field = createParticleField(scenario.capacity);
+  const dt = 1 / 60;
+  const alive = async () => {
+    const { posAge } = await readPlanes(renderer, field);
+    let n = 0;
+    for (let slot = 0; slot < field.capacity; slot += 1) if (posAge[slot * 4 + 3] >= 0) n += 1;
+    return n;
+  };
+  const emitAndStep = () => {
+    scenario.bursts(0).forEach((burst, i) => field.emit(burst, i + 1));
+    field.step(renderer, { ...scenario.params(0), dt });
+  };
+  try {
+    emitAndStep();
+    const before = await alive();
+    field.reset();
+    field.step(renderer, { ...scenario.params(1), dt });
+    const after = await alive();
+    emitAndStep();
+    const again = await alive();
+    if (!before || after || !again) throw new Error(`${before} alive, ${after} after reset, ${again} after a new burst`);
+    return `${before} alive, 0 after reset, ${again} after a new burst`;
+  } finally {
+    field.dispose();
+  }
+}
+
 /**
  * Every draw material over a stepped field, each drawn alone into a small
  * target: it must build and put pixels on screen. Throws otherwise.
@@ -386,6 +416,12 @@ export async function runParticleParitySuite(backends: Backend[] = ['webgpu', 'w
         } catch (error) {
           results.push({ backend, name: scenario.name, ok: false, maxDiff: NaN, diverged: 0, detail: String(error) });
         }
+      }
+      try {
+        const detail = await resetCheck(renderer);
+        results.push({ backend, name: 'reset', ok: true, maxDiff: 0, diverged: 0, detail });
+      } catch (error) {
+        results.push({ backend, name: 'reset', ok: false, maxDiff: NaN, diverged: 0, detail: String(error) });
       }
       for (const r of await runWaterFieldParity(renderer, backend === 'webgpu')) results.push({ backend, ...r });
       try {

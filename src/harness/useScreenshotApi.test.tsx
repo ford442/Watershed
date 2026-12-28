@@ -62,6 +62,7 @@ describe('useScreenshotApi (#521 C2)', () => {
         'getSplits',
         'getVehicleEvents',
         'isScriptedReady',
+        'setAaTierHold',
         'setQuality',
         'setRenderScale',
         'stepScripted',

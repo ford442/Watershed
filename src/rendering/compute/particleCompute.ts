@@ -109,6 +109,8 @@ export interface ParticleField extends ParticleFieldPlanes {
   step(renderer: ComputeCapableRenderer, params: ParticleFieldStepParams): void;
   /** Drop queued bursts and restart the ring (the particles already live keep living). */
   clearQueue(): void;
+  /** Kill every particle too: a field that was parked (a preset change) comes back empty. */
+  reset(): void;
   dispose(): void;
 }
 
@@ -132,6 +134,8 @@ interface KernelUniforms {
   dt: UniformNode<'float', number>;
   frameSeed: UniformNode<'uint', number>;
   burstCount: UniformNode<'uint', number>;
+  /** 1 on the step after `reset()`: every slot dies before anything is emitted. */
+  wipe: UniformNode<'uint', number>;
   activeLimit: UniformNode<'uint', number>;
   waterY: UniformNode<'float', number>;
   /** (enabled, width, height, depth) */
@@ -171,6 +175,9 @@ function buildKernel(
     const velLife = vec4(planes.velLife.element(i)).toVar();
     const look = vec4(planes.look.element(i)).toVar();
     const phys = vec4(planes.phys.element(i)).toVar();
+    If(u.wipe.greaterThan(uint(0)), () => {
+      posAge.w.assign(-1);
+    });
 
     If(i.lessThan(u.activeLimit), () => {
       // 1. Emit: later bursts win a slot two of them took.
@@ -304,6 +311,7 @@ export function createParticleField(capacity: number, options: ParticleFieldOpti
     dt: uniform(0),
     frameSeed: uniform(0, 'uint'),
     burstCount: uniform(0, 'uint'),
+    wipe: uniform(0, 'uint'),
     activeLimit: uniform(cap, 'uint'),
     waterY: uniform(0),
     chute: uniform(new THREE.Vector4()),
@@ -314,6 +322,8 @@ export function createParticleField(capacity: number, options: ParticleFieldOpti
     ? { map: texture(placeholder), window: uniform(new THREE.Vector4()), ramp: uniform(new THREE.Vector4()) }
     : null;
   const kernel = buildKernel(planes, bursts, u, cap, gate);
+
+  let wipe = false;
 
   return {
     ...planes,
@@ -335,6 +345,8 @@ export function createParticleField(capacity: number, options: ParticleFieldOpti
       u.dt.value = Math.max(0, Math.min(MAX_STEP_DT, params.dt));
       u.frameSeed.value = (params.frameSeed ?? 0) & 0xffffff;
       u.burstCount.value = count;
+      u.wipe.value = wipe ? 1 : 0;
+      wipe = false;
       u.activeLimit.value = limit;
       u.waterY.value = params.waterY ?? -1e9;
       const chute = params.chute;
@@ -352,6 +364,12 @@ export function createParticleField(capacity: number, options: ParticleFieldOpti
     clearQueue() {
       queue.clear();
       ring.reset();
+    },
+    reset() {
+      this.clearQueue();
+      // By the kernel, not by re-uploading the buffer: three's WebGL2 compute reads it as a
+      // vertex attribute and never looks at its version.
+      wipe = true;
     },
     dispose() {
       queue.clear();

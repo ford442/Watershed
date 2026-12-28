@@ -333,6 +333,9 @@ verify, or share.
 Verify's line, the live preview and the share card all draw from it
 (`riverLayout.campaign.test.ts` compares it with the treadmill's segments). A copied campaign
 map's pre-roll, which a player river never builds, is drawn upstream of segment 0.
+The one exception is `?seed=`: the layout follows the page's seed, but Verify always runs the
+default one, which is what a shared river is played with. On a seeded page its line and verdict
+are not about the river on screen.
 
 ## River Stones from a report (#611 A)
 
