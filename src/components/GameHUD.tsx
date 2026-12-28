@@ -50,10 +50,10 @@ interface GameHUDProps {
   /** Default Enter action (continue when available, else retry). */
   onRestartJourney?: () => void;
   onLoopMap?: () => void;
-  onContinueJourney?: () => void;
-  onReturnToMenu?: () => void;
+  onContinueJourney?: (() => void) | undefined;
+  onReturnToMenu?: (() => void) | undefined;
   mapLabel?: string;
-  continueLabel?: string;
+  continueLabel?: string | undefined;
   /** Final-map journey summary — show ghost best when no continuation. */
   isFinalMap?: boolean;
   ghostBestScore?: number;

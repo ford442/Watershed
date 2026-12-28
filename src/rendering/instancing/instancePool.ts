@@ -82,7 +82,7 @@ export class InstancePool {
   private readonly castShadow: boolean;
   private readonly receiveShadow: boolean;
   private readonly renderOrder: number;
-  private readonly onReplace?: (previous: THREE.InstancedMesh, next: THREE.InstancedMesh) => void;
+  private readonly onReplace?: ((previous: THREE.InstancedMesh, next: THREE.InstancedMesh) => void) | undefined;
   private blocks: PoolBlock[] = [];
   private nextToken = 1;
   private used = 0;

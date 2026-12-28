@@ -56,7 +56,7 @@ function buildEntry(
   const entry: HistoryEntry = {
     at: wallClockEpochMs(),
     outcome,
-    vehicle: useGameStore.getState().vehicleType === 'raft' ? 'raft' : 'runner',
+    vehicle: useGameStore.getState().vehicleType,
     timeMs: Math.max(0, Math.round(timeMs)),
     launchHour: getActiveLaunchHour(),
     assists: getRunAssistBits(),

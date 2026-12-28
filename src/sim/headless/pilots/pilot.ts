@@ -110,8 +110,8 @@ export interface PilotCommand {
   /** Camera pitch, radians. */
   pitch: number;
   /** Raft paddles (Q / E, LT / RT), 0..1; optional — a runner policy leaves them unset (0). */
-  paddleL?: number;
-  paddleR?: number;
+  paddleL?: number | undefined;
+  paddleR?: number | undefined;
 }
 
 export type PilotPolicy = (view: PilotView, out: PilotCommand) => void;

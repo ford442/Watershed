@@ -40,13 +40,13 @@ export interface SegmentData {
   wallProfile: TrackBiomeProfile;
   /** What the segment does to the player (flow cap, surface, cold, wind) — MapSystem-resolved (#521 B). */
   gameplay: Readonly<GameplayProfile>;
-  forwardMomentum?: number;
-  meanderStrength?: number;
-  verticalBias?: number;
+  forwardMomentum?: number | undefined;
+  meanderStrength?: number | undefined;
+  verticalBias?: number | undefined;
   /** Per-segment gravity scale from level data (undefined = use world default). */
-  gravityMultiplier?: number;
+  gravityMultiplier?: number | undefined;
   /** Pre-calculated spawn data for objects. */
-  spawns?: SpawnData[];
+  spawns?: SpawnData[] | undefined;
   /** Forecast-driven washed-out bridge/gap flag. */
   washedOutGap?: boolean;
   /** Extra slipperiness layered on authored ice/biome slip (0–1). */
@@ -57,12 +57,12 @@ export interface SegmentData {
   _forecastBase?: ForecastSegmentParams;
   /** Authored decoration / launch-shelf overrides passed through to TrackSegment. */
   config?: {
-    decorations?: Record<string, number | DecorationPlacement[]>;
-    launchShelf?: { rockRef: { localX: number; localZ: number; scale: number } };
+    decorations?: Record<string, number | DecorationPlacement[]> | undefined;
+    launchShelf?: { rockRef: { localX: number; localZ: number; scale: number } } | undefined;
     hasBridge?: boolean;
     washedOutGap?: boolean;
     openFloor?: boolean;
-    vortex?: VortexConfig;
+    vortex?: VortexConfig | undefined;
   };
   /** Backing MapSystem chunk for pool recycling. */
   _baseChunk?: BaseMapChunk;

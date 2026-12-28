@@ -33,7 +33,7 @@ function bytes(words) {
 
 /** forces_fuzz: one batch row whose input float `slot` is `value` (raw bits), the rest physical. */
 function forcesRow(slot, value) {
-  const words = [1]; // coin: fuzzForces
+  const words = [1]; // the word forces_fuzz skips
   for (let i = 0; i < 18; i += 1) words.push(f32(0.5)); // calculateWaterForce raw args
   words.push(3, 0); // count: the default branch, pick(1, 64) -> 1 sample
   for (let k = 0; k < 8; k += 1) {

@@ -131,8 +131,8 @@ export function planMapHandoff(options: {
   toMapId?: MapRegistryId | null;
   /** Last treadmill segment index that belongs to the outgoing map. */
   lastSegmentIndex: number;
-  lastWidth?: number;
-  lastWaterWidth?: number;
+  lastWidth?: number | undefined;
+  lastWaterWidth?: number | undefined;
   lastWaterLevelY?: number;
   blendSegments?: number;
 }): HandoffPlan | null {

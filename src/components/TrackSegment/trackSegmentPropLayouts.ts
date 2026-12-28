@@ -30,8 +30,8 @@ export function buildIndustrialPositions(opts: {
   segmentPath: THREE.CatmullRomCurve3 | null | undefined;
   pathLength: number;
   waterLevel: number;
-  hasBridge?: boolean;
-  vortexConfig?: { centerT?: number; radius: number; lateralOffset?: number } | null;
+  hasBridge?: boolean | undefined;
+  vortexConfig?: { centerT?: number; radius: number; lateralOffset?: number } | null | undefined;
 }): {
   pipes: THREE.Vector3[];
   railings: THREE.Vector3[];

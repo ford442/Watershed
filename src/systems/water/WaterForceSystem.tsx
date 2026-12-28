@@ -59,13 +59,14 @@ import { getActiveWeather } from '../journey/runSession';
 import { weatherHullScale } from '../map/weatherInflow';
 import { createSweHostState, disposeSweHostRouters, resetSweHostForGrid, sweHostFrame } from './sweHost';
 import { applyWaterForces, type ForceTarget } from './waterForceBridge';
-import type { VehicleRigidBodyRef, VehicleType } from '../../experience/types';
+import type { VehicleRigidBodyRef } from '../../experience/types';
 import { setDebugTap } from '../../debug/debugTaps';
 import { getLiveAssists } from '../settings/accessRuntime';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 interface WaterForceSystemProps {
   vehicleRef: React.RefObject<VehicleRigidBodyRef | null>;
-  vehicleType?: VehicleType;
+  vehicleType?: VehicleKind;
   /**
    * Flow cap override. Unset: the active gameplay profile's `flowCap` (the
    * segment under the player, blended in sim time by the SimCore

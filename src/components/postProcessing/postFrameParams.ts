@@ -13,9 +13,10 @@ export type PostQualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
 /**
  * Anti-aliasing inside the post chain (#466 Phase C). The canvas's own
- * `antialias` is a boot-frozen envelope attribute (#463) and only multisamples
- * the final fullscreen quad — the scene renders into the pass's own target — so
- * edge AA lives here, where it can switch live with no Canvas remount.
+ * `antialias` is fixed at context creation (`nodeRendererAntialias`, off for the
+ * game) and would only multisample the final fullscreen quad — the scene renders
+ * into the pass's own target — so edge AA lives here, where it can switch live
+ * with no Canvas remount.
  *   none   Low.
  *   smaa   Medium / High: SMAA after the output transform (display-referred).
  *   msaa4  Ultra: the scene pass's render target has 4 samples. The tier means

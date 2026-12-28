@@ -6,7 +6,7 @@
  * still pass.
  */
 import { describe, expect, it } from 'vitest';
-import { asPtr, type Cells, type F32, type Metres, type ParticleSoA, type Ptr, type Seconds, type U32, type WatershedNativeModule } from './wasmAbi';
+import { asPtr, type Cells, type F32, type Metres, type Ptr, type Seconds, type U32, type WatershedNativeModule } from './wasmAbi';
 
 describe('wasmUnits brands', () => {
   it('reject a swapped call at compile time and erase at runtime', () => {
@@ -25,9 +25,9 @@ describe('wasmUnits brands', () => {
     wasm.stepShallowWater(8, 8, 8, 0, 4, 3, 0.016, 9.8, 0.75, 1.2); // plain numbers pass
     // @ts-expect-error dt and dx swapped: Metres is not Seconds
     wasm.stepShallowWater(h, h, h, 0, width, height, dx, 9.8, dt, H);
-    const soa: Ptr<ParticleSoA> = 16;
-    // @ts-expect-error a particle block is not a grid plane
-    wasm.stepShallowWater(soa, h, h, 0, width, height, dt, 9.8, dx, H);
+    const counts: Ptr<U32> = 16;
+    // @ts-expect-error a u32 block is not an f32 grid plane
+    wasm.stepShallowWater(counts, h, h, 0, width, height, dt, 9.8, dx, H);
     // @ts-expect-error f32 bins where the export takes u32 bins
     wasm.histogramF32(h, 4, 0, 1, h);
     const bins: Ptr<U32> = asPtr<U32>(h);

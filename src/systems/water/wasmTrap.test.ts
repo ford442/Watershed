@@ -85,10 +85,10 @@ describe('committed symbol map', () => {
   it('names the committed binary’s exports', () => {
     const map = parseWasmSymbolMap(readFileSync(resolve(root, 'emscripten/watershed_native.symbols'), 'utf8'));
     const names = new Set(map.values());
-    // -flto folds identical bodies (ws_freeParticleSoA is ws_freeGrid's free),
-    // so not every export keeps its own index — but the kernels do.
+    // -flto folds identical bodies, so not every export keeps its own index —
+    // but the kernels do.
     for (const name of ['getVersion', 'stepShallowWater', 'applySWEEvent', 'scrollShallowWater', 'routeReach',
-      'reduceF32Grid', 'blurSeparableF32', 'stepSplashParticles'] as WasmAbiFunctionName[]) {
+      'reduceF32Grid', 'blurSeparableF32', 'computeWaterForcesBatch'] as WasmAbiFunctionName[]) {
       expect(names.has(wasmExportName(name).slice(1)), name).toBe(true);
     }
     // The shipped binary has no trap hook.

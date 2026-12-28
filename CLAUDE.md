@@ -14,7 +14,7 @@ pnpm test:perf     # wall-time / heap budgets (*.perf.test.ts), its own CI step
 pnpm test:campaign # whole runs through SimCore in Node, no browser (src/sim/headless, #556 B), its own CI job
 pnpm campaign      # the balance lab (#577): maps × vehicles × pilots × hours over worker threads → finish / time / deaths table; --baselines is the CI gate (docs/reference/BALANCE.md); --verify <file.wsrun> re-simulates a recorded run and checks its claim (docs/reference/RUN_RECORD.md)
 pnpm lint          # ESLint (flat config, TS + react-hooks + R3F rules)
-pnpm typecheck     # tsc --noEmit + the strict-buffers and exact-optional ratchets + the layout/dependency-direction/no-GLSL/typecheck-surface/orphan/tracked-junk guards + knip (unused files / exports / deps)
+pnpm typecheck     # tsc --noEmit + the strict-buffers ratchet + the layout/dependency-direction/no-GLSL/typecheck-surface/orphan/tracked-junk guards + knip (unused files / exports / deps)
 pnpm typecheck:native # emscripten/build tree + compile DB match the pinned emcc and CMake's Release flags (clean checkout: nothing to check)
 pnpm typecheck:test  # tsc over the tests too (tsconfig.test.json; tsconfig.json has no vitest globals)
 pnpm build         # production build → build/ (hidden sourcemaps → build-sourcemaps/); no emcc needed — ships the committed WASM pair
@@ -97,6 +97,7 @@ src/
 │   └── InputLookApply.tsx       # gamepad right stick + touch drag → camera rotation
 │
 ├── vehicles/
+│   ├── vehicleKind.ts           # `VehicleKind`, declared once (#656); switch on it with assertNever — ESLint bans kind-to-kind ternaries
 │   ├── RunnerVehicle/           # ★ Default first-person runner
 │   └── RaftVehicle/             # Third-person raft mode
 │
@@ -262,7 +263,7 @@ The following previously-listed debug items have been cleaned up:
 
 1. **`App.tsx` — Green debug overlay** — ✅ Removed. The always-visible "Canvas Ready / Loading Active" panel is gone from production builds.
 2. **`RaftVehicle/` — Hotpink debug cube** — ✅ Removed. The pink `[0.3, 0.3, 0.3]` box is no longer present.
-3. **`App.tsx` — `antialias`** — ✅ Now driven by `rendererContextOptions.antialias`, which comes from the boot-negotiated `GraphicsEnvelope` (`probeGraphicsCapability.ts`) — a session constant, deliberately *not* preset-aware, so a quality change can never remount the Canvas.
+3. **`App.tsx` — `antialias`** — ✅ Fixed at context creation by `nodeRendererAntialias()` (`rendering/contextAttributes.ts`), deliberately *not* preset-aware, so a quality change can never remount the Canvas.
 4. **`EnhancedSky.tsx` — Stars always rendered** — Stars are gated on time-of-day / biome; still visible at dusk by design.
 
 Legacy top-level `Player` duals were removed; player movement lives under `src/vehicles/`.

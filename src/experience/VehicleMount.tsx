@@ -3,19 +3,36 @@ import RunnerVehicle from '../vehicles/RunnerVehicle';
 import { LazyRaftVehicle, prefetchRaftVehicle } from '../vehicles/raftVehicleChunk';
 import { whenIdle } from '../utils/whenIdle';
 import { lazyComponent } from '../utils/lazyComponent';
-import type { VehicleRigidBodyRef, VehicleType } from './types';
+import type { VehicleRigidBodyRef } from './types';
+import type { VehicleKind } from '../vehicles/vehicleKind';
+import { assertNever } from '../utils/assertNever';
 
 // Debug-only views (`?physicsDebug=1`, the DebugPanel wireframe toggle): not part of play.
 const PhysicsDebugOverlay = lazyComponent(() => import('../components/PhysicsDebugOverlay')).Component;
 const WireframeDebug = lazyComponent(() => import('../rendering/WireframeDebug')).Component;
 
 interface VehicleMountProps {
-  vehicleType: VehicleType;
+  vehicleType: VehicleKind;
   vehicleRef: RefObject<VehicleRigidBodyRef | null>;
   wasmWaterTest: boolean;
   physicsDebugEnabled: boolean;
   wireframeDebug: boolean;
   cleanTest: boolean;
+}
+
+function vehicleElement(kind: VehicleKind, ref: RefObject<VehicleRigidBodyRef | null>) {
+  switch (kind) {
+    case 'runner':
+      return <RunnerVehicle ref={ref} />;
+    case 'raft':
+      return (
+        <Suspense fallback={null}>
+          <LazyRaftVehicle ref={ref} />
+        </Suspense>
+      );
+    default:
+      return assertNever(kind, 'vehicle kind');
+  }
 }
 
 /** Runner / raft / WASM test vehicle swap inside the physics world. */
@@ -54,15 +71,7 @@ export default function VehicleMount({
 
   return (
     <>
-      {WasmWaterForceTest ? (
-        <WasmWaterForceTest ref={vehicleRef} />
-      ) : vehicleType === 'runner' ? (
-        <RunnerVehicle ref={vehicleRef} />
-      ) : (
-        <Suspense fallback={null}>
-          <LazyRaftVehicle ref={vehicleRef} />
-        </Suspense>
-      )}
+      {WasmWaterForceTest ? <WasmWaterForceTest ref={vehicleRef} /> : vehicleElement(vehicleType, vehicleRef)}
 
       {physicsDebugEnabled && (
         <Suspense fallback={null}>

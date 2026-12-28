@@ -261,13 +261,13 @@ export interface NativeLoadOptions {
    * `?wasmTrapTest=1` (#502): after bind, call the Debug-only `ws_trapTest`
    * and reject with the WasmTrapError naming the function it trapped in.
    */
-  trapTest?: boolean;
+  trapTest?: boolean | undefined;
   /**
    * The wasm's bytes, already fetched (#554 B.4: the page's prefetch, taken
    * once). The load skips its own fetch and hashes these instead; a retry
    * fetches by URL again.
    */
-  wasmBytes?: Uint8Array;
+  wasmBytes?: Uint8Array | undefined;
 }
 
 /**

@@ -56,7 +56,7 @@ export function placementLayoutSpec(opts: {
   type: SegmentKind | string;
   biome: BiomeId | string;
   biomeProfile: PlacementBiomeProfile;
-  config?: TrackSegmentConfig | null;
+  config?: TrackSegmentConfig | null | undefined;
   flowSpeed: number;
 }): PropLayoutSpec {
   const { type, biome, biomeProfile, config, flowSpeed } = opts;
@@ -93,7 +93,7 @@ export function placementInputFor(opts: {
   type: SegmentKind | string;
   biome: BiomeId | string;
   biomeProfile: PlacementBiomeProfile;
-  config?: TrackSegmentConfig | null;
+  config?: TrackSegmentConfig | null | undefined;
   flowSpeed: number;
 }): SegmentPlacementInput {
   return {
@@ -113,7 +113,7 @@ export function usePlacementInput(opts: {
   type: SegmentKind | string;
   biome: BiomeId | string;
   biomeProfile: PlacementBiomeProfile;
-  config?: TrackSegmentConfig | null;
+  config?: TrackSegmentConfig | null | undefined;
   flowSpeed: number;
 }): SegmentPlacementInput {
   const { type, biome, biomeProfile, config, flowSpeed } = opts;

@@ -27,7 +27,11 @@
  * `rendererContextCreationKey()` cannot change when the player moves the quality
  * slider — the Canvas stays mounted and the world stays alive.
  */
-import { GL_CONTEXT_NAME, SHARED_CONTEXT_ATTRIBUTES } from './contextAttributes';
+import {
+  GL_CONTEXT_NAME,
+  SHARED_CONTEXT_ATTRIBUTES,
+  nodeRendererAntialias,
+} from './contextAttributes';
 
 /** What the probe found. */
 export type GraphicsTier =
@@ -46,7 +50,6 @@ export type GraphicsTier =
  * inside the Canvas identity key and made a low↔high switch a context teardown.
  */
 export interface GraphicsEnvelope {
-  antialias: boolean;
   powerPreference: WebGLPowerPreference;
   /**
    * What the *successful probe attempt* asked for, replayed on the real
@@ -57,16 +60,9 @@ export interface GraphicsEnvelope {
 }
 
 /**
- * A real GPU: discrete adapter, caveat check kept on — and **no backbuffer
- * MSAA**. Every frame is drawn into the post chain's own targets
- * (the node `RenderPipeline`), and the default
- * framebuffer only receives the closing OutputPass / SMAA fullscreen blit, so
- * a multisampled backbuffer (4× colour + depth + stencil at full DPR, resolved
- * every frame) bought zero edge AA. Anti-aliasing lives in the post chain's AA
- * tier (`aaTierFor`: SMAA, or 4-sample MSAA on the scene pass on Ultra).
+ * A real GPU: discrete adapter, caveat check kept on.
  */
 export const HARDWARE_ENVELOPE: GraphicsEnvelope = {
-  antialias: false,
   powerPreference: 'high-performance',
   failIfMajorPerformanceCaveat: true,
 };
@@ -74,14 +70,12 @@ export const HARDWARE_ENVELOPE: GraphicsEnvelope = {
 /**
  * Whatever GL we could get.
  *
- * MSAA off (on a software rasteriser or a flagged driver it is the single most
- * expensive attribute we can ask for), `'default'` adapter — a machine that
- * failed the strict request is usually thermally or driver constrained, and
- * demanding the power-hungry adapter works against it — and no caveat check,
- * because that is the request that actually succeeded.
+ * `'default'` adapter — a machine that failed the strict request is usually
+ * thermally or driver constrained, and demanding the power-hungry adapter works
+ * against it — and no caveat check, because that is the request that actually
+ * succeeded.
  */
 export const DEGRADED_ENVELOPE: GraphicsEnvelope = {
-  antialias: false,
   powerPreference: 'default',
   failIfMajorPerformanceCaveat: false,
 };
@@ -93,13 +87,11 @@ export const DEGRADED_ENVELOPE: GraphicsEnvelope = {
  * Visual smoke runs headless Chromium on SwiftShader, which *is* a major
  * performance caveat. It is not a degraded player machine — it is a harness that
  * has explicitly opted into software GL and needs deterministic pixels, so it
- * keeps the `hardware` look — the same attributes as `HARDWARE_ENVELOPE` (no
- * backbuffer MSAA: the post chain owns AA) — with the caveat check off. It is
- * pinned rather than probed so SwiftShader cannot land on a different envelope
+ * keeps the `hardware` look — `HARDWARE_ENVELOPE` with the caveat check off.
+ * It is pinned rather than probed so SwiftShader cannot land on a different envelope
  * from run to run.
  */
 export const CAPTURE_ENVELOPE: GraphicsEnvelope = {
-  antialias: false,
   powerPreference: 'high-performance',
   failIfMajorPerformanceCaveat: false,
 };
@@ -220,7 +212,7 @@ export function rendererContextAttributesFor(
     alpha: true,
     depth: SHARED_CONTEXT_ATTRIBUTES.depth,
     stencil: SHARED_CONTEXT_ATTRIBUTES.stencil,
-    antialias: envelope.antialias,
+    antialias: nodeRendererAntialias(),
     premultipliedAlpha: SHARED_CONTEXT_ATTRIBUTES.premultipliedAlpha,
     preserveDrawingBuffer: false,
     powerPreference: envelope.powerPreference,
@@ -230,13 +222,13 @@ export function rendererContextAttributesFor(
 
 export interface GraphicsProbeInput {
   /** Test seam. Defaults to a detached `<canvas>`; null means "no DOM". */
-  createCanvas?: () => HTMLCanvasElement | null;
+  createCanvas?: (() => HTMLCanvasElement | null) | undefined;
   /**
    * Skip the optimistic strict attempt and go straight to the relaxed one.
    * Used after a boot that never reached a steady frame rate: the fast path is
    * exactly what we suspect, so do not pay for it twice.
    */
-  skipStrictAttempt?: boolean;
+  skipStrictAttempt?: boolean | undefined;
 }
 
 /**
@@ -336,7 +328,7 @@ export function negotiateBootGraphics(input: BootGraphicsInput = {}): GraphicsCa
     );
   } else if (capability.tier === 'degraded') {
     console.warn(
-      `[Renderer] Safe graphics mode (${capability.reason}) — antialias off, default adapter.`
+      `[Renderer] Safe graphics mode (${capability.reason}) — default adapter, no caveat check.`
     );
   }
 

@@ -30,7 +30,7 @@ interface UserRiverPanelProps {
   bootReady: boolean;
   onPlay: (river: UserRiver) => void;
   /** Open a river in the River Workshop (absent: no Edit buttons). */
-  onOpenInWorkshop?: (level: LevelData) => void;
+  onOpenInWorkshop?: ((level: LevelData) => void) | undefined;
 }
 
 type SharedState = { river: UserRiver; error?: undefined } | { river?: undefined; error: string } | null;

@@ -4,7 +4,7 @@ Since #609 Watershed's renderer is three's `WebGPURenderer` with NodeMaterial/TS
 
 The one-release GLSL escape hatch (`?material=glsl`, the debug panel's Materials buttons, a stored preference, a device-local boot counter) was deleted without field counts: the counter lived only on each device, with no telemetry, so there was nothing to read before removing it. The failure that used to land on the GLSL rung is now `RendererUnavailableError`.
 
-Graphics quality presets (`low` / `medium` / `high` / `ultra` from `GameState.settings.quality`, synced via `SettingsSync` → `LODManager`) drive the most expensive WebGL context knobs: device pixel ratio, shadow mode, shadow map size, tone mapping, and output color space. Antialiasing is **not** a preset knob — it comes from `rendererContextOptions.antialias`, set once by the boot-negotiated `GraphicsEnvelope` (`probeGraphicsCapability.ts`) and frozen for the session so a quality change never remounts the Canvas.
+Graphics quality presets (`low` / `medium` / `high` / `ultra` from `GameState.settings.quality`, synced via `SettingsSync` → `LODManager`) drive the most expensive WebGL context knobs: device pixel ratio, shadow mode, shadow map size, tone mapping, and output color space. Antialiasing is **not** a preset knob — the context's `antialias` comes from `nodeRendererAntialias()` (`contextAttributes.ts`), off for every game Canvas, so a quality change never remounts it.
 
 Most of that now applies **live**. The Canvas `key` carries only what genuinely needs a fresh WebGL context — renderer preference, the creation-only context attributes, and the context-loss epoch — so `medium` ↔ `high` ↔ `ultra` mid-run keeps Rapier, the 7-segment treadmill, the WASM SWE grids, audio, and the vehicle body alive. See [Live quality apply](#live-quality-apply).
 
@@ -30,7 +30,7 @@ Medium, below). A preset change now reallocates one shadow map and links nothing
 for the shadow configuration; `applyRendererQualityUpdate` still handles a
 shadowless context for surfaces that are not a preset.
 
-Antialias, `powerPreference`, and `failIfMajorPerformanceCaveat` are deliberately **not** in this table. They are creation-time attributes: negotiated once at boot, frozen for the session, identical for every preset — see [Boot-time graphics negotiation](#boot-time-graphics-negotiation).
+Antialias, `powerPreference`, and `failIfMajorPerformanceCaveat` are deliberately **not** in this table. They are creation-time attributes: fixed (antialias) or negotiated once at boot and frozen for the session, identical for every preset — see [Boot-time graphics negotiation](#boot-time-graphics-negotiation).
 
 **`ultra` DPR ceiling.** `ULTRA_DPR_CEILING = 2.0` (`deriveRendererContextOptions.ts`). `ultra` used to render at the display's native `devicePixelRatio`, uncapped — on a 3× phone or a 4× external panel that is 9–16× the pixel work of DPR 1, enough to miss the 60 FPS / 16.67 ms budget on hardware that is otherwise comfortably an `ultra` machine. 2.0 is shipping practice (≤2.0 desktop, 1.5–2.0 mobile): DPR 2 is the full retina win, and 3–4× panels are a fill-rate trap rather than a quality tier. Raising it is a performance decision, not a tuning nit: move the constant, this row, and the test that pins it together. The shadow-map step still keys off the *raw* `devicePixelRatio`, so a 3× display keeps its 4096 map.
 
@@ -53,7 +53,7 @@ These do not vary by preset (`SHARED_CONTEXT_ATTRIBUTES`, in `src/rendering/cont
 | `depth` | `true` | Required by every 3D pass and by SSAO. THREE default. |
 | `stencil` | `false` | THREE's default since r163. The post chain has no mask/outline pass, its targets are `stencilBuffer: false`, and the renderer asks `stencil: false` too; the default framebuffer only receives a fullscreen blit (#466 audit A). |
 | `failIfMajorPerformanceCaveat` | boot-negotiated | Whatever the successful probe attempt asked for, replayed on the real context. `true` on a hardware machine (software GL must not silently boot and read as a shipped GPU), `false` on a degraded one and for the capture harness. Never preset-dependent. |
-| `antialias` / `powerPreference` | boot-negotiated | Frozen for the session by the probe. `antialias` is `false` on every game envelope (hardware, safe mode, capture): every frame is drawn into the post chain's targets and the backbuffer only receives the final blit, so backbuffer MSAA bought no edge AA (#466 audit A). AA lives in the post chain (`aaTierFor`). `powerPreference` is `high-performance` on hardware, `default` in safe mode. Only the Level Editor (no post chain) keeps backbuffer MSAA (`EDITOR_ENVELOPE`). |
+| `antialias` / `powerPreference` | fixed / boot-negotiated | `antialias` is `nodeRendererAntialias()` (`contextAttributes.ts`): `false` on every game Canvas, because every frame is drawn into the post chain's targets and the backbuffer only receives the final blit, so backbuffer MSAA bought no edge AA (#466 audit A). AA lives in the post chain (`aaTierFor`). `powerPreference` comes from the frozen envelope: `high-performance` on hardware, `default` in safe mode. Only a `tool` Canvas (the Level Editor, no post chain) keeps backbuffer MSAA. |
 | `logarithmicDepthBuffer` | `false` (three's default; no longer set) | See *Depth precision* below. |
 | `desynchronized` | not set | THREE r185's `WebGLRenderer` (as r168's and r178's) never forwards it to `getContext`, so setting it would be decoration. It is also the wrong trade here: it can tear and reorders readback, which `?screenshot=1` depends on. |
 
@@ -66,7 +66,7 @@ These do not vary by preset (`SHARED_CONTEXT_ATTRIBUTES`, in `src/rendering/cont
 | Tier | How it is reached | Envelope | What the player sees |
 |------|-------------------|----------|----------------------|
 | `hardware` | the strict request succeeded (`failIfMajorPerformanceCaveat: true`, `high-performance`) | no backbuffer MSAA (the post chain owns AA), `high-performance`, caveat check on | Nothing — normal boot |
-| `degraded` | that failed; the relaxed request (`failIfMajorPerformanceCaveat: false`, `powerPreference: 'default'`) succeeded | antialias off, `default`, caveat check off | Persistent **Safe Graphics Mode** badge |
+| `degraded` | that failed; the relaxed request (`failIfMajorPerformanceCaveat: false`, `powerPreference: 'default'`) succeeded | `default` adapter, caveat check off | Persistent **Safe Graphics Mode** badge |
 | `unsupported` | neither produced a context | — | Static DOM screen; **no Canvas, no Rapier, no game** |
 
 **The probe asks exactly what the renderer will ask.** `rendererContextAttributesFor(envelope)` reproduces three r185's own attribute object (unchanged since r168) — `alpha: true` (three hardcodes it), `depth`, `stencil`, `antialias`, `premultipliedAlpha`, `preserveDrawingBuffer`, `powerPreference`, `failIfMajorPerformanceCaveat` — and asks for `webgl2` only. This is load-bearing: a probe that requests *less* than the renderer can pass and then let the real request throw out of the `gl` factory, which is the original bug with extra latency. A test in `createRenderer.test.ts` pins the two attribute sets together.
@@ -89,13 +89,13 @@ The obvious alternative ("catch the constructor throw, retry once at `low`") is 
 
 ### The preset no longer touches the context
 
-`antialias`, `powerPreference`, and `failIfMajorPerformanceCaveat` come from the frozen envelope, so `rendererContextCreationKey()` is **identical for all four presets** and a quality change cannot remount the Canvas. That is pinned by a test. The remount machinery stays for the cases that genuinely need it: a different envelope (capture harness / `?softwareGl=1`), a renderer-preference change, and the context-loss epoch.
+`powerPreference` and `failIfMajorPerformanceCaveat` come from the frozen envelope and `antialias` is fixed, so `rendererContextCreationKey()` is **identical for all four presets** and a quality change cannot remount the Canvas. That is pinned by a test. The remount machinery stays for the cases that genuinely need it: a different envelope (capture harness / `?softwareGl=1`), a renderer-preference change, and the context-loss epoch.
 
 The visible trade: `low` no longer turns MSAA off, because MSAA cannot be toggled on a live context. `low` still drops DPR to 1.0 and the shadow map to 512, which is the larger share of its cost. The honest fix for MSAA cost on a weak machine is a render scale, not a context teardown.
 
 ### Capture harness
 
-Visual smoke, `?screenshot=1`, `?capture=1`, and `?softwareGl=1` **skip the probe entirely** and pin `CAPTURE_ENVELOPE`: the hardware attributes (no backbuffer MSAA since #466 audit A), `high-performance`, caveat check off. Headless Chromium on SwiftShader would otherwise probe as `degraded` and land on a different envelope from run to run. `isSoftwareRendererAllowed()` is still the single gate.
+Visual smoke, `?screenshot=1`, `?capture=1`, and `?softwareGl=1` **skip the probe entirely** and pin `CAPTURE_ENVELOPE`: `high-performance`, caveat check off. Headless Chromium on SwiftShader would otherwise probe as `degraded` and land on a different envelope from run to run. `isSoftwareRendererAllowed()` is still the single gate.
 
 ### `unsupported` renders a screen, not a game
 
@@ -136,7 +136,7 @@ Changing quality used to remount the Canvas, which tore down Rapier, the track t
 | Tone mapping / exposure / color space | Yes | `applyRendererQualityUpdate()` |
 | SWE grid/step budget | Yes | `sweQuality.ts` via `useQualityPreset()` |
 | Post-processing intensity | Yes | already quality-gated |
-| `antialias` / `powerPreference` / `failIfMajorPerformanceCaveat` | **No** | Context attributes — boot-negotiated once, so no preset can move them |
+| `antialias` / `powerPreference` / `failIfMajorPerformanceCaveat` | **No** | Context attributes — fixed or boot-negotiated once, so no preset can move them |
 | `alpha` / `depth` / `stencil` / `premultipliedAlpha` | **No** | Context attributes, pinned |
 
 **Consequence:** **every** quality transition applies live — `low` ↔ `ultra` included. No spawn pop, no WASM reload, no lost wipeout/ghost state, no context teardown. The player's only performance lever no longer costs them their run, which is the whole point.
@@ -159,7 +159,7 @@ Per-light shadow map sizes in `SceneLighting` follow the same contract: `deriveR
 
 **A 0.5–1.0 multiplier on the preset's DPR ceiling, driven by measured frame time, applied live.** Pure valve math in [`src/rendering/renderScale.ts`](../../src/rendering/renderScale.ts); driven once per sampling tick by `LODManager`; stored on `GameState.renderScale`; applied through the R3F `dpr` prop (`App`) and `setDpr` (`RendererQualitySync`).
 
-This is the honest answer to MSAA cost on a weak machine. Boot negotiation (#405) froze `antialias` for the session because it is a context-creation attribute, so `low` can no longer turn MSAA off — and it should not, because doing so would mean a Canvas remount and a Rapier teardown mid-run. Rendering fewer pixels costs no context and no run.
+This is the honest answer to MSAA cost on a weak machine. `antialias` is a context-creation attribute, fixed for the session since boot negotiation (#405), so `low` cannot turn MSAA on or off — and it should not, because doing so would mean a Canvas remount and a Rapier teardown mid-run. Rendering fewer pixels costs no context and no run.
 
 | | DPR ceiling (`dprMax`) | Render scale |
 |---|---|---|
@@ -251,7 +251,7 @@ Run state is Zustand outside the Canvas, so it survives either remount. **Simula
 
 ## In-chain anti-aliasing (#466 Phase C, #576 C.1)
 
-The canvas's `antialias` is a boot-frozen envelope attribute (#463), and since #466 audit A it is `false`: with post on it would only multisample the final fullscreen quad. The scene renders into the post pipeline's own scene-pass target, so edge AA lives in the post chain, keyed off the post quality and switched live with no remount. There is one mapping, the same on native WebGPU and on the WebGL2 backend: `aaTierFor(quality)` gives the tier, `aaSceneSamples(tier)` the scene target's sample count (`postFrameParams.ts`).
+The canvas's `antialias` is fixed at context creation, and since #466 audit A it is `false` for the game: with post on it would only multisample the final fullscreen quad. The scene renders into the post pipeline's own scene-pass target, so edge AA lives in the post chain, keyed off the post quality and switched live with no remount. There is one mapping, the same on native WebGPU and on the WebGL2 backend: `aaTierFor(quality)` gives the tier, `aaSceneSamples(tier)` the scene target's sample count (`postFrameParams.ts`).
 
 | Post quality | Tier | Scene pass | After the output transform |
 |---|---|---|---|
@@ -259,9 +259,9 @@ The canvas's `antialias` is a boot-frozen envelope attribute (#463), and since #
 | medium / high | `smaa` | `samples: 0` | `smaa(renderOutput(color))`, with `outputColorTransform` off, so there is still one transform |
 | ultra | `msaa4` | `samples: 4` (`MSAA_SCENE_SAMPLES`) | — |
 
-SMAA runs on display-referred colour, after the output transform. The node renderer's own output target stays single-sampled whatever the tier (`nodeRendererAntialias()` is false): it only ever receives the pipeline's final fullscreen quad.
+SMAA runs on display-referred colour, after the output transform. The node renderer's own output target stays single-sampled whatever the tier (`nodeRendererAntialias()` is false for the game): it only ever receives the pipeline's final fullscreen quad.
 
-**`msaa4` on both backends, and GTAO / god-ray depth.** `msaa4` used to be mapped to SMAA on the node path, on the belief that GTAO and the god-ray march could not read a multisampled depth texture on native WebGPU. Reading three 0.185 says they can: `PassNode.setup` (three's `nodes/display/PassNode.js`) sets `renderTarget.samples` from the `samples` option. On the WebGL2 backend `WebGLBackend._resolveRenderTarget` blits colour *and* depth into sampleable textures (`resolveDepthBuffer` is true), so the depth the passes read is a plain resolved texture. On native WebGPU the depth texture stays multisampled and is read as `texture_depth_multisampled_2d` through `textureLoad` at sample 0 (`WebGPUUtils.getTextureSampleData`, the WGSL node builder), which is valid for GTAO and the god-ray march. **This is established by unit tests (`nodeDriver.test.ts`, `postFrameParams.test.ts`: tier → sample count, the rebuild on a 0 ↔ 4 change) and by that source reading; no GPU run has measured `msaa4` on either backend.** In particular its cost per tier and its look on a real adapter are unmeasured: read the debug panel's GPU row (#466 Phase B) per tier on a real GPU. That number also decides whether #463's envelope should keep requesting context MSAA.
+**`msaa4` on both backends, and GTAO / god-ray depth.** `msaa4` used to be mapped to SMAA on the node path, on the belief that GTAO and the god-ray march could not read a multisampled depth texture on native WebGPU. Reading three 0.185 says they can: `PassNode.setup` (three's `nodes/display/PassNode.js`) sets `renderTarget.samples` from the `samples` option. On the WebGL2 backend `WebGLBackend._resolveRenderTarget` blits colour *and* depth into sampleable textures (`resolveDepthBuffer` is true), so the depth the passes read is a plain resolved texture. On native WebGPU the depth texture stays multisampled and is read as `texture_depth_multisampled_2d` through `textureLoad` at sample 0 (`WebGPUUtils.getTextureSampleData`, the WGSL node builder), which is valid for GTAO and the god-ray march. **This is established by unit tests (`nodeDriver.test.ts`, `postFrameParams.test.ts`: tier → sample count, the rebuild on a 0 ↔ 4 change) and by that source reading; no GPU run has measured `msaa4` on either backend.** In particular its cost per tier and its look on a real adapter are unmeasured: read the debug panel's GPU row (#466 Phase B) per tier on a real GPU. 
 
 **Tier hysteresis (#466 audit A).** The driver commits a new AA tier only after it has been asked for `AA_TIER_HOLD_FRAMES` (90) frames in a row (`createAaTierLatch`, `postFrameParams.ts`; unchanged). The sample count belongs to the scene pass's render target, so a change that crosses 0 ↔ 4 samples (`smaa` ↔ `msaa4`, or `none` ↔ `msaa4`) disposes the pipeline and builds a new one (`nodeDriver.ts`); `none` ↔ `smaa` only toggles structure. The adaptive valve can wobble across the Ultra ↔ High boundary exactly when frame time is already bad, which is what the latch is for.
 
@@ -439,7 +439,7 @@ There is one set of baselines (`verification/baselines/visual-smoke/`, [README](
 
 ## Non-gameplay Canvases
 
-The Level Editor Canvas consumes the same contract (`deriveEditorContextOptions()` → `createGameRenderer()`), not a raw `gl={{ antialias: true }}`. It pins the `high` preset — an authoring tool wants the default look, not whatever the player last picked for performance — and pins `EDITOR_ENVELOPE` (`CAPTURE_ENVELOPE` with backbuffer MSAA back on — the editor has no post chain, so the context's `antialias` is the only AA it gets), which keeps the caveat check off, because a slow editor beats an editor that will not boot. It does not run boot negotiation; it is not the game. The Workshop's Canvas (`src/workshop/Workshop.tsx`) asks `createGameRenderer` for `preference: 'webgl'` and `surface: 'tool'`, so it runs on the same node renderer (its WebGL2 backend) without touching the game's renderer diagnostics or the session's shared GPU device; its grid is two plain `<gridHelper>`s, because drei's `<Grid>` was a `ShaderMaterial`. Any future offscreen or debug Canvas should do the same: one derive function, one apply function, so a change to the contract cannot silently skip a surface.
+The Level Editor Canvas consumes the same contract (`deriveEditorContextOptions()` → `createGameRenderer()`), not a raw `gl={{ antialias: true }}`. It pins the `high` preset — an authoring tool wants the default look, not whatever the player last picked for performance — and pins `EDITOR_ENVELOPE` (the capture envelope), which keeps the caveat check off, because a slow editor beats an editor that will not boot. Its backbuffer MSAA comes from `surface: 'tool'`: the editor has no post chain, so the context's `antialias` is the only AA it gets. It does not run boot negotiation; it is not the game. The Workshop's Canvas (`src/workshop/Workshop.tsx`) asks `createGameRenderer` for `preference: 'webgl'` and `surface: 'tool'`, so it runs on the same node renderer (its WebGL2 backend) without touching the game's renderer diagnostics or the session's shared GPU device; its grid is two plain `<gridHelper>`s, because drei's `<Grid>` was a `ShaderMaterial`. Any future offscreen or debug Canvas should do the same: one derive function, one apply function, so a change to the contract cannot silently skip a surface.
 
 ## Debug UI
 
@@ -525,7 +525,7 @@ The builders are in `particleRecipes.ts`: each host's fields, draws and burst sh
 
 **Weather (#595 C, B.2).** Rain and snow are fields on the kernel, not time-wrapped sprites: each frame emits capacity / mean life × dt × transition drops over a column centred on the player plus 0.7 s (rain) / 1.5 s (snow) of their velocity, so a fast runner runs into rain already falling instead of out of a column that slides with them. Rain dies on the water plane (the vehicle's staged water, `getVehicleWaterLevel`). Up to 16 drops a frame are *tracked*: `burstParticleSpawn` replays the kernel's own draws for them on the CPU, so their landing point and time are exact, and when one lands it gets a splash sprite and a −1.2 cm, 18 cm ring in the visual water field. The sprite fallback in `WeatherSystem.tsx` only runs where `useParticleGpu` is null (a test double). Both draw a drop as a thin vertical streak (~12 % of the sprite across, its full height down): the GLSL original weighted the sprite's axes the other way round and drew every drop as a horizontal dash as wide as the sprite, which a top-down capture in rain showed as a wall of bars.
 
-**`particles.cpp` is dead code on the JS side.** Its consumers were `systems/pools/nativeParticles.ts` and the sim worker's `PARTICLES_*` commands; both are gone, so nothing in `src/` calls `allocateParticleSoA`, `freeParticleSoA`, `initWaterfallParticles`, `stepWaterfallParticles` or `stepSplashParticles`. The C++ source and its ABI entries (`abi.def`) are still there, still built and fuzzed, until an ABI bump retires them. The headless harness never reproduced SplashSystem's particles (`sim/headless/headlessWater.ts`), and no sim system, force or ghost reads particle state.
+**`particles.cpp` is gone (ABI 20, #656).** The CPU / WASM particle path had no caller after the move to the GPU kernel. The headless harness never reproduced SplashSystem's particles (`sim/headless/headlessWater.ts`), and no sim system, force or ghost reads particle state.
 
 ## Decoration pools (#595 B)
 

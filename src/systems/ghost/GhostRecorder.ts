@@ -133,7 +133,7 @@ export function persistGhostRecording(
   runKey: string,
   runTimeMs?: number,
   splits?: RunSplitEntry[],
-  fairness?: { launchHour?: number; hydroEventHash?: string },
+  fairness?: { launchHour?: number | undefined; hydroEventHash?: string | undefined },
 ): boolean {
   const rec = ghostRec();
   if (rec.writeIndex <= 0) return false;

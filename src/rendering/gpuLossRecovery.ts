@@ -34,7 +34,7 @@ interface DeviceLossInfo {
 interface LossCapableRenderer {
   domElement?: HTMLCanvasElement;
   isWebGPURenderer?: boolean;
-  onDeviceLost?: (info: DeviceLossInfo) => void;
+  onDeviceLost?: ((info: DeviceLossInfo) => void) | undefined;
   getContext?: () => WebGLRenderingContext | WebGL2RenderingContext;
 }
 

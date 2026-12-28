@@ -51,10 +51,11 @@ import { toFlowGrid } from './sweHost';
 import { sampleWaterSheetY } from './bathymetrySampler';
 import { publishVehicleWaterLevel } from './vehicleWaterDatum';
 import { resolveWaterForceOwner, WATER_FORCE_IMPULSE_SCALE, type WaterForceOwner } from '../../physics/waterForceAuthority';
-import type { VehicleType } from '../../experience/types';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
+import { assertNever } from '../../utils/assertNever';
 
 export function vehicleForceConfig(
-  vehicleType: VehicleType,
+  vehicleType: VehicleKind,
   flowSpeed: number,
   waterLevel: number,
   timeSeconds: number,
@@ -62,33 +63,36 @@ export function vehicleForceConfig(
   turbulenceFrequency: number,
   dragScale = 1,
 ): NativeWaterForceConfig {
-  if (vehicleType === 'raft') {
-    return {
-      flowSpeed,
-      waterLevel,
-      raftMass: WATER_PHYSICS.RAFT_MASS,
-      raftVolume: WATER_PHYSICS.RAFT_VOLUME,
-      dragCoefficient: WATER_PHYSICS.DRAG_COEFFICIENT * dragScale,
-      frontalArea: WATER_PHYSICS.RAFT_WIDTH * WATER_PHYSICS.RAFT_HEIGHT,
-      sideArea: WATER_PHYSICS.RAFT_LENGTH * WATER_PHYSICS.RAFT_HEIGHT,
-      timeSeconds,
-      turbulenceStrength,
-      turbulenceFrequency,
-    };
+  switch (vehicleType) {
+    case 'raft':
+      return {
+        flowSpeed,
+        waterLevel,
+        raftMass: WATER_PHYSICS.RAFT_MASS,
+        raftVolume: WATER_PHYSICS.RAFT_VOLUME,
+        dragCoefficient: WATER_PHYSICS.DRAG_COEFFICIENT * dragScale,
+        frontalArea: WATER_PHYSICS.RAFT_WIDTH * WATER_PHYSICS.RAFT_HEIGHT,
+        sideArea: WATER_PHYSICS.RAFT_LENGTH * WATER_PHYSICS.RAFT_HEIGHT,
+        timeSeconds,
+        turbulenceStrength,
+        turbulenceFrequency,
+      };
+    case 'runner':
+      return {
+        flowSpeed,
+        waterLevel,
+        raftMass: 82,
+        raftVolume: 0.08,
+        dragCoefficient: dragScale,
+        frontalArea: 0.45,
+        sideArea: 0.35,
+        timeSeconds,
+        turbulenceStrength: turbulenceStrength * 0.75,
+        turbulenceFrequency,
+      };
+    default:
+      return assertNever(vehicleType, 'vehicle kind');
   }
-
-  return {
-    flowSpeed,
-    waterLevel,
-    raftMass: 82,
-    raftVolume: 0.08,
-    dragCoefficient: dragScale,
-    frontalArea: 0.45,
-    sideArea: 0.35,
-    timeSeconds,
-    turbulenceStrength: turbulenceStrength * 0.75,
-    turbulenceFrequency,
-  };
 }
 
 export function floatingForceConfig(
@@ -114,12 +118,17 @@ export function floatingForceConfig(
   };
 }
 
+const VEHICLE_IMPULSE_SCALE: Record<VehicleKind, number> = {
+  runner: WATER_FORCE_IMPULSE_SCALE,
+  raft: WATER_PHYSICS.RAFT_WATER_IMPULSE_SCALE,
+};
+
 /**
  * Force (N) → impulse per second for one body: the raft vehicle takes the force at its body / model
  * mass ratio (`RAFT_WATER_IMPULSE_SCALE`), everything else at the shared `WATER_FORCE_IMPULSE_SCALE`.
  */
-export function waterImpulseScale(isVehicle: boolean, vehicleType: VehicleType): number {
-  return isVehicle && vehicleType === 'raft' ? WATER_PHYSICS.RAFT_WATER_IMPULSE_SCALE : WATER_FORCE_IMPULSE_SCALE;
+export function waterImpulseScale(isVehicle: boolean, vehicleType: VehicleKind): number {
+  return isVehicle ? VEHICLE_IMPULSE_SCALE[vehicleType] : WATER_FORCE_IMPULSE_SCALE;
 }
 
 /** What a force sample is applied to when its result lands: the vehicle (by its rigid body) or a debris body. */
@@ -137,7 +146,7 @@ function applyWorkerForces(
   vehicleBody: object | null,
   workerOwnsVehicleForces: boolean,
   vehicleFlowRef: { current: SWEFlowSample | null },
-  vehicleType: VehicleType,
+  vehicleType: VehicleKind,
 ): void {
   const landed = requests.drain();
   if (landed.length === 0) return;
@@ -178,7 +187,7 @@ function applyWorkerForces(
 interface WorkerForceFrame {
   bodies: readonly WaterForceBody[];
   vehicleBody: object | null;
-  vehicleType: VehicleType;
+  vehicleType: VehicleKind;
   workerOwnsVehicleForces: boolean;
   gridId: number;
   originX: number;
@@ -265,7 +274,7 @@ function publishVehicleDatum(anchor: { x: number; z: number }, waterLevel: numbe
 export interface WaterForceFrame {
   bodies: readonly WaterForceBody[];
   vehicleBody: object | null;
-  vehicleType: VehicleType;
+  vehicleType: VehicleKind;
   /** The Rapier worker owns the vehicle body (its force arrives over the hull link or with its step). */
   workerOwnsVehicleForces: boolean;
   anchor: { x: number; z: number };

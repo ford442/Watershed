@@ -56,7 +56,7 @@ interface MetricRowProps {
   label: string;
   value: string;
   t: Tier;
-  hint?: string;
+  hint?: string | undefined;
 }
 
 export function MetricRow({ label, value, t, hint }: MetricRowProps) {

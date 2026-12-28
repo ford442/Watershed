@@ -19,7 +19,7 @@ import { clientsClaim } from 'workbox-core';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, getCacheKeyForURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { CacheFirst, NetworkFirst, StaleWhileRevalidate, type Strategy } from 'workbox-strategies';
+import { CacheFirst, NetworkFirst, StaleWhileRevalidate, type Strategy, type StrategyOptions } from 'workbox-strategies';
 import { PRECACHE_IGNORED_PARAMS, RUNTIME_CACHES, classifyRequest, isCacheUrlsMessage, type RuntimeRoute } from './swRoutes';
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -41,22 +41,28 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
 // chunk the first visit fetched a cache miss offline.
 const MATCH = { ignoreVary: true } as const;
 
+// workbox-expiration's class and workbox-core's plugin type disagree only about explicit
+// `undefined` callbacks, which exactOptionalPropertyTypes tells apart; the class is a plugin.
+type Plugin = NonNullable<StrategyOptions['plugins']>[number];
+const expiring = (maxEntries: number): Plugin =>
+  new ExpirationPlugin({ maxEntries, purgeOnQuotaError: true }) as Plugin;
+
 const STRATEGIES: Record<RuntimeRoute, Strategy> = {
   assets: new CacheFirst({
     cacheName: RUNTIME_CACHES.assets,
     matchOptions: MATCH,
-    plugins: [new ExpirationPlugin({ maxEntries: 400, purgeOnQuotaError: true })],
+    plugins: [expiring(400)],
   }),
   'pack-manifest': new NetworkFirst({ cacheName: RUNTIME_CACHES['pack-manifest'], matchOptions: MATCH, networkTimeoutSeconds: 4 }),
   'pack-file': new CacheFirst({
     cacheName: RUNTIME_CACHES['pack-file'],
     matchOptions: MATCH,
-    plugins: [new ExpirationPlugin({ maxEntries: 200, purgeOnQuotaError: true })],
+    plugins: [expiring(200)],
   }),
   media: new StaleWhileRevalidate({
     cacheName: RUNTIME_CACHES.media,
     matchOptions: MATCH,
-    plugins: [new ExpirationPlugin({ maxEntries: 300, purgeOnQuotaError: true })],
+    plugins: [expiring(300)],
   }),
 };
 

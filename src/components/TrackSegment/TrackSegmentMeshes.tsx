@@ -286,7 +286,7 @@ export function TrackSegmentMeshes({
             {/* Goal 3: Pond fog override */}
             {type === 'pond' && <PondFog segmentCenter={segmentCenterRef.current} waterLevel={waterLevel} />}
 
-            <mesh geometry={wallShellGeometry} material={wallMaterial ?? undefined} />
+            <mesh geometry={wallShellGeometry} {...(wallMaterial ? { material: wallMaterial } : {})} />
 
             {showCanyonBackground && (
                 <Suspense fallback={null}>

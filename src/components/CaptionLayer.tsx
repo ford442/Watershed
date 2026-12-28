@@ -61,7 +61,7 @@ interface Line {
   id: string;
   direction: -1 | 0 | 1;
   priority: number;
-  seconds?: number;
+  seconds?: number | undefined;
   until: number;
 }
 

@@ -12,6 +12,7 @@ import { queryFlags } from '../config/queryFlags';
 import { getRunAssistBits } from '../systems/settings/accessRuntime';
 import { assistRunKeyTag } from '../systems/settings/access';
 import { defineRunState } from '../sim/core/runScope';
+import type { VehicleKind } from '../vehicles/vehicleKind';
 
 /** Parse `?seed=` from the URL; returns null when absent or invalid. */
 export function parseUrlSeed(): number | null {
@@ -23,16 +24,16 @@ export function parseUrlSeed(): number | null {
 
 const overrides = defineRunState('run-overrides', () => ({
   seedOverride: null as number | null,
-  vehicleOverride: null as 'runner' | 'raft' | null,
+  vehicleOverride: null as VehicleKind | null,
 }));
 
 /** Pin the vehicle for this page (a `?replay=` runs its ghost's vehicle); null releases it. */
-export function setVehicleOverride(vehicle: 'runner' | 'raft' | null): void {
+export function setVehicleOverride(vehicle: VehicleKind | null): void {
   overrides().vehicleOverride = vehicle;
 }
 
 /** The pinned vehicle, if any (wins over `?vehicle=` and the map's preference). */
-export function getVehicleOverride(): 'runner' | 'raft' | null {
+export function getVehicleOverride(): VehicleKind | null {
   return overrides().vehicleOverride;
 }
 
@@ -42,16 +43,16 @@ export function getVehicleOverride(): 'runner' | 'raft' | null {
  * map's preference, and segment `forceVehicle` (the delta's raft launch)
  * still applies. Null for the map = "River decides" (the map's preference).
  */
-let vehicleChoice: { mapId: MapRegistryId; vehicle: 'runner' | 'raft' } | null = null;
+let vehicleChoice: { mapId: MapRegistryId; vehicle: VehicleKind } | null = null;
 const vehicleChoiceListeners = new Set<() => void>();
 
-export function setVehicleChoice(mapId: MapRegistryId, vehicle: 'runner' | 'raft' | null): void {
+export function setVehicleChoice(mapId: MapRegistryId, vehicle: VehicleKind | null): void {
   vehicleChoice = vehicle ? { mapId, vehicle } : null;
   for (const listener of vehicleChoiceListeners) listener();
 }
 
 /** The StartMenu's pick for `mapId`, or null (none, or picked for another map). */
-export function getVehicleChoice(mapId: string | null | undefined): 'runner' | 'raft' | null {
+export function getVehicleChoice(mapId: string | null | undefined): VehicleKind | null {
   return vehicleChoice && vehicleChoice.mapId === mapId ? vehicleChoice.vehicle : null;
 }
 

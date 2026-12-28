@@ -40,7 +40,7 @@ export const VOICE_WET_DEPTH = 0.02;
 /** At most about this many cells are visited per frame (a coarser stride past it). */
 export const VOICE_MAX_SAMPLES = 3000;
 
-const RADIUS = VOICE_RING_EDGES[VOICE_RINGS - 1];
+const RADIUS = VOICE_RING_EDGES[VOICE_RINGS - 1]!;
 /** Per-band accumulators: count wet depth speed froude breaking relief convergence. */
 const ACC = 8;
 
@@ -94,7 +94,7 @@ const acc = new Float64Array(VOICE_BANDS * ACC);
 /** Ring of a squared distance, or -1 past the outer edge. */
 function ringOf(d2: number): number {
   for (let r = 0; r < VOICE_RINGS; r += 1) {
-    const edge = VOICE_RING_EDGES[r];
+    const edge = VOICE_RING_EDGES[r]!;
     if (d2 <= edge * edge) return r;
   }
   return -1;
@@ -133,7 +133,7 @@ export function computeVoiceFrame(
     const z1 = Math.min(Z - 1, Math.ceil(gz + reach));
     const visits = Math.max(0, x1 - x0 + 1) * Math.max(0, z1 - z0 + 1);
     const stride = Math.max(1, Math.ceil(Math.sqrt(visits / VOICE_MAX_SAMPLES)));
-    const wetAt = (k: number) => H + h[k] - b[k] > VOICE_WET_DEPTH;
+    const wetAt = (k: number) => H + h[k]! - b[k]! > VOICE_WET_DEPTH;
     for (let j = z0; j <= z1; j += stride) {
       const rz = originZ + j * dx - listener.z;
       for (let i = x0; i <= x1; i += stride) {
@@ -142,9 +142,9 @@ export function computeVoiceFrame(
         if (ring < 0) continue;
         const side = rx * rightX + rz * rightZ >= 0 ? 1 : 0;
         const a = (side * VOICE_RINGS + ring) * ACC;
-        acc[a] += 1;
+        acc[a]! += 1;
         const k = j * W + i;
-        const depth = H + h[k] - b[k];
+        const depth = H + h[k]! - b[k]!;
         if (!(depth > VOICE_WET_DEPTH)) continue;
         // Neighbours: a dry one (or the grid's edge) stands in with this cell's own
         // value, so a bank's pinned η is not read as a wave.
@@ -154,19 +154,19 @@ export function computeVoiceFrame(
         const ku = j < Z - 1 && wetAt(k + W) ? k + W : k;
         const spanX = ((kr === k ? 0 : 1) + (kl === k ? 0 : 1)) * dx;
         const spanZ = ((ku === k ? 0 : 1) + (kd === k ? 0 : 1)) * dx;
-        const slopeX = spanX > 0 ? (h[kr] - h[kl]) / spanX : 0;
-        const slopeZ = spanZ > 0 ? (h[ku] - h[kd]) / spanZ : 0;
-        const divergence = (spanX > 0 ? (u[kr] - u[kl]) / spanX : 0) + (spanZ > 0 ? (w[ku] - w[kd]) / spanZ : 0);
-        const speed = Math.hypot(u[k], w[k]);
+        const slopeX = spanX > 0 ? (h[kr]! - h[kl]!) / spanX : 0;
+        const slopeZ = spanZ > 0 ? (h[ku]! - h[kd]!) / spanZ : 0;
+        const divergence = (spanX > 0 ? (u[kr]! - u[kl]!) / spanX : 0) + (spanZ > 0 ? (w[ku]! - w[kd]!) / spanZ : 0);
+        const speed = Math.hypot(u[k]!, w[k]!);
         const froude = speed / Math.sqrt(g * depth);
-        const relief = Math.abs(h[k] - 0.25 * (h[kl] + h[kr] + h[kd] + h[ku]));
-        acc[a + 1] += 1;
-        acc[a + 2] += depth;
-        acc[a + 3] += speed;
-        acc[a + 4] += froude;
-        acc[a + 5] += sat((froude - 0.8) / 0.7) * sat(Math.hypot(slopeX, slopeZ) / 0.08);
-        acc[a + 6] += relief;
-        acc[a + 7] += -divergence;
+        const relief = Math.abs(h[k]! - 0.25 * (h[kl]! + h[kr]! + h[kd]! + h[ku]!));
+        acc[a + 1]! += 1;
+        acc[a + 2]! += depth;
+        acc[a + 3]! += speed;
+        acc[a + 4]! += froude;
+        acc[a + 5]! += sat((froude - 0.8) / 0.7) * sat(Math.hypot(slopeX, slopeZ) / 0.08);
+        acc[a + 6]! += relief;
+        acc[a + 7]! += -divergence;
       }
     }
 
@@ -175,24 +175,24 @@ export function computeVoiceFrame(
     const lj = Math.round(gz);
     if (li >= 0 && li < W && lj >= 0 && lj < Z) {
       const k = lj * W + li;
-      etaHere = h[k];
-      if (H + h[k] - b[k] > VOICE_WET_DEPTH) {
-        waterU = u[k];
-        waterW = w[k];
+      etaHere = h[k]!;
+      if (H + h[k]! - b[k]! > VOICE_WET_DEPTH) {
+        waterU = u[k]!;
+        waterW = w[k]!;
       }
     }
 
     // Splashes this step: |η added| · dx² per cell, by side, fading with distance.
     const ops = step.surface;
     for (let s = 0; s + 1 < ops.length; s += 2) {
-      const k = ops[s];
+      const k = ops[s]!;
       if (!(k >= 0 && k < n)) continue;
       const rx = originX + (k % W) * dx - listener.x;
       const rz = originZ + Math.floor(k / W) * dx - listener.z;
       const dist = Math.hypot(rx, rz);
       if (!(dist <= RADIUS)) continue;
-      const volume = Math.abs(ops[s + 1]) * dx * dx * (1 / (1 + dist * 0.2));
-      out[rx * rightX + rz * rightZ >= 0 ? 4 : 3] += volume;
+      const volume = Math.abs(ops[s + 1]!) * dx * dx * (1 / (1 + dist * 0.2));
+      out[rx * rightX + rz * rightZ >= 0 ? 4 : 3]! += volume;
     }
   }
 
@@ -200,27 +200,27 @@ export function computeVoiceFrame(
   let wet = 0;
   for (let band = 0; band < VOICE_BANDS; band += 1) {
     const a = band * ACC;
-    const count = acc[a];
-    const wetCount = acc[a + 1];
+    const count = acc[a]!;
+    const wetCount = acc[a + 1]!;
     cells += count;
     wet += wetCount;
     const at = VOICE_FRAME_HEADER + band * VOICE_BAND_STRIDE;
     if (!(wetCount > 0)) continue;
     const inv = 1 / wetCount;
     out[at] = sat(wetCount / count);
-    out[at + 1] = clamp(acc[a + 2] * inv, 0, 100);
-    out[at + 2] = clamp(acc[a + 3] * inv, 0, 100);
-    out[at + 3] = clamp(acc[a + 4] * inv, 0, 100);
-    out[at + 4] = sat(acc[a + 5] * inv);
-    out[at + 5] = clamp(acc[a + 6] * inv, 0, 100);
-    out[at + 6] = clamp(acc[a + 7] * inv, -1000, 1000);
+    out[at + 1] = clamp(acc[a + 2]! * inv, 0, 100);
+    out[at + 2] = clamp(acc[a + 3]! * inv, 0, 100);
+    out[at + 3] = clamp(acc[a + 4]! * inv, 0, 100);
+    out[at + 4] = sat(acc[a + 5]! * inv);
+    out[at + 5] = clamp(acc[a + 6]! * inv, 0, 100);
+    out[at + 6] = clamp(acc[a + 7]! * inv, -1000, 1000);
   }
 
   out[0] = clamp(step.dt, 0, VOICE_FRAME_MAX_DT);
   out[1] = clamp(step.discharge, 0, 1e6);
   out[2] = clamp(step.dischargeRef, 0, 1e6);
-  out[3] = clamp(out[3], 0, 1e4);
-  out[4] = clamp(out[4], 0, 1e4);
+  out[3] = clamp(out[3]!, 0, 1e4);
+  out[4] = clamp(out[4]!, 0, 1e4);
   out[5] = clamp(listener.heightAboveSheet - etaHere, -100, 1000);
   out[6] = cells > 0 ? sat(wet / cells) : 0;
   out[7] = clamp(Math.hypot(listener.vx - waterU, listener.vz - waterW), 0, 1000);

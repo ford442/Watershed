@@ -177,7 +177,7 @@ export class RapierWorkerProxy {
       waterForce?: WaterForceTickConfig;
       debris?: Float32Array | null;
     } = {},
-  ): Promise<{ state: WorkerRaftState; waterForce?: WaterForceDiagnostics }> {
+  ): Promise<{ state: WorkerRaftState; waterForce?: WaterForceDiagnostics | undefined }> {
     const { impulses, waterForce, debris } = options;
     return this.request(
       { type: 'STEP', delta, impulses, waterForce, debris: debris ?? null },

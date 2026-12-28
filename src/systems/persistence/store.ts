@@ -82,7 +82,7 @@ export interface StoreBootReport {
   /** Keys copied out of `localStorage` by this boot (empty after the first). */
   migrated: StoreKey[];
   /** Why IndexedDB is not in use, when it is not. */
-  fallbackReason?: 'unavailable' | 'open-failed' | 'timeout';
+  fallbackReason?: 'unavailable' | 'open-failed' | 'timeout' | undefined;
 }
 
 export interface StoreBootOptions {

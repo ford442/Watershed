@@ -3,8 +3,8 @@
   "version": 1,
   "build": {
     "identity": "headless",
-    "abi": 19,
-    "wasm": "b7b45413b7ade277",
+    "abi": 20,
+    "wasm": "05bbf51d848b4f12",
     "sim": "36c67f89"
   },
   "setup": {

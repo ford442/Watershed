@@ -2,6 +2,7 @@
  * persistenceShape.ts — the hand-written shape guard for the saved payload
  * (`formats/persistence.schema.json`), split from PersistenceSystem.ts.
  */
+import { VEHICLE_KINDS } from '../../vehicles/vehicleKind';
 
 export const PERSISTENCE_VERSION = 1 as const;
 
@@ -110,7 +111,7 @@ const isPersistenceShape = shape(
       'quality',
       'soundVolume',
     ]),
-    vehicleType: oneOf(['runner', 'raft']),
+    vehicleType: oneOf(VEHICLE_KINDS),
     ghostEnabled: isBoolean,
     lastMapId: nonEmptyString,
     completedMaps: arrayOf(nonEmptyString, true),
@@ -143,7 +144,7 @@ const isPersistenceShape = shape(
           hydroEventHash: stringMaxLength(32),
           qualityPreset: oneOf(QUALITIES),
           seed: isInteger,
-          vehicle: oneOf(['runner', 'raft']),
+          vehicle: oneOf(VEHICLE_KINDS),
           conditions: isRunConditionsShape,
           hazards: isHazardLogShape,
         },

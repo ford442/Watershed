@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run every libFuzzer target (#467, #502): swe, chores, forces (+ particles),
+# Run every libFuzzer target (#467, #502): swe, chores, forces,
 # routing, voice (the river voice) — FUZZ_SECONDS each (default 60), under ASan + UBSan.
 #
 #   pnpm test:native:fuzz

@@ -1,21 +1,18 @@
 /**
  * forces_fuzz.cpp — libFuzzer target over the per-body entry
- * points (#502, host only): water forces (single + batch) and the particle
- * SoA. Channel routing has its own target, routing_fuzz.cpp.
+ * points (#502, host only): water forces (single + batch). Channel routing has
+ * its own target, routing_fuzz.cpp.
  *
  * Buffers are allocated at exactly the size each call names; counts are
- * sometimes non-positive or past the documented caps (WATER_FORCE_MAX_SAMPLES,
- * PARTICLE_MAX_CAPACITY), which must be a no-op. Force inputs are any float
- * bit pattern. Under ASan + UBSan an out-of-bounds access or an int overflow
- * is a crash. Particle scalars are a NaN, ±inf, denormal or ±0 one draw in
- * four, and the SoA must stay finite.
+ * sometimes non-positive or past the documented cap (WATER_FORCE_MAX_SAMPLES),
+ * which must be a no-op. Force inputs are any float bit pattern. Under ASan +
+ * UBSan an out-of-bounds access or an int overflow is a crash.
  *
  *   pnpm test:native:fuzz              # every target, 60 s each
  */
 
 #include "forces.h"
 #include "fuzz_input.h"
-#include "particles.h"
 
 #include <algorithm>
 #include <bit>
@@ -125,62 +122,13 @@ void fuzzForces(fuzz::Input& in) {
     require((status == WS_PARTIAL) == anyRefused, "WS_PARTIAL iff some row was refused");
 }
 
-void fuzzParticles(fuzz::Input& in) {
-    const int capacity = count(in, PARTICLE_MAX_CAPACITY, 300);
-    const bool valid = capacity > 0 && capacity <= PARTICLE_MAX_CAPACITY;
-    const uintptr_t base = allocateParticleSoA(capacity);
-    require(valid == (base != 0), "allocateParticleSoA accepted an invalid capacity or failed a valid one");
-    if (!valid) {
-        std::vector<float> guard(PARTICLE_SOA_PLANES, 7.f);
-        uint32_t seed = 1u;
-        require(stepWaterfallParticles(ptr(guard), capacity, 1, 0.016f, 1.f, 1.f, 1.f, seed, fuzz::ptr(seed)) ==
-                        WS_REJECTED &&
-                    seed == 1u,
-                "stepWaterfallParticles accepted an invalid capacity");
-        require(stepSplashParticles(ptr(guard), capacity, 1, 0.016f, -9.8f, 0.99f) == WS_REJECTED,
-                "stepSplashParticles accepted an invalid capacity");
-        require(std::all_of(guard.begin(), guard.end(), [](float v) { return v == 7.f; }),
-                "a rejected particle call wrote memory");
-        return;
-    }
-    // Active / count may exceed capacity or be negative: the kernels clamp.
-    const int active = in.pick(-10, capacity + 10);
-    uint32_t seed = in.u32();
-    const uint32_t seed0 = seed;
-    const float w0 = in.scalar(0.f, 20.f);
-    const float h0 = in.scalar(0.f, 40.f);
-    const float d0 = in.scalar(0.f, 5.f);
-    const float f0 = in.scalar(0.f, 3.f);
-    const int st = initWaterfallParticles(base, capacity, active, w0, h0, d0, f0, seed, fuzz::ptr(seed));
-    const bool finiteInit = std::isfinite(w0) && std::isfinite(h0) && std::isfinite(d0) && std::isfinite(f0);
-    require(st == (finiteInit ? WS_OK : WS_REJECTED), "initWaterfallParticles status disagrees with its scalars");
-    require(finiteInit || seed == seed0, "a rejected initWaterfallParticles wrote the seed");
-    const int steps = in.pick(1, 6);
-    for (int s = 0; s < steps; ++s) {
-        const uint32_t before = seed;
-        if (stepWaterfallParticles(base, capacity, active, in.scalar(-0.1f, 0.1f), in.scalar(0.f, 20.f),
-                                   in.scalar(0.f, 40.f), in.scalar(0.f, 5.f), seed, fuzz::ptr(seed)) != WS_OK) {
-            require(seed == before, "a rejected stepWaterfallParticles wrote the seed");
-        }
-        (void)stepSplashParticles(base, capacity, in.pick(-10, capacity + 10), in.scalar(-0.1f, 0.1f),
-                                  in.scalar(-20.f, 0.f), in.scalar(0.f, 1.f));
-    }
-    // A NaN / inf scalar is rejected, never integrated into the SoA.
-    const size_t floats = static_cast<size_t>(capacity) * PARTICLE_SOA_PLANES;
-    const std::span<const float> soa(reinterpret_cast<const float*>(base), floats);
-    require(std::all_of(soa.begin(), soa.end(), [](float v) { return std::isfinite(v); }),
-            "a particle scalar left a non-finite value in the SoA");
-    freeParticleSoA(base);
-}
-
 }  // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     fuzz::Input in{data, size};
-    if (in.coin()) {
-        fuzzForces(in);
-    } else {
-        fuzzParticles(in);
-    }
+    // One word of every input is unused (it chose the particle half until ABI 20);
+    // reading it keeps the committed seeds and the cached corpus meaning the same batch.
+    (void)in.u32();
+    fuzzForces(in);
     return 0;
 }

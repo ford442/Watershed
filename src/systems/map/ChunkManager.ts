@@ -100,14 +100,14 @@ export class ChunkManager {
    */
   private committedGameplay: Readonly<GameplayProfile> = gameplayProfileForBiome('canyonSummer');
   private startIndex: number;
-  private proceduralBaseSeed?: number;
+  private proceduralBaseSeed?: number | undefined;
   private chunkPool = new ChunkPool();
   private readonly spanScratch: ZSpan[] = [];
   /** Active segments, refilled in place by the per-frame / per-step paths (#521 D). */
   private readonly updateScratch: SegmentData[] = [];
   private readonly queryScratch: SegmentData[] = [];
   /** `update()`'s result, rewritten each call (read at once by TrackManager). */
-  private readonly updateResult: { poolChanged: boolean; segmentEntered?: number } = {
+  private readonly updateResult: { poolChanged: boolean; segmentEntered?: number | undefined } = {
     poolChanged: false,
     segmentEntered: undefined,
   };
@@ -303,7 +303,7 @@ export class ChunkManager {
    * entry. Biome detection is not here any more — it is a sim system
    * (`detectBiome`, stepped by SimCore), so upkeep takes no delta.
    */
-  update(cameraZ: number): { poolChanged: boolean; segmentEntered?: number } {
+  update(cameraZ: number): { poolChanged: boolean; segmentEntered?: number | undefined } {
     const result = this.updateResult;
     result.poolChanged = false;
     result.segmentEntered = undefined;

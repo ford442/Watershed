@@ -11,7 +11,7 @@ export interface ValidationError {
   error: string;
   value?: unknown;
   lineNum?: number;
-  suggestion?: string;
+  suggestion?: string | undefined;
 }
 
 /**

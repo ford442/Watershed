@@ -10,3 +10,5 @@ export declare function checkImplementations(
   model: ReturnType<typeof parseDef>,
   readHeader?: (header: string) => string,
 ): string[];
+export declare function versionedDocs(): string[];
+export declare function stampVersion(text: string, version: number): string;

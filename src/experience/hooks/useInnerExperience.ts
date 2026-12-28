@@ -3,21 +3,21 @@ import { useLOD } from '../../systems/lod/LODManager';
 import { useGameStore } from '../../systems/GameState';
 import type { TrackManagerRef } from '../../components/TrackManager';
 import type { DebugStageController } from '../../debug/debugStages';
-import type { InnerExperienceProps, VehicleRigidBodyRef, VehicleType } from '../types';
+import type { InnerExperienceProps, VehicleRigidBodyRef } from '../types';
 import { useExperienceLifecycle } from './useExperienceLifecycle';
 import { useExperienceWorld } from './useExperienceWorld';
 import { getMapDefinition, isMapRegistryId } from '../../maps/registry';
 import { gameEvents } from '../../systems/events/GameEvents';
 import { getVehicleChoice, getVehicleOverride, subscribeVehicleChoice } from '../../utils/runContext';
 import { queryFlags } from '../../config/queryFlags';
+import { isVehicleKind, type VehicleKind } from '../../vehicles/vehicleKind';
 
-function readVehicleTypeFromUrl(): VehicleType | null {
+function readVehicleTypeFromUrl(): VehicleKind | null {
   const raw = queryFlags().vehicle;
-  if (raw === 'raft' || raw === 'runner') return raw;
-  return null;
+  return isVehicleKind(raw) ? raw : null;
 }
 
-export function resolveInitialVehicle(mapId?: string): VehicleType {
+export function resolveInitialVehicle(mapId?: string): VehicleKind {
   const pinned = getVehicleOverride();
   if (pinned) return pinned;
   const fromUrl = readVehicleTypeFromUrl();
@@ -45,7 +45,7 @@ export function useInnerExperience({
 > & {
   debug: DebugStageController;
 }) {
-  const [vehicleType, setVehicleTypeLocal] = useState<VehicleType>(() => resolveInitialVehicle(mapId));
+  const [vehicleType, setVehicleTypeLocal] = useState<VehicleKind>(() => resolveInitialVehicle(mapId));
   const [noPointerLock] = useState(() => queryFlags().noPointerLock);
   // ?wasmWaterTest=1 is a dev harness; production ignores it (#465 C5).
   const [wasmWaterTest] = useState(() => import.meta.env.DEV && queryFlags().wasmWaterTest);
@@ -67,7 +67,7 @@ export function useInnerExperience({
   const setVehicleTypeStore = useGameStore((s) => s.setVehicleType);
 
   const setVehicleType = useCallback(
-    (type: VehicleType) => {
+    (type: VehicleKind) => {
       setVehicleTypeLocal(type);
       setVehicleTypeStore(type);
     },

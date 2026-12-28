@@ -77,7 +77,9 @@ describe('ChallengeCard', () => {
 
   it('opens a .wschallenge file', async () => {
     const { container } = render(<ChallengeCard bootReady onStart={() => {}} loadoutId={DEFAULT_LOADOUT_ID} />);
-    const file = new File([encodeChallengeFile({ ...challenge, ghost: undefined })], 'x.wschallenge', { type: 'application/json' });
+    const ghostless = { ...challenge };
+    delete ghostless.ghost;
+    const file = new File([encodeChallengeFile(ghostless)], 'x.wschallenge', { type: 'application/json' });
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     await act(async () => {
       fireEvent.change(input, { target: { files: [file] } });

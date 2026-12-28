@@ -21,15 +21,16 @@ import { getActiveMapId } from './utils/runContext';
 import { useSettingsStore } from './systems/settings/useSettingsStore';
 import { bindingsToDreiMap } from './systems/settings/settingsDerive';
 import type { RendererPreference } from './rendering/types';
-import type { ExperienceProps, InnerExperienceProps, VehicleType } from './experience/types';
+import type { ExperienceProps, InnerExperienceProps } from './experience/types';
 import { queryFlags } from './config/queryFlags';
+import type { VehicleKind } from './vehicles/vehicleKind';
 
 // `?debug=1` only: stats.js stays out of the boot path.
 const DebugStats = lazyComponent(() => import('./harness/DebugStats')).Component;
 // The DebugPanel's renderer / heap sampler: `?debug=1` only, so not in the entry.
 const PerfCheckpointMonitor = lazyComponent(() => import('./debug/PerfCheckpointMonitor')).Component;
 
-export type { ExperienceProps, InnerExperienceProps, VehicleType, RendererPreference };
+export type { ExperienceProps, InnerExperienceProps, VehicleKind, RendererPreference };
 
 /**
  * Experience — provider shell documented in SYSTEMS.md.
