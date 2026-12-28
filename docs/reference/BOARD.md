@@ -18,7 +18,6 @@ Status lives in the issues. Only the remainder table below is hand-written.
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
 | #656 | P0 | Foundation hygiene: ABI doc drift, retire the dead particle ABI (ABI 20), finish the type ratchets, one owner per context option, one VehicleKind |  |
-| #657 | P0 | One level-physics description: browser, Rapier worker and headless build the same world; retire @react-three/rapier; deterministic Rapier for cross-machine verification |  |
 | #658 | P1 | Workshop v2 remainder (#641 B–D): runs as values in the browser (RunContext D.3 + store split), live reach preview, inline Verify, share thumbnails |  |
 | #659 | P1 | Kayak: a third vehicle that reads the SWE field (eddy catching, edging, roll recovery), vehicle registry, read-the-water assist |  |
 | #660 | P2 | Ghost League B–D (#642 remainder): verification service, opt-in submit queue and boards, seasons on sim change |  |
@@ -36,23 +35,19 @@ that comment. "The PR merged" and "the plan says done" are not evidence. #594–
 
 ## Remainder owned by this issue set
 
-The 2026-12-09 audit re-cut what the closed epics (#574–#578, #592–#597) did not land. Done and not
-pending: viewport scaling (#591), raft / tuner on SimCore (#586), the first hazard (#587), the
-IndexedDB store and installable offline shell (#597 E), the headless raft and run reports (#577).
+What earlier epics did not land, checked again at `9a65354` (#656 A). Rows owned by closed issues
+(#608–#613, #640) were dropped without a new check. The 2026-12-09 walk is
+[`BOARD_AUDIT.md`](./BOARD_AUDIT.md), now superseded.
 
 | From | Remainder | Now owned by |
 |---|---|---|
-| #574 · #592 | Closed≠landed audit, native compile DB hygiene, stricter tsconfig, module splits | #608 (this change) |
-| #576 B–E · #594 | TSL default, one context path, WebGPU auto, reversed-Z, retire the 11 GLSL hosts | #609 |
-| #578 A · #597 B | logJam, iceBridge, flashFlood, two hazards per map | #610 |
-| #578 B/D · #597 B.2–B.3, D | River Stones, unlocks, schema-driven Workshop timeline, Verify river | #611 |
-| #578 · #597 F | Director (WebCodecs MP4) | #612 |
-| #578 · #597 G | River voice | #613 |
-| #597 C | pack pipeline (KTX toolchain, PARSE_GLB, biome packs) | #640 (first slice #646) |
-| #597 D.3/D.4 · #641 B–D | live SWE preview, inline Verify, share thumbnails (TransformControls landed, #650) | #658 (this change); left over: the Workshop draws `waypoints`, the treadmill does not ([`BALANCE.md`](./BALANCE.md)) |
-| #642 B–D | verification service, boards, submit queue (`.wsrun` landed, #652) | #660 |
-| #593 D.3 / C.3 | restart disposes the RunContext; `RunStoreBridge` store split | #658 A |
-| everything else the audit marks **NONE** | GPU indirect-draw cull (blocked on three), … — the audit is being re-cut in #656 A | no issue yet — see [`BOARD_AUDIT.md`](./BOARD_AUDIT.md) |
+| #658 | the Workshop draws a river along `waypoints`, the treadmill lays it out from meander and drop ([`BALANCE.md`](./BALANCE.md)) | no issue |
+| #642 B–D | verification service, boards, submit queue | #660 |
+| #574 | three green `main` runs in a row | no issue |
+| #576 · #594 | the quality preset walk still compiles programs (`presetMaxCompiles`, `verification/perf-baselines/tolerance.json`) | no issue |
+| #577 · #596 | headless `performSeamlessMapHandoff` chain test; delta raft: bundled rival, exact headless ↔ browser pin, replay smoke (opt-in, not deterministic); campaign diff as a PR comment | no issue |
+| #595 | waterfall perf-trace gate; GPU indirect cull (blocked on three) | no issue |
+| #597 | Rock058 / Rock029 / Concrete034 textures built but used by no biome; 24 h launch-hour timeline axis; two hazards per map (#610 asked for each kind once) | no issue |
 
 ## Ratchets on `main`
 
@@ -62,8 +57,7 @@ IndexedDB store and installable offline shell (#597 E), the headless raft and ru
 | Entry / boot / total JS | ceilings in `build-budget.json` | [`BUILD_HYGIENE.md`](./BUILD_HYGIENE.md) |
 | WASM toolchain | `emscripten/EMCC_VERSION` | [`WASM.md`](../../WASM.md) |
 | `noUncheckedIndexedAccess` | every file under the ratcheted dirs in `scripts/check-strict-buffers.mjs` listed in `scripts/strict-buffers.json` (0 errors left there since #574 D.5) | `tsconfig.strict-buffers.json` |
-| `exactOptionalPropertyTypes` | files still in `scripts/exact-optional.json` may have errors; any other file may not; a listed file that goes clean must be removed (list only shrinks) | `tsconfig.exact-optional.json` |
-| `noImplicitOverride`, `noPropertyAccessFromIndexSignature` | global, `tsconfig.json` | — |
+| `exactOptionalPropertyTypes`, `noImplicitOverride`, `noPropertyAccessFromIndexSignature` | global, `tsconfig.json` | — |
 | Module size | no `src` module over 550 lines (tests excluded) | `scripts/check-systems-layout.mjs` |
 | Native build tree / compile DB | `pnpm typecheck:native`: no `emscripten/build*` older than the emcc pin; DB flags match `CMakeLists.txt` | [`WASM.md`](../../WASM.md) |
 | No GLSL materials | `scripts/check-no-glsl.mjs` in `pnpm typecheck`: no `ShaderMaterial` / `onBeforeCompile` in non-test `src/`, empty `ALLOWED` | [`RENDERER.md`](./RENDERER.md#materials-256-path-a) |

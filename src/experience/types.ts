@@ -13,7 +13,6 @@ export interface VehicleRigidBodyRef {
   userData?: unknown;
 }
 
-export type VehicleType = 'runner' | 'raft';
 
 export interface InnerExperienceProps {
   debug?: DebugStageController;
@@ -26,13 +25,13 @@ export interface InnerExperienceProps {
    */
   worldEnabled?: boolean;
   /** Active campaign map — shared with StartMenu / URL resolver. */
-  mapId?: import('../maps/registry').MapRegistryId;
+  mapId?: import('../maps/registry').MapRegistryId | undefined;
   /** Called when continue / menu selection changes the active map. */
-  onMapChange?: (mapId: import('../maps/registry').MapRegistryId) => void;
+  onMapChange?: ((mapId: import('../maps/registry').MapRegistryId) => void) | undefined;
   /** Journey-complete → return to StartMenu. */
-  onReturnToMenu?: () => void;
+  onReturnToMenu?: (() => void) | undefined;
   /** Frozen launch hour selected pre-run (0–23). */
-  launchHour?: number;
+  launchHour?: number | undefined;
 }
 
 export interface ExperienceProps extends InnerExperienceProps {

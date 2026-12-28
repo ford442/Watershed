@@ -4,7 +4,8 @@ import { lazyComponent } from '../utils/lazyComponent';
 import { SplashSystem } from '../systems/water/SplashSystem';
 import WaterForceSystem from '../systems/water/WaterForceSystem';
 import { useLOD } from '../systems/lod/LODManager';
-import type { VehicleRigidBodyRef, VehicleType } from './types';
+import type { VehicleRigidBodyRef } from './types';
+import type { VehicleKind } from '../vehicles/vehicleKind';
 
 interface WaterReflectionLayerProps {
   enabled: boolean;
@@ -52,7 +53,7 @@ export function VisualWaterFieldLayer({ enabled }: { enabled: boolean }) {
 
 interface WaterPhysicsEffectsProps {
   vehicleRef: RefObject<VehicleRigidBodyRef | null>;
-  vehicleType: VehicleType;
+  vehicleType: VehicleKind;
   enabled: boolean;
   wasmWaterTest?: boolean;
 }

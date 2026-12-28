@@ -82,7 +82,7 @@ export default function WaterfallParticlesCompute({
   );
   const driftRef = useRef({ x: 0, z: 0 });
 
-  // The whole chute at once, as initWaterfallParticles fills the SoA
+  // The whole chute at once
   // (`createWaterfallSpray` in particleRecipes.ts); the seed is this host's stream.
   const spray = useMemo(
     () => gpu.recipes.createWaterfallSpray(capacity, { width, height, depth: DEPTH_Z, fanSpreadRad }, random()),

@@ -6,10 +6,11 @@
  */
 import { allowedVehiclesForMap, type MapRegistryId } from '../../maps/registry';
 import { hasUnlock } from './cosmeticsRuntime';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 export const RAFT_EVERYWHERE = 'access.raftEverywhere';
 
-export function playerVehiclesForMap(mapId: MapRegistryId): ReadonlyArray<'runner' | 'raft'> {
+export function playerVehiclesForMap(mapId: MapRegistryId): ReadonlyArray<VehicleKind> {
   const allowed = allowedVehiclesForMap(mapId);
   return hasUnlock(RAFT_EVERYWHERE) && !allowed.includes('raft') ? [...allowed, 'raft'] : allowed;
 }

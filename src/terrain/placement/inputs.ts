@@ -30,11 +30,11 @@ export interface PropLayoutSpec {
 export interface PlacementOverride {
   localX: number;
   localZ: number;
-  scale?: number;
-  rotation?: number;
-  rockType?: string;
+  scale?: number | undefined;
+  rotation?: number | undefined;
+  rockType?: string | undefined;
   /** Height and normal from the tile (default). `false` keeps the legacy guessed height and binormal frame. */
-  snap?: boolean;
+  snap?: boolean | undefined;
 }
 
 /** What crosses to the worker with the mesh spec. */

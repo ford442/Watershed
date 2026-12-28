@@ -120,8 +120,8 @@ function cloneState(state: PortageCacheRunState): PortageCacheRunState {
 }
 
 export function createPortageCacheRunState(options: {
-  cacheSlots?: ReadonlyArray<CacheSlotDefinition>;
-  portageRoutes?: ReadonlyArray<PortageRouteDefinition>;
+  cacheSlots?: ReadonlyArray<CacheSlotDefinition> | undefined;
+  portageRoutes?: ReadonlyArray<PortageRouteDefinition> | undefined;
 }): PortageCacheRunState {
   return {
     cacheSlots: (options.cacheSlots ?? []).map((slot) => ({

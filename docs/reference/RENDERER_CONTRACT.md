@@ -38,13 +38,21 @@ The material-host pattern is how the scene reaches materials: each host (`materi
 
 ## Context attributes and live quality
 
-`createGameRenderer()` no longer takes only `antialias` + `powerPreference`: when a caller passes `contextOptions`, `toContextAttributes()` supplies the full creation-time attribute set (`antialias`, `alpha`, `premultipliedAlpha`, `depth`, `stencil`, `failIfMajorPerformanceCaveat`, `powerPreference`). There is no logarithmic depth; reversed-Z is a renderer parameter decided with the graphics API (`reversedDepthFor`), not a context attribute. Those attributes are spread **after** `canvasProps`, so the contract wins over R3F defaults while the caller's `preserveDrawingBuffer` (capture mode) survives.
+Every creation-time attribute has one owner:
+
+| Attributes | Owner |
+|---|---|
+| `powerPreference`, `failIfMajorPerformanceCaveat` | The boot `GraphicsEnvelope` (`probeGraphicsCapability.ts`), carried as `contextOptions.envelope` |
+| `antialias` | `nodeRendererAntialias(surface)` (`contextAttributes.ts`): off for the game, on for a `tool` Canvas |
+| `alpha`, `premultipliedAlpha`, `depth`, `stencil` | `SHARED_CONTEXT_ATTRIBUTES` (`contextAttributes.ts`) |
+
+`createGameRenderer()` requires `contextOptions` and takes no attribute of its own; `toContextAttributes()` assembles the set from the three owners. There is no logarithmic depth; reversed-Z is a renderer parameter decided with the graphics API (`reversedDepthFor`), not a context attribute. On the WebGL2 backend they are spread **after** `canvasProps`, so the contract wins over R3F defaults while the caller's `preserveDrawingBuffer` (capture mode) survives.
 
 On the node renderer the same attributes are honored, not merely spread: with `forceWebGL` the WebGL2 context is created by `createGameRenderer` from `webGLContextAttributesFor()` (identical to the boot probe's request) and passed as `context`; native WebGPU takes `nativeWebGPURendererParameters()` (premultiplied `alpha: true`, adapter `powerPreference`, no stencil, no caveat flag, `reversedDepthBuffer: true`). See RENDERER.md, *Boot-time graphics negotiation*.
 
 Two rules follow, and both are locked by tests:
 
-1. **Creation-time attributes are the only reason to remount the Canvas, and no quality preset can move one.** `rendererContextCreationKey()` serializes exactly that set; `buildCanvasIdentityKey()` composes the Canvas `key` from it plus renderer preference and the context-loss epoch. The quality preset is not in the key, and since boot-time negotiation neither are `antialias`, `powerPreference`, or `failIfMajorPerformanceCaveat` — they come from the session's frozen `GraphicsEnvelope`. **Every** quality transition, `low` ↔ `ultra` included, keeps Physics, `TrackManager`, and the vehicle mounted.
+1. **Creation-time attributes are the only reason to remount the Canvas, and no quality preset can move one.** `rendererContextCreationKey()` serializes the envelope, the only part of that set that can differ between boots; `buildCanvasIdentityKey()` composes the Canvas `key` from it plus renderer preference and the context-loss epoch. The quality preset is not in the key, and since boot-time negotiation neither are `powerPreference` or `failIfMajorPerformanceCaveat` — they come from the session's frozen `GraphicsEnvelope`. **Every** quality transition, `low` ↔ `ultra` included, keeps Physics, `TrackManager`, and the vehicle mounted.
 2. **Everything else is applied live, including the recompile.** `applyRendererQualityUpdate()` re-applies tone mapping, color space, and shadow configuration on the existing renderer, and marks scene materials `needsUpdate` when the shadow configuration changed — THREE's `needsProgramChange` does not track `shadowMap.type`, so without that the old programs keep drawing. `SceneLighting` disposes the sun's shadow render target so a new `mapSize` takes effect.
 
 `failIfMajorPerformanceCaveat` is decided by the boot probe, not by the preset: on when the strict probe attempt succeeded (a real GPU), off when only the relaxed attempt did. The probe requests the *same* attribute object the renderer's context gets (`rendererContextAttributesFor()`), so a green probe means a green renderer. Headless CI and the visual-smoke harness run on SwiftShader and skip the probe entirely through `isSoftwareRendererAllowed()` (`?screenshot=1` / `?capture=1` / `?softwareGl=1`), pinning `CAPTURE_ENVELOPE`; production never does. See [`RENDERER.md`](./RENDERER.md#boot-time-graphics-negotiation).

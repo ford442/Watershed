@@ -252,7 +252,6 @@ one growing translation unit:
 | `emscripten/forces.h` / `forces.cpp` | `WaterForceResult`; buoyancy, drag, flow, `calculateWaterForce`, `computeWaterForcesBatch` |
 | `emscripten/swe.h` / `swe.cpp` | `stepShallowWater`, `allocateGrid` / `freeGrid`; nonlinear well-balanced HLL solver; SIMD damping, conserved-state lift, CFL max only |
 | `emscripten/simdf32.h` | Portable `f32x4` (wasm_simd128 / SSE2 / NEON) |
-| `emscripten/particles.h` / `particles.cpp` | Waterfall / splash SoA (ABI 7, additive) |
 | `emscripten/bindings.cpp` | The plain C ABI (`extern "C" ws_*`, `ws_getVersion()`); the only file including an Emscripten header (#467) |
 | `emscripten/host_smoke.cpp` | Host assert runner |
 

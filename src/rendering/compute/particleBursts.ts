@@ -389,7 +389,7 @@ export function stepParticleFieldReference(
 
     if (!(posAge[o + 3] >= 0)) continue;
 
-    // Euler, then gravity and drag on the velocity (particles.cpp's order).
+    // Euler, then gravity and drag on the velocity (in that order).
     posAge[o] = f(posAge[o] + f(velLife[o] * dt));
     posAge[o + 1] = f(posAge[o + 1] + f(velLife[o + 1] * dt));
     posAge[o + 2] = f(posAge[o + 2] + f(velLife[o + 2] * dt));

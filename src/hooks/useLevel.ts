@@ -36,27 +36,27 @@ export interface BiomeConfig {
   sky: {
     color: string;
     cloudDensity: number;
-    cloudColor?: string;
+    cloudColor?: string | undefined;
   };
   fog: {
     color: string;
     near: number;
     far: number;
-    density?: number;
+    density?: number | undefined;
   };
   lighting: {
     sunIntensity: number;
     sunAngle: number;
-    sunColor?: string;
+    sunColor?: string | undefined;
     ambientIntensity: number;
-    hemiSkyColor?: string;
-    hemiGroundColor?: string;
+    hemiSkyColor?: string | undefined;
+    hemiGroundColor?: string | undefined;
   };
   water: {
     tint: string;
     flowSpeed: number;
     opacity: number;
-    surfaceRoughness?: number;
+    surfaceRoughness?: number | undefined;
   };
 }
 

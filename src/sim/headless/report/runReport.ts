@@ -27,7 +27,7 @@ import { telemetryNowMs } from '../../../utils/wallClock';
 import { findSegmentFrameAt, getSegmentFrames, type SegmentFrame } from '../../../systems/map/segmentFrames';
 import { createHeadlessRun, type HeadlessRun } from '../createHeadlessRun';
 import { readHeadless } from '../stepHeadless';
-import { defaultHeadlessVehicle, type HeadlessVehicle } from '../vehicle';
+import { defaultHeadlessVehicle } from '../vehicle';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { createNamedPilot, type PilotName } from '../pilots/registry';
 import { runUntil, type WipeoutCause } from '../pilots/runUntil';
@@ -37,6 +37,7 @@ import { NO_ASSISTS, type AssistSettings } from '../../../systems/settings/acces
 import { pilotGhostJson } from './pilotGhost';
 import type { UserRiver } from '../../../systems/map/userRiverSession';
 import { applyTunables } from './tunables';
+import type { VehicleKind } from '../../../vehicles/vehicleKind';
 
 /** Bump when a field changes meaning; baselines carry it. */
 export const RUN_REPORT_SCHEMA = 1;
@@ -52,7 +53,7 @@ export interface RunSpec {
   map: MapRegistryId;
   pilot: PilotName;
   /** The vehicle (default: the map's own, `defaultHeadlessVehicle` — the raft on the delta, else the runner). */
-  vehicle?: HeadlessVehicle;
+  vehicle?: VehicleKind;
   /** The pilot's own seed index (a novice's noise); default 0. */
   seedIndex?: number;
   /** Launch hour; default 18 (a clear evening, the pilots' day). */
@@ -166,7 +167,7 @@ export interface ReportVehicleModes {
 export interface RunReport {
   schema: number;
   map: MapRegistryId;
-  vehicle: HeadlessVehicle;
+  vehicle: VehicleKind;
   pilot: PilotName;
   seedIndex: number;
   launchHour: number;
@@ -223,7 +224,7 @@ const round = (value: number, digits = 3): number => {
 };
 
 /** `spec` with every default filled in: what a baseline stores, so a default changing later cannot change what it pins. */
-export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost' | 'tracePath'> & SpecDefaults & { vehicle: HeadlessVehicle } {
+export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost' | 'tracePath'> & SpecDefaults & { vehicle: VehicleKind } {
   const { exportGhost: _ghost, tracePath: _trace, map, pilot, vehicle, ...rest } = spec;
   return {
     map,

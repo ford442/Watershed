@@ -738,6 +738,21 @@ WebGPU auto and reversed-Z on real hardware, frame rate, and the perf trace's li
 
 ---
 
+## 13. ABI 20: the particle SoA retired (#656 B)
+
+`particles.cpp` had no caller after the GPU particle fields (#595 A) but still shipped in every
+`watershed_native.wasm`, and its five exports were required at bind. Pinned emcc 4.0.23; a rebuild
+of the ABI 19 tree on the same toolchain first reproduced the committed pair byte for byte.
+
+| File | ABI 19 | ABI 20 | Delta |
+|---|---:|---:|---:|
+| `public/watershed_native.wasm` | 40,210 B | 37,075 B | −3,135 B |
+| `public/watershed_native.js` | 3,123 B | 2,971 B | −152 B |
+
+No kernel changed: `native_digest.h`, the SWE goldens and the river voice binary are as before.
+
+---
+
 ## Appendix: reproducing this
 
 ```bash

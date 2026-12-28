@@ -22,7 +22,7 @@ export interface SeamlessHandoffArgs {
   resetDefaultMapRun: (targetMapId: MapRegistryId) => void;
   setBiomeContext: (biomeId: BiomeId, durationOverride?: number) => void;
   setActiveDefaultMapId: (mapId: MapRegistryId) => void;
-  onMapChange?: (mapId: MapRegistryId) => void;
+  onMapChange?: ((mapId: MapRegistryId) => void) | undefined;
 }
 
 export function performSeamlessMapHandoff(

@@ -15,9 +15,9 @@ import { weatherFairnessKey, type RunWeather } from '../map/weatherInflow';
 import { sanitizeAssistBits } from '../settings/access';
 
 export interface GhostHydroFairness {
-  launchHour?: number;
-  hydroEventHash?: string;
-  qualityPreset?: QualityPreset;
+  launchHour?: number | undefined;
+  hydroEventHash?: string | undefined;
+  qualityPreset?: QualityPreset | undefined;
   /** Assists bitfield (#558 D.2); absent / 0 = unassisted. Runs with different assists never race. */
   assists?: number;
 }

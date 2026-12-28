@@ -113,7 +113,9 @@ describe('challenge links and files', () => {
 
   it('names the file after the challenge and its hour', () => {
     expect(challengeFileName(challenge())).toBe('Beat my rain run_H14.wschallenge');
-    expect(challengeFileName(challenge({ name: undefined }))).toBe('meander_H14.wschallenge');
+    const unnamed = challenge();
+    delete unnamed.name;
+    expect(challengeFileName(unnamed)).toBe('meander_H14.wschallenge');
   });
 });
 

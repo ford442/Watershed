@@ -11,13 +11,13 @@
  */
 
 import { importGhostFromJson, type WsGhostFile } from './ghostExport';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
-export type RivalVehicle = 'runner' | 'raft';
 
 /** Launch hour the bundled ghosts were recorded at (the default launch hour). */
 export const BUNDLED_RIVAL_HOUR = 6;
 
-export function bundledRivalUrl(mapId: string, vehicle: RivalVehicle, base = '/'): string {
+export function bundledRivalUrl(mapId: string, vehicle: VehicleKind, base = '/'): string {
   return `${base}rivals/${mapId}-${vehicle}.wsghost.z`;
 }
 
@@ -30,10 +30,10 @@ const listeners = new Set<() => void>();
 // run-state: session — bumps when the cache changes
 let version = 0;
 
-const keyOf = (mapId: string, vehicle: RivalVehicle) => `${mapId}/${vehicle}`;
+const keyOf = (mapId: string, vehicle: VehicleKind) => `${mapId}/${vehicle}`;
 
 /** The loaded bundled rival, or null (not loaded yet, absent, or not a fair racer file). */
-export function getBundledRival(mapId: string, vehicle: RivalVehicle): WsGhostFile | null {
+export function getBundledRival(mapId: string, vehicle: VehicleKind): WsGhostFile | null {
   return cache.get(keyOf(mapId, vehicle)) ?? null;
 }
 
@@ -54,7 +54,7 @@ export function isUsableBundledRival(file: WsGhostFile, mapId: string): boolean 
 /** Fetch + inflate + validate once per map × vehicle. Never throws; absence is fine. */
 export function ensureBundledRival(
   mapId: string,
-  vehicle: RivalVehicle,
+  vehicle: VehicleKind,
   fetchImpl: typeof fetch = fetch,
   base: string = import.meta.env.BASE_URL,
 ): Promise<void> {

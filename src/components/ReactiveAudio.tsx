@@ -41,9 +41,9 @@ interface ReactiveAudioProps {
   /** Vehicle rigid body ref */
   targetRef: React.RefObject<VehicleRigidBodyRef | null>;
   /** Reach identifier (for AssetCache lookup) */
-  reachId?: string;
+  reachId?: string | undefined;
   /** Reach manifest (for transition segment info) */
-  manifest?: ReachManifest;
+  manifest?: ReachManifest | undefined;
   /** Normalized segments (for transition segment position) */
   reachSegments?: NormalizedSegment[];
 }

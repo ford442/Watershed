@@ -21,7 +21,6 @@ heap-backed helpers (`createSWEGrid`, `createWaterForceBatch`) are in `Watershed
 |---------|----------------|-------------------|
 | Shallow water equations | Too slow in JS at 60 FPS | Near-native, ≥60 FPS |
 | Buoyancy / drag physics | Float32 ops in useFrame | Tight inner loop in C++ |
-| Particle sim (1 000+) | GC pressure, branch misses | SIMD, zero GC |
 | Portability | Must polyfill on old hardware | Same binary, any modern browser |
 
 ---
@@ -38,8 +37,6 @@ emscripten/
 ├── simdf32.h         # Portable f32x4 (wasm_simd128 / SSE2 / NEON / scalar)
 ├── chores.h          # gpu-chores (reduce/hist/downsample/blur) + packSurfaceField — host-clean
 ├── chores.cpp        # Generic grid helpers; not SWE
-├── particles.h       # SoA waterfall / splash integrate — host-clean
-├── particles.cpp     # Euler + chute recycle / age — visual only; the node renderer steps these on the GPU (#595 A, RENDERER.md *GPU particles*)
 ├── routing.h         # Channel routing along the campaign chain — host-clean
 ├── routing.cpp       # Kinematic-storage routing + edge-stage rating (ABI 10)
 ├── abi.def           # THE C ABI (#575): every export, its kinds/units, return, header; X-macro syntax
@@ -50,7 +47,7 @@ emscripten/
 ├── fuzz_input.h      # Byte reader shared by the libFuzzer targets (host only)
 ├── swe_fuzz.cpp      # libFuzzer: step / inflow step / event / scroll
 ├── chores_fuzz.cpp   # libFuzzer: reduce / histograms / downsample / blur (#502)
-├── forces_fuzz.cpp   # libFuzzer: forces (single + batch), particle SoA (#502)
+├── forces_fuzz.cpp   # libFuzzer: forces (single + batch) (#502)
 ├── routing_fuzz.cpp  # libFuzzer: routing, special scalars (NaN / ±inf / denormals)
 ├── river_voice.h/.cpp     # The river voice DSP core (granular / modal water synth) — host-clean
 ├── voice_abi.def          # The voice module's C ABI (same X-macro syntax as abi.def)
@@ -91,7 +88,7 @@ public/               # COMMITTED build artefacts — the shipped pair
   TUs build on the host too.
 - Every export is `extern "C" EMSCRIPTEN_KEEPALIVE ws_<name>` (JS: `Module._ws_<name>`),
   declared in `abi.def` and generated into `abi_generated.h` (#575). Only scalars and heap byte
-  offsets cross; the one struct result (`RoutedEdge`) and the particle seeds are written through a
+  offsets cross; the one struct result (`RoutedEdge`) is written through a
   trailing out-pointer, and the generated header `static_assert`s the struct's packed float
   layout field by field.
 - Every TU, `bindings.cpp` included, compiles with `-fno-rtti -fno-exceptions` — the wasm build
@@ -203,7 +200,7 @@ since ABI 16 — see *Terrain tiles*.)
 
 ### Host (clangd / smoke, no Emscripten)
 
-Compute TUs (`forces.cpp`, `swe.cpp`, `chores.cpp`, `particles.cpp`, `routing.cpp`) compile with a plain host compiler (C++20) — with `-fno-exceptions -fno-rtti` like the wasm (#575), so the host smoke, sanitizers and fuzzers test the dialect that ships. `bindings.cpp` is WASM-only — never `#include <emscripten/emscripten.h>` from compute TUs. Every CMake build first runs `gen-abi --check` (target `abi_check`; needs `node`, skipped with a warning without it).
+Compute TUs (`forces.cpp`, `swe.cpp`, `chores.cpp`, `routing.cpp`) compile with a plain host compiler (C++20) — with `-fno-exceptions -fno-rtti` like the wasm (#575), so the host smoke, sanitizers and fuzzers test the dialect that ships. `bindings.cpp` is WASM-only — never `#include <emscripten/emscripten.h>` from compute TUs. Every CMake build first runs `gen-abi --check` (target `abi_check`; needs `node`, skipped with a warning without it).
 
 ```bash
 cmake -S emscripten -B emscripten/build-host
@@ -279,13 +276,12 @@ and the fuzz targets.
   GCC: it has no `-Wimplicit-float-conversion` / `-Wimplicit-int-conversion` /
   `-Wshorten-64-to-32`, so on a non-Clang compiler those three are swapped for
   `-Wconversion` (their union there). emcc is clang and gets the list as written.
-- **Index types.** Grid and SoA loops index spans with `std::size_t`; an `int` from the C ABI
+- **Index types.** Grid loops index spans with `std::size_t`; an `int` from the C ABI
   (an extent, a count) is converted once, after validation. Where a signed index is
   genuinely needed (the scroll shift, an event's clamped bounding box), it is cast at the
   index with a comment saying why it is in range. None of this moved a bit: the goldens,
   `native_digest.h` and the shipped pair were unchanged by the cleanup (only the symbol
-  map's demangled signatures changed). One splash loop keeps an `int` bound because the
-  unsigned compare is a different instruction (`particles.cpp`).
+  map's demangled signatures changed).
 - **`-Wdouble-promotion` / `-Wimplicit-float-conversion`** guard *One set of numbers*: a
   float -> double -> float round trip in a kernel changes bits without a sound. Every
   promotion left is an explicit `static_cast<double>`, all of them in the test harnesses
@@ -302,7 +298,7 @@ there is no WASM symlink (`pnpm test:native` and `pnpm lint:native` do it too).
 
 | Flag | Value | Rationale |
 |------|-------|-----------|
-| `INITIAL_MEMORY` | 16 MiB | The whole heap. Live data is ~1 MB at most: the largest SWE budget (128×80 × 4 planes, 160 KiB) and its solver / scroll scratch (~0.5 MB, sized up front by `reserveShallowWaterScratch`, ABI 11), particle SoAs (36 B per particle), the routing chain and chore scratch, plus 64 KiB of stack — 16 MiB is >10× that. `smoke_test.mjs` asserts the heap byte length is unchanged across step / inflow step / scroll at 128×80. |
+| `INITIAL_MEMORY` | 16 MiB | The whole heap. Live data is ~1 MB at most: the largest SWE budget (128×80 × 4 planes, 160 KiB) and its solver / scroll scratch (~0.5 MB, sized up front by `reserveShallowWaterScratch`, ABI 11), the routing chain and chore scratch, plus 64 KiB of stack — 16 MiB is >10× that. `smoke_test.mjs` asserts the heap byte length is unchanged across step / inflow step / scroll at 128×80. |
 | `ALLOW_MEMORY_GROWTH` | **0** | The heap never grows, so its `ArrayBuffer` is never replaced and a typed view made at bind or allocation time stays valid for the module's life. Growth was the only cause of the detached-view bug class (#415): every view made before a growth silently went to `byteLength === 0`, and eight modules rebound theirs on every read. `bindNativeModule` binds `HEAPF32` / `HEAP32` / `HEAPU8` once; `heapF32(mod, ptr, count)` makes a view and takes no previous one. `scripts/check-fixed-heap.mjs` (`pnpm typecheck`) fails on growth flags in `CMakeLists.txt` or rebinding idioms in `src/`. |
 | `ABORTING_MALLOC` | 0 | Without growth emcc defaults this to 1 (a failed `malloc` aborts the module). 0 keeps `malloc` returning NULL, so running out is the bound `allocateGrid`'s `WasmHeapExhaustedError`, which `nativeOwner.ts` classifies for the HUD. `wasmSentinels.test.ts` allocates past the heap through the committed binary and checks the error, an unchanged `HEAPF32.buffer`, and a working module after. |
 
@@ -329,7 +325,7 @@ Release builds use `-s ASSERTIONS=0` for size; Debug builds enable `ASSERTIONS=2
    `WATERSHED_WASM_SHA` export (appended by `build.sh`) must name the same wasm. Either
    mismatch rejects with `WasmProvenanceMismatchError` before anything is instantiated.
 3. The same bytes go to the factory as `wasmBinary`, so the bytes hashed are the bytes that run.
-4. `ws_getVersion()` must equal `WASM_ABI_VERSION` (**19**) exactly — there is no floor
+4. `ws_getVersion()` must equal `WASM_ABI_VERSION` (**20**) exactly — there is no floor
    since #533 — then `bindNativeModule()` binds every `WASM_ABI` entry; a missing export
    is a `WasmAbiMismatchError`, not a later crash.
 
@@ -367,7 +363,6 @@ read of the larger grid's leftovers. The bounds moved no bit (`native_digest.h`)
 | `chores.cpp` | null src / out; count < 0 or > `WS_MAX_ELEMENTS` (4096²); src/blur extents ≤ 0 or > 4096; destination extent > 4096; `packSurfaceField`: a bad extent, a null plane, non-finite `H`, `dx` not finite and > 0 | `WS_REJECTED`. Count 0 is a valid empty grid (zeros / an all-zero histogram); a non-positive *destination* extent of `downsampleF32` is 1 (the `cpuMath.ts` contract) |
 | `forces.cpp` | null buffers; count ≤ 0 or > `WATER_FORCE_MAX_SAMPLES` (65536); a non-finite config scalar (ABI 18) | `WS_REJECTED`; a row with a non-finite input or result is zeros, flagged, and the call returns `WS_PARTIAL` (ABI 18) |
 | `routing.cpp` | null planes; `nSeg` ≤ 0 or > `ROUTING_MAX_SEGMENTS` (65536); `dt` < `ROUTING_MIN_DT` (1 µs), NaN or inf | `WS_REJECTED`; a non-finite head discharge, length or width takes its floor (`atLeast`: 0, 1 mm, 0.5 m); `routedEdgeState` → `{0, 0}` on non-finite / non-positive input |
-| `particles.cpp` | null base (or, for the waterfall, a null `seedOut`); capacity ≤ 0 or > `PARTICLE_MAX_CAPACITY` (2²⁰); `dt` ≤ 0 or non-finite; any non-finite shape / gravity / damping scalar | alloc → 0; everything else `WS_REJECTED` (since ABI 18 the waterfall exports return a status and write the seed through `seedOut`; before, a rejection returned the input seed, which read like success) |
 
 Scalar guards are written `!(x > 0)` or go through `std::isfinite`: `x <= 0` is false for NaN,
 and `std::max(x, lo)` returns its first operand when that is NaN, so a NaN `dt` used to reach
@@ -380,7 +375,7 @@ an int `WS_OK` (1) / `WS_REJECTED` (0) / `WS_PARTIAL` (2) / `WS_BAD_ARG` (3) (de
 `abi.def`, generated into `abi_generated.h` and `wasmAbi.generated.ts`) from
 `computeWaterForcesBatch`, `applySWEEvent`, `scrollShallowWater`, `routeReach` /
 `routeReachLateral` / `routeReachSteady` / `routeReachTravelTime`, the five chores,
-`packSurfaceField`, the three particle steps; the two SWE steps return the time integrated
+`packSurfaceField`; the two SWE steps return the time integrated
 instead (0 = rejected). Every status-returning function is `[[nodiscard]]`, so ignoring one is
 a compile error (the harnesses assert theirs: `requireOk` / `requireRejected` in
 `host_smoke.cpp`). Before ABI 17 a rejected call
@@ -451,11 +446,11 @@ different sizes no longer reallocates on every alternation.
 ### Fuzzing (#467, #502)
 
 `pnpm test:native:fuzz` (`scripts/native-fuzz.sh`) builds and runs four libFuzzer targets
-under ASan + UBSan, `FUZZ_SECONDS` (60) each: `swe`, `chores`, `forces` (forces +
-particles) and `routing`. They feed any float bit pattern and out-of-range or
+under ASan + UBSan, `FUZZ_SECONDS` (60) each: `swe`, `chores`, `forces` and
+`routing`. They feed any float bit pattern and out-of-range or
 null arguments, and check that rejected calls write nothing. Scalars are also drawn from
 `fuzz::Input::special()` (NaN, ±inf, denormals, ±0) one time in four; with only those and
-physical values, the SWE field, the routed chain and the particle SoA must stay finite.
+physical values, the SWE field and the routed chain must stay finite.
 `FUZZ_TARGETS="chores routing"`
 runs a subset. Needs clang with compiler-rt (`libclang-rt-18-dev` on Ubuntu).
 
@@ -464,8 +459,7 @@ three targets had: whatever bit pattern the 8 inputs and the config hold, a `WS_
 `WS_PARTIAL` batch is finite, every refused row is zeros and flagged, every other row is
 bit-identical to `calculateWaterForce`, and a rejected call writes nothing. `swe_fuzz.cpp` draws
 huge-but-finite event scalars (radius, strength, placement up to ±3e38) and fails on a `WS_OK`
-past `SWE_EVENT_MAX_*`; the particle half checks the waterfall statuses and that a refusal leaves
-the seed alone.
+past `SWE_EVENT_MAX_*`.
 
 **A corpus that grows (#575).** Each target's corpus lives in
 `emscripten/build-fuzz/corpus/<target>`; CI (`native-sanitizers`) restores that directory from
@@ -511,7 +505,7 @@ export lists.
 
 <!-- gen-abi:begin (scripts/gen-abi.mjs from emscripten/abi.def; do not edit) -->
 
-ABI **19**: 27 exports.
+ABI **20**: 22 exports.
 
 | Export | Parameters (kind) | Returns | Implementation |
 |---|---|---|---|
@@ -537,18 +531,13 @@ ABI **19**: 27 exports.
 | `ws_downsampleF32` | src: PtrF32, srcW: Cells, srcH: Cells, dst: PtrF32, dstW: Cells, dstH: Cells | Status | `chores.h` |
 | `ws_blurSeparableF32` | src: PtrF32, dst: PtrF32, width: Cells, height: Cells | Status | `chores.h` |
 | `ws_packSurfaceField` | hPtr: PtrF32, uPtr: PtrF32, wPtr: PtrF32, bPtr: PtrF32, width: Cells, height: Cells, H: Metres, dx: Metres, outRgba: PtrF32 | Status | `chores.h` |
-| `ws_allocateParticleSoA` | capacity: Count | PtrSoA | `particles.h` |
-| `ws_freeParticleSoA` | ptr: PtrSoA | void | `particles.h` |
-| `ws_initWaterfallParticles` | base: PtrSoA, capacity: Count, active: Count, width: Metres, height: Metres, depthZ: Metres, fanSpreadRad: Radians, seed: U32, seedOut: OutU32 | Status | `particles.h` |
-| `ws_stepWaterfallParticles` | base: PtrSoA, capacity: Count, active: Count, dt: Seconds, width: Metres, height: Metres, depthZ: Metres, seed: U32, seedOut: OutU32 | Status | `particles.h` |
-| `ws_stepSplashParticles` | base: PtrSoA, capacity: Count, count: Count, dt: Seconds, gravityY: MetresPerSecondSquared, damp: F32 | Status | `particles.h` |
 
 <!-- gen-abi:end -->
 
 ### `getVersion(): number`
 
 Returns the module ABI version integer. The loader requires it to equal
-`WASM_ABI_VERSION` (**19**) exactly. Bump `WS_ABI_VERSION` in `abi.def` and run
+`WASM_ABI_VERSION` (**20**) exactly. Bump `WS_ABI_VERSION` in `abi.def` and run
 `pnpm gen:abi` whenever the exported surface, an export's contract or a batch stride
 changes; the C++ and TS numbers are both generated from that one line, and
 `wasmAbi.generated.test.ts` fails `pnpm test` when this file states another version.
@@ -571,11 +560,12 @@ changes; the C++ and TS numbers are both generated from that one line, and
 | 14 | Weather on the river: `routeReachLateral` (lateral inflow per segment) and `applySWEEvent` kind 4 (surge front). Additive; `MIN_WASM_ABI_VERSION` moves to 14 for the same bind-every-entry reason. |
 | 15 | **Breaking.** The single-body force exports are gone: `calculateBuoyancyAndDrag`, `calculateWaterForce`, `computeBuoyancy`, `computeDragForce`, `computeFlowForce` had no game caller left — the sim worker and the main thread both go through `computeWaterForcesBatch`, whose per-sample math is forces.cpp's `calculateWaterForce` (still the function the host smoke and the fuzzer drive). `routedEdgeState` is the one out-pointer result left. `MIN_WASM_ABI_VERSION` moves to 15. |
 | 16 | **Breaking.** `buildTerrainTile` / `buildWallShell` are gone with `terrain.cpp`: the sim worker builds the tile with the same TypeScript as the main thread (`terrainTile.ts`; see *Terrain tiles*). `MIN_WASM_ABI_VERSION` moves to 16. |
+| 17 | **Breaking (#533).** One set of numbers, round two. `stepShallowWater` / `stepShallowWaterInflow` sub-cycle (≤ 4 CFL steps) and return the time integrated as a float (0 = rejected; +inf `dt` is rejected); damping is `exp(−k·dt)`. Every export that can refuse its arguments returns an int status (`WS_OK` 1 / `WS_REJECTED` 0) instead of being a silent no-op: `computeWaterForcesBatch`, `applySWEEvent`, `scrollShallowWater`, the four `routeReach*`, the five chores, `stepSplashParticles`. New: `packSurfaceField` (the SWE flow texture's bytes, `chores.cpp`). The floor is gone: the loader requires an exact version match. |
 | 18 | **Breaking (#575).** Finite or refused, one ABI source. Every export is declared once in `abi.def`; the C wrappers, constants, branded TS interface, `WASM_ABI` table and the export table below are generated (`scripts/gen-abi.mjs`), and `gen-abi --check` holds each implementation's header prototype to it by type, name and order. `computeWaterForcesBatch` takes a refused-row plane (3rd argument): a row with a non-finite input or result is zeros, flagged, and the call returns `WS_PARTIAL`; a non-finite config is `WS_REJECTED`. `applySWEEvent` returns `WS_BAD_ARG` for a radius / strength / dt past `SWE_EVENT_MAX_*`. `initWaterfallParticles` / `stepWaterfallParticles` return a status and write the seed through a trailing `seedOut`. |
 | 19 | The tide (#624 B). `routingDownstreamStage(hourOfDay, amplitude, periodHours, phaseHour)` — the mouth's tide stage, a libm-free cosine (exactly 0 with no tide), and `stepShallowWaterTidal`, `stepShallowWaterInflow` with the downstream (row-0) edge held at that stage by a level ghost (`downstreamGhost`, swe.cpp): a high tide backs the river up and slows it, a low tide drains it. Constants `ROUTING_TIDE_MAX_AMPLITUDE` (3 m), `ROUTING_TIDE_MIN_PERIOD_HOURS` (1 h). Additive in behaviour: the other steps, the SWE and routing digests are unchanged, and a map without a tide never calls the tidal step (`kTideDigest` is new). The loader requires the exact version, as always. |
-| 17 | **Breaking (#533).** One set of numbers, round two. `stepShallowWater` / `stepShallowWaterInflow` sub-cycle (≤ 4 CFL steps) and return the time integrated as a float (0 = rejected; +inf `dt` is rejected); damping is `exp(−k·dt)`. Every export that can refuse its arguments returns an int status (`WS_OK` 1 / `WS_REJECTED` 0) instead of being a silent no-op: `computeWaterForcesBatch`, `applySWEEvent`, `scrollShallowWater`, the four `routeReach*`, the five chores, `stepSplashParticles`. New: `packSurfaceField` (the SWE flow texture's bytes, `chores.cpp`). The floor is gone: the loader requires an exact version match. |
+| 20 | **Breaking (#656).** The particle SoA exports are gone with `particles.cpp` / `particles.h`: `allocateParticleSoA`, `freeParticleSoA`, `initWaterfallParticles`, `stepWaterfallParticles`, `stepSplashParticles` (no caller since the GPU particle fields, #595 A), and with them `PARTICLE_SOA_PLANES`, the `ParticleSoA` pointer kind, the `Radians` kind and the out-value `OutU32` argument. No kernel changed: `native_digest.h` and the SWE goldens are bit for bit the same. |
 
-TypeScript (`wasmLoader.ts`, both owners) requires `ws_getVersion()` === `WASM_ABI_VERSION` (**19**).
+TypeScript (`wasmLoader.ts`, both owners) requires `ws_getVersion()` === `WASM_ABI_VERSION` (**20**).
 Through ABI 16 it asserted a floor, `MIN_WASM_ABI_VERSION`, so additive bumps (1–5, 7–11)
 could lag behind it. Since ABI 12 `bindNativeModule` requires every `WASM_ABI` entry, so a
 floor below the current version only admitted binaries the bind rejected anyway — and ABI 17
@@ -1159,7 +1149,7 @@ at test time.
   preset is gated at `SWE_STEP_BUDGET_MS` (0.3 ms) by `profile:swe` / `profile:physics`.
 - **Also:** a missing bed reads a zero plane (no per-cell branch), `applySWEEvent` visits
   only the event's bounding box, and `scrollShallowWater` moves rows with copies instead
-  of a bounds test per element. `particles.cpp` uses 4-wide Euler; chores autovectorize.
+  of a bounds test per element. Chores autovectorize.
 - **Host checks:** `pnpm test:native:sanitize` (host smoke under ASan + UBSan, span
   bounds via `_GLIBCXX_ASSERTIONS`), `pnpm test:native:fuzz` (libFuzzer over
   step / inflow step / events / scroll with random-but-valid grids; clang), and

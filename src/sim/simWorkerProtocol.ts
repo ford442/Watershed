@@ -131,7 +131,7 @@ export type SimWorkerCommand =
       shiftX: number;
       shiftZ: number;
       fill: SimScrollFill;
-      origin?: { x: number; z: number };
+      origin?: { x: number; z: number } | undefined;
     }
   | {
       type: 'STEP';

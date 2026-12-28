@@ -39,7 +39,7 @@ export function RendererSection({
 }: {
   metrics: Readonly<PerfMetrics>;
   rendererPreference: RendererPreference;
-  onRendererPreferenceChange?: (preference: RendererPreference) => void;
+  onRendererPreferenceChange?: ((preference: RendererPreference) => void) | undefined;
 }) {
   const qualityPreset = useQualityPreset();
   const renderScale = useRenderScale();

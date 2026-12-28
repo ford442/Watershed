@@ -65,11 +65,11 @@ export interface TrackManagerRef {
 }
 
 export interface TrackManagerProps {
-  onBiomeChange?: (biome: BiomeId, segmentIndex?: number) => void;
-  raftRef?: React.RefObject<VehicleRigidBodyRef | null>;
+  onBiomeChange?: ((biome: BiomeId, segmentIndex?: number) => void) | undefined;
+  raftRef?: React.RefObject<VehicleRigidBodyRef | null> | undefined;
   forecastSamples?: Array<{ state: string; [key: string]: unknown }>;
-  reachSegments?: NormalizedSegment[] | null;
-  reachId?: string | null;
+  reachSegments?: NormalizedSegment[] | null | undefined;
+  reachId?: string | null | undefined;
   mapData?: LevelData | null;
   mapId?: MapRegistryId;
   mapDefinition?: MapDefinition;

@@ -21,7 +21,6 @@
 #include "forces.h"
 #include "native_digest.h"
 #include "swe.h"
-#include "particles.h"
 #include "routing.h"
 #include "river_voice.h"
 #include "voice_digest.h"
@@ -47,9 +46,6 @@ void check(bool ok, const char* label) {
         ++g_failures;
     }
 }
-
-/** A particle seed's address: the waterfall exports' out-pointer (ABI 18). */
-uintptr_t seedAt(uint32_t& seed) { return reinterpret_cast<uintptr_t>(&seed); }
 
 /** A probe the entry point must refuse (WS_REJECTED: nothing written). */
 void requireRejected(int status, const char* label) {
@@ -447,40 +443,6 @@ int main() {
                 check(kH + h[i] - b[i] <= 1e-4f, "U-channel bank stays dry after a splash");
             }
         }
-    }
-
-    // 4. Waterfall SoA — 128 particles, 60 steps, finite, chute AABB
-    {
-        constexpr int kCap = 128;
-        constexpr int kN = 128;
-        constexpr float kW = 15.f;
-        constexpr float kHgt = 25.f;
-        constexpr float kD = 5.f;
-        const uintptr_t base = allocateParticleSoA(kCap);
-        check(base != 0, "allocateParticleSoA");
-        uint32_t seed = 0;
-        requireOk(initWaterfallParticles(base, kCap, kN, kW, kHgt, kD, 0.f, 0xC0FFEEu, seedAt(seed)),
-                  "initWaterfallParticles");
-        for (int step = 0; step < 60; ++step) {
-            requireOk(stepWaterfallParticles(base, kCap, kN, 1.f / 60.f, kW, kHgt, kD, seed, seedAt(seed)),
-                      "stepWaterfallParticles");
-        }
-        const float* px = reinterpret_cast<const float*>(base);
-        const float* py = px + kCap;
-        const float* pz = px + 2 * kCap;
-        bool finite = true;
-        bool inChute = true;
-        for (int i = 0; i < kN; ++i) {
-            if (!std::isfinite(px[i]) || !std::isfinite(py[i]) || !std::isfinite(pz[i])) {
-                finite = false;
-            }
-            if (px[i] < -kW * 0.5f - 1e-3f || px[i] > kW * 0.5f + 1e-3f) inChute = false;
-            if (py[i] < -1e-3f || py[i] > kHgt + 1e-3f) inChute = false;
-            if (pz[i] < -kD * 0.5f - 1e-3f || pz[i] > kD * 0.5f + 1e-3f) inChute = false;
-        }
-        check(finite, "waterfall particles stay finite");
-        check(inChute, "waterfall particles stay in chute AABB");
-        freeParticleSoA(base);
     }
 
     // 5. Inflow pulse vs control hour — eta rises only on the pulsed grid.
@@ -1263,27 +1225,6 @@ int main() {
               "routing: NaN / inf head discharge, dt, length or width stays finite");
         const RoutedEdge inf = routedEdgeState(6.f, 5.f, kInf, kG);
         check(inf.eta == 0.f && inf.speed == 0.f, "routedEdgeState: an infinite H is rest");
-
-        const uintptr_t soa = allocateParticleSoA(8);
-        const std::span<const float> planes(reinterpret_cast<const float*>(soa), 8 * PARTICLE_SOA_PLANES);
-        uint32_t seed = 7u;
-        check(initWaterfallParticles(soa, 8, 8, kNaN, 10.f, 1.f, 0.5f, seed, seedAt(seed)) == WS_REJECTED && seed == 7u,
-              "particles: a NaN chute is rejected and leaves the seed alone (#575: a status, not the input seed)");
-        requireOk(initWaterfallParticles(soa, 8, 8, 4.f, 10.f, 1.f, 0.5f, seed, seedAt(seed)),
-                  "initWaterfallParticles");
-        check(seed != 7u, "particles: an accepted init writes the advanced seed through seedOut");
-        const uint32_t before = seed;
-        check(stepWaterfallParticles(soa, 8, 8, kNaN, 4.f, 10.f, 1.f, seed, seedAt(seed)) == WS_REJECTED &&
-                  stepWaterfallParticles(soa, 8, 8, 0.016f, kInf, 10.f, 1.f, seed, seedAt(seed)) == WS_REJECTED &&
-                  seed == before,
-              "particles: rejected steps return WS_REJECTED and write no seed");
-        check(stepWaterfallParticles(soa, 8, 8, 0.016f, 4.f, 10.f, 1.f, seed, 0) == WS_REJECTED,
-              "particles: a null seedOut is rejected");
-        requireRejected(stepSplashParticles(soa, 8, 8, kNaN, -9.8f, 0.98f), "stepSplashParticles");
-        requireRejected(stepSplashParticles(soa, 8, 8, 0.016f, kNaN, 0.98f), "stepSplashParticles");
-        check(std::all_of(planes.begin(), planes.end(), [](float x) { return std::isfinite(x); }),
-              "particles: NaN / inf scalars never reach the SoA");
-        freeParticleSoA(soa);
     }
 
     // ------------------------------------------------------------------
@@ -1486,13 +1427,6 @@ int main() {
                       WS_REJECTED,
               "routing: rejected chains return WS_REJECTED");
 
-        check(allocateParticleSoA(PARTICLE_MAX_CAPACITY + 1) == 0, "particles: oversized capacity is rejected");
-        check(allocateParticleSoA(-1) == 0, "particles: negative capacity is rejected");
-        uint32_t seedOut = 42u;
-        check(stepWaterfallParticles(at(guard), PARTICLE_MAX_CAPACITY + 1, 4, 0.1f, 1.f, 1.f, 1.f, 42u,
-                                     seedAt(seedOut)) == WS_REJECTED &&
-                  seedOut == 42u && untouched(guard),
-              "particles: oversized capacity steps nothing");
         check(allocateGrid(0) == 0 && allocateGrid(-5) == 0, "swe: allocateGrid(<= 0) returns 0");
         // wasm32 size_t: emmalloc's calloc does not check num * size, so
         // the cap and the overflow check must hold in a 32-bit size_t too.

@@ -71,10 +71,11 @@ import { enterRun, withRun } from '../core/runScope';
 import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rapierTypes';
 import { SegmentWorld } from './segmentWorld';
 import { createHeadlessWater, type HeadlessWater } from './headlessWater';
-import { defaultHeadlessVehicle, type HeadlessVehicle } from './vehicle';
+import { defaultHeadlessVehicle } from './vehicle';
 import type { HeadlessRunOptions } from './headlessRunOptions';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
 import type { InputSource } from '../../input/InputHub';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 // The options live beside this file (the module cap); importers keep reading them from here.
 export type { HeadlessRunOptions };
@@ -104,7 +105,7 @@ export interface HeadlessRun {
   readonly native: WatershedNativeModule;
   readonly runnerState: ReturnType<typeof createRunnerPhysicsState>;
   /** The vehicle this run drives. */
-  readonly vehicle: HeadlessVehicle;
+  readonly vehicle: VehicleKind;
   /** The raft's SimCore system (its state: stamina, tipping, buoyancy), on a raft run. */
   readonly raft: RaftSimSystem | null;
   /** Capsize, swim, reboard, portage (#624 A), on a raft run: the swimmer's body while in the water. */
@@ -131,6 +132,11 @@ function createCamera(): THREE.PerspectiveCamera {
   camera.updateMatrixWorld();
   return camera;
 }
+
+const CREATE_BODY: Record<VehicleKind, typeof createRunnerBody> = {
+  runner: createRunnerBody,
+  raft: createRaftBody,
+};
 
 /**
  * The Node loader (nativeNode.ts), for a caller that hands no module in. Its specifier is a value,
@@ -198,7 +204,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   // --- Physics ------------------------------------------------------------
   const physics = createPhysicsHost(rapier);
   const { world, level } = physics;
-  const body = vehicle === 'raft' ? createRaftBody(rapier, world) : createRunnerBody(rapier, world);
+  const body = CREATE_BODY[vehicle](rapier, world);
   level.trackPlayer(body);
   const camera = createCamera();
   const runnerState = createRunnerPhysicsState();

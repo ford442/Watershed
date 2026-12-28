@@ -4,7 +4,7 @@ import { useT } from '../../i18n/useT';
 import { HudText, selectHighScoreText, selectScoreText } from './HudText';
 import { RunResultsPanel } from './lazyPanels';
 
-export function WipeoutOverlay({ onRespawn }: { onRespawn?: () => void }) {
+export function WipeoutOverlay({ onRespawn }: { onRespawn?: (() => void) | undefined }) {
   const t = useT();
   return (
     <MenuFocusScope className="hud-overlay" onStart={onRespawn}>

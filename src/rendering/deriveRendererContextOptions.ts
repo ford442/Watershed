@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { QualityPreset } from '../systems/session/sessionStore';
-import { SHARED_CONTEXT_ATTRIBUTES } from './contextAttributes';
+import {
+  SHARED_CONTEXT_ATTRIBUTES,
+  nodeRendererAntialias,
+  type RendererSurface,
+} from './contextAttributes';
 import { RENDER_SCALE_MAX, clampRenderScale } from './renderScale';
 import {
   CAPTURE_ENVELOPE,
@@ -26,7 +30,7 @@ export interface RendererContextSettings {
   /**
    * The session's frozen context envelope, from `negotiateBootGraphics()`.
    *
-   * Antialias, power preference, and the caveat flag are creation-time
+   * Power preference and the caveat flag are creation-time
    * attributes: changing one needs a new WebGL context, i.e. a Canvas remount,
    * i.e. a Rapier teardown. They are therefore negotiated once at boot and
    * passed in here, identically for every preset — which is what keeps
@@ -58,42 +62,23 @@ export interface RendererContextOptions {
    * `rendererContextCreationKey()` — a scale change must never remount Canvas.
    */
   renderScale: number;
-  antialias: boolean;
   shadowMode: ShadowMode;
   /** Null when shadows are disabled. */
   shadowMapSize: number | null;
-  powerPreference: WebGLPowerPreference;
   outputColorSpace: THREE.ColorSpace;
   toneMapping: THREE.ToneMapping;
   toneMappingExposure: number;
-  /** Opaque game view — the drawing buffer is cleared with alpha 1. */
-  alpha: boolean;
-  /** Blend-function convention for transparent materials. */
-  premultipliedAlpha: boolean;
-  /** Depth buffer — required by every 3D pass and by SSAO. */
-  depth: boolean;
-  /** Stencil buffer — off: no pass in either post chain uses one. */
-  stencil: boolean;
-  /** Reject software GL (SwiftShader) unless explicitly opted out. */
-  failIfMajorPerformanceCaveat: boolean;
+  /**
+   * The session constants negotiated at boot (power preference, caveat flag):
+   * the only part of this contract that needs a new context to change. The
+   * fixed attributes live in `contextAttributes.ts`, AA included.
+   */
+  envelope: GraphicsEnvelope;
 }
 
-/**
- * Attributes fixed at context-creation time. Changing any of them requires a
- * brand-new WebGL context, i.e. a Canvas remount; everything else in
- * `RendererContextOptions` can be applied live. `rendererContextCreationKey()`
- * turns exactly this set into the Canvas `key`.
- */
-export type RendererCreationAttributes = Pick<
-  RendererContextOptions,
-  | 'antialias'
-  | 'alpha'
-  | 'premultipliedAlpha'
-  | 'depth'
-  | 'stencil'
-  | 'failIfMajorPerformanceCaveat'
-  | 'powerPreference'
->;
+/** What a context is created with (`toContextAttributes`). */
+export type RendererCreationAttributes = typeof SHARED_CONTEXT_ATTRIBUTES &
+  GraphicsEnvelope & { antialias: boolean };
 
 /** Default ACES exposure — matches THREE.WebGLRenderer default of 1.0. */
 export const DEFAULT_TONE_MAPPING_EXPOSURE = 1.0;
@@ -165,11 +150,8 @@ export function deriveRendererContextOptions(
   const renderScale = clampRenderScale(settings.renderScale ?? RENDER_SCALE_MAX);
 
   const base = {
-    ...SHARED_CONTEXT_ATTRIBUTES,
     // Frozen at boot by the graphics probe — never preset-dependent.
-    antialias: envelope.antialias,
-    powerPreference: envelope.powerPreference,
-    failIfMajorPerformanceCaveat: envelope.failIfMajorPerformanceCaveat,
+    envelope,
     outputColorSpace: THREE.SRGBColorSpace,
     toneMapping: THREE.ACESFilmicToneMapping,
     toneMappingExposure: DEFAULT_TONE_MAPPING_EXPOSURE,
@@ -270,16 +252,13 @@ export function canvasDprRange(dprCeiling: number): [number, number] {
  * on quality change) by `applyRendererContextOptions` / `applyRendererQualityUpdate`.
  */
 export function toContextAttributes(
-  options: RendererContextOptions
+  options: RendererContextOptions,
+  surface: RendererSurface = 'game'
 ): RendererCreationAttributes {
   return {
-    antialias: options.antialias,
-    alpha: options.alpha,
-    premultipliedAlpha: options.premultipliedAlpha,
-    depth: options.depth,
-    stencil: options.stencil,
-    failIfMajorPerformanceCaveat: options.failIfMajorPerformanceCaveat,
-    powerPreference: options.powerPreference,
+    antialias: nodeRendererAntialias(surface),
+    ...SHARED_CONTEXT_ATTRIBUTES,
+    ...options.envelope,
   };
 }
 
@@ -306,13 +285,8 @@ export function rendererContextCreationKey(
   options: RendererContextOptions
 ): string {
   return [
-    `aa:${options.antialias ? 1 : 0}`,
-    `alpha:${options.alpha ? 1 : 0}`,
-    `pma:${options.premultipliedAlpha ? 1 : 0}`,
-    `depth:${options.depth ? 1 : 0}`,
-    `stencil:${options.stencil ? 1 : 0}`,
-    `caveat:${options.failIfMajorPerformanceCaveat ? 1 : 0}`,
-    `power:${options.powerPreference}`,
+    `caveat:${options.envelope.failIfMajorPerformanceCaveat ? 1 : 0}`,
+    `power:${options.envelope.powerPreference}`,
   ].join('|');
 }
 
@@ -325,13 +299,11 @@ export function rendererContextCreationKey(
 export const EDITOR_QUALITY_PRESET: QualityPreset = 'high';
 
 /**
- * Envelope for the Level Editor Canvas: `CAPTURE_ENVELOPE` (caveat check off)
- * with backbuffer MSAA back on. The game turned the backbuffer's MSAA off
- * because its post chain owns AA; the editor has no post chain and draws
- * straight into the default framebuffer, where `antialias` is the only AA it
- * gets.
+ * Envelope for the Level Editor Canvas: the capture one, i.e. caveat check off.
+ * Its backbuffer MSAA comes from the `tool` surface (`nodeRendererAntialias`),
+ * not from here.
  */
-export const EDITOR_ENVELOPE: GraphicsEnvelope = { ...CAPTURE_ENVELOPE, antialias: true };
+export const EDITOR_ENVELOPE: GraphicsEnvelope = CAPTURE_ENVELOPE;
 
 /**
  * Renderer contract for the Level Editor and any other non-gameplay Canvas.
@@ -372,9 +344,8 @@ export interface CanvasIdentityInput {
  * SceneLighting, the R3F `dpr`/`shadows` props).
  *
  * What remains is: the renderer class (`rendererPreference`), the creation-only
- * context attributes, and the context-loss epoch. Antialias used to be the exception that made `low` ↔
- * anything remount; it is now part of the boot-negotiated envelope, so no preset
- * transition changes this key at all.
+ * context attributes, and the context-loss epoch. No preset transition changes
+ * this key at all.
  */
 export function buildCanvasIdentityKey(input: CanvasIdentityInput): string {
   return [

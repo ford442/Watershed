@@ -12,7 +12,7 @@
  *   4. Physics correctness — reference values derived from the C++ formulas.
  */
 
-import { asPtr, heapF32, PARTICLE_SOA_PLANES, WASM_ABI_VERSION, type F32, type WatershedNativeModule } from './wasmAbi';
+import { heapF32, WASM_ABI_VERSION, type WatershedNativeModule } from './wasmAbi';
 import { getWasm, peekWasm } from './wasmLoader';
 import { buoyancyFallback, calculateBuoyancyAndDragFallback, calculateWaterForceFallback, dragForceFallback } from './waterForceFallback';
 import { createWaterForceBatch, createSWEGrid } from './WatershedWasm';
@@ -33,11 +33,7 @@ describe('WatershedWasm — module exports', () => {
   it('describes ABI 18: finite or refused, one ABI source (#575)', () => {
     // The loader requires exactly this version (no floor since #533); both the
     // C++ and the TS number are generated from abi.def (wasmAbi.generated.test.ts).
-    expect(WASM_ABI_VERSION).toBe(19);
-  });
-
-  it('mirrors C++ PARTICLE_SOA_PLANES (px…scale)', () => {
-    expect(PARTICLE_SOA_PLANES).toBe(9);
+    expect(WASM_ABI_VERSION).toBe(20);
   });
 
   it('exports createSWEGrid function', () => {
@@ -239,16 +235,6 @@ function buildMockModule(): WatershedNativeModule {
       allocations.delete(ptr);
     },
 
-    allocateParticleSoA(capacity): number {
-      return this.allocateGrid(PARTICLE_SOA_PLANES * capacity);
-    },
-    freeParticleSoA(ptr): void {
-      // The mock's SoA is an allocateGrid block.
-      this.freeGrid(asPtr<F32>(ptr));
-    },
-    initWaterfallParticles() { return 1; },
-    stepWaterfallParticles() { return 1; },
-    stepSplashParticles() { return 1; /* heap views only — no C++ numerics in this mock */ },
     applySWEEvent() { return 1; /* source-term kernel not exercised by this mock */ },
     // Not exercised here; present because the bound module always has them.
     // Statuses are WS_OK (1); the step reports the dt it was given (ABI 17).
@@ -460,33 +446,5 @@ describe('native water force helpers', () => {
     expect(result.forceZ).toBeLessThan(0);
     expect(result.buoyancy).toBeGreaterThan(0);
     batch.dispose();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5b. ABI 7 particle SoA plane stride (mock heap, no C++ numerics)
-// ---------------------------------------------------------------------------
-
-describe('particle SoA heap layout', () => {
-  it('places scale on plane 8 at capacity-stride from px', () => {
-    const mod = buildMockModule();
-    const capacity = 16;
-    const ptr = mod.allocateParticleSoA!(capacity);
-    expect(ptr).toBeGreaterThan(0);
-    expect(typeof mod.initWaterfallParticles).toBe('function');
-    expect(typeof mod.stepWaterfallParticles).toBe('function');
-    expect(typeof mod.stepSplashParticles).toBe('function');
-
-    const px = new Float32Array(mod.HEAPF32.buffer, ptr, capacity);
-    const scale = new Float32Array(
-      mod.HEAPF32.buffer,
-      ptr + 8 * capacity * 4,
-      capacity,
-    );
-    px[0] = 1.25;
-    scale[0] = 0.5;
-    expect(mod.HEAPF32[(ptr >> 2) + 0]).toBe(1.25);
-    expect(mod.HEAPF32[(ptr >> 2) + 8 * capacity]).toBe(0.5);
-    mod.freeParticleSoA!(ptr);
   });
 });

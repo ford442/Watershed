@@ -55,6 +55,7 @@ import { resolveSplashFrameEvents } from '../../systems/water/splashSpawnMath';
 import { runSimCore } from '../core/SimCore';
 import type { QualityPreset } from '../../systems/session/sessionStore';
 import type { RapierBody } from '../../physics/rapierTypes';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 /** WaterPhysicsEffects' props for the runner (experience/WaterStack.tsx). */
 const SPLASH_WATER_WIDTH = 12;
@@ -100,7 +101,7 @@ export function createHeadlessWater(
   native: WatershedNativeModule,
   quality: QualityPreset,
   body: RapierBody,
-  vehicleType: 'runner' | 'raft' = 'runner',
+  vehicleType: VehicleKind = 'runner',
 ): HeadlessWater {
   const budget = sweBudgetForQuality(quality);
   setSWEActiveBudget(budget);

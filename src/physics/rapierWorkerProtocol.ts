@@ -92,8 +92,8 @@ export type RapierWorkerCommand =
       id: number;
       type: 'STEP';
       delta: number;
-      impulses?: Vec3Tuple[];
-      waterForce?: WaterForceTickConfig;
+      impulses?: Vec3Tuple[] | undefined;
+      waterForce?: WaterForceTickConfig | undefined;
       /** The main thread's floating debris as this step starts (`LevelPhysicsWorld.debrisStates`). */
       debris?: Float32Array | null;
     }
@@ -134,7 +134,7 @@ export type RapierWorkerResponse =
       id: number;
       type: 'STATE';
       state: WorkerRaftState;
-      waterForce?: WaterForceDiagnostics;
+      waterForce?: WaterForceDiagnostics | undefined;
       latencyMs?: number;
     }
   | { id: number; type: 'ACK'; latencyMs?: number }

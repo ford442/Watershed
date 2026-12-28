@@ -30,6 +30,7 @@ import { stopHaptics } from '../input/haptics';
 import { queryFlags } from '../config/queryFlags';
 import { restartBrowserRun } from '../sim/core/browserRestart';
 import type { LevelData } from '../systems/map/MapSystem.types';
+import type { VehicleKind } from '../vehicles/vehicleKind';
 
 /** Spawns a raft run's Rapier worker thread at Start (rapierWorkerSpawn.ts); lazy, preloaded with the raft. */
 const raftWorkerSpawn = lazyModule(() => import('../physics/rapierWorkerSpawn'));
@@ -45,12 +46,12 @@ function prewarmRaftWorker(): void {
 export type GamePhase = 'menu' | 'playing' | 'paused';
 
 export interface StartOptions {
-  launchHour?: number;
+  launchHour?: number | undefined;
   placedCacheIds?: string[];
   loadoutId?: string;
   journeyMode?: 'single' | 'journey';
-  conditions?: Partial<RunConditions>;
-  vehicle?: 'runner' | 'raft' | null;
+  conditions?: Partial<RunConditions> | undefined;
+  vehicle?: VehicleKind | null;
   userRiver?: UserRiver;
 }
 
@@ -90,7 +91,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   /** Bumps each restart; Experience / SettingsSync remount under it, on the new run (A.1). */
   const [runEpoch, setRunEpoch] = useState(0);
   const [restartPending, setRestartPending] = useState(false);
-  const lastStartRef = useRef<{ mapId: MapRegistryId; options?: StartOptions } | null>(null);
+  const lastStartRef = useRef<{ mapId: MapRegistryId; options?: StartOptions | undefined } | null>(null);
   /** Photo mode (E.1) over the paused run. */
   const [photoOpen, setPhotoOpen] = useState(false);
   const settingsOpenRef = useRef(settingsOpen);

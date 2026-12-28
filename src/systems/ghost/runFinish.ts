@@ -33,8 +33,8 @@ export interface RunFinishSummary {
   splits: RunSplitEntry[];
   isNewPB: boolean;
   /** PB time/splits as they stood immediately before this run's commit. */
-  previousBestTimeMs?: number;
-  previousSplits?: RunSplitEntry[];
+  previousBestTimeMs?: number | undefined;
+  previousSplits?: RunSplitEntry[] | undefined;
 }
 
 const finishState = defineRunState('run-finish', () => ({

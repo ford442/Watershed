@@ -14,7 +14,7 @@ export interface PoolBlockInput {
   /** 3 floats per instance (linear RGB); null = white. */
   colors: Float32Array | null;
   /** Per-instance attributes the pool declares (`attributes`), itemSize floats per instance; missing = 0. */
-  attributes?: Readonly<Record<string, Float32Array>> | null;
+  attributes?: Readonly<Record<string, Float32Array>> | null | undefined;
 }
 
 export interface PoolBlock {
@@ -40,12 +40,12 @@ export interface InstancePoolOptions {
   castShadow: boolean;
   receiveShadow: boolean;
   /** `mesh.renderOrder`: a transparent kind that must draw after the water (sun shafts, foam). */
-  renderOrder?: number;
+  renderOrder?: number | undefined;
   /**
    * Per-instance attributes beyond the matrix and colour that the material
    * reads (name → itemSize), e.g. a critter's wing-flap phase.
    */
-  attributes?: Readonly<Record<string, number>>;
+  attributes?: Readonly<Record<string, number>> | undefined;
   /** Called when growth swaps the mesh: remove `previous` from the scene, add `next`. */
   onReplace?: (previous: THREE.InstancedMesh, next: THREE.InstancedMesh) => void;
   /** Initial capacity (rounded up to CAPACITY_STEP). */

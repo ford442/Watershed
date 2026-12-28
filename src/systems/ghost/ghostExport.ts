@@ -15,6 +15,7 @@ import type { RunConditions } from '../journey/runSessionTypes';
 import { isHazardLogShape, isRunConditionsShape } from '../persistence/persistenceShape';
 import type { HazardLogEntry } from '../hazards/hazardTypes';
 import { isVehicleEventsShape, type VehicleEvent } from '../vehicle/vehicleModeTypes';
+import { isVehicleKind, type VehicleKind } from '../../vehicles/vehicleKind';
 
 export const WSGHOST_MIME = 'application/json';
 export const WSGHOST_EXTENSION = '.wsghost';
@@ -41,7 +42,7 @@ export interface WsGhostFile {
   /** Procedural base seed of the run (`?seed=`); absent = the default. `?replay=` plays on it. */
   seed?: number;
   /** Vehicle of the run; a replay holds the recorded camera only for the runner. */
-  vehicle?: 'runner' | 'raft';
+  vehicle?: VehicleKind;
   /** The run's day: weather script, melt inputs, Daily River date (`?replay=` restores it). */
   conditions?: RunConditions;
   /** Each hazard's phase changes and hits on the ghost clock (codecVersion >= 5, #522 A). */
@@ -58,7 +59,7 @@ export interface WsGhostFile {
 /** What a ghost needs, beyond its river's fairness, to be replayed on the same river. */
 export interface GhostRunMeta {
   seed?: number;
-  vehicle?: 'runner' | 'raft';
+  vehicle?: VehicleKind;
   conditions?: RunConditions;
   /** The run's hazard log (hazardLog.ts); an empty log is left out of the file. */
   hazards?: HazardLogEntry[];
@@ -203,7 +204,7 @@ function isWsGhostFile(value: unknown): value is WsGhostFile {
     return false;
   }
   if (v['seed'] !== undefined && !Number.isInteger(v['seed'])) return false;
-  if (v['vehicle'] !== undefined && v['vehicle'] !== 'runner' && v['vehicle'] !== 'raft') return false;
+  if (v['vehicle'] !== undefined && !isVehicleKind(v['vehicle'])) return false;
   // The same check the save applies: an imported rival is stored as it came.
   if (v['conditions'] !== undefined && !isRunConditionsShape(v['conditions'])) return false;
   if (v['hazards'] !== undefined && !isHazardLogShape(v['hazards'])) return false;

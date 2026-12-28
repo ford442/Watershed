@@ -234,7 +234,7 @@ describe('placement buffer — caps and overrides', () => {
 describe('BUILD_TILE carries the placements', () => {
   it('the worker core builds them with the meshes, transfers the one buffer, and matches the main thread', () => {
     const { ctx, input } = WALKS.get(MAPS[0])![6];
-    const responses: { response: SimWorkerResponse; transfer?: Transferable[] }[] = [];
+    const responses: { response: SimWorkerResponse; transfer?: Transferable[] | undefined }[] = [];
     // BUILD_TILE never touches the native module.
     const core = createSimWorkerCore({} as WatershedNativeModule, (response, transfer) => responses.push({ response, transfer }));
     core.handle({ type: 'BUILD_TILE', seq: 9, spec: structuredClone(segmentMeshSpec(ctx)) });

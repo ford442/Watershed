@@ -78,14 +78,14 @@ const runState = defineRunState('run-session', () => ({
 
 export function initRunSession(options: {
   mapId: MapRegistryId;
-  launchHour?: number;
+  launchHour?: number | undefined;
   /** Launch weather as a one-step script; ignored when `conditions` carries a script. */
   weather?: RunWeather;
   /** The day's conditions (Daily River, replay); missing fields take the defaults. */
-  conditions?: Partial<RunConditions>;
-  placedCacheIds?: string[];
-  loadoutId?: LoadoutId | string;
-  journeyMode?: JourneyMode;
+  conditions?: Partial<RunConditions> | undefined;
+  placedCacheIds?: string[] | undefined;
+  loadoutId?: LoadoutId | string | undefined;
+  journeyMode?: JourneyMode | undefined;
 }): RunSessionSnapshot {
   const rs = runState();
   // A new run starts dry — never inherit the last run's muffle.

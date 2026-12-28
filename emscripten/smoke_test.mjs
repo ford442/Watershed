@@ -51,9 +51,6 @@ const outPtr = raw._ws_allocateGrid(8);
 const OUT_READERS = {
   routedEdgeState: (f, i) => ({ eta: f[i], speed: f[i + 1] }),
 };
-// ABI 18: the waterfall exports return a status and write the seed through a
-// trailing out-pointer; this binding hands back the seed (0 on a refusal).
-const SEED_OUT = new Set(['initWaterfallParticles', 'stepWaterfallParticles']);
 const wasm = new Proxy(raw, {
   get(target, name) {
     if (typeof name !== 'string' || name.startsWith('HEAP')) return target[name];
@@ -64,9 +61,6 @@ const wasm = new Proxy(raw, {
         fn(...args, outPtr);
         return OUT_READERS[name](target.HEAPF32, outPtr >>> 2);
       };
-    }
-    if (SEED_OUT.has(name)) {
-      return (...args) => (fn(...args, outPtr) === 1 ? target.HEAP32[outPtr >>> 2] >>> 0 : 0);
     }
     return fn;
   },
@@ -95,50 +89,20 @@ const version = wasm.getVersion();
 // ABI 12 is the plain C ABI (#467), 13 adds the terrain tile (#487), 14
 // lateral routing inflow + the surge event, 15 drops the single-body force
 // exports and 16 the terrain tile (TS-only since), 18 is finite or refused,
-// 19 adds the tide;
+// 19 adds the tide, 20 drops the particle SoA;
 // the TypeScript binding
 // table requires every export, so this floor is what catches a stale pair.
-if (!Number.isInteger(version) || version < 19) {
-  throw new Error(`Unexpected getVersion(): ${version} (need ABI >= 19)`);
+if (!Number.isInteger(version) || version < 20) {
+  throw new Error(`Unexpected getVersion(): ${version} (need ABI >= 20)`);
 }
 for (const gone of ['calculateBuoyancyAndDrag', 'calculateWaterForce', 'computeBuoyancy', 'computeDragForce', 'computeFlowForce',
-  'buildTerrainTile', 'buildWallShell']) {
-  if (typeof raw[`_ws_${gone}`] === 'function') throw new Error(`_ws_${gone} was removed (ABI 15 / 16), but the binary exports it`);
+  'buildTerrainTile', 'buildWallShell', 'allocateParticleSoA', 'freeParticleSoA', 'initWaterfallParticles',
+  'stepWaterfallParticles', 'stepSplashParticles']) {
+  if (typeof raw[`_ws_${gone}`] === 'function') throw new Error(`_ws_${gone} was removed (ABI 15 / 16 / 20), but the binary exports it`);
 }
 
 if (typeof wasm.applySWEEvent !== 'function') {
   throw new Error('ABI 8+ must export applySWEEvent');
-}
-
-if (version >= 7) {
-  if (typeof wasm.allocateParticleSoA !== 'function'
-      || typeof wasm.initWaterfallParticles !== 'function'
-      || typeof wasm.stepWaterfallParticles !== 'function'
-      || typeof wasm.stepSplashParticles !== 'function'
-      || typeof wasm.freeParticleSoA !== 'function') {
-    throw new Error('ABI 7+ must export particle SoA (allocate/init/step/free)');
-  }
-  const cap = 32;
-  const ptr = wasm.allocateParticleSoA(cap);
-  if (!ptr) {
-    throw new Error('allocateParticleSoA returned 0');
-  }
-  let seed = wasm.initWaterfallParticles(ptr, cap, cap, 15, 25, 5, 0, 0xC0FFEE);
-  seed = wasm.stepWaterfallParticles(ptr, cap, cap, 1 / 60, 15, 25, 5, seed);
-  if (!Number.isFinite(seed) || seed === 0) {
-    throw new Error(`Unexpected particle seed: ${seed}`);
-  }
-  const heap = wasm.HEAPF32;
-  const base = ptr >> 2;
-  for (let i = 0; i < cap; i += 1) {
-    const x = heap[base + i];
-    const y = heap[base + cap + i];
-    const z = heap[base + 2 * cap + i];
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
-      throw new Error(`particle ${i} not finite after step`);
-    }
-  }
-  wasm.freeParticleSoA(ptr);
 }
 
 if (typeof wasm.reduceF32Grid === 'function') {

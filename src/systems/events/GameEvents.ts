@@ -17,6 +17,7 @@ import type { HazardKind, HazardPhase } from '../hazards/hazardTypes';
 import type { VehicleMode } from '../vehicle/vehicleModeTypes';
 import type { AirTier, LaunchLabelKey } from '../score/scoreLaunch';
 import { defineRunState } from '../../sim/core/runScope';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 export interface Vec3Like {
   x: number;
@@ -36,12 +37,12 @@ export interface CameraShakeDetail {
 export interface SegmentEnterDetail {
   segmentIndex: number;
   flowSpeed: number;
-  gravityMultiplier?: number;
+  gravityMultiplier?: number | undefined;
   slipperiness: number;
   segmentState: string;
   surviveBonus: number;
   washedOutGap: boolean;
-  forceVehicle: 'runner' | 'raft' | null;
+  forceVehicle: VehicleKind | null;
 }
 
 export interface WaterFlowDetail {
@@ -141,7 +142,6 @@ export interface ShelfLaunchDetail {
  * `raftCues.ts`). A cue's detail is valid only during the emit: hot cues
  * (footsteps) reuse one payload object, so a listener copies what it keeps.
  */
-export type VehicleKind = 'runner' | 'raft';
 
 export interface VehicleJumpDetail {
   /** Horizontal speed at take-off (m/s): the jump sound's pitch. */

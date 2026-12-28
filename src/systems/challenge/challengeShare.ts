@@ -26,6 +26,7 @@ import { isRunConditionsShape } from '../persistence/persistenceShape';
 import { runConditionsFairnessKey, type RunConditions } from '../journey/runSessionTypes';
 import { parseAndValidateUserLevel } from '../map/userLevelStore';
 import type { LevelData } from '../map/MapSystem.types';
+import { isVehicleKind, type VehicleKind } from '../../vehicles/vehicleKind';
 
 export const CHALLENGE_VERSION = 1;
 const NOUN = 'challenge';
@@ -45,7 +46,7 @@ export interface Challenge {
   name?: string;
   launchHour: number;
   conditions: RunConditions;
-  vehicle: 'runner' | 'raft';
+  vehicle: VehicleKind;
   /** The challenger's run. Absent: a river-and-hour challenge with nobody to beat. */
   ghost?: WsGhostFile;
 }
@@ -86,7 +87,7 @@ export function parseChallenge(raw: unknown): Challenge {
     throw new ChallengeError('malformed', 'That challenge has no valid launch hour.');
   }
   if (!isRunConditionsShape(conditions)) throw new ChallengeError('malformed', 'That challenge’s weather is damaged.');
-  const vehicleId = vehicle === 'raft' ? 'raft' : vehicle === undefined || vehicle === 'runner' ? 'runner' : null;
+  const vehicleId = vehicle === undefined ? 'runner' : isVehicleKind(vehicle) ? vehicle : null;
   if (!vehicleId) throw new ChallengeError('malformed', 'That challenge names an unknown vehicle.');
 
   const out: Challenge = { map, launchHour, conditions: conditions as RunConditions, vehicle: vehicleId };

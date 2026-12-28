@@ -19,8 +19,6 @@ const SWE_MAX_GRID_EXTENT = 4096;
 const WS_MAX_ELEMENTS = SWE_MAX_GRID_EXTENT * SWE_MAX_GRID_EXTENT;
 const WATER_FORCE_MAX_SAMPLES = 1 << 16;
 const ROUTING_MAX_SEGMENTS = 1 << 16;
-const PARTICLE_MAX_CAPACITY = 1 << 20;
-
 let wasm: WatershedNativeModule;
 
 /** A canary plane of `floats` in the heap; `untouched()` re-reads it through the live heap. */
@@ -221,23 +219,5 @@ describe('routing.cpp', () => {
     expect(lowMemory()).toEqual(low);
     expect(wasm.routedEdgeState(Number.NaN, 40, 1, 9.8)).toEqual({ eta: 0, speed: 0 });
     plane.free();
-  });
-});
-
-describe('particles.cpp', () => {
-  it('alloc returns 0 and steps write nothing for bad capacities', () => {
-    const soa = canary(64);
-    const low = lowMemory();
-    expect(wasm.allocateParticleSoA(0)).toBe(0);
-    expect(wasm.allocateParticleSoA(-1)).toBe(0);
-    expect(wasm.allocateParticleSoA(PARTICLE_MAX_CAPACITY + 1)).toBe(0);
-    expect(wasm.initWaterfallParticles(0, 4, 4, 1, 1, 1, 0, 42)).toBe(42); // refused: the binding folds the status back to the seed
-    expect(wasm.stepWaterfallParticles(soa.ptr, PARTICLE_MAX_CAPACITY + 1, 4, 0.1, 1, 1, 1, 42)).toBe(42);
-    expect(wasm.stepWaterfallParticles(soa.ptr, -4, 4, 0.1, 1, 1, 1, 42)).toBe(42);
-    wasm.stepSplashParticles(0, 4, 4, 0.1, -9.8, 0.99);
-    wasm.stepSplashParticles(soa.ptr, 0, 4, 0.1, -9.8, 0.99);
-    expect(soa.untouched()).toBe(true);
-    expect(lowMemory()).toEqual(low);
-    soa.free();
   });
 });

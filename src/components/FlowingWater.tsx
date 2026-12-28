@@ -26,12 +26,12 @@ WATER_SURFACE_LAYERS.set(WATER_SURFACE_LAYER);
 export interface FlowingWaterProps {
   geometry: THREE.BufferGeometry;
   flowSpeed?: number;
-  baseColor?: THREE.ColorRepresentation;
+  baseColor?: THREE.ColorRepresentation | undefined;
   foamColor?: THREE.ColorRepresentation;
   edgeHighlightColor?: THREE.ColorRepresentation;
   biome?: BiomeId | string;
   isNight?: boolean;
-  flowMap?: THREE.Texture | null;
+  flowMap?: THREE.Texture | null | undefined;
   vehiclePos?: THREE.Vector3 | null;
   vehicleVelocity?: THREE.Vector3 | null;
   weatherRipple?: number;
@@ -40,8 +40,8 @@ export interface FlowingWaterProps {
   waterSurfaceOffset?: number;
   sunWorldPosition?: THREE.Vector3 | null;
   isPond?: boolean;
-  vortexCenter?: THREE.Vector3 | null;
-  vortexRadius?: number;
+  vortexCenter?: THREE.Vector3 | null | undefined;
+  vortexRadius?: number | undefined;
   vortexIntensity?: number;
 }
 

@@ -41,7 +41,14 @@ export const NonEmptyInstances = forwardRef<
   if (isProvablyEmptyLayer({ childCount: Children.count(children), range, limit })) return null;
 
   return (
-    <Instances ref={attach} range={range} limit={limit} visible={false} {...props}>
+    <Instances
+      ref={attach}
+      // drei's props don't take an explicit undefined (exactOptionalPropertyTypes).
+      {...(range === undefined ? {} : { range })}
+      {...(limit === undefined ? {} : { limit })}
+      visible={false}
+      {...props}
+    >
       {children}
     </Instances>
   );

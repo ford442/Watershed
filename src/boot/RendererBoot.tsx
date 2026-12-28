@@ -45,8 +45,6 @@ export function RendererBoot({ boot, onCreated, idle = false, children }: Render
             },
             {
               preference: rendererPreference,
-              antialias: contextOptions.antialias,
-              powerPreference: contextOptions.powerPreference,
               contextOptions,
               previousBootFailure: boot.previousFailure?.reason ?? null,
               captureMode: isVisualCaptureMode(),

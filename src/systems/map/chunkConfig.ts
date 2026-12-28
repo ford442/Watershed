@@ -19,7 +19,7 @@ export interface ChunkConfigSource {
   readonly reachSegments: NormalizedSegment[] | null;
   readonly forecastByIndex: Map<number, string>;
   readonly mapManager: MapManager;
-  readonly proceduralBaseSeed?: number;
+  readonly proceduralBaseSeed?: number | undefined;
 }
 
 export function buildSegment(

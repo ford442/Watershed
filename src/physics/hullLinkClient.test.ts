@@ -11,7 +11,7 @@ import type { WorkerRaftState } from './rapierWorkerProtocol';
 
 function fakePort() {
   const listeners = new Set<(event: MessageEvent<HullLinkToPhysics>) => void>();
-  const sent: { message: HullLinkToSim; transfer?: Transferable[] }[] = [];
+  const sent: { message: HullLinkToSim; transfer?: Transferable[] | undefined }[] = [];
   const port = {
     postMessage: vi.fn((message: HullLinkToSim, transfer?: Transferable[]) => sent.push({ message, transfer })),
     addEventListener: (_: 'message', l: (event: MessageEvent<HullLinkToPhysics>) => void) => listeners.add(l),

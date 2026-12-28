@@ -11,6 +11,7 @@
  * read as empty and never overwritten (a rollback must not eat the player's history);
  * an entry that does not parse is dropped on its own, the rest survive.
  */
+import { isVehicleKind, type VehicleKind } from '../../vehicles/vehicleKind';
 
 export const HISTORY_VERSION = 1 as const;
 /** Runs kept per map; the oldest fall off. */
@@ -24,7 +25,7 @@ export interface HistoryEntry {
   /** Epoch ms the run ended (metadata only). */
   at: number;
   outcome: HistoryOutcome;
-  vehicle: 'runner' | 'raft';
+  vehicle: VehicleKind;
   /** A finish's time; a DNF's furthest life (0 when unknown). */
   timeMs: number;
   /** The hour the run launched at, 0..23. */
@@ -70,7 +71,7 @@ export function parseHistoryEntry(raw: unknown): HistoryEntry | null {
   const { at, outcome, vehicle, timeMs, launchHour, assists, hazardHits, hazardsSurvived, daily } = raw;
   if (!isNum(at) || !isNum(timeMs) || timeMs < 0 || !isNum(launchHour) || !isNum(assists)) return null;
   if (outcome !== 'finish' && outcome !== 'dnf') return null;
-  if (vehicle !== 'runner' && vehicle !== 'raft') return null;
+  if (!isVehicleKind(vehicle)) return null;
   const splits = pairs(raw['splits'], 512);
   const deaths = pairs(raw['deaths'], 512);
   if (!splits || !deaths) return null;
