@@ -27,7 +27,7 @@ import { WATER_LEVEL } from '../constants/game';
 import { frustumReachesBelow, updateMirrorCamera } from '../rendering/planarMirror';
 import { WATER_SURFACE_LAYER } from '../rendering/renderLayers';
 import { renderScaleViewport } from '../rendering/renderScaleViewport';
-import { useRenderScale } from '../systems/GameState';
+import { useRenderScale } from '../systems/session/sessionStore';
 import { queryParam } from '../config/queryFlags';
 
 /**

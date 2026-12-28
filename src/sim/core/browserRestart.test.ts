@@ -7,6 +7,7 @@ import { initSplitRecordingListener } from '../../systems/ghost/SplitRecorder';
 import { initRunFinishListener } from '../../systems/ghost/runFinish';
 import { initStoneTallyListener } from '../../systems/journey/finishStones';
 import { useGameStore } from '../../systems/GameState';
+import { useSessionStore } from '../../systems/session/sessionStore';
 import { gameEvents } from '../../systems/events/GameEvents';
 
 /** What `Experience` attaches when it mounts. */
@@ -40,6 +41,16 @@ describe('restarting the browser run', () => {
     expect(last.slots).toBeLessThanOrEqual(first.slots);
     expect(last.listeners).toBe(first.listeners);
     expect(before.slots.length).toBe(0);
+  });
+
+  it('keeps what is the player\'s: graphics settings, render scale and the ghost toggle', () => {
+    const { settings, renderScale } = useSessionStore.getState();
+    useSessionStore.getState().setSettings({ quality: 'ultra' });
+    useSessionStore.getState().setRenderScale(0.7);
+    useSessionStore.getState().setGhostEnabled(false);
+    restartBrowserRun();
+    expect(useSessionStore.getState()).toMatchObject({ settings: { quality: 'ultra' }, renderScale: 0.7, ghostEnabled: false });
+    useSessionStore.setState({ settings, renderScale, ghostEnabled: true });
   });
 
   it('the new run starts from a clean store and bus', () => {

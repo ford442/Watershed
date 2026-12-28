@@ -20,7 +20,8 @@
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import type { MapRegistryId } from '../../../maps/registry';
-import { runGameStore, type QualityPreset } from '../../../systems/GameState';
+import { runGameStore } from '../../../systems/GameState';
+import type { QualityPreset } from '../../../systems/session/sessionStore';
 import type { RunConditions } from '../../../systems/journey/runSessionTypes';
 import { telemetryNowMs } from '../../../utils/wallClock';
 import { createHeadlessRun, type HeadlessRun } from '../createHeadlessRun';

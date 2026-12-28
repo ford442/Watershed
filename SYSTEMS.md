@@ -65,24 +65,24 @@ WaterReflection (LOD high/ultra) ──> WebGLRenderTarget ──> waterReflecti
 
 ### `src/systems/GameState.ts`
 
-**Purpose:** Global shared state backbone — centralises player position, speed, biome,
-segment index, pause/wipeout flags, and graphics settings so all systems can read/write
-without prop-drilling.
+**Purpose:** One run's shared state — player position, speed, biome, segment index, pause / wipeout
+flags, score, vehicle, weather — so its systems can read / write without prop-drilling. What is the
+player's and outlives a run (graphics settings mirror, render scale, ghost toggle) is
+`systems/session/sessionStore.ts` (`useSessionStore`, `useQualityPreset`, `useRenderScale`).
 
-**Runs in:** Module scope (Zustand store); updated inside `useFrame` via `batchFrameUpdate`.
+**Runs in:** A run's `game-store` slot (`defineRunState`, [`RUN_CONTEXT.md`](./docs/reference/RUN_CONTEXT.md));
+updated inside `useFrame` via `batchFrameUpdate`.
 
 **Exports:**
-- `useGameStore` — Zustand store hook (primary access)
-- Selector hooks: `usePlayerPosition`, `usePlayerBiome`,
-  `useGamePaused`, `useGameWipeout`, `useGameSettings`, `useQualityPreset`,
-  `useGravityMultiplier`
-- `batchFrameUpdate(pos, speed, segmentIndex)` — throttled frame writer (updates Zustand every 3rd frame)
-- Types: `GameState`, `GameActions`, `GameStore`, `GameSettings`, `QualityPreset`, `SpawnPoint`
+- `useGameStore` — the active run's store. As a hook it re-binds when a restart replaces the run;
+  `useGameStore.subscribe` stays on the run it was called in (a page-lifetime listener uses `followRun`)
+- `runGameStore(run)` — a given run's store (the headless harness, `followRun`)
+- `usePlayerBiome`, `batchFrameUpdate(pos, speed, segmentIndex)` — throttled frame writer (every 3rd frame)
+- Types: `GameState`, `GameActions`, `GameStore`, `SpawnPoint`
 
-**Consumes:** Nothing external — it is the root of the state graph.
+**Consumes:** `session/RunStoreBridge` (`useActiveRun`).
 
-**Produces:** Reactive slices consumed by `LODManager` (quality), `BiomeSystem`, `SplashSystem`,
-HUD components, and physics callers.
+**Produces:** Reactive slices consumed by `BiomeSystem`, `SplashSystem`, HUD components, and physics callers.
 
 **Boundaries (Do NOT):**
 - Do NOT call `useGameStore.setState` at 60 Hz for `playerPosition` — use `batchFrameUpdate`
@@ -373,7 +373,7 @@ quality logic).
 
 **Produces:**
 - Context value: `{ quality, config: LODConfig, fps, setQuality, enableAdaptive, setEnableAdaptive, renderScale }`
-- `GameState.renderScale` — the valve position, read by `App` (Canvas `dpr` prop) and
+- `sessionStore.renderScale` — the valve position, read by `App` (Canvas `dpr` prop) and
   `RendererQualitySync` (`setDpr` on the live renderer)
 - `LODConfig` fields per quality level: `particleDensity`, `shadowMapSize`,
   `enableReflections`, `enableCaustics`, `enableGodRays`, `enableMotionBlur`,
@@ -387,7 +387,7 @@ quality logic).
   `useLOD().config` so the adaptive system can scale them.
 - Do NOT fight `LODManager` by calling `setQuality` from multiple places concurrently;
   it syncs with the Zustand store and the adaptive loop simultaneously.
-- Do NOT write `GameState.renderScale` from anywhere else. `LODManager` is the only
+- Do NOT write `sessionStore.renderScale` from anywhere else. `LODManager` is the only
   writer; everything else reads it (or `deriveRendererContextOptions`, which folds it
   into `dprMax`). Two writers on one valve is an oscillator.
 - Do NOT put the render scale into `rendererContextCreationKey()` — it moves several

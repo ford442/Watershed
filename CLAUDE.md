@@ -105,7 +105,8 @@ src/
 │   ├── map/ChunkManager.ts      # Segment pool / treadmill
 │   ├── reach/ReachStreamer.ts   # Reach manifest streaming (ReachManager host: experience/)
 │   ├── events/GameEvents.ts     # The one typed event bus (gameEvents.emit / on) — no window CustomEvents
-│   ├── GameState.ts             # ★ Zustand store — the only root *.ts (no barrel)
+│   ├── GameState.ts             # ★ One run's Zustand store — the only root *.ts (no barrel)
+│   ├── session/                 # What outlives a run (#658 A): sessionStore (graphics settings mirror, render scale, ghost toggle), RunStoreBridge (useActiveRun / followRun: the page re-binds when a restart replaces the run)
 │   ├── persistence/store.ts     # ★ The device's saved data: IndexedDB snapshot read before React mounts, sync storeGet / storeSet; ESLint owns localStorage here
 │   ├── biome/BiomeSystem.tsx    # Biome look only: per-provider store (useBiomeStore / useBiomeSelector / useBiomeId / useBiomeTimeOfDay) + useBiomeSetters
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
@@ -163,7 +164,7 @@ Since April 2026, an orchestration layer wraps the track treadmill with streamin
 biome-context transitions, and adaptive LOD. The live wiring runs in `Experience.tsx`:
 `LODProvider` → `BiomeProvider` → `SunPositionProvider` → `InnerExperience`
 (track / vehicle / `WaterStack` with `SplashSystem` + `WaterForceSystem`).
-Shared state flows through a Zustand store (`GameState.ts`).
+A run's state flows through its Zustand store (`GameState.ts`); the player's settings mirror and render scale are the page's (`session/sessionStore.ts`).
 
 **All details, contract cards, dependency graph, and architectural constraints are in
 [`SYSTEMS.md`](./SYSTEMS.md).**

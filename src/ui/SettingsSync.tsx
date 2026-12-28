@@ -6,7 +6,7 @@
  *   is the global listener gain; music/SFX are multipliers ReactiveAudio reads
  *   transiently each frame, coexisting with the biome/speed ducking.
  * - Graphics: maps the settings-panel quality preset onto the existing
- *   GameState.settings.quality, which already drives LOD + post-processing LIVE
+ *   sessionStore.settings.quality, which already drives LOD + post-processing LIVE
  *   (LODManager syncs from it) — so effect toggles apply with no renderer churn.
  *
  * - Language: resolves the `locale` choice (or navigator.languages under 'system')
@@ -23,7 +23,7 @@ import { useEffect } from 'react';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
 import { settingsQualityToLOD } from '../systems/settings/settingsDerive';
 import { getAudioManager } from '../systems/audio/AudioSystem';
-import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 import { setLocale } from '../i18n/i18n';
 import { browserLanguages, resolveLocale } from '../i18n/resolveLocale';
 import { PALETTE_KEYS, UI_SCALE_MAX, UI_SCALE_MIN, paletteCssVar } from '../systems/settings/access';
@@ -85,13 +85,13 @@ export const SettingsSync: React.FC = () => {
     return () => cancelAnimationFrame(raf);
   }, [hasHydrated, masterVolume, musicVolume, sfxVolume, riverVolume]);
 
-  // Apply graphics quality via the existing GameState plumbing.
+  // Apply graphics quality through the session store.
   useEffect(() => {
     if (!hasHydrated) return;
     const lodQuality = settingsQualityToLOD(quality);
-    const gs = useGameStore.getState();
-    if (gs.settings.quality !== lodQuality) {
-      gs.setSettings({ quality: lodQuality });
+    const session = useSessionStore.getState();
+    if (session.settings.quality !== lodQuality) {
+      session.setSettings({ quality: lodQuality });
     }
   }, [hasHydrated, quality]);
 

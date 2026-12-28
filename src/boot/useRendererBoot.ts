@@ -21,7 +21,7 @@ import type { RendererPreference } from '../rendering/types';
 import { pinSessionRendererApiToWebGl2 } from '../rendering/rendererApi';
 import { attachGpuLossHandlers, isGpuLossDebugEnabled, simulateGpuLoss } from '../rendering/gpuLossRecovery';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
-import { useGameStore, useQualityPreset } from '../systems/GameState';
+import { useQualityPreset, useSessionStore } from '../systems/session/sessionStore';
 import { parseQualityOverride } from '../utils/qualityOverride';
 import { setDebugTap } from '../debug/debugTaps';
 
@@ -124,7 +124,7 @@ export function useRendererBoot(graphicsBoot?: GraphicsBoot): RendererBootState 
     if (!previousFailure || !settingsHydrated || crashClampApplied.current) return;
     crashClampApplied.current = true;
     useSettingsStore.getState().setQuality('low');
-    useGameStore.getState().setSettings({ quality: 'low' });
+    useSessionStore.getState().setSettings({ quality: 'low' });
   }, [previousFailure, settingsHydrated]);
 
   // A software / flagged-driver context ('caveat') is the machine that cannot
@@ -138,7 +138,7 @@ export function useRendererBoot(graphicsBoot?: GraphicsBoot): RendererBootState 
   useEffect(() => {
     if (!isCaveatBoot || !settingsHydrated || caveatClampApplied.current) return;
     caveatClampApplied.current = true;
-    useGameStore.getState().setSettings({ quality: 'low' });
+    useSessionStore.getState().setSettings({ quality: 'low' });
   }, [isCaveatBoot, settingsHydrated]);
 
   // `?quality=` (harnesses) wins over both clamps for this session: the replay
@@ -148,7 +148,7 @@ export function useRendererBoot(graphicsBoot?: GraphicsBoot): RendererBootState 
     const preset = parseQualityOverride();
     if (!preset || !settingsHydrated || qualityOverrideApplied.current) return;
     qualityOverrideApplied.current = true;
-    useGameStore.getState().setSettings({ quality: preset });
+    useSessionStore.getState().setSettings({ quality: preset });
   }, [settingsHydrated]);
 
   useEffect(() => {

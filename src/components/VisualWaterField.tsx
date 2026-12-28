@@ -41,7 +41,7 @@ import { useParticleGpu } from '../rendering/compute/useParticleGpu';
 import { detectActiveBackend } from '../rendering/rendererState';
 import { WATER_SURFACE_LAYER } from '../rendering/renderLayers';
 import { createRng } from '../math/random';
-import { useQualityPreset } from '../systems/GameState';
+import { useQualityPreset } from '../systems/session/sessionStore';
 import { getSWEHeightFieldSnapshot } from '../systems/water/SWEHeightField';
 import { getVehicleWaterLevel } from '../systems/water/vehicleWaterDatum';
 import type { SweWindow } from '../systems/water/sweScroll';

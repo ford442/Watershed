@@ -19,7 +19,7 @@ import { getSegmentFrames } from '../systems/map/segmentFrames';
 import { clampToCanyon } from '../systems/photo/photoBounds';
 import { poseLooking, stepFly, type FlyInput, type FlyPose } from '../systems/photo/photoFly';
 import { clearPhotoInput, photoInput, usePhotoStore } from '../systems/photo/photoState';
-import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 import { getActiveMapId } from '../utils/runContext';
 import { wallClockEpochMs } from '../utils/wallClock';
 
@@ -156,7 +156,7 @@ export default function PhotoStage() {
         const maxDpr = MAX_CAPTURE_SIDE / Math.max(1, size.width, size.height);
         setDpr(Math.max(1, Math.min(dprNow * 2, maxDpr)));
         // The adaptive valve may have lowered the draw size; a photo is taken at full scale.
-        useGameStore.setState({ renderScale: 1 });
+        useSessionStore.setState({ renderScale: 1 });
       }
       capture.current = cap;
     }

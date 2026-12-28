@@ -8,7 +8,7 @@
  * fields and race as "unverified".
  */
 
-import type { QualityPreset } from '../GameState';
+import type { QualityPreset } from '../session/sessionStore';
 import type { HydroEvent } from '../water/hydroEvents';
 import { hashHydroEvents, eventsActiveAtHour } from '../water/hydroEvents';
 import { weatherFairnessKey, type RunWeather } from '../map/weatherInflow';

@@ -1,11 +1,13 @@
 /**
- * GameState.ts — Global game state managed by Zustand
+ * GameState.ts — one run's game state, managed by Zustand
  *
  * RESPONSIBILITIES:
  * - Centralize player state (position, speed, biome, distance, segment)
  * - Pause / wipeout / respawn state
- * - Settings (graphics quality, sound volume)
  * - Provide frame-throttled batch updates to avoid excessive re-renders
+ *
+ * Run fields only (#658 A): what is the player's and outlives a run (graphics
+ * settings, render scale, the ghost toggle) is `session/sessionStore.ts`.
  *
  * DESIGN:
  * - Uses Zustand for fine-grained subscriptions (components only re-render when
@@ -20,7 +22,7 @@ import { create } from 'zustand';
 import { defineRunState } from '../sim/core/runScope';
 import type { BiomeId } from '../configs/biomes';
 import { DEFAULT_BIOME_ID } from '../configs/biomes';
-import { RENDER_SCALE_MAX, clampRenderScale } from '../rendering/renderScale';
+import { useActiveRun } from './session/RunStoreBridge';
 import type { WeatherBroadcast } from './weather/weatherBroadcast';
 import type { LaunchLabelKey, TierLabelKey } from './score/scoreLaunch';
 
@@ -44,13 +46,6 @@ export type RewardLabelKey =
 // =============================================================================
 // TYPES
 // =============================================================================
-
-export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra';
-
-export interface GameSettings {
-  quality: QualityPreset;
-  soundVolume: number;
-}
 
 export interface SpawnPoint {
   x: number;
@@ -87,23 +82,10 @@ export interface GameState {
   waterfallGravityMultiplier: number;
   /** Spawn points indexed by segment id */
   spawnPoints: Record<number, SpawnPoint>;
-  settings: GameSettings;
-  /**
-   * Adaptive render scale — a 0.5–1.0 multiplier on the quality preset's DPR
-   * ceiling (#419 phase C).
-   *
-   * Runtime state, not a setting: the player never picks it, `LODManager`
-   * derives it from measured frame time, and it is deliberately not persisted —
-   * a rough patch on one session should not follow the player onto a machine,
-   * a driver, or a map that no longer needs it.
-   */
-  renderScale: number;
   /** Sprint stamina for the runner (0.0–1.0). Single source of truth — never expose via vehicleRef. */
   sprintStamina: number;
   /** Active vehicle type — gates HUD elements and post-processing. */
   vehicleType: 'runner' | 'raft';
-  /** Show best-run ghost replay during the current run. */
-  ghostEnabled: boolean;
   /** Instant tier label popup at shelf launch (not the committed score). */
   launchPopup: { labelKey: LaunchLabelKey; id: number } | null;
   /** Last checkpoint split's delta vs the PB ghost (seconds; negative = ahead). `id` retriggers the HUD flash even when the value repeats. */
@@ -144,13 +126,9 @@ export interface GameActions {
   setSpawnPoint: (segmentIndex: number, point: SpawnPoint) => void;
   /** Merge many spawn points in one store update (pool init / reset). */
   setSpawnPoints: (points: Record<number, SpawnPoint>) => void;
-  setSettings: (settings: Partial<GameSettings>) => void;
-  /** Clamps and quantizes to the valve's step before writing. Adaptive path only. */
-  setRenderScale: (scale: number) => void;
   /** Clamps value to [0, 1] before writing. Call from useFrame via getState() — never via the hook. */
   setSprintStamina: (v: number) => void;
   setVehicleType: (type: 'runner' | 'raft') => void;
-  setGhostEnabled: (enabled: boolean) => void;
   setLastSplitDelta: (delta: { deltaSeconds: number; id: number } | null) => void;
   setWeather: (weather: WeatherBroadcast) => void;
   resetGameState: () => void;
@@ -161,11 +139,6 @@ export type GameStore = GameState & GameActions;
 // =============================================================================
 // DEFAULTS
 // =============================================================================
-
-const DEFAULT_SETTINGS: GameSettings = {
-  quality: 'medium',
-  soundVolume: 0.8,
-};
 
 const INITIAL_STATE: GameState = {
   playerPosition: { x: 0, y: -6, z: -10 },
@@ -185,11 +158,8 @@ const INITIAL_STATE: GameState = {
   respawnSegmentIndex: 0,
   waterfallGravityMultiplier: 1,
   spawnPoints: {},
-  settings: { ...DEFAULT_SETTINGS },
-  renderScale: RENDER_SCALE_MAX,
   sprintStamina: 1.0,
   vehicleType: 'runner',
-  ghostEnabled: true,
   launchPopup: null,
   latestReward: null,
   lastSplitDelta: null,
@@ -293,18 +263,9 @@ const createGameStore = () => create<GameStore>((set) => ({
       return changed ? { spawnPoints: next } : state;
     }),
 
-  setSettings: (partial) =>
-    set((state) => ({
-      settings: { ...state.settings, ...partial },
-    })),
-
-  setRenderScale: (scale) => set({ renderScale: clampRenderScale(scale) }),
-
   setSprintStamina: (v) => set({ sprintStamina: Math.min(1, Math.max(0, v)) }),
 
   setVehicleType: (type) => set({ vehicleType: type }),
-
-  setGhostEnabled: (enabled) => set({ ghostEnabled: enabled }),
 
   setLastSplitDelta: (delta) => set({ lastSplitDelta: delta }),
 
@@ -314,13 +275,7 @@ const createGameStore = () => create<GameStore>((set) => ({
     set((state) => ({
       ...INITIAL_STATE,
       highScore: state.highScore,
-      settings: { ...state.settings },
-      // The valve describes the machine, not the run. Resetting it on every
-      // respawn would make the player re-earn the same measurement, and a
-      // wipeout would briefly restore the resolution that was dropping frames.
-      renderScale: state.renderScale,
       vehicleType: state.vehicleType,
-      ghostEnabled: state.ghostEnabled,
     })),
 }));
 
@@ -334,13 +289,18 @@ type GameStoreHook = ReturnType<typeof createGameStore>;
  */
 export const runGameStore = defineRunState('game-store', () => ({ hook: createGameStore(), frameCount: 0 }));
 
+// Bound to the run the page is on, never to whichever run is stepping when a
+// store notifies; a replaced run re-renders the caller, which subscribes to the
+// new run's store (RunStoreBridge).
 function useActiveGameStore<U>(selector?: (state: GameStore) => U): U {
-  return runGameStore().hook(selector as (state: GameStore) => U);
+  return runGameStore(useActiveRun()).hook(selector as (state: GameStore) => U);
 }
 
 /**
  * The active run's store, by its old name: the hook, `getState`, `setState`
  * and `subscribe` resolve the active run at the call (the browser's on the page).
+ * `subscribe` stays on that run: a listener that outlives a restart goes through
+ * `followRun` (RunStoreBridge).
  */
 // run-state: session — a stateless facade: every call resolves the active run's store
 export const useGameStore = Object.assign(useActiveGameStore, {
@@ -357,20 +317,6 @@ export const useGameStore = Object.assign(useActiveGameStore, {
 /** Subscribe only to biome — useful for biome badge */
 export function usePlayerBiome() {
   return useGameStore((s) => s.currentBiome);
-}
-
-/** Subscribe only to quality preset */
-export function useQualityPreset(): QualityPreset {
-  return useGameStore((s) => s.settings.quality);
-}
-
-export function getQualityPresetNow(): QualityPreset {
-  return useGameStore.getState().settings.quality;
-}
-
-/** Subscribe only to the adaptive render scale (#419 phase C). */
-export function useRenderScale(): number {
-  return useGameStore((s) => s.renderScale);
 }
 
 // =============================================================================

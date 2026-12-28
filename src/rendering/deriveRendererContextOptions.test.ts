@@ -25,7 +25,7 @@ import {
   DEGRADED_ENVELOPE,
   HARDWARE_ENVELOPE,
 } from './probeGraphicsCapability';
-import type { QualityPreset } from '../systems/GameState';
+import type { QualityPreset } from '../systems/session/sessionStore';
 
 const ALL_PRESETS: QualityPreset[] = ['low', 'medium', 'high', 'ultra'];
 

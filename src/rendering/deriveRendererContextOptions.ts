@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { QualityPreset } from '../systems/GameState';
+import type { QualityPreset } from '../systems/session/sessionStore';
 import { SHARED_CONTEXT_ATTRIBUTES } from './contextAttributes';
 import { RENDER_SCALE_MAX, clampRenderScale } from './renderScale';
 import {

@@ -67,6 +67,8 @@ let browserRun: Run | null = null;
 let nextRunId = 1;
 // run-state: session — a count of runs alive, for the restart diagnostic
 let liveRuns = 0;
+// run-state: session — who on the page follows its run (RunStoreBridge)
+const replacedListeners = new Set<(run: Run) => void>();
 
 /** A new, empty run. Nothing is entered: pass it to `enterRun` / `withRun`. */
 export function createRun(label = 'run'): Run {
@@ -85,6 +87,22 @@ export function liveRunCount(): number {
 export function getBrowserRun(): Run {
   browserRun ??= createRun('browser');
   return browserRun;
+}
+
+/** Dispose the page's run and make its replacement; whoever follows the run is told. */
+export function replaceBrowserRun(): Run {
+  disposeRun(getBrowserRun());
+  const next = getBrowserRun();
+  for (const listener of [...replacedListeners]) listener(next);
+  return next;
+}
+
+/** Called with the new run each time the page's run (or a test's, `freshRun`) is replaced. */
+export function onRunReplaced(listener: (run: Run) => void): () => void {
+  replacedListeners.add(listener);
+  return () => {
+    replacedListeners.delete(listener);
+  };
 }
 
 /** The run module accessors resolve against right now. */
@@ -141,6 +159,7 @@ export function freshRun(label = 'test'): Run {
   disposeRun(activeRun());
   const run = createRun(label);
   current = run;
+  for (const listener of [...replacedListeners]) listener(run);
   return run;
 }
 

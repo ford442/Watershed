@@ -13,7 +13,7 @@ vi.mock('@react-three/fiber', () => ({
 
 import { useScreenshotApi } from './useScreenshotApi';
 import type { ScreenshotApiContext } from './screenshotApi';
-import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 
 function Probe({ spawnPoints }: { spawnPoints: ScreenshotApiContext['spawnPoints'] }) {
   const vehicleRef = React.useRef(null);
@@ -53,6 +53,7 @@ describe('useScreenshotApi (#521 C2)', () => {
         'getHazardLog',
         'getPlanksBroken',
         'getRenderScale',
+        'getRunDigest',
         'getRunRecord',
         'getScriptedReadiness',
         'getScriptedTelemetry',
@@ -69,17 +70,17 @@ describe('useScreenshotApi (#521 C2)', () => {
       ].sort(),
     );
     // setQuality writes the store's preset, as the adaptive ladder does (quality_drop_trace.mjs).
-    const before = useGameStore.getState().settings.quality;
+    const before = useSessionStore.getState().settings.quality;
     api.setQuality('low');
-    expect(useGameStore.getState().settings.quality).toBe('low');
-    useGameStore.getState().setSettings({ quality: before });
-    const beforeScale = useGameStore.getState().renderScale;
+    expect(useSessionStore.getState().settings.quality).toBe('low');
+    useSessionStore.getState().setSettings({ quality: before });
+    const beforeScale = useSessionStore.getState().renderScale;
     try {
       api.setRenderScale(0.75);
-      expect(useGameStore.getState().renderScale).toBe(0.8);
+      expect(useSessionStore.getState().renderScale).toBe(0.8);
       expect(api.getRenderScale()).toBe(0.8);
     } finally {
-      useGameStore.getState().setRenderScale(beforeScale);
+      useSessionStore.getState().setRenderScale(beforeScale);
     }
     // No vehicle body yet: teleports report that they did not land.
     expect(api.teleportToSegment(3)).toBe(false);

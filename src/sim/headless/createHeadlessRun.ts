@@ -33,6 +33,7 @@ import { ProceduralMapManager } from '../../systems/map/MapSystem';
 import { ChunkManager } from '../../systems/map/ChunkManager';
 import { buildSegmentFrame, authoredGapT, publishSegmentFrames } from '../../systems/map/segmentFrames';
 import { runGameStore } from '../../systems/GameState';
+import { pinRunQuality } from '../../systems/session/sessionStore';
 import {
   getActiveConditions,
   getActiveLaunchHour,
@@ -166,7 +167,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   const store = runGameStore(ctx.run).hook;
   const { sim, events } = ctx;
 
-  store.getState().setSettings({ quality });
+  pinRunQuality(quality);
   setVehicleOverride(vehicle);
   store.getState().setVehicleType(vehicle);
   setProceduralSeedOverride(options.seed ?? null);

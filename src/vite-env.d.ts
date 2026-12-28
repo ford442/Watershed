@@ -46,6 +46,8 @@ interface Window {
     getHazardLog: () => Array<{ hazardId: string; event: string; tMs: number }>;
     /** The run's vehicle-mode transitions so far (#624 C): capsize, swim, reboard, portage, on the step clock. */
     getVehicleEvents: () => Array<{ step: number; mode: string }>;
+    /** The page's own run, one hash per state slot (sim/core/runDigest.ts): an editing session must not move it (#658 A). */
+    getRunDigest: () => Record<string, string>;
     /** This run so far as a `.wsghost` JSON string (`?replay=`-able), or null before the first sample. */
     getGhostFile: () => string | null;
     /**

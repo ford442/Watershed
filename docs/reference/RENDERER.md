@@ -4,7 +4,7 @@ Since #609 Watershed's renderer is three's `WebGPURenderer` with NodeMaterial/TS
 
 The one-release GLSL escape hatch (`?material=glsl`, the debug panel's Materials buttons, a stored preference, a device-local boot counter) was deleted without field counts: the counter lived only on each device, with no telemetry, so there was nothing to read before removing it. The failure that used to land on the GLSL rung is now `RendererUnavailableError`.
 
-Graphics quality presets (`low` / `medium` / `high` / `ultra` from `GameState.settings.quality`, synced via `SettingsSync` → `LODManager`) drive the most expensive WebGL context knobs: device pixel ratio, shadow mode, shadow map size, tone mapping, and output color space. Antialiasing is **not** a preset knob — it comes from `rendererContextOptions.antialias`, set once by the boot-negotiated `GraphicsEnvelope` (`probeGraphicsCapability.ts`) and frozen for the session so a quality change never remounts the Canvas.
+Graphics quality presets (`low` / `medium` / `high` / `ultra` from `sessionStore.settings.quality`, synced via `SettingsSync` → `LODManager`) drive the most expensive WebGL context knobs: device pixel ratio, shadow mode, shadow map size, tone mapping, and output color space. Antialiasing is **not** a preset knob — it comes from `rendererContextOptions.antialias`, set once by the boot-negotiated `GraphicsEnvelope` (`probeGraphicsCapability.ts`) and frozen for the session so a quality change never remounts the Canvas.
 
 Most of that now applies **live**. The Canvas `key` carries only what genuinely needs a fresh WebGL context — renderer preference, the creation-only context attributes, and the context-loss epoch — so `medium` ↔ `high` ↔ `ultra` mid-run keeps Rapier, the 7-segment treadmill, the WASM SWE grids, audio, and the vehicle body alive. See [Live quality apply](#live-quality-apply).
 
@@ -202,7 +202,7 @@ Resolution gives first because it is the cheap, reversible trade; the preset cha
 - **Shadow map size.** Keyed off the raw `devicePixelRatio`, never the valve: closing it for a rough patch must not reallocate every shadow map.
 - **`rendererContextCreationKey()`.** The valve moves several times a minute on a struggling machine. A key that moved with it would remount the Canvas — and re-initialise Rapier — every time frame time wobbled. Pinned by `deriveRendererContextOptions.test.ts`.
 - **`ULTRA_DPR_CEILING`.** Raising the ceiling is not a substitute for the valve, and the valve is not a licence to raise the ceiling.
-- **The persisted settings.** `renderScale` is runtime state on `GameState`, not a `GameSettings` field: the player never picks it, and a rough patch on one session must not follow them onto a machine, a driver, or a map that no longer needs it. It does survive `resetGameState()` — the valve describes the machine, not the run.
+- **The persisted settings.** `renderScale` is runtime state on `sessionStore`, not a `GameSettings` field: the player never picks it, and a rough patch on one session must not follow them onto a machine, a driver, or a map that no longer needs it. It does survive `resetGameState()` — the valve describes the machine, not the run.
 
 ### Where it is pinned open
 

@@ -22,7 +22,7 @@
  */
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
-import { useQualityPreset, useRenderScale } from '../systems/GameState';
+import { useQualityPreset, useRenderScale } from '../systems/session/sessionStore';
 import { applyRendererQualityUpdate } from './applyRendererContextOptions';
 import { deriveRendererContextOptions } from './deriveRendererContextOptions';
 import { getSessionGraphicsEnvelope } from './probeGraphicsCapability';

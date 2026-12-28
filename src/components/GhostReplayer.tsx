@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../systems/GameState';
+import { useSessionStore } from '../systems/session/sessionStore';
 import { getRunGhostData } from '../systems/persistence/PersistenceSystem';
 import { getActiveMapId, getActiveRunKey } from '../utils/runContext';
 import { ensureBundledRival, bundledRivalVersion, subscribeBundledRival } from '../systems/ghost/bundledRival';
@@ -27,7 +28,7 @@ interface GhostBodyProps {
  * (capped at those two bodies — see GhostReplayer below).
  */
 function GhostBody({ payload, color, emissive }: GhostBodyProps) {
-  const ghostEnabled = useGameStore((s) => s.ghostEnabled);
+  const ghostEnabled = useSessionStore((s) => s.ghostEnabled);
   const isPaused = useGameStore((s) => s.isPaused);
   const isWipeout = useGameStore((s) => s.isWipeout);
   const groupRef = useRef<THREE.Group>(null);
