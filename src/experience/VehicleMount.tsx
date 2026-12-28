@@ -8,10 +8,14 @@ import type { VehicleRigidBodyRef } from './types';
 import type { VehicleKind } from '../vehicles/vehicleKind';
 import { assertNever } from '../utils/assertNever';
 import { VEHICLES } from '../vehicles/registry';
+import { queryFlags } from '../config/queryFlags';
 
 // Debug-only views (`?physicsDebug=1`, the DebugPanel wireframe toggle): not part of play.
 const PhysicsDebugOverlay = lazyComponent(() => import('../components/PhysicsDebugOverlay')).Component;
 const WireframeDebug = lazyComponent(() => import('../rendering/WireframeDebug')).Component;
+
+// `?simThread=1` (#661 A): the runner's run on the sim worker, drawn from its poses.
+const SimThreadRunner = lazyComponent(() => import('./SimThreadRunner')).Component;
 
 interface VehicleMountProps {
   vehicleType: VehicleKind;
@@ -25,7 +29,13 @@ interface VehicleMountProps {
 function vehicleElement(kind: VehicleKind, ref: RefObject<VehicleRigidBodyRef | null>) {
   switch (kind) {
     case 'runner':
-      return <RunnerVehicle ref={ref} />;
+      return queryFlags().simThread ? (
+        <Suspense fallback={null}>
+          <SimThreadRunner ref={ref} />
+        </Suspense>
+      ) : (
+        <RunnerVehicle ref={ref} />
+      );
     case 'raft':
       return (
         <Suspense fallback={null}>

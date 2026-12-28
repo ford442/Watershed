@@ -13,6 +13,11 @@ export function peekWorkerWasmInitError(): string | null {
   return lastInitError;
 }
 
+/** The module `getWorkerWasm` loaded, or null when it was never asked for or failed. Loads nothing. */
+export function peekWorkerWasm(): Promise<WatershedNativeModule | null> {
+  return modulePromise ?? Promise.resolve(null);
+}
+
 /**
  * Load watershed_native inside the sim worker (#455) — the one instance per
  * session (#462). Same loader as the main thread (wasmLoader.ts): one fetch

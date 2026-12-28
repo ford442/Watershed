@@ -14,7 +14,7 @@ import type { VehicleKind } from '../../vehicles/vehicleKind';
 /** The vehicle a run of `mapId` takes when none is named: the map's only allowed vehicle, else the runner. */
 export function defaultHeadlessVehicle(mapId: MapRegistryId): VehicleKind {
   const allowed = getMapDefinition(mapId).allowedVehicles;
-  return allowed && allowed.length === 1 ? allowed[0] : 'runner';
+  return allowed && allowed.length === 1 ? allowed[0]! : 'runner';
 }
 
 /** The vehicles the campaign's baselines cover on `mapId`: the runner and the kayak everywhere, and the raft where it is the map's own. */

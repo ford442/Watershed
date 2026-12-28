@@ -1082,6 +1082,11 @@ ghosts, splits and `test:campaign` all come from the bit-exact WASM stepper, and
 place is a visual field over it (#595 C). `wasm-main` and `wgsl` keep the whole pre-worker
 path on the main thread (router, forces) unchanged.
 
+**One sim thread (#661, a spike):** `?simThread=1` runs the runner's whole run (`createHeadlessRun`)
+in this worker, from a bundle of its own (`src/sim/thread/`), and the page draws its poses
+(`experience/SimThreadRunner.tsx`). Off by default, and this section describes the default. What it
+measured and the plan it leads to: [`ADR_SIM_THREAD.md`](./docs/reference/ADR_SIM_THREAD.md).
+
 **Clock:** the main thread still decides when to step and with what — `WaterForceSystem`
 sends the same dt, splashes and hydro events it would hand the main-thread stepper, in the
 same order. The worker runs `createWasmSweSim` on that stream, so the field is

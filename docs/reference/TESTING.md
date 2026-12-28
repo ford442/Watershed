@@ -362,6 +362,11 @@ clock, GPU frame time and the JS heap. See [`TRACE.md`](./TRACE.md).
 scripted meander and fails a sim-step / segment build / mount p95 regression
 against `verification/perf-baselines/`.
 
+`pnpm test:sim-thread` (by hand, about a minute; needs `pnpm preview`) compares today's page with
+`?simThread=1` on a live meander: input-to-photon latency, main-thread frame times, the sim thread's
+rows. It reports those and gates one thing: a scripted run stepped in the worker must reach the
+pinned splits and SWE checksums. See [`ADR_SIM_THREAD.md`](./ADR_SIM_THREAD.md).
+
 The treadmill spawn profile (`pnpm profile:spawn`) is its own CI job, "Spawn profile (report only)", not a step of that
 one (#639 B.3). It gates nothing, and as a step of the perf job its 15-minute cap failed the whole job: measured 9 to
 12 min and cut off at 15 on the shared runners, with a harness worst case near 33 min (26 appends x up to 31 s, two

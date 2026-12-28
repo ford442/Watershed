@@ -51,7 +51,7 @@ export const SIM_MAX_SUBSTEPS = 5;
 export const SIM_RNG_SEED = 0x5f0a3e71;
 
 /** A frame delta this close under a step still makes one (float residue, never more than a µs). */
-const STEP_EPSILON = 1e-6;
+export const STEP_EPSILON = 1e-6;
 
 /** What the sim samples of the vehicle at the top of a step. Numbers only. */
 export interface SimVehicleProbe {
