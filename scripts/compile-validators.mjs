@@ -9,6 +9,7 @@
  *
  *   src/formats/level.schema.json -> src/formats/level.validate.ts
  *   src/formats/reach.schema.json -> src/formats/reach.validate.ts
+ *   src/formats/run.schema.json   -> src/formats/run.validate.ts   (the league service's, #660: no page loads it)
  *
  * The output is TypeScript (#535 A): the ajv body itself is `// @ts-nocheck` (it is
  * generated, and ajv's standalone code is plain JS), but the exported handle carries a
@@ -23,7 +24,8 @@
  * `src/formats/validators.drift.test.ts` runs the same comparison under `pnpm test`, so a
  * schema edit without a regeneration fails CI.
  *
- * Options mirror what the runtime used (`allErrors`, strict mode) except the size trims below.
+ * Options mirror what the runtime used (`allErrors`, strict mode) except the size trims below and
+ * FIRST_ERROR_ONLY.
  * Every kB here is in the boot entry (both validators are reachable from src/index.tsx), so
  * the generated code is trimmed of what no caller reads, ~54 kB minified for the pair:
  *
@@ -53,7 +55,10 @@ const FORMATS_DIR = path.join(REPO_ROOT, 'src/formats');
 
 /** Schemas compiled into the runtime graph. persistence.schema.json is deliberately
  *  absent: PersistenceSystem validates its own tiny shape with a hand-written guard. */
-export const VALIDATORS = ['level', 'reach'];
+export const VALIDATORS = ['level', 'reach', 'run'];
+/** Validators that stop at the first error. `allErrors` is for an author reading what is wrong with
+ *  a map; on a stranger's request it is an amplifier (one error object per bad array item). */
+export const FIRST_ERROR_ONLY = ['run'];
 /** Validators that also export the schema they were compiled from, and who reads it. */
 const SCHEMA_EXPORTS = new Set([
   'level', // the Workshop's schema-driven segment form (src/workshop/schemaForm/segmentFields.ts, #611 B)
@@ -105,7 +110,7 @@ export function outputPaths(name) {
 /** Pure: schema file text in, generated { ts } text out. Deterministic. */
 export function generateValidator(name, schemaText = fs.readFileSync(schemaPath(name), 'utf8')) {
   const schema = stripAnnotations(JSON.parse(schemaText));
-  const ajv = new Ajv({ allErrors: true, verbose: false, code: { source: true, esm: true } });
+  const ajv = new Ajv({ allErrors: !FIRST_ERROR_ONLY.includes(name), verbose: false, code: { source: true, esm: true } });
   let code = standaloneCode(ajv, ajv.compile(schema));
 
   let blanked = 0;

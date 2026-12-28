@@ -585,7 +585,7 @@ advisories through that path; `fflate` is tree-shaken to 0 bytes and no chunk co
 
 **Rapier, and why it is a build plugin.** *(Rewritten at #657 D.)* `@dimforge/rapier3d-deterministic` is
 a wasm-bindgen *bundler* package: its entry does `import * as wasm from './rapier_wasm3d_bg.wasm'`, which
-Vite does not load, and it has no `init()`. `rapierWasmPlugin` in `vite.config.ts` rewrites that one entry
+Vite does not load, and it has no `init()`. `rapierWasmPlugin` (`scripts/rapierWasmPlugin.ts`) rewrites that one entry
 module to take its instance from `virtual:rapier-wasm`, whose `initRapierWasm()` streams the `.wasm` as a
 hashed asset on the page and in workers, and reads it from disk under Node (vitest, `pnpm campaign`).
 Nothing is base64 and nothing is patched in the engine's own glue. `src/physics/rapierModule.ts` is the one

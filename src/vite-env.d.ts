@@ -2,7 +2,7 @@
 /// <reference types="@webgpu/types" />
 /// <reference types="vite-plugin-pwa/vanillajs" />
 
-/** vite.config.ts `rapierWasmPlugin`: instantiate Rapier's wasm and hand it to the package's glue. */
+/** scripts/rapierWasmPlugin.ts: instantiate Rapier's wasm and hand it to the package's glue. */
 declare module 'virtual:rapier-wasm' {
   export function initRapierWasm(): Promise<void>;
 }
