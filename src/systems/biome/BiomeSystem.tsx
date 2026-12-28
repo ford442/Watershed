@@ -228,11 +228,12 @@ export const BiomeProvider: React.FC<BiomeProviderProps> = ({
   );
 
   // Sync initial biome id to Zustand store so all consumers start in agreement.
-  // The mount's biome, read once: a later `initialBiome` prop is not a transition.
-  const [mountBiomeId] = useState(() => getBiomePalette(initialBiome).id);
+  // What this store holds now, not `initialBiome`: a child's mount effects run before this one, and
+  // the run's own start biome (a player's river, useExperienceWorld) may already be in. Writing the
+  // mount's biome over it left the river on another biome's current, surface and cold (#660).
   useEffect(() => {
-    useGameStore.setState({ currentBiome: mountBiomeId });
-  }, [mountBiomeId]);
+    useGameStore.setState({ currentBiome: biome.store.getState().targetBiome.id });
+  }, [biome]);
 
   // Advance the cross-fade on sim time: one store write per progress step.
   useFrame((_, delta) => biome.advance(delta));

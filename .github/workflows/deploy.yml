@@ -138,7 +138,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The Ghost League's service, a repository variable; unset, the build has no league (#660).
       - name: Compile watershed_native.wasm and build the bundle
+        env:
+          VITE_LEAGUE_URL: ${{ vars.VITE_LEAGUE_URL }}
         run: pnpm build:full
 
       - name: Assert build output exists
@@ -214,7 +217,10 @@ jobs:
 
       # verify:deploy exits 0 for `VERDICT: LIVE (render check skipped)` too: the
       # line has to be exactly `VERDICT: LIVE`, the one a headless render backs.
+      # With a league in the build, its service has to answer too.
       - name: Verify what is live (verify:deploy)
+        env:
+          VITE_LEAGUE_URL: ${{ vars.VITE_LEAGUE_URL }}
         run: |
           set -o pipefail
           pnpm verify:deploy 2>&1 | tee "$RUNNER_TEMP/verify-deploy.log"

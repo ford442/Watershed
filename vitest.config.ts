@@ -16,6 +16,12 @@ const PERF_TESTS = 'src/**/*.perf.test.{ts,tsx}';
  */
 const CAMPAIGN_TESTS = 'src/**/*.campaign.test.ts';
 
+/**
+ * The Ghost League service (#660), server/: `pnpm test:league` only — it needs a Postgres server
+ * (LEAGUE_TEST_DATABASE_URL) and a verifier bundle, so it has its own CI job.
+ */
+const LEAGUE_TESTS = 'server/test/**/*.test.ts';
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -29,7 +35,7 @@ export default mergeConfig(
           // web transform rewrites its `new URL('./', import.meta.url)` to an
           // http:// URL, which the Debug glue (built for node too) rejects.
           external: [/watershed_native\.js$/],
-          // Bundler-only ESM: vite.config.ts's rapierWasmPlugin gives it its wasm (#657 D).
+          // Bundler-only ESM: scripts/rapierWasmPlugin.ts gives it its wasm (#657 D).
           inline: [/rapier3d-deterministic/],
         },
       },
@@ -46,7 +52,7 @@ export default mergeConfig(
             // budgets (a loaded 8-core box timed out 24 tests at the 5 s default).
             name: 'unit',
             // ./emsdk is the repo-local pinned toolchain (scripts/emsdk-pinned.sh); its own tests are not ours.
-            exclude: [...configDefaults.exclude, 'emsdk/**', '.claude/**', PERF_TESTS, CAMPAIGN_TESTS],
+            exclude: [...configDefaults.exclude, 'emsdk/**', '.claude/**', PERF_TESTS, CAMPAIGN_TESTS, LEAGUE_TESTS],
             testTimeout: 30_000,
             hookTimeout: 30_000,
           },
@@ -63,6 +69,18 @@ export default mergeConfig(
             // A whole campaign map is seconds of CPU; these are runaway guards, not budgets.
             testTimeout: 180_000,
             hookTimeout: 60_000,
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: 'league',
+            include: [LEAGUE_TESTS],
+            environment: 'node',
+            setupFiles: [],
+            // Real verifications run in here; runaway guards, as above.
+            testTimeout: 180_000,
+            hookTimeout: 180_000,
           },
         },
         {

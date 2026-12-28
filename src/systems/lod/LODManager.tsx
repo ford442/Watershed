@@ -25,7 +25,7 @@ import {
 } from '../../rendering/renderScale';
 import { isVisualCaptureMode } from '../../rendering/rendererConfig';
 import { frameWorkMs, getFrameWork, isAdaptiveWindowFull, summarizeFrameWindow } from '../../rendering/frameWork';
-import { isScriptedInputMode } from '../../input/scriptedRun';
+import { isFixedClockRun } from '../../input/fixedClock';
 import { spawnProfileEnabled } from '../../terrain/spawnTiming';
 import { queryFlags } from '../../config/queryFlags';
 
@@ -196,11 +196,11 @@ export const LODProvider: React.FC<LODProviderProps> = ({
   // below). A local copy mirrored by an effect lagged a render behind it.
   const quality: QualityLevel = storeQuality || initialQuality;
   const [fps, setFps] = useState(60);
-  // A scripted / replay page runs on the fixed sim clock: a preset change driven
+  // A scripted / replay page (and a league run) is on the fixed sim clock: a preset change driven
   // by wall-clock frame time would resize the SWE grid at a different frame on
   // every run, so the adaptive step-down is off there (the preset is the page's).
   const [enableAdaptive, setEnableAdaptive] = useState(
-    () => initialAdaptive && !renderScaleSweep && !spawnProfileEnabled() && !isScriptedInputMode(),
+    () => initialAdaptive && !renderScaleSweep && !spawnProfileEnabled() && !isFixedClockRun(),
   );
 
   const config = QUALITY_SETTINGS[quality];

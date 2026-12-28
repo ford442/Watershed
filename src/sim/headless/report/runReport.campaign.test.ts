@@ -106,10 +106,11 @@ describe('run reports', () => {
   it('applies a --override set to its run only, and a gameplay change reads as a diff against the baseline', async () => {
     const gravity = PHYSICS.GRAVITY;
     const baseline = readBaseline({ map: 'hydro', pilot: 'cautious' });
-    const heavier = await runReport({ ...baseline.spec, overrides: { 'PHYSICS.GRAVITY': gravity * 1.3 } });
+    const heavier = await runReport({ ...baseline.spec, overrides: { 'PHYSICS.GRAVITY': gravity * 1.5 } });
     expect(PHYSICS.GRAVITY).toBe(gravity);
-    expect(heavier.overrides).toEqual({ 'PHYSICS.GRAVITY': gravity * 1.3 });
+    expect(heavier.overrides).toEqual({ 'PHYSICS.GRAVITY': gravity * 1.5 });
     const diff = compareToBaseline(baseline, heavier);
-    expect(diff.some((line) => /^hydro\/cautious h18: timeSec 114\.75 → [\d.]+ \([+-][\d.]+ %, tolerance 5 %\)$/.test(line))).toBe(true);
+    expect(diff).toContainEqual(expect.stringMatching(/^hydro\/cautious h18: timeSec [\d.]+ → [\d.]+ \([+-][\d.]+ %, tolerance 5 %\)$/));
+    expect(diff.find((line) => line.includes(': timeSec '))).toContain(` ${baseline.expect.timeSec} → ${heavier.timeSec} `);
   });
 });

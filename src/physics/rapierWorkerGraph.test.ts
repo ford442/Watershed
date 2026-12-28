@@ -55,7 +55,7 @@ describe('Rapier worker module graph', () => {
 /**
  * #485 B, #657 D — Rapier's wasm is one hashed asset, never base64 text in two bundles.
  *
- * vite.config.ts (`rapierWasmPlugin`) loads the deterministic package's `rapier_wasm3d_bg.wasm`
+ * scripts/rapierWasmPlugin.ts loads the deterministic package's `rapier_wasm3d_bg.wasm`
  * by URL in the page and in this worker. This inspects the real production output, so it only
  * runs where `vite build` has run (CI builds before `pnpm test`).
  */

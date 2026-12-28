@@ -13,6 +13,10 @@ emscripten/build*/
 emscripten/.clangd
 emscripten/compile_commands.json
 
+# The league service's generated verifier bundles and its local data (server/, #660)
+/server/builds/
+/server/data/
+
 # Ephemeral screenshot / diagnostic outputs (repo root)
 /screenshot*.png
 /screenshot*.log.txt

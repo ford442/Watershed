@@ -7,6 +7,7 @@ import type { captions } from './en/lazy/captions';
 import type { hazards } from './en/lazy/hazards';
 import type { history } from './en/lazy/history';
 import type { journey } from './en/lazy/journey';
+import type { league } from './en/lazy/league';
 import type { pauseMenu } from './en/lazy/pauseMenu';
 import type { photo } from './en/lazy/photo';
 import type { platform } from './en/lazy/platform';
@@ -23,6 +24,7 @@ export type LazyEnglish = typeof captions &
   typeof hazards &
   typeof history &
   typeof journey &
+  typeof league &
   typeof pauseMenu &
   typeof photo &
   typeof platform &

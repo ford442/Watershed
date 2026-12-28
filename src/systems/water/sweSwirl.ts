@@ -9,7 +9,7 @@
  * η and spinning `u,w` in the SWE field (`HYDRO_VORTEX_SINK`), so the swirl and
  * the eye foam should read *that*, not a parallel forecast curve.
  *
- * This is the visual half of the authority `VortexForceSystem` already applies
+ * This is the visual half of the authority `vortexSimSystem.ts` already applies
  * to Rapier impulses (#397): where a live SWE vortex owns the segment, nothing
  * else gets to describe the same water.
  *
@@ -88,7 +88,7 @@ export interface SurfaceSwirlInput {
  * Resolve the swirl one segment's water surface should draw.
  *
  * A live SWE vortex wins outright. Outside its hours the authored drain is
- * still a real field (VortexForceSystem is applying its impulses), so it keeps
+ * still a real field (vortexSimSystem.ts is applying its impulses), so it keeps
  * its forecast-driven swirl — the two never describe the same water at once.
  */
 export function resolveSurfaceSwirl(input: SurfaceSwirlInput): SurfaceSwirl {

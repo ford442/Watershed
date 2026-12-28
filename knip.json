@@ -1,18 +1,35 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": [
-    "src/**/*.test.{ts,tsx}",
-    "src/**/*.perf.test.{ts,tsx}",
-    "src/systems/water/sweParity.ts",
-    "src/rendering/compute/particleParity.ts",
-    "scripts/generate-sounds.mjs",
-    "scripts/author/raft-hull.mjs",
-    "src/sim/headless/campaign/campaignJob.ts",
-    "src/platform/sw.ts"
-  ],
-  "project": [
-    "src/**/*.{ts,tsx}"
-  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/**/*.test.{ts,tsx}",
+        "src/**/*.perf.test.{ts,tsx}",
+        "src/systems/water/sweParity.ts",
+        "src/rendering/compute/particleParity.ts",
+        "scripts/generate-sounds.mjs",
+        "scripts/author/raft-hull.mjs",
+        "src/sim/headless/campaign/campaignJob.ts",
+        "src/platform/sw.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ]
+    },
+    "server": {
+      "entry": [
+        "verifier/worker.ts",
+        "verifier/vite.config.ts",
+        "test/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "verifier/**/*.ts",
+        "scripts/**/*.mjs",
+        "test/**/*.ts"
+      ]
+    }
+  },
   "ignoreExportsUsedInFile": true,
   "rules": {
     "duplicates": "off"

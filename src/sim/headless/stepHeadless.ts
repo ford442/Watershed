@@ -154,14 +154,14 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
       sampleSimContext(sim.ctx, sample);
       sim.advance(delta);
 
-      // 0: the vehicle's camera follow (vehicleRigs.ts).
+      // The rest in the page's order too (constants/framePriority.ts). −50: the vehicle's camera follow (vehicleRigs.ts).
       run.follow();
 
-      // 0: the water — field and forces, then the splash disturbances the next frame's field takes.
+      // −40, −39: the water — field and forces, then the splash disturbances the next frame's field takes.
       run.water.frame(delta, timestamp);
       run.water.splash(body);
 
-      // 0: the treadmill, on the camera the follow just moved.
+      // −30: the treadmill, on the camera the follow just moved.
       const { x, y, z } = run.camera.position;
       const finite = Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z);
       if (finite && sim.ctx.camera.sane) {
@@ -169,7 +169,7 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
         if (result.poolChanged) run.dirty = true;
       }
 
-      // 0: the lifecycle's mirror and out-of-bounds check.
+      // −20: the lifecycle's mirror and out-of-bounds check.
       lifecycleFrame(store, body, VEHICLES[run.vehicle].floats);
 
       if (clock.frame % commitEvery === 0) run.commit();

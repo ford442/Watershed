@@ -104,7 +104,9 @@ enough and sat there for 90 s).
 
 On a kayak run the names are paddlers too (`pilots/kayak.ts`). Each ferries toward an aim down the
 centreline, one blade to bring the nose round and both to make way, edges into its turns, goes
-round the rocks it can see, and snaps the roll when the HUD asks.
+round the rocks it can see, and snaps the roll when the HUD asks. Carried round in a whirlpool for 8 s, each
+stops steering and pulls both blades until it is 25 m clear (#660): a paddler who goes on pacing themselves at 3 or
+4 m/s orbits the Hydro Dam's Vortex Chamber for good, and one who paddles hard breaks out.
 
 | Kayak pilot | What it is |
 |-------------|------------|
@@ -186,9 +188,9 @@ brackets with their segments:
 | meander | cautious | 5:46.7 | 5:58.3 | 5:56.1 |
 | meander | racer | 4:12.8 | 4:26.8 | 4:16.8 |
 | meander | novice | 5:52.1 | 6:14.1 | 6:09.5 |
-| hydro | cautious | 1:57.5 | 2:20.1 | 1:54.8 |
-| hydro | racer | 1:38.8 | 1:48.4 | 1:38.4 |
-| hydro | novice | 1:55.0 | 2:22.6 | 1:57.0 |
+| hydro | cautious | 2:00.4 | 2:18.0 | 1:53.3 |
+| hydro | racer | 1:37.8 | 1:47.9 | 1:36.2 |
+| hydro | novice | 1:58.5 | 2:20.9 | 1:56.3 |
 | delta | cautious | 3:39.5 | 3:57.9 | 3:37.9 |
 | delta | racer | 2:53.3 | 2:56.7 | 2:39.1 |
 | delta | novice | 3:53.8 | 4:10.6 | 3:49.6 |
@@ -206,10 +208,10 @@ run, and none came without a cue (`uncued` 0). Before #624 the raft's tip was a 
 its last safe position (`raft-tip`): 5 for the cautious pilot, 24 for the racer and 7 for the novice
 at 18:00.
 
-The dam over the day (`--map hydro --pilot cautious,racer --sweep hour=0..23`, re-run after #657):
-1:54–2:00 for the cautious pilot at every hour but 14:00 and 15:00, where the release telegraphs and it
-holds for the surge (2:20.1 and 2:05.9). The racer takes 1:34–1:39, and 1:48.4 and 1:43.7 at those two
-hours. Nobody dies to it at any hour.
+The dam over the day (`--map hydro --pilot cautious,racer --sweep hour=0..23`, re-run after #660):
+1:53–2:01 for the cautious pilot at every hour but 14:00, where the release telegraphs and it
+holds for the surge (2:18.0; 2:01.3 at 15:00). The racer takes 1:34–1:38, and 1:47.9 and 1:43.2 at 14:00
+and 15:00. Nobody dies to it at any hour.
 
 What these say:
 
@@ -283,6 +285,25 @@ build (`RAPIER_BUILD`). Every baseline and rival was re-recorded. What moved the
   (`browserPins.campaign.test.ts`). Glacial and lumber used to part from the page, which looked like water
   (#617 D.2) and was the level: bodies one side had and the other did not.
 - **The deterministic Rapier build** rounds differently from `-compat`, which moves every chaotic run a little.
+
+### What #660 changed
+
+The Hydro Dam's whirlpools (segments 5 and 6) pull in a headless run too. They were a React component's `useFrame` on the
+page, so the harness and these baselines raced a river without them; now they are the `vortex` system on SimCore. The page's
+river did not get harder: the numbers had been too good. Only hydro moved.
+
+| vehicle | pilot | 06:00 | 14:00 | 18:00 |
+|---------|-------|-------|-------|-------|
+| runner | cautious | 1:57.5 → 2:00.4 | 2:20.1 → 2:18.0 | 1:54.8 → 1:53.3 |
+| runner | racer | 1:38.8 → 1:37.8 | 1:48.4 → 1:47.9 | 1:38.4 → 1:36.2 |
+| runner | novice | 1:55.0 → 1:58.5 | 2:22.6 → 2:20.9 | 1:57.0 → 1:56.3 |
+| kayak | cautious | 3:50.4 → 5:09.0 | 3:50.6 → 4:13.6 | 3:28.9 → 4:02.5 |
+| kayak | racer | 2:56.8 → 3:07.4 | 2:24.5 → 2:41.5 | 2:45.2 → 2:56.3 |
+| kayak | novice | 3:25.5 → 4:23.8 | 3:22.6 → 3:44.7 | 3:21.7 → 4:02.7 |
+
+Finish times, before → after.
+
+The kayak pays most, because it floats in the pull. The racer no longer dies at 14:00 there.
 
 ## The Workshop's Verify river (#611 B, inline since #658 C)
 

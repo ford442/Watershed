@@ -11,9 +11,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
-import { generateValidator, outputPaths, schemaPath, VALIDATORS } from '../../scripts/compile-validators.mjs';
+import { FIRST_ERROR_ONLY, generateValidator, outputPaths, schemaPath, VALIDATORS } from '../../scripts/compile-validators.mjs';
 import levelPrecompiled from './level.validate';
 import reachPrecompiled from './reach.validate';
+import runPrecompiled from './run.validate';
 import { valueAtPointer } from './valueAtPointer';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,15 @@ const reachFixture = () => ({
   transition: { segmentIndex: 2, type: 'waterfall', durationSeconds: 5 },
 });
 
+/** A league submission around the committed run record (#660), its step log cut to a stub. */
+const runFixture = () => {
+  const run = readJson(path.resolve(here, '../../verification/fixtures/runs/lumber_trestle.wsrun'));
+  run.inputs = run.inputs.slice(0, 64);
+  run.respawns = [120, 900];
+  run.setup.conditions.dailyKey = '2026-12-28';
+  return { envelope: 1, run, river: null, startedAt: 1_800_000_000_000, finishedAt: 1_800_000_110_000, sentAt: 1_800_000_200_000 };
+};
+
 const levelDocs: Record<string, unknown> = {};
 for (const dir of ['../maps', '../../public/levels']) {
   const abs = path.resolve(here, dir);
@@ -57,6 +67,7 @@ for (const dir of ['../maps', '../../public/levels']) {
 const SUBJECTS = {
   level: { precompiled: levelPrecompiled, docs: levelDocs },
   reach: { precompiled: reachPrecompiled, docs: { fixture: reachFixture() } as Record<string, unknown> },
+  run: { precompiled: runPrecompiled, docs: { fixture: runFixture() } as Record<string, unknown> },
 } as const;
 
 const MUTANTS: unknown[] = [
@@ -94,7 +105,7 @@ describe.each(VALIDATORS)('%s validator', (name) => {
   const subject = SUBJECTS[name as keyof typeof SUBJECTS];
   const schema = readJson(schemaPath(name));
   // What the runtime used to build in every player's browser.
-  const reference = new Ajv({ allErrors: true, verbose: true }).compile(schema);
+  const reference = new Ajv({ allErrors: !FIRST_ERROR_ONLY.includes(name), verbose: true }).compile(schema);
 
   it('checked-in output is what compile-validators.mjs generates from the schema today', () => {
     const { ts } = generateValidator(name);

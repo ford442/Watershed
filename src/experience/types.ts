@@ -28,6 +28,8 @@ export interface InnerExperienceProps {
   mapId?: import('../maps/registry').MapRegistryId | undefined;
   /** Called when continue / menu selection changes the active map. */
   onMapChange?: ((mapId: import('../maps/registry').MapRegistryId) => void) | undefined;
+  /** Start the same run again on a fresh page run (Pause → Restart). */
+  onRestartRun?: (() => void) | undefined;
   /** Journey-complete → return to StartMenu. */
   onReturnToMenu?: (() => void) | undefined;
   /** Frozen launch hour selected pre-run (0–23). */

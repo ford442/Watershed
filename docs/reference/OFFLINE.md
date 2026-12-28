@@ -54,6 +54,13 @@ visit is cached too.
 smoke) skips it so the smokes fetch what they always fetched; `?sw=1` opts a page in. `?sw=0`
 unregisters the worker scoped to the game's directory (the player's escape hatch).
 
+**The Ghost League** (#660 C, only in a build with `VITE_LEAGUE_URL`): a finished league run is queued in the
+device store first (`systems/league/submitQueue.ts`) and sent at the finish, on `online` and on the next visit.
+Where the browser has Background Sync, `swLeague.ts` also keeps a submission that failed for lack of a
+network and sends it after the tab is gone (`workbox-background-sync`); the service answers the same run
+twice with one receipt. The league clock is precached, so a league run can be played offline; the boards
+are not (`PRECACHE_LEAGUE_OPT_IN`). Without the variable, `sw.js` has none of this.
+
 ## Install — E.3
 
 `index.tsx` calls `captureInstallPrompt()` before React mounts (Chromium's `beforeinstallprompt` can

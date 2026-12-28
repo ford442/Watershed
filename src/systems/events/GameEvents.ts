@@ -220,6 +220,8 @@ export interface GameEventMap {
    * `wall` when riding a wall at speed. The host plays its sound.
    */
   'vehicle-surge': { kind: 'boost' | 'wall' };
+  /** The vehicle came inside an authored whirlpool's reach (vortexSimSystem.ts). The host plays its roar. */
+  'vortex-enter': { strength: number };
   'raft-paddle': { side: 'left' | 'right' };
   'raft-splash': { intensity: number };
   'raft-tip': void;

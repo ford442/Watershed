@@ -1,0 +1,127 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://watershed.game/schemas/run.schema.json",
+  "title": "Ghost League submission",
+  "description": "What a client posts to the league's /v1/submissions (#660): a .wsrun, the level of the player river it was run on, and when it was played. Shapes and sizes only: whether the run is true is the re-simulation's to say, and parseWsRun checks the record again before it is run. Unknown fields inside `run` pass, so a newer page can post to an older service.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["envelope", "run", "river", "startedAt", "finishedAt", "sentAt"],
+  "properties": {
+    "envelope": { "type": "integer", "minimum": 1, "maximum": 1 },
+    "startedAt": { "$ref": "#/definitions/epochMs", "description": "The device's clock at the run's first step." },
+    "finishedAt": { "$ref": "#/definitions/epochMs", "description": "The device's clock at its last." },
+    "sentAt": {
+      "$ref": "#/definitions/epochMs",
+      "description": "The device's clock as this request left: the service reads the two times above as ages against it, so a device whose clock is wrong is still believed."
+    },
+    "river": {
+      "type": "object",
+      "nullable": true,
+      "description": "The level JSON when run.setup.river names one. The verifier validates it as an import is (level.schema.json)."
+    },
+    "run": {
+      "type": "object",
+      "required": ["format", "version", "build", "setup", "clock", "respawns", "inputs", "claim", "recordedAt"],
+      "properties": {
+        "format": { "type": "string", "enum": ["wsrun"] },
+        "version": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "recordedAt": { "type": "number", "minimum": 0 },
+        "build": {
+          "type": "object",
+          "required": ["identity", "abi", "wasm", "sim"],
+          "properties": {
+            "identity": { "type": "string", "maxLength": 200 },
+            "abi": { "type": "integer", "minimum": 1, "maximum": 100000 },
+            "wasm": { "type": "string", "pattern": "^[0-9a-f]{8,64}$" },
+            "sim": { "type": "string", "pattern": "^[0-9a-f]{8}$" }
+          }
+        },
+        "setup": {
+          "type": "object",
+          "required": [
+            "mapId",
+            "mapRevision",
+            "vehicle",
+            "launchHour",
+            "seed",
+            "quality",
+            "conditions",
+            "assists",
+            "journeyMode",
+            "loadoutId",
+            "placedCacheIds",
+            "river"
+          ],
+          "properties": {
+            "mapId": { "$ref": "#/definitions/id" },
+            "mapRevision": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+            "vehicle": { "type": "string", "pattern": "^[a-z]{1,16}$" },
+            "launchHour": { "type": "integer", "minimum": 0, "maximum": 23 },
+            "seed": { "type": "number", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+            "quality": { "type": "string", "maxLength": 16 },
+            "assists": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "journeyMode": { "type": "string", "maxLength": 16 },
+            "loadoutId": { "$ref": "#/definitions/id" },
+            "placedCacheIds": { "type": "array", "maxItems": 64, "items": { "$ref": "#/definitions/id" } },
+            "river": { "type": "string", "nullable": true, "pattern": "^[0-9a-f]{8}$" },
+            "conditions": {
+              "type": "object",
+              "required": ["weatherScript", "temperature", "snowpackIndex"],
+              "properties": {
+                "weatherScript": { "type": "array", "maxItems": 32, "items": { "type": "object" } },
+                "temperature": { "type": "number", "minimum": -100, "maximum": 100 },
+                "snowpackIndex": { "type": "number", "minimum": 0, "maximum": 1 },
+                "dailyKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+              }
+            }
+          }
+        },
+        "clock": {
+          "type": "object",
+          "required": ["stepMs", "commitEvery"],
+          "properties": {
+            "stepMs": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+            "commitEvery": { "type": "integer", "minimum": 1, "maximum": 216000 }
+          }
+        },
+        "respawns": { "type": "array", "maxItems": 2000, "items": { "type": "integer", "minimum": 0, "maximum": 216000 } },
+        "inputs": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+={0,2}$",
+          "description": "The step log. Its length is bounded by the request's size limit; the verifier bounds what it inflates to."
+        },
+        "claim": {
+          "type": "object",
+          "required": ["steps", "finishStep", "timeMs", "splits", "checksums", "finalChecksum", "pose", "wipeout"],
+          "properties": {
+            "steps": { "type": "integer", "minimum": 1, "maximum": 216000 },
+            "finishStep": { "type": "integer", "nullable": true, "minimum": 0, "maximum": 216000 },
+            "timeMs": { "type": "number", "nullable": true, "minimum": 0 },
+            "splits": {
+              "type": "array",
+              "maxItems": 1024,
+              "items": {
+                "type": "object",
+                "required": ["segmentIndex", "tMs", "speed"],
+                "properties": {
+                  "segmentIndex": { "type": "integer" },
+                  "tMs": { "type": "number", "minimum": 0 },
+                  "speed": { "type": "number" }
+                }
+              }
+            },
+            "checksums": { "type": "array", "maxItems": 1024, "items": { "$ref": "#/definitions/checksum" } },
+            "finalChecksum": { "$ref": "#/definitions/checksum" },
+            "pose": { "type": "array", "nullable": true, "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+            "wipeout": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "epochMs": { "type": "integer", "minimum": 0, "maximum": 8640000000000000 },
+    "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "checksum": { "type": "string", "nullable": true, "pattern": "^[0-9a-f]{8}$" }
+  }
+}

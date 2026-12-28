@@ -22,6 +22,7 @@ import { SettingsSync } from './ui/SettingsSync';
 import { useDebugStages } from './debug/debugStages';
 import { whenIdle } from './utils/whenIdle';
 import { lazyComponent } from './utils/lazyComponent';
+import { LEAGUE_URL } from './config/league';
 import { RendererBoot, RendererBootNotices } from './boot/RendererBoot';
 import { useRendererBoot, type GraphicsBoot } from './boot/useRendererBoot';
 import { MenuShell, TouchLayer, preloadOverlays } from './ui/MenuShell';
@@ -43,6 +44,16 @@ const startPlatformAtIdle = () =>
       .catch((error: unknown) => console.warn('[platform] offline shell unavailable', error));
   });
 
+// The Ghost League (#660 C), in a build that has one: sends what an earlier visit queued.
+const startLeagueAtIdle = () =>
+  LEAGUE_URL !== ''
+    ? whenIdle(() => {
+        import('./systems/league/startLeague')
+          .then((m) => m.startLeague())
+          .catch((error: unknown) => console.warn('[league] unavailable this visit', error));
+      })
+    : undefined;
+
 export interface AppProps {
   /** Test seam: pre-negotiated graphics boot. Production negotiates its own. */
   graphicsBoot?: GraphicsBoot;
@@ -52,6 +63,7 @@ function App({ graphicsBoot }: AppProps = {}) {
   const debug = useDebugStages();
   useEffect(() => whenIdle(preloadOverlays), []);
   useEffect(startPlatformAtIdle, []);
+  useEffect(startLeagueAtIdle, []);
   // Boot first: its quality clamps run before the session rehydrates settings.
   const boot = useRendererBoot(graphicsBoot);
   const game = useGamePhase(debug, boot.bootReady);
@@ -93,6 +105,7 @@ function App({ graphicsBoot }: AppProps = {}) {
               mapId={game.selectedMapId}
               onMapChange={game.handleSelectMap}
               onReturnToMenu={game.handleReturnToMenu}
+              onRestartRun={game.handleRestart}
               launchHour={game.activeLaunchHour}
             />
           </RendererBoot>

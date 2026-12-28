@@ -163,6 +163,20 @@ export function assistBits(a: Readonly<AssistSettings>): number {
   return bits;
 }
 
+/**
+ * The assists a bitfield stands for, for a run replayed from its record. The exact game speed is
+ * not in the bits and does not matter: it scales how fast steps are fed, never a step.
+ */
+export function assistsFromBits(bits: number): AssistSettings {
+  return {
+    gameSpeed: bits & ASSIST_GAME_SPEED ? GAME_SPEED_MIN : GAME_SPEED_MAX,
+    nonLethal: (bits & ASSIST_NON_LETHAL) !== 0,
+    guideRibbon: (bits & ASSIST_GUIDE_RIBBON) !== 0,
+    autoJump: (bits & ASSIST_AUTO_JUMP) !== 0,
+    readWater: (bits & ASSIST_READ_WATER) !== 0,
+  };
+}
+
 /** Normalise a stored / imported bitfield (unknown bits dropped, non-numbers → 0). */
 export function sanitizeAssistBits(v: unknown): number {
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) return 0;

@@ -9,7 +9,7 @@
  * partial splits and the untouched, still-current PB for comparison.
  */
 
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { Suspense, useMemo, useState, useSyncExternalStore } from 'react';
 import { getActiveMapId, getActiveRunKey, getProceduralBaseSeed } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
 import { getActiveConditions } from '../systems/journey/runSession';
@@ -40,6 +40,7 @@ import {
 } from '../systems/ghost/hydroFairness';
 import { currentRunFairness, hydroEventsForMap, judgeStoredRival } from '../systems/ghost/raceFairness';
 import { getRunAssistBits } from '../systems/settings/accessRuntime';
+import { leagueChunks } from '../ui/league/leagueChunks';
 import { useT } from '../i18n/useT';
 import type { TFunction } from '../i18n/i18n';
 import { formatFixed, formatLaunchHour } from '../i18n/format';
@@ -319,6 +320,11 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
       </div>
 
       {outcome === 'complete' && <RunStonesLine />}
+      {outcome === 'complete' && leagueChunks && (
+        <Suspense fallback={null}>
+          <leagueChunks.RunLine.Component />
+        </Suspense>
+      )}
 
       {assists !== 0 && (
         <div className="run-results-panel__assisted" data-testid="results-assisted">

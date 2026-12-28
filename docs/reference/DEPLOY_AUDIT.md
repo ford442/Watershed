@@ -58,6 +58,9 @@ one waiting run, so a third replaces the second.
    an approved `deploy` job; a repository secret would be readable by any job that asks for it.
 4. Optional: require the Build checks on `main` in branch protection. The guard already refuses a commit whose Build run is
    not green, so this only moves the refusal earlier.
+5. Optional: a repository **variable** `VITE_LEAGUE_URL` (not a secret: it is in the bundle) builds the site with the Ghost
+   League and makes `pnpm verify:deploy` ask the service's `/healthz` as the page would. The service is deployed apart from
+   the site, and before it on a sim change ([`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md), *Turning it on*).
 
 ### First use, and each time
 

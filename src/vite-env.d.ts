@@ -2,9 +2,14 @@
 /// <reference types="@webgpu/types" />
 /// <reference types="vite-plugin-pwa/vanillajs" />
 
-/** vite.config.ts `rapierWasmPlugin`: instantiate Rapier's wasm and hand it to the package's glue. */
+/** scripts/rapierWasmPlugin.ts: instantiate Rapier's wasm and hand it to the package's glue. */
 declare module 'virtual:rapier-wasm' {
   export function initRapierWasm(): Promise<void>;
+}
+
+interface ImportMetaEnv {
+  /** The Ghost League service's base URL, or '' (scripts/league-url.mjs). Read it through src/config/league.ts. */
+  readonly VITE_LEAGUE_URL: string;
 }
 
 interface Window {
