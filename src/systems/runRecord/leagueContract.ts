@@ -29,6 +29,8 @@ export const LEAGUE_MAX_STEPS = 30 * 60 * 60;
 export const LEAGUE_DAILY_GRACE_MS = 48 * 60 * 60 * 1000;
 export const LEAGUE_NAME_MAX = 20;
 export const LEAGUE_NAME_MIN = 2;
+/** The campaign map behind every player river the league ranks (its fallback past the river's end; the Workshop's Verify uses it too). */
+export const LEAGUE_RIVER_BACKING_MAP = 'meander';
 /** A Workshop river's name on a board, in characters. */
 export const LEAGUE_RIVER_NAME_MAX = 40;
 /** Entries a board page holds. */
@@ -204,6 +206,8 @@ export interface LeagueRiverSummary {
   name: string;
   week: string;
   entries: number;
+  /** Its boards, one per class that has an entry, busiest first. */
+  boards: Array<{ board: string; entries: number }>;
 }
 
 export interface LeagueRiversReply {

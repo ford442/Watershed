@@ -1,7 +1,7 @@
 /**
  * vortexForces.ts — Pure centripetal / swirl / downward suction math.
  *
- * Shared by VortexForceSystem (runtime) and unit tests. No Three.js / Rapier
+ * Shared by vortexSimSystem.ts (runtime) and unit tests. No Three.js / Rapier
  * imports so Vitest can exercise the funnel model without WASM.
  */
 
@@ -74,7 +74,7 @@ export function vortexStrengthFromFlowRate(flowRate: number): number {
   return 0.7 + (clamped - 0.5) * 0.45;
 }
 
-/** Combined gate strength used by VortexForceSystem. */
+/** Combined gate strength used by vortexSimSystem.ts. */
 export function effectiveVortexStrength(
   forecastState: string | FlowForecastState,
   flowRate?: number,

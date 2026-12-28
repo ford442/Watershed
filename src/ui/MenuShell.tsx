@@ -8,7 +8,9 @@ import { Loader } from '../components/Loader';
 import { StartMenu } from '../components/StartMenu';
 import { preloadEnvironmentExtras } from '../components/Environment/lazyExtras';
 import { isTouchInputMode } from '../input/touchMode';
+import { leagueClockHoldsFrames } from '../input/fixedClock';
 import { lazyComponent } from '../utils/lazyComponent';
+import { leagueChunks } from './league/leagueChunks';
 import type { GamePhaseState } from './useGamePhase';
 import { useT } from '../i18n/useT';
 
@@ -71,12 +73,13 @@ interface MenuShellProps {
 }
 
 export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, bootReady }: MenuShellProps) {
-  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, historyOpen, setHistoryOpen, worldEnabled, workshop } = game;
+  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, historyOpen, setHistoryOpen, leagueOpen, setLeagueOpen, worldEnabled, workshop } = game;
   const t = useT();
   if (!overlaysEnabled) return null;
   const workshopOpen = workshop.open && phase === 'menu';
   const journeyShown = journeyOpen && phase === 'menu' && !settingsOpen && !workshopOpen;
   const historyShown = historyOpen && phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown;
+  const Boards = leagueOpen && phase === 'menu' && !settingsOpen && !workshopOpen ? leagueChunks?.Boards.Component : undefined;
   return (
     <>
       {/* Asset loading overlay */}
@@ -85,7 +88,7 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
       )}
 
       {/* Goal 4: Start Menu — shown before first run */}
-      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown && (
+      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown && !Boards && (
         <StartMenu
           onStart={game.handleStart}
           selectedMapId={game.selectedMapId}
@@ -97,6 +100,7 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           onPreloadJourney={JourneyPanelChunk.preload}
           onOpenHistory={() => setHistoryOpen(true)}
           onPreloadHistory={HistoryPanelChunk.preload}
+          onOpenLeague={() => setLeagueOpen(true)}
           bootReady={bootReady}
         />
       )}
@@ -114,6 +118,12 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           <HistoryPanel onClose={() => setHistoryOpen(false)} />
         </React.Suspense>
       )}
+      {/* The Ghost League's boards (#660), in the start menu's place */}
+      {Boards && (
+        <React.Suspense fallback={null}>
+          <Boards onClose={() => setLeagueOpen(false)} onStart={game.handleStart} />
+        </React.Suspense>
+      )}
       {/* River Workshop — over the idle menu scene, on its own Canvas */}
       {workshopOpen && (
         <React.Suspense fallback={<div className="workshop-root"><p className="workshop-start">{t('shell.workshopLoading')}</p></div>}>
@@ -128,7 +138,8 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
             onRestart={game.handleRestart}
             onQuit={game.handleQuit}
             onOpenOptions={() => setSettingsOpen(true)}
-            onOpenPhoto={() => game.setPhotoOpen(true)}
+            // A league run draws only when it steps: its paused frame has no camera to fly.
+            onOpenPhoto={leagueClockHoldsFrames() ? undefined : () => game.setPhotoOpen(true)}
             onPreloadPhoto={PhotoPanelChunk.preload}
           />
         </React.Suspense>

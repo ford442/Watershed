@@ -6,7 +6,7 @@ import { normalizeBiomeId, type BiomeId } from '../../configs/biomes';
 import { getLiveChunkManager } from '../../systems/map/ChunkManager';
 import { respawnPoint } from '../../systems/map/respawnPoint';
 import { commitJourneyScore, resetScoreSystemState } from '../../systems/score/ScoreSystem';
-import { isScriptedInputMode } from '../../input/scriptedRun';
+import { isFixedClockRun } from '../../input/fixedClock';
 import { flushErosion, setErosionStore } from '../../systems/water/erosionField';
 import { useGameStore } from '../../systems/GameState';
 import { performSeamlessMapHandoff } from './seamlessMapHandoff';
@@ -129,10 +129,10 @@ export function useExperienceWorld({
   }, [launchHour]);
 
   // The river remembers its bed (#487 E): segments load the plane earlier runs
-  // eroded and save theirs as they leave. A scripted / replay run starts on the
-  // built floor and writes nothing, so two runs of one script meet one river.
+  // eroded and save theirs as they leave. A scripted, replay or league run starts on
+  // the built floor and writes nothing, so two runs of one script meet one river.
   useEffect(() => {
-    if (isScriptedInputMode()) return undefined;
+    if (isFixedClockRun()) return undefined;
     setErosionStore({ load: loadErosionPlane, save: saveErosionPlane });
     window.addEventListener('pagehide', flushErosion);
     return () => {

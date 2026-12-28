@@ -15,6 +15,7 @@ import {
   unregisterSegmentBathymetry,
 } from '../../../systems/water/bathymetrySampler';
 import { isGlacialBiome } from '../../../configs/TrackBiomes';
+import { isLeagueRun } from '../../../input/fixedClock';
 import { peekSimWorkerProxy } from '../../../sim/createSimWorkerProxy';
 import type { SimTileResult } from '../../../sim/simWorkerProtocol';
 import { CANYON_VISUAL_SEGMENTS_X, segmentMeshSpec } from '../../../terrain/segmentMeshBuild';
@@ -97,9 +98,10 @@ export function useGeometries({
   // #487 B: a segment the treadmill appends ~150 m ahead is built on the sim
   // worker (WASM tile + the same builders) and mounts when its buffers land.
   // Boot and restart pools — the ground under the player — build here,
-  // synchronously, as does every session without a live sim worker.
+  // synchronously, as does every session without a live sim worker, and a
+  // league run (#660 C): its segments are solid on the step that appends them.
   const tileWorker = useMemo(
-    () => (buildAhead && buildCtx ? peekSimWorkerProxy() : null),
+    () => (buildAhead && buildCtx && !isLeagueRun() ? peekSimWorkerProxy() : null),
     [buildAhead, buildCtx],
   );
   const [tile, setTile] = useState<{ ctx: GeometryBuildContext; result: SimTileResult | null } | null>(null);

@@ -105,6 +105,7 @@ const SIM_CLOSURE_ENTRIES = [
   'src/vehicles/RaftVehicle/raftSimSystem.ts',
   'src/vehicles/RaftVehicle/raftCameraSync.ts',
   'src/systems/vehicle/vehicleTunerSimSystem.ts',
+  'src/systems/water/vortexSimSystem.ts',
   'src/systems/weather/weatherSimSystem.ts',
   'src/systems/sky/skySimSystem.ts',
   'src/systems/map/chunkBiomeSystem.ts',

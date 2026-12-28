@@ -14,6 +14,7 @@
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { SPLASH_FRAME_PRIORITY } from '../../constants/framePriority';
 import { ParticlePool, VFXParticle, FoamParticle, MistParticle } from '../pools/ParticlePool';
 import { useBiomeSelector } from '../biome/BiomeSystem';
 import { injectSWEDisturbance } from './SWEHeightField';
@@ -440,7 +441,7 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
 
       writeMistInstances(mistMeshRef.current, mistPoolRef.current.getActive(), dummy.current, MAX_MIST_INSTANCES);
     }
-  });
+  }, SPLASH_FRAME_PRIORITY);
 
   if (splashGpu) {
     return (

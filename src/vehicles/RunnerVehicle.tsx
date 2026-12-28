@@ -13,6 +13,7 @@ import { syncRunnerCamera } from './RunnerVehicle/runnerCameraSync';
 import { updateRunnerFovKick } from './RunnerVehicle/runnerFovKick';
 import { runSimCore } from '../sim/core/SimCore';
 import { useGameStore } from '../systems/GameState';
+import { VEHICLE_FOLLOW_PRIORITY } from '../constants/framePriority';
 import { computeShelfTrigger } from './utils/shelfLaunch';
 import { gameEvents } from '../systems/events/GameEvents';
 import { queryFlags } from '../config/queryFlags';
@@ -123,7 +124,7 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
     fa.fovState = state.fovState;
     fa.currentSegmentIndex = useGameStore.getState().currentSegmentIndex;
     updateRunnerFovKick(fa);
-  });
+  }, VEHICLE_FOLLOW_PRIORITY);
 
   return (
     <>

@@ -132,7 +132,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   }, [isJourneyComplete, onRestartJourney]);
 
 
-  if (isWipeout) {
+  // Over the line is over: a tumble past it does not take the results away.
+  if (isWipeout && !isJourneyComplete) {
     return <WipeoutOverlay onRespawn={onRespawn} />;
   }
 

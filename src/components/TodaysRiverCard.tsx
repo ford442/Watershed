@@ -6,7 +6,7 @@
  * starts the run with the day's conditions. Loaded lazily by the StartMenu, so
  * the generator never sits in the entry chunk.
  */
-import React, { useMemo } from 'react';
+import React, { Suspense, useMemo } from 'react';
 import { FLOW_FORECAST_STATES } from '../constants/game';
 import { DAM_RELEASE_SCHEDULE } from '../constants/forecast';
 import type { MapRegistryId } from '../maps/registry';
@@ -21,6 +21,9 @@ import { mapLabel } from '../i18n/mapLabel';
 import type { WeatherType } from '../constants/weather';
 import { registerEnglish } from '../i18n/i18n';
 import { todaysRiver } from '../i18n/en/lazy/todaysRiver';
+import { leagueChunks } from '../ui/league/leagueChunks';
+import { raceDaily } from '../ui/league/leagueStarts';
+import type { StartRun } from '../ui/useGamePhase';
 
 // This chunk's English rides with it, not the entry (#566).
 registerEnglish(todaysRiver);
@@ -42,11 +45,13 @@ export interface TodaysRiverCardProps {
   /** Start today's run (map, hour and conditions come from the day). */
   onStart: (daily: DailyRiver) => void;
   bootReady: boolean;
+  /** Starts a league run (#660 C), in a build that has a league. */
+  onStartRun?: StartRun;
   /** Override "now" (tests). */
   now?: number;
 }
 
-export default function TodaysRiverCard({ onStart, bootReady, now }: TodaysRiverCardProps) {
+export default function TodaysRiverCard({ onStart, bootReady, onStartRun, now }: TodaysRiverCardProps) {
   const t = useT();
   const river = useMemo(() => dailyRiverFor(dailyDateKey(now)), [now]);
   const { conditions } = river;
@@ -119,6 +124,15 @@ export default function TodaysRiverCard({ onStart, bootReady, now }: TodaysRiver
       >
         {t('menu.daily.run')}
       </button>
+      {leagueChunks && onStartRun && (
+        <Suspense fallback={null}>
+          <leagueChunks.RaceButton.Component
+            className="start-menu-daily-btn start-menu-daily-btn--race"
+            disabled={!bootReady}
+            onRace={() => raceDaily(onStartRun, river)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

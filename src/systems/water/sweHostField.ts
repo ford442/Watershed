@@ -41,6 +41,8 @@ export function applyDisturbances(
   originZ: number,
   disturbances: ReturnType<typeof consumeSWEDisturbances>,
   budget: SWEBudget,
+  /** Told of every cell raised (the river voice, on a league run). */
+  heard?: (index: number, amount: number) => void,
 ): void {
   for (const d of disturbances) {
     const center = worldToGridIndex(d.worldX, d.worldZ, originX, originZ, budget);
@@ -57,6 +59,7 @@ export function applyDisturbances(
         const falloff = Math.exp(-(dist * dist) / Math.max(d.radius * d.radius, 0.01));
         const idx = gz * grid.width + gx;
         grid.addSurface(idx, d.amplitude * falloff);
+        heard?.(idx, d.amplitude * falloff);
       }
     }
   }

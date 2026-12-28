@@ -274,7 +274,15 @@ describe('player rivers', () => {
     expect(novice).toBe(1);
     expect((await rig.app.inject({ url: '/v1/rivers' })).json()).toEqual({
       week: '2026-W52',
-      rivers: [{ river: HASH, name: 'Ann’s Drop', week: '2026-W52', entries: 2 }],
+      rivers: [
+        {
+          river: HASH,
+          name: 'Ann’s Drop',
+          week: '2026-W52',
+          entries: 2,
+          boards: [{ board: `river_${HASH}_2026-W52_runner_a0_h07`, entries: 2 }],
+        },
+      ],
     });
     // The first level under the hash is the river.
     expect((await rig.app.inject({ url: `/v1/rivers/${HASH}` })).json()).toEqual(river);

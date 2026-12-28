@@ -26,6 +26,9 @@ import { assertNever } from '../utils/assertNever';
 import { rehydrateSettings } from '../systems/settings/useSettingsStore';
 import { lazyModule } from '../utils/lazyModule';
 import { isScriptedInputMode } from '../input/scriptedRun';
+import { LEAGUE_URL } from '../config/league';
+import { isLeagueRun, setLeagueClockPhase } from '../input/fixedClock';
+import { leagueClockChunk } from '../experience/league/leagueClockChunk';
 import { onPauseRequest } from '../input/pauseBus';
 import { useInputStore } from '../input/InputHub';
 import { isTouchInputMode } from '../input/touchMode';
@@ -56,6 +59,8 @@ export interface StartOptions {
   conditions?: Partial<RunConditions> | undefined;
   vehicle?: VehicleKind | null;
   userRiver?: UserRiver;
+  /** Run it for the league (#660 C): on the league clock, so it can be verified. */
+  league?: boolean;
 }
 
 export type StartRun = (mapId?: MapRegistryId, options?: StartOptions) => void;
@@ -82,6 +87,8 @@ const isTypingTarget = (target: EventTarget | null) => {
   );
 };
 
+const startsLeagueRun = (options: { league?: boolean } | undefined): boolean => LEAGUE_URL !== '' && options?.league === true;
+
 export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const [phase, setPhase] = useState<GamePhase>('menu');
   /** Heavy Physics/track mount — deferred after Start so the menu can unmount first. */
@@ -91,6 +98,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const [journeyOpen, setJourneyOpen] = useState(false);
   /** The History screen (#578) over the start menu. */
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [leagueOpen, setLeagueOpen] = useState(false);
   /** Bumps each restart; Experience / SettingsSync remount under it, on the new run (A.1). */
   const [runEpoch, setRunEpoch] = useState(0);
   const [restartPending, setRestartPending] = useState(false);
@@ -247,9 +255,9 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     }
   }, []);
 
-  const handleStart = useCallback<StartRun>(
+  /** Start on the page's current run, whatever it was started as: `handleStart` and the restart decide that. */
+  const beginRun = useCallback<StartRun>(
     (mapId = selectedMapId, options) => {
-      lastStartRef.current = { mapId, options };
       // Before the run key is read: a player's river keys its own bests.
       setActiveUserRiver(options?.userRiver ?? null);
       // Absent (Enter, Daily River, replay) keeps the menu's pick for this map.
@@ -284,6 +292,22 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     [handleSelectMap, requestPointerLockSafely, selectedMapId],
   );
 
+  const handleStart = useCallback<StartRun>(
+    (mapId = selectedMapId, options) => {
+      lastStartRef.current = { mapId, options };
+      if (!startsLeagueRun(options) && !isLeagueRun()) {
+        beginRun(mapId, options);
+        return;
+      }
+      // A league run starts from a page run nothing has touched, and the run after one starts
+      // on the page's own clock again: both go through the restart. The pointer lock needs this
+      // click, so it is asked for now.
+      setRestartPending(true);
+      requestPointerLockSafely();
+    },
+    [beginRun, requestPointerLockSafely, selectedMapId],
+  );
+
   const handleResume = useCallback(() => {
     setPhotoOpen(false);
     setPhase('playing');
@@ -305,13 +329,16 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     // After the world's unmount has painted: nothing still holds the old run's slots.
     const frame = requestAnimationFrame(() => {
       const last = lastStartRef.current;
+      // Before anything of the new run mounts: its water, tiles and frame loop go by it. A league
+      // chunk that never loaded leaves an ordinary run, not a held one.
+      setLeagueClockPhase(startsLeagueRun(last?.options) && leagueClockChunk?.get() ? 'holding' : 'off');
       restartBrowserRun();
       setRunEpoch((n) => n + 1);
       setRestartPending(false);
-      if (last) handleStart(last.mapId, last.options);
+      if (last) beginRun(last.mapId, last.options);
     });
     return () => cancelAnimationFrame(frame);
-  }, [handleStart, restartPending, worldEnabled]);
+  }, [beginRun, restartPending, worldEnabled]);
 
   const backToMenu = useCallback(() => {
     setPhotoOpen(false);
@@ -354,7 +381,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   // Enter starts from the menu with the selected map.
   useEffect(() => {
-    if (phase !== 'menu' || workshop.open || journeyOpen || historyOpen) return;
+    if (phase !== 'menu' || workshop.open || journeyOpen || historyOpen || leagueOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       if (e.key === 'Enter') {
@@ -365,7 +392,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [bootReady, handleStart, historyOpen, journeyOpen, phase, selectedMapId, workshop.open]);
+  }, [bootReady, handleStart, historyOpen, journeyOpen, leagueOpen, phase, selectedMapId, workshop.open]);
 
   return {
     phase,
@@ -378,6 +405,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     setJourneyOpen,
     historyOpen,
     setHistoryOpen,
+    leagueOpen,
+    setLeagueOpen,
     selectedMapId,
     activeLaunchHour,
     handleSelectMap,

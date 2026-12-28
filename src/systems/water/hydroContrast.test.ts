@@ -125,7 +125,7 @@ describe('hydroContrast — 06:00 vs 14:00 on the shipped maps', () => {
 });
 
 describe('hydro vortex authority', () => {
-  it('a live hydroEvent vortex owns its segment; VortexForceSystem stands down', () => {
+  it('a live hydroEvent vortex owns its segment; the vortex sim system stands down', () => {
     const events = parseHydroEvents(hydro.hydroEvents);
     const live = hydroVortexSegments(events, DAM_HOUR);
     expect([...live]).toEqual([5]);

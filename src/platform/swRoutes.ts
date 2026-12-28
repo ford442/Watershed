@@ -62,3 +62,6 @@ export function isCacheUrlsMessage(data: unknown): data is CacheUrlsMessage {
   const m = data as Partial<CacheUrlsMessage>;
   return m.type === 'WATERSHED_CACHE_URLS' && Array.isArray(m.urls) && m.urls.every((u) => typeof u === 'string');
 }
+
+/** Message the page posts when the player leaves the league: drop the submissions waiting for a network (swLeague.ts). */
+export const LEAGUE_FORGET_MESSAGE = 'WATERSHED_LEAGUE_FORGET';

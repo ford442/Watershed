@@ -7,10 +7,11 @@ import { dailyRiverFor } from '../../../systems/daily/dailyRiver';
 import { importGhostFromJson } from '../../../systems/ghost/ghostExport';
 import { DEFAULT_RUN_CONDITIONS } from '../../../systems/journey/runSessionTypes';
 import { DEFAULT_MAP_CONFIG } from '../../../systems/map/MapSystem';
+import { LEAGUE_RIVER_BACKING_MAP } from '../../../systems/runRecord/leagueContract';
 import { exportWsRunToJson, type RunOutcome, type RunRecordSetup, type WsRunFile } from '../../../systems/runRecord/wsrunFile';
 import { loadHeadlessNative } from '../nativeNode';
 import { recordPilotFinish } from '../verify/pilotRecord';
-import { LEAGUE_RIVER_BACKING_MAP, leagueBoardFor, verifyLeagueRiver, verifyLeagueRun } from './leagueJob';
+import { leagueBoardFor, verifyLeagueRiver, verifyLeagueRun } from './leagueJob';
 
 const DAY = '2026-12-25';
 

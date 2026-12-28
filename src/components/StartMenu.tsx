@@ -31,9 +31,8 @@ import CachePlacementPanel from './CachePlacementPanel';
 import LoadoutPicker from './LoadoutPicker';
 import { DEFAULT_MAX_CACHE_PLACEMENTS } from '../systems/survival/portageCache';
 import { DEFAULT_LOADOUT_ID, type LoadoutId } from '../systems/survival';
-import type { JourneyMode, RunConditions } from '../systems/journey/runSessionTypes';
+import type { JourneyMode } from '../systems/journey/runSessionTypes';
 import { lazyComponent } from '../utils/lazyComponent';
-import type { UserRiver } from '../systems/map/userRiverSession';
 import type { LevelData } from '../systems/map/MapSystem.types';
 import { useT } from '../i18n/useT';
 import { formatMinutes, formatNumber } from '../i18n/format';
@@ -41,6 +40,8 @@ import { mapLabel } from '../i18n/mapLabel';
 import { promptInstall, useCanInstall } from '../platform/installPrompt';
 import type { VehicleKind } from '../vehicles/vehicleKind';
 import { VEHICLES } from '../vehicles/registry';
+import { leagueChunks } from '../ui/league/leagueChunks';
+import type { StartRun } from '../ui/useGamePhase';
 
 // Today's River pulls in the day generator; it loads after the menu paints.
 const TodaysRiverChunk = lazyComponent(() => import('./TodaysRiverCard'));
@@ -50,21 +51,7 @@ const UserRiverChunk = lazyComponent(() => import('./UserRiverPanel'));
 const ChallengeChunk = lazyComponent(() => import('./ChallengeCard'));
 
 interface StartMenuProps {
-  onStart: (
-    mapId: MapRegistryId,
-    options: {
-      launchHour: number;
-      placedCacheIds: string[];
-      loadoutId: LoadoutId;
-      journeyMode: 'single' | 'journey';
-      /** The picked vehicle; null = "River decides" (the map's own preference). */
-      vehicle?: VehicleKind | null;
-      /** The day's conditions (Today's River); absent = the picked hour and weather. */
-      conditions?: Partial<RunConditions>;
-      /** A player's river to run over `mapId` (Your Rivers); absent = the campaign map. */
-      userRiver?: UserRiver;
-    },
-  ) => void;
+  onStart: StartRun;
   selectedMapId: MapRegistryId;
   onSelectMap: (mapId: MapRegistryId) => void;
   /** Open the full Options panel (audio, controls/rebinding, graphics). */
@@ -82,6 +69,8 @@ interface StartMenuProps {
   /** The History screen (#578). */
   onOpenHistory?: () => void;
   onPreloadHistory?: () => void;
+  /** The Ghost League's boards (#660), in a build that has them. */
+  onOpenLeague?: () => void;
 }
 
 const difficultyKey = (difficulty: MapMenuEntry['difficulty']) => `difficulty.${difficulty}` as const;
@@ -109,6 +98,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   onPreloadJourney,
   onOpenHistory,
   onPreloadHistory,
+  onOpenLeague,
 }) => {
   const t = useT();
   const canInstall = useCanInstall();
@@ -215,6 +205,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                     conditions: daily.conditions,
                   })
                 }
+                onStartRun={onStart}
               />
             </Suspense>
 
@@ -360,7 +351,8 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             <button
               className="start-menu-start-btn"
               onClick={() => onStart(effectiveMapId, startOptions)}
-              aria-label={bootReady ? t('menu.start.aria') : t('menu.start.preparingAria')}
+              // Ready, it is named by what it shows, so voice control can say it (WCAG 2.5.3).
+              aria-label={bootReady ? undefined : t('menu.start.preparingAria')}
               autoFocus
               disabled={!bootReady}
             >
@@ -369,7 +361,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                   ? t('menu.start.journey')
                   : t('menu.start.run')
                 : t('menu.start.preparing')}
-              {bootReady && <span className="start-menu-keyhint">{t('menu.start.keyHint')}</span>}
+              {bootReady && <>{' '}<span className="start-menu-keyhint">{t('menu.start.keyHint')}</span></>}
             </button>
 
             <Suspense fallback={null}>
@@ -385,6 +377,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                   })
                 }
                 onOpenInWorkshop={onOpenWorkshop ? (level) => onOpenWorkshop(level) : undefined}
+                race={{ onStart, launchHour, vehicle: vehiclePick }}
               />
             </Suspense>
 
@@ -424,6 +417,12 @@ export const StartMenu: React.FC<StartMenuProps> = ({
               >
                 {t('menu.history')}
               </button>
+            )}
+
+            {leagueChunks && onOpenLeague && (
+              <Suspense fallback={null}>
+                <leagueChunks.MenuButton.Component onOpen={onOpenLeague} onPreload={leagueChunks.Boards.preload} />
+              </Suspense>
             )}
 
             <button

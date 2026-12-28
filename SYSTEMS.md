@@ -696,9 +696,9 @@ host); the camera follow and FOV kick are the host's per-frame `syncRunnerCamera
   from the SimCore entries (`pnpm typecheck`).
 
 **Known Pain:** the sample is taken before the vehicle's own step, so a system sees the body as the
-last step left it (what the vehicle reads at the top of its step). TrackManager's treadmill, the
-water forces (WaterForceSystem) and the dam's vortex (VortexForceSystem) are still priority-0
-`useFrame`s (#577). On a display faster than 60 Hz the world, and the
+last step left it (what the vehicle reads at the top of its step). TrackManager's treadmill and
+the water forces (WaterForceSystem) are still priority-0 `useFrame`s (#577); an authored whirlpool's
+pull is a system (`vortex`, 97: `systems/water/vortexSimSystem.ts`), so a headless run feels it too. On a display faster than 60 Hz the world, and the
 bodies drawn from it, move at the sim rate.
 
 **The headless harness (#556 B, `src/sim/headless/`):** the same step with no browser.
@@ -1281,7 +1281,7 @@ that raises η to the stage and carries the water downstream.
 | Kind | Mesh (η / b) | Hull (sampleSWEFlow → calculateWaterForce) |
 |------|--------------|--------------------------------------------|
 | `inflowPulse` | η rises | stage lifts `waterLevel` (buoyancy) + downstream momentum; stage also raises the speed cap by `SWE_STAGE_SPEED_BOOST` |
-| `vortex` | η sink | swirl in `u,w` — **and** `VortexForceSystem` stands down on that segment (`shouldApplyAuthoredVortexImpulse`), one field, one owner |
+| `vortex` | η sink | swirl in `u,w` — **and** the `vortex` system stands down on that segment (`shouldApplyAuthoredVortexImpulse`), one field, one owner |
 | `braid` | bed shoal (idempotent max, not an accumulation) | lateral push around the shoal |
 | `roughness` | — | `u,w` damped, slower line |
 | `surge` | η step crossing the window (only raises) | stage + downstream momentum as the front passes |

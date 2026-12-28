@@ -11,7 +11,8 @@
  * overlay with the run results, the 390×844 touch layout, and the River Workshop's
  * timeline, schema-driven inspector and live preview bar, before and after its Verify
  * run, its Share dialog and the card a shared link opens on (#611 B, #658; scoped to
- * those parts). Each at 100 % and, for the start menu, Journey, Options
+ * those parts), and, in a build with a league, its Options section, race button and boards
+ * over a stubbed service (#660). Each at 100 % and, for the start menu, Journey, Options, League
  * and touch layout, at 200 % UI scale (`?uiScale=2`). A serious or critical axe
  * violation fails the run.
  *
@@ -363,6 +364,75 @@ async function workshopScreens(browser) {
   await page.close();
 }
 
+/** A league of three, for a build that has one (`VITE_LEAGUE_URL`): the screens are the page's, the answers are here. */
+const LEAGUE_ENTRIES = [
+  { id: 'a', rank: 1, name: 'Ann', timeMs: 61_234, at: 0, ghost: true, mine: false },
+  { id: 'b', rank: 2, name: 'Twenty characters ok', timeMs: 70_020, at: 0, ghost: false, mine: false },
+  { id: 'c', rank: 3, name: 'You', timeMs: 72_900, at: 0, ghost: true, mine: true },
+];
+const LEAGUE_RIVERS = [
+  { river: '0badf00d', name: 'The Long Drop', week: '2026-W52', entries: 3, boards: [{ board: 'river_0badf00d_2026-W52_kayak_a4_h14', entries: 3 }] },
+];
+function leagueReply(url, method) {
+  const at = new URL(url).pathname;
+  if (method === 'OPTIONS') return { status: 204 };
+  if (at === '/v1/devices') return { status: 201, body: { name: 'You' } };
+  if (at === '/v1/rivers') return { status: 200, body: { week: '2026-W52', rivers: LEAGUE_RIVERS } };
+  if (at.startsWith('/v1/boards/')) {
+    return { status: 200, body: { board: at.slice(11), season: 2, state: 'open', total: 3, entries: LEAGUE_ENTRIES, mine: null } };
+  }
+  return { status: 404, body: { error: 'not_found' } };
+}
+
+/** The Ghost League (#660 C): Options joined, the race buttons, and the boards. */
+async function leagueScreens(browser, scale) {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 720 });
+  await page.setRequestInterception(true);
+  page.on('request', (request) => {
+    if (!/\/v1\//.test(request.url())) return void request.continue();
+    const { status, body } = leagueReply(request.url(), request.method());
+    return void request.respond({
+      status,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': '*' },
+      body: body ? JSON.stringify(body) : '',
+    });
+  });
+  const tag = `league@${Math.round(scale * 100)}`;
+  await openMenu(page, scale === 1 ? BASE_QUERY : `${BASE_QUERY}&uiScale=${scale}`);
+  const button = await page.waitForSelector('.start-menu-league-btn', { timeout: 10_000 }).catch(() => null);
+  if (!button) {
+    await page.close();
+    if (process.env.A11Y_ONLY === 'league') throw new Error('this build has no league: build it with VITE_LEAGUE_URL');
+    console.log('  – no league in this build');
+    return;
+  }
+  await page.evaluate(() => [...document.querySelectorAll('.start-menu-settings-btn:not(.start-menu-install-btn)')].pop().click());
+  await page.waitForSelector('#league-name', { timeout: 20_000 });
+  await audit(page, `${tag}_options_off`);
+  // Fresh profile at 100 %; at 200 % the first pass has joined already.
+  await page.evaluate(() => (document.querySelector('#league-name').value = ''));
+  await page.type('#league-name', `You${scale}`);
+  await page.evaluate(() => document.querySelector('#league-name').closest('form').querySelector('button').click());
+  await page.waitForFunction(() => document.body.innerText.includes('In the league as'), { timeout: 10_000 });
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Leave the league').click());
+  await sleep(150);
+  await audit(page, `${tag}_options_leaving`);
+  await page.evaluate(() => [...document.querySelectorAll('.settings-panel-close-btn')].pop().click());
+  await page.waitForSelector('.start-menu-daily-btn--race', { timeout: 20_000 });
+  await audit(page, `${tag}_start`);
+  await page.evaluate(() => document.querySelector('.start-menu-league-btn').click());
+  await page.waitForSelector('.league-table .is-mine', { timeout: 20_000 });
+  await audit(page, `${tag}_board_daily`);
+  await page.evaluate(() => [...document.querySelectorAll('.league-panel [role="radio"]')].find((b) => b.textContent === 'Player rivers').click());
+  await page.waitForSelector('.league-rivers button', { timeout: 10_000 });
+  await page.evaluate(() => document.querySelector('.league-rivers button').click());
+  await page.waitForSelector('.league-table .is-mine', { timeout: 10_000 });
+  await audit(page, `${tag}_board_river`);
+  await page.close();
+}
+
 async function main() {
   console.log(`a11y audit against ${BASE_URL}`);
   const browser = await launch();
@@ -379,6 +449,10 @@ async function main() {
     if (!only || only === 'workshop') {
       console.log('\n[workshop]');
       await workshopScreens(browser);
+    }
+    for (const scale of only && only !== 'league' ? [] : [1, 2]) {
+      console.log(`\n[league @ ${scale * 100} %]`);
+      await leagueScreens(browser, scale);
     }
     for (const scale of only && only !== 'touch' ? [] : [1, 1.5, 2]) {
       console.log(`\n[touch @ ${scale * 100} %]`);

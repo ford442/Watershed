@@ -29,6 +29,7 @@ import {
   isUtcDate,
   leagueLabel,
   LEAGUE_MAX_STEPS,
+  LEAGUE_RIVER_BACKING_MAP,
   LEAGUE_RIVER_NAME_MAX,
   type LeagueBoardClaim,
   type LeagueUnranked,
@@ -40,8 +41,6 @@ import { pilotGhostJson } from '../report/pilotGhost';
 import { runReport } from '../report/runReport';
 import { verifyRunRecord } from '../verify/verifyRun';
 
-/** The map behind every player river the league ranks (its fallback past the river's end; the Workshop's Verify uses it too). */
-export const LEAGUE_RIVER_BACKING_MAP = 'meander';
 /** Sim frames the novice gets to finish a river (as the Workshop's Verify). */
 const RIVER_VERIFY_FRAMES = 24_000;
 

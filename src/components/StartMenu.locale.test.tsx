@@ -21,12 +21,12 @@ function renderMenu() {
 describe('StartMenu — fr', () => {
   it('renders the French catalog, and switches back to English', async () => {
     renderMenu();
-    expect(screen.getByRole('button', { name: 'Start Game - Click or Press Enter' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'START RUN ENTER' })).toBeTruthy();
 
     await act(() => setLocale('fr'));
     expect(document.documentElement.lang).toBe('fr');
 
-    const start = screen.getByRole('button', { name: 'Lancer la partie - Cliquez ou appuyez sur Entrée' });
+    const start = screen.getByRole('button', { name: 'LANCER ENTRÉE' });
     expect(start.textContent).toContain('LANCER');
     expect(screen.getByRole('button', { name: 'Ouvrir les options' }).textContent).toBe('OPTIONS');
 

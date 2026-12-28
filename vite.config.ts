@@ -2,11 +2,12 @@ import { execSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa';
-import { PRECACHE_GLOBS, precacheTransform } from './scripts/precache-plan.mjs';
+import { PRECACHE_GLOBS, PRECACHE_LEAGUE_OPT_IN, PRECACHE_OPT_IN, precacheTransform } from './scripts/precache-plan.mjs';
 import { rapierWasmPlugin } from './scripts/rapierWasmPlugin';
+import { leagueBaseUrl } from './scripts/league-url.mjs';
 
 function readWasmArtifactStamp(): string {
   const stampFile = path.resolve('src/systems/water/wasmArtifactStamp.ts');
@@ -226,6 +227,38 @@ const WEB_MANIFEST: Partial<ManifestOptions> = {
   ],
 };
 
+/** `import.meta.env.VITE_LEAGUE_URL` as a checked string literal, `''` when unset (#660 C), so a
+ *  build without a league drops its code (src/config/league.ts). The page and the service
+ *  worker are two builds and take the same plugin. */
+let builtLeagueUrl = '';
+function leagueUrlPlugin(): Plugin {
+  return {
+    name: 'watershed-league-url',
+    config(config, { mode }) {
+      builtLeagueUrl = leagueBaseUrl(loadEnv(mode, config.envDir || config.root || process.cwd()).VITE_LEAGUE_URL);
+      return { define: { 'import.meta.env.VITE_LEAGUE_URL': JSON.stringify(builtLeagueUrl) } };
+    },
+    // A locale is one object, so Rollup cannot drop the part nothing reads (English rides its chunk).
+    load(id) {
+      const locale = builtLeagueUrl === '' && !process.env.VITEST ? /\/i18n\/locales\/(es|fr)\.league\.ts$/.exec(id)?.[1] : undefined;
+      return locale && `export const ${locale}League = {};`;
+    },
+  };
+}
+
+/** A worker renders nothing, but modules the Verify river worker steps with keep their hooks beside
+ *  them (zustand's `create`, RunStoreBridge, usePlacementData), and those import React. Only a
+ *  component's render would call one, so in a worker's bundle React is an empty object. */
+function noReactInWorkers(): Plugin {
+  const EMPTY = '\0watershed:no-react';
+  return {
+    name: 'watershed-no-react-in-workers',
+    enforce: 'pre',
+    resolveId: (id) => (id === 'react' ? EMPTY : undefined),
+    load: (id) => (id === EMPTY ? { code: 'export default {};', syntheticNamedExports: true } : undefined),
+  };
+}
+
 /** The service worker and the manifest (#597 E.2). `injectManifest`: our own worker,
  *  src/platform/sw.ts, built to build/sw.js with the precache list scripts/precache-plan.mjs
  *  computes (what a default player can reach: the boot path and its lazy chunks, not the
@@ -248,8 +281,13 @@ function pwaPlugins(): Plugin[] {
       globPatterns: PRECACHE_GLOBS,
       // vendor-three (1.2 MB) and Rapier's wasm (1.6 MB) are boot assets.
       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-      manifestTransforms: [precacheTransform(path.resolve('build'))],
+      manifestTransforms: [
+        precacheTransform(path.resolve('build'), () =>
+          builtLeagueUrl === '' ? PRECACHE_OPT_IN : [...PRECACHE_OPT_IN, ...PRECACHE_LEAGUE_OPT_IN],
+        ),
+      ],
       rollupFormat: 'iife',
+      buildPlugins: { vite: [leagueUrlPlugin()] },
       sourcemap: false,
     },
     devOptions: { enabled: false },
@@ -277,6 +315,7 @@ export default defineConfig({
   plugins: [
     react(),
     buildIdentityPlugin(BUILD_IDENTITY),
+    leagueUrlPlugin(),
     sourcemapsOutOfBuildPlugin(),
     devIsolationOptInPlugin(),
     rapierWasmPlugin(),
@@ -309,7 +348,7 @@ export default defineConfig({
   // default) cannot code-split, es matches what the browser is told to load.
   worker: {
     format: 'es',
-    plugins: () => [rapierWasmPlugin()],
+    plugins: () => [rapierWasmPlugin(), noReactInWorkers()],
   },
   build: {
     outDir: 'build',

@@ -66,6 +66,12 @@ export const PRECACHE_OPT_IN = [
   /^runRecordHarness-/,
 ];
 
+/** As PRECACHE_OPT_IN, in a build that has a league (#660 C; only then do these chunks exist). */
+export const PRECACHE_LEAGUE_OPT_IN = [
+  // The boards: nothing to show offline. The league clock stays in: a run is played and queued offline.
+  /^LeaguePanel-/,
+];
+
 const HTML_ASSET_REF = /(?:src|href)=["']\.?\/?(assets\/[^"'?#]+)/g;
 const STATIC_IMPORT = /\bfrom\s*["'](\.\/[^"']+)["']|\bimport\s*["'](\.\/[^"']+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\(\s*["'](\.\/[^"']+)["']\s*\)/g;
@@ -106,10 +112,12 @@ export function playAssetClosure(indexHtml, readAsset, optIn = PRECACHE_OPT_IN) 
 
 /**
  * workbox-build `manifestTransforms` entry: keep every non-`assets/` file the globs
- * matched, and of `assets/` only the play closure. Reads build/ from `outDir`.
+ * matched, and of `assets/` only the play closure. Reads build/ from `outDir`. `optInFor()` is
+ * asked when the build is done: what the build has is not known when the config is read.
  */
-export function precacheTransform(outDir, optIn = PRECACHE_OPT_IN) {
+export function precacheTransform(outDir, optInFor = () => PRECACHE_OPT_IN) {
   return async (entries) => {
+    const optIn = optInFor();
     const indexHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
     const keep = playAssetClosure(
       indexHtml,

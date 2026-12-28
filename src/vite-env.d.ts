@@ -7,6 +7,11 @@ declare module 'virtual:rapier-wasm' {
   export function initRapierWasm(): Promise<void>;
 }
 
+interface ImportMetaEnv {
+  /** The Ghost League service's base URL, or '' (scripts/league-url.mjs). Read it through src/config/league.ts. */
+  readonly VITE_LEAGUE_URL: string;
+}
+
 interface Window {
   // Diagnostics: one `window.__watershed` object, declared and installed by src/harness/debugApi.ts.
   __watershedScreenshot?: {

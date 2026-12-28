@@ -3,6 +3,7 @@ import { PointerLockControls } from '@react-three/drei';
 import EnhancedSky from '../components/EnhancedSky';
 import FlowForecast from '../components/FlowForecast';
 import { PostProcessingPipeline } from '../components/PostProcessingPipeline';
+import { CameraShake } from '../hooks/useCameraShake';
 import TrackManager from '../components/TrackManager';
 import SpeedWindAudio from '../components/SpeedWindAudio';
 import RiverVoiceAudio from '../components/RiverVoiceAudio';
@@ -33,6 +34,8 @@ import type { InnerExperienceProps } from './types';
 import { InputHubTick } from '../input/InputHubTick';
 import { isTouchInputMode } from '../input/touchMode';
 import { isScriptedRunLive } from '../input/scriptedRun';
+import { isLeagueRun } from '../input/fixedClock';
+import { leagueClockChunk } from './league/leagueClockChunk';
 import { useHazardsUp } from '../hooks/useHazardsUp';
 import { usePhotoOpen } from '../systems/photo/photoOpen';
 
@@ -66,6 +69,7 @@ export default function InnerExperience({
   mapId,
   onMapChange,
   onReturnToMenu,
+  onRestartRun,
   launchHour,
 }: InnerExperienceProps) {
   const state = useInnerExperience({
@@ -87,6 +91,8 @@ export default function InnerExperience({
   const scriptHasWeather = weatherScriptHasWeather(conditions.weatherScript);
   const isTightCanyon = isTightCanyonSegment(state.currentSegmentIndex);
   const waterfallFxIntensity = waterfallFxIntensityForSegment(state.currentSegmentIndex);
+  // A league run's frames come from its own clock (#660 C). Loaded before such a run can start (useGamePhase).
+  const LeagueClock = isLeagueRun() ? leagueClockChunk?.get()?.LeagueClock : null;
 
   return (
     <>
@@ -125,6 +131,7 @@ export default function InnerExperience({
           )}
           {/* Ticks the input hub at priority −100, ahead of the vehicle step. */}
           <InputHubTick isRunLive={() => isScriptedRunLive(state.vehicleRef.current)} />
+          {LeagueClock && <LeagueClock vehicleRef={state.vehicleRef} />}
           {!state.noPointerLock && !isTouchInputMode() && (
             <>
               <PointerLockControls makeDefault onLock={() => {}} {...({ lockOnClick: true } as object)} />
@@ -189,6 +196,7 @@ export default function InnerExperience({
                   showError={false}
                   raftRef={state.vehicleRef}
                   onBiomeChange={state.handleBiomeChange}
+                  forecastSamples={state.forecastSamples}
                 />
               </Suspense>
             ) : state.userRiver ? (
@@ -203,6 +211,7 @@ export default function InnerExperience({
                   showError={false}
                   raftRef={state.vehicleRef}
                   onBiomeChange={state.handleBiomeChange}
+                  forecastSamples={state.forecastSamples}
                 />
               </Suspense>
             ) : state.reachId ? (
@@ -243,12 +252,16 @@ export default function InnerExperience({
       )}
 
       {worldEnabled && debug.isStageEnabled('postProcessing') && (
-        <PostProcessingPipeline
-          quality={state.quality}
-          vehicleRef={state.vehicleRef}
-          isTightCanyon={isTightCanyon}
-          waterfallIntensity={waterfallFxIntensity}
-        />
+        <>
+          {/* Lent to the pipeline's render and taken back: the camera the sim reads never shakes. */}
+          <CameraShake />
+          <PostProcessingPipeline
+            quality={state.quality}
+            vehicleRef={state.vehicleRef}
+            isTightCanyon={isTightCanyon}
+            waterfallIntensity={waterfallFxIntensity}
+          />
+        </>
       )}
 
       <ExperienceUI
@@ -260,9 +273,10 @@ export default function InnerExperience({
         isWipeout={state.isWipeout}
         isJourneyComplete={state.isJourneyComplete}
         onRespawn={state.handleRespawn}
-        onRestartJourney={state.handleDefaultJourneyAction}
-        onLoopMap={state.handleLoopCurrentMap}
-        onContinueJourney={state.canContinueDefaultMap ? state.handleContinueJourney : undefined}
+        // A league run is one run on one clock: again means a new one, and nothing continues from it.
+        onRestartJourney={isLeagueRun() && onRestartRun ? onRestartRun : state.handleDefaultJourneyAction}
+        onLoopMap={isLeagueRun() && onRestartRun ? onRestartRun : state.handleLoopCurrentMap}
+        onContinueJourney={state.canContinueDefaultMap && !isLeagueRun() ? state.handleContinueJourney : undefined}
         onReturnToMenu={state.handleReturnToMenu}
         mapId={state.activeDefaultMapId}
         continueMapId={state.continueMapId}

@@ -77,15 +77,19 @@ export async function rivalFor(sql: Db, key: string, device: string | null): Pro
 
 export async function riversOfWeek(sql: Db, week: string, limit: number): Promise<LeagueRiverSummary[]> {
   return sql<LeagueRiverSummary[]>`
-    select r.hash as river, r.name, b.period as week, count(*)::int as entries
-    from league.boards b
-    join league.seasons s on s.id = b.season_id and s.closed_at is null
-    join league.rivers r on r.hash = b.river_hash and r.blocked_at is null
-    join league.entries e on e.board_id = b.id
-    join league.devices d on d.id = e.device_id and d.blocked_at is null
-    where b.kind = 'river' and b.period = ${week}
-    group by r.hash, r.name, b.period
-    order by entries desc, r.hash limit ${limit}`;
+    with boards as (
+      select r.hash, r.name, b.period, b.key, count(*)::int as entries
+      from league.boards b
+      join league.seasons s on s.id = b.season_id and s.closed_at is null
+      join league.rivers r on r.hash = b.river_hash and r.blocked_at is null
+      join league.entries e on e.board_id = b.id
+      join league.devices d on d.id = e.device_id and d.blocked_at is null
+      where b.kind = 'river' and b.period = ${week}
+      group by r.hash, r.name, b.period, b.key)
+    select hash as river, name, period as week, sum(entries)::int as entries,
+           json_agg(json_build_object('board', key, 'entries', entries) order by entries desc, key) as boards
+    from boards group by hash, name, period
+    order by sum(entries) desc, hash limit ${limit}`;
 }
 
 interface SubmissionStateRow {
