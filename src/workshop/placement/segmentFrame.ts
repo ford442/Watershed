@@ -5,9 +5,9 @@
  *
  *   (s, lateral)  ⇄  world position
  *
- * It is the game's own convention, not a guess: MapSystem builds a segment's
- * path from four points of the level spline, the canyon tile is built around it
- * (`buildCanyonTile`, the visual grid), and placement puts a thing at
+ * It is the game's own convention, not a guess: a segment's path is the one the
+ * treadmill lays out (`systems/map/riverLayout.ts`), the canyon tile is built
+ * around it (`buildCanyonTile`, the visual grid), and placement puts a thing at
  * `path(s) + (lateral, tile.y, 0)` — the tile's lateral is **world X**, its
  * height is **above the row's path point** (never an absolute world Y). So a
  * cross-section is a line of constant Z, and a world point belongs to the row
@@ -21,13 +21,14 @@
  * Pure: three's curve maths and the tile; no React, no store, no scene.
  */
 
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { buildChannelProfile } from '../../components/TrackSegment/channelProfile';
 import { resolveTubeProfile } from '../../components/TrackSegment/hooks/geometryBuilders';
 import { getTrackBiomeProfile, isGlacialBiome } from '../../configs/TrackBiomes';
 import { normalizeBiomeId } from '../../configs/biomes';
 import { clamp01 } from '../../math/scalar';
 import type { LevelData, LevelSegment } from '../../systems/map/MapSystem.types';
+import { layoutRiver, type LaidSegment } from '../../systems/map/riverLayout';
 import { buildCanyonTile, type GeometryBuildContext } from '../../terrain/segmentMeshBuild';
 import type { TerrainTile } from '../../terrain/terrainTile';
 import { createTileSample, type TileSample } from '../../terrain/terrainTileSample';
@@ -54,24 +55,13 @@ export interface SegmentFrame {
 }
 
 interface LevelFrames {
-  main: THREE.CatmullRomCurve3 | null;
+  layout: Map<number, LaidSegment>;
   bySegment: Map<number, SegmentFrame | null>;
 }
 
 const levelCache = new WeakMap<LevelData, LevelFrames>();
 const tileCache = new Map<string, TerrainTile | null>();
 const TILE_CACHE_MAX = 48;
-
-function mainCurve(level: LevelData): THREE.CatmullRomCurve3 | null {
-  const raw = level.world?.track?.waypoints ?? [];
-  if (raw.length < 2) return null;
-  return new THREE.CatmullRomCurve3(
-    raw.map((w) => new THREE.Vector3(w[0] ?? 0, w[1] ?? 0, w[2] ?? 0)),
-    false,
-    'catmullrom',
-    0.5,
-  );
-}
 
 function cachedTile(key: string, ctx: GeometryBuildContext, pathLength: number): TerrainTile | null {
   let tile = tileCache.get(key);
@@ -83,16 +73,8 @@ function cachedTile(key: string, ctx: GeometryBuildContext, pathLength: number):
   return tile;
 }
 
-function buildFrame(level: LevelData, seg: LevelSegment, main: THREE.CatmullRomCurve3): SegmentFrame | null {
-  const total = level.world.track.totalSegments || level.segments.length;
-  if (!(total > 0)) return null;
-  const tStart = seg.index / total;
-  const tEnd = (seg.index + 1) / total;
-  // MapSystem.generateChunk: four points of the spline, a pond's curve is slack.
-  const points: THREE.Vector3[] = [];
-  for (let i = 0; i < 4; i += 1) points.push(main.getPoint(clamp01(tStart + (tEnd - tStart) * (i / 3))));
-  const path = new THREE.CatmullRomCurve3(points, false, 'catmullrom', seg.type === 'pond' ? 0.1 : 0.5);
-  const pathLength = path.getLength();
+function buildFrame(level: LevelData, seg: LevelSegment, laid: LaidSegment): SegmentFrame | null {
+  const { curve: path, pathPoints: points, length: pathLength } = laid;
   if (!(pathLength > 0.5)) return null;
 
   const biome = normalizeBiomeId(seg.biomeOverride ?? level.world.biome.baseType);
@@ -144,12 +126,13 @@ function buildFrame(level: LevelData, seg: LevelSegment, main: THREE.CatmullRomC
 export function segmentFrame(level: LevelData, index: number): SegmentFrame | null {
   let entry = levelCache.get(level);
   if (!entry) {
-    entry = { main: mainCurve(level), bySegment: new Map() };
+    entry = { layout: layoutRiver(level), bySegment: new Map() };
     levelCache.set(level, entry);
   }
   if (entry.bySegment.has(index)) return entry.bySegment.get(index) ?? null;
   const seg = level.segments.find((s) => s.index === index);
-  const frame = seg && entry.main ? buildFrame(level, seg, entry.main) : null;
+  const laid = entry.layout.get(index);
+  const frame = seg && laid ? buildFrame(level, seg, laid) : null;
   entry.bySegment.set(index, frame);
   return frame;
 }

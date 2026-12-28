@@ -111,8 +111,7 @@ export interface ReportDeath {
 /**
  * A place on the river: segment index, path t (0–1), metres off the centreline and metres above
  * it, by the canyon tile's convention (a cross-section is a line of constant Z, lateral is world X).
- * Not world metres: the Workshop draws a river along its waypoints,
- * the treadmill lays it out from each segment's meander and drop.
+ * Not world metres: a trace holds on a river whose segments moved (an edit upstream of them).
  */
 export type RiverPoint = [segment: number, t: number, lateral: number, rise: number];
 

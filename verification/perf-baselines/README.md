@@ -7,18 +7,26 @@ gate and by how much. Everything not listed there is reported only.
 | File | Suite | Produced by | Recorded on |
 |---|---|---|---|
 | `meander.json` | scripted meander under `?trace=1` | `pnpm test:perf-trace` | CI `perf-trace` job (ubuntu-latest) |
-| `glacial.json`, `lumber.json`, `hydro.json`, `delta.json` | the same, per map (#620 A.1) | `PERF_TRACE_MAPS=<map> pnpm test:perf-trace` | not yet committed: CI's `perf-trace-maps` job reports them and uploads `perf-trace-<map>/<map>.candidate.json` |
-| `workshop.json` | the River Workshop's live preview under width edits (#658 B.4) | `PERF_TRACE_MAPS=workshop pnpm test:perf-trace` | not yet committed: CI's `perf-trace` job uploads `workshop.candidate.json`. Edit → flood line (1 s), the play run's digest and the heap gate without it |
+| `glacial.json`, `lumber.json`, `hydro.json`, `delta.json` | the same, per map (#620 A.1) | `PERF_TRACE_MAPS=<map> pnpm test:perf-trace` | CI `perf-trace-maps` job (#668) |
+| `workshop.json` | the River Workshop's live preview under width edits (#658 B.4) | `PERF_TRACE_MAPS=workshop pnpm test:perf-trace` | CI `perf-trace` job (#668). Edit → flood line (1 s), the play run's digest and the heap gate by themselves |
 | `swe.json` | SWE step bench (Node, shipped wasm) | `pnpm profile:swe` | see its `note` |
 | `spawn.json` | treadmill appends, Medium / High | `pnpm profile:spawn` | dev box: reported only, nothing gates |
 
-## Maps without a baseline (#620 A.1)
+## The waterfall pose (#668 B)
 
-`tolerance.json` already carries a suite per map with the meander's gates, but
+`perf_trace_waterfall.mjs` runs with the meander suite and needs no baseline: it
+builds the treadmill to segment 14, teleports there and draws 60 frames. It
+gates the segment, the droplets in flight and the draw-call peak
+(`meander.waterfallPose` in `tolerance.json`). Frame times are written to
+`waterfall.json` and not gated: the 55 FPS promise there needs a real GPU.
+
+## Adding a map
+
 `perf_trace_smoke.mjs` reports a map whose `<map>.json` is missing and fails
-nothing. To start gating one, copy `<map>.candidate.json` from the CI
-`perf-trace-<map>` artifact to `perf-baselines/<map>.json` (two green runs on an
-unchanged tree first, as below for the meander). Locally recorded numbers are
+nothing, except under `PERF_TRACE_REQUIRE_BASELINE=1`, which CI sets: there a
+missing baseline fails. To add one, give the map a suite in `tolerance.json`,
+let its job run twice on an unchanged tree, and copy `<map>.candidate.json` from
+the job's artifact to `perf-baselines/<map>.json`. Locally recorded numbers are
 not committed.
 
 ## Record baselines where they are checked
@@ -28,6 +36,35 @@ uploads `perf-trace/meander.candidate.json`, which is this runner's numbers in t
 baseline's shape. Copy it over `meander.json` and say why in the PR. Recording
 locally with `UPDATE_PERF_BASELINE=1` is for before/after comparisons on one box.
 Don't commit that result.
+
+## Decision: the four other maps and the Workshop gate (#668 B, 2026-12-28)
+
+Seven CI runs' candidates were compared, each in turn as the baseline for the
+other six (calibration-normalised p95):
+
+| Suite | `sim-step` spread | `segment-mount` spread | draw calls | Baseline taken from |
+|---|---|---|---|---|
+| glacial | 0.095–0.119 | 2.50–5.73 | 224.75 every run | run 52232073771 @ 31fd962 |
+| lumber | 0.099–0.186 (two clusters) | 2.35–3.37 | 240 every run | run 52232073771 @ 31fd962 |
+| hydro | 0.078–0.100 | 2.76–5.24 | 251.1 every run | run 52284117333 @ 6680e2b |
+| delta | 0.058–0.080 | 2.74–3.43 | 260–260.55 | run 52232073771 @ 31fd962 |
+
+| Suite | `workshop/preview frame` spread | Baseline taken from |
+|---|---|---|
+| workshop | 0.281–0.445 | run 52232073771 @ 31fd962 (0.425) |
+
+`b45ebe3` and `6680e2b` differ only in `docs/reference/BOARD.md`, and their runs
+differ by up to 70 % on glacial and hydro `segment-mount` and 26 % on the
+Workshop frame: more than the tolerances. So each baseline is a candidate from
+the slow end of its spread, the one that all six others pass, and the tolerances
+are the meander's, unchanged. What that buys:
+
+- **Draw calls gate tightly.** They are the same from run to run.
+- **The timing gates are coarse.** A fast run has room to slow down a long way
+  before it fails. They catch a doubling, not 20 %.
+
+**What would change it:** a failure on an unchanged tree means the baseline was
+not slow enough; move that key to report only for that suite and say so here.
 
 ## Decision: the `segment-build` failure on `main` (#574 A.2, 2026-11-19)
 

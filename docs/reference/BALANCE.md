@@ -143,7 +143,8 @@ which fails on:
 Each change is one line, for example
 `glacial/racer: timeSec 102.05 → 118.933 (+16.5 %, tolerance 5 %)` (what `PHYSICS.GRAVITY` −20 → −23
 reads). The table and the diff go to the job summary, the reports to the `campaign-reports`
-artifact.
+artifact. On a pull request from this repository that changes a baseline figure, the `campaign`
+job also keeps the diff in one comment (#668 C).
 
 **A PR that changes gameplay** (a constant, a vehicle step, a map) re-records the baselines in the
 same PR (`pnpm campaign --baselines --write`) and puts the before / after tables in its
@@ -305,12 +306,12 @@ verify, or share.
 - `verifyRiver.campaign.test.ts` pins that a blank river and a reshaped one finish, and that tracing
   changes nothing else in the report.
 
-**The Workshop's river is not laid out as the game's.** The Workshop draws a river along
-`world.track.waypoints`; the treadmill never reads them and lays each segment out from its meander and
-drop (`buildProceduralSegment`). Widths, biomes, hazards and segment order agree; bends, lengths and
-gradient do not. That is why the trace is segment-relative, and why the live preview's flood line is
-that of the drawn river: right about what an edit does, approximate about how deep the played river
-runs. The shared-river card measures the river as played (`systems/map/riverSummary.ts`).
+**The Workshop's river is laid out as the game's** (#668 D). The treadmill never reads
+`world.track.waypoints`: each segment follows the one before it by meander and drop.
+`systems/map/riverLayout.ts` is that for a whole level, and the viewport, the placement gizmo,
+Verify's line, the live preview and the share card all draw from it
+(`riverLayout.campaign.test.ts` compares it with the treadmill's segments). A copied campaign
+map's pre-roll, which a player river never builds, is drawn upstream of segment 0.
 
 ## River Stones from a report (#611 A)
 
@@ -318,6 +319,13 @@ runs. The shared-river card measures the river as played (`systems/map/riverSumm
 daily streak), so `stonesReport.campaign.test.ts` prices a novice campaign from its `RunReport`s.
 Every unlock is cosmetic or access (skins, paddles, sky variants, Workshop prop packs, raft on every
 map): no stat changes, so the baselines do not move.
+
+## The browser raft (#617 A.3, #668 C)
+
+The main-thread raft (`?physicsWorker=0`) is pinned to this harness exactly:
+`pnpm test:input-smoke:raft` runs it down the delta's first reach and re-simulates the page's
+`.wsrun` in Node to the same splits and SWE checksums. `pnpm test:replay-smoke` replays its ghost
+too. That replay once parted after 12 s; it has not reproduced since, and the cause was never found.
 
 ## What it does not cover yet
 
@@ -327,15 +335,6 @@ map): no stat changes, so the baselines do not move.
   authored y = 0.5 (which, read as a world Y, drowned the hull 6 m down and lifted it into the
   sky). Its behaviour in real-time play is not measured: the harness steps the page in batches,
   and the worker takes one step per round trip.
-- **The raft's browser replay is not deterministic** (#617 A.3: open). `pnpm test:replay-smoke`
-  has a `delta-raft` run (`REPLAY_SMOKE_RUNS=delta-raft`, opt-in; `physicsWorker=0&simWorker=0`).
-  Two replays of one raft ghost agree bit for bit for 12 s, then part by a fraction of a
-  millimetre that grows to metres, and on some runs the segment-1 split moves (40.2 s against
-  44.1 s); the headless raft is exact. The source is not found: not the raft's turbulence clock,
-  not the Rapier worker, not the sim worker's force arrival. The raft's script decides on the ghost's 100 ms windows
-  and holds each decision for a whole window: the ghost keeps a time-weighted mean per window, so
-  a one-frame stroke replays as a sixth of a stroke held for six frames.
-- **The seamless map hand-off chain** (`performSeamlessMapHandoff`): each map runs alone.
 - **Wall distances in the pilot's view.** Segment frames carry the centreline, not the banks.
 - **Rival ghosts from the racer** (#577 F).
 

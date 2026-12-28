@@ -17,7 +17,7 @@
  * it), on its own Canvas with the game's renderer contract.
  */
 
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { EDITOR_ONLY, WorkshopOrbitControls } from './viewportPrimitives';
 import { CameraMemory } from './CameraMemory';
@@ -26,7 +26,7 @@ import { BiomeSelector } from './BiomeSelector';
 import { ErrorPanel } from './ErrorPanel';
 import { PathVisualizer } from './PathVisualizer';
 import type { EditorSegmentConfig } from './editorSegments';
-import { levelToEditorSegments, levelWaypoints } from './editorSegments';
+import { levelToEditorSegments } from './editorSegments';
 import { createGameRenderer } from '../rendering/createRenderer';
 import {
   deriveEditorContextOptions,
@@ -187,7 +187,6 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
   const [modal, setModal] = useState<WorkshopModal | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const previewOn = usePreview((s) => s.enabled);
-  const waypoints = useMemo(() => (level ? levelWaypoints(level) : []), [level]);
   const t = useT();
 
   useHistoryInput(true);
@@ -451,7 +450,7 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
                 <gridHelper args={[2000, 200, '#333', '#333']} position={[0, -5, 0]} />
                 <gridHelper args={[2000, 40, '#444', '#444']} position={[0, -5, 0]} />
                 <PathVisualizer
-                  waypoints={waypoints}
+                  level={level}
                   segments={segments}
                   selectedSegment={selectedSegmentIndex}
                   onSelectSegment={(i) => {

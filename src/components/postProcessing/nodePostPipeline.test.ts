@@ -1,9 +1,17 @@
 import * as THREE from 'three';
 import { qualityToEffects } from '../../systems/settings/settingsDerive';
-import { createNodePostPipeline, nodePostStructureKey, type NodePostStructure } from './nodePostPipeline';
+import { PARKED_SIZE, createNodePostPipeline, nodePostStructureKey, type NodePostStructure } from './nodePostPipeline';
 import { DEFAULT_POST_TUNING, computePostFrameParams, createPostSmoothedState } from './postFrameParams';
 
-const made = vi.hoisted(() => ({ bloom: 0, ao: 0, smaa: 0, disposed: 0, passOptions: [] as Array<{ samples?: number } | undefined> }));
+const made = vi.hoisted(() => ({
+  bloom: 0,
+  ao: 0,
+  smaa: 0,
+  disposed: 0,
+  /** `setSize` widths the passes were asked for: parking. */
+  sized: [] as number[],
+  passOptions: [] as Array<{ samples?: number } | undefined>,
+}));
 
 // The stub `pass` is a bare proxy node: record the options the scene pass is built with.
 vi.mock('three/tsl', async (importOriginal) => {
@@ -27,7 +35,7 @@ vi.mock('three/examples/jsm/tsl/display/SMAANode.js', () => ({
 vi.mock('three/examples/jsm/tsl/display/BloomNode.js', () => ({
   bloom: () => {
     made.bloom += 1;
-    return { rgb: {}, dispose: () => (made.disposed += 1) };
+    return { rgb: {}, setSize: (width: number) => made.sized.push(width), dispose: () => (made.disposed += 1) };
   },
 }));
 vi.mock('three/examples/jsm/tsl/display/DenoiseNode.js', () => ({
@@ -56,6 +64,7 @@ beforeEach(() => {
   made.ao = 0;
   made.smaa = 0;
   made.disposed = 0;
+  made.sized.length = 0;
   made.passOptions.length = 0;
 });
 
@@ -66,19 +75,29 @@ describe('createNodePostPipeline', () => {
     expect(made.ao).toBe(0);
   });
 
-  it('rebuilds the graph only when the structure changes', () => {
+  it('builds each structure once, and parks the targets of the one it leaves', () => {
     const post = makePipeline();
+    const first = post.pipeline;
     expect(made.bloom).toBe(1);
     expect(post.setStructure(ALL)).toBe(false);
     expect(made.bloom).toBe(1);
 
-    post.pipeline.needsUpdate = false;
     expect(post.setStructure({ ...ALL, ssao: false })).toBe(true);
-    // Old bloom + GTAO + its denoise disposed, a fresh bloom built, no new GTAO.
-    expect(made.disposed).toBe(3);
+    expect(post.pipeline).not.toBe(first);
     expect(made.bloom).toBe(2);
     expect(made.ao).toBe(1);
-    expect(post.pipeline.needsUpdate).toBe(true);
+    expect(made.sized).toEqual([PARKED_SIZE]);
+
+    // Back again: the same pipeline and passes, nothing built or disposed (#668 B).
+    expect(post.setStructure(ALL)).toBe(true);
+    expect(post.pipeline).toBe(first);
+    expect(made.bloom).toBe(2);
+    expect(made.ao).toBe(1);
+    expect(made.disposed).toBe(0);
+
+    post.dispose();
+    // Both blooms, the GTAO and its denoise.
+    expect(made.disposed).toBe(4);
   });
 
   it('accepts a frame of shared post params and renders through the pipeline', () => {
@@ -121,7 +140,7 @@ describe('createNodePostPipeline', () => {
     expect(nodePostStructureKey({ ...ALL, aa: 'msaa4' })).toBe('1111M');
   });
 
-  it('switches SMAA live by rebuilding the graph, with exactly one output transform', () => {
+  it('switches SMAA live between graphs, with exactly one output transform', () => {
     const post = makePipeline();
     expect(made.smaa).toBe(0);
     expect(post.pipeline.outputColorTransform).toBe(true);

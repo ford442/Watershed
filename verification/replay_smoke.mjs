@@ -1,10 +1,9 @@
 /**
  * replay_smoke.mjs — `?replay=<ghost>` reproduces a run: same splits, same water.
  *
- * Each run is recorded once and replayed: by default the runner on the meander (the input-smoke
- * fixture, gate segment 3 in 40 s). `REPLAY_SMOKE_RUNS=delta-raft` (or `meander,delta-raft`) adds
- * the raft on the delta (#617 A.3: `delta_raft_run.json`, gate segment 1 in 60 s, the main-thread
- * raft) — opt-in, because its browser replay is not yet deterministic (RUN_CASES).
+ * Each run is recorded once and replayed: the runner on the meander (the input-smoke fixture,
+ * gate segment 3 in 40 s) and the raft on the delta (#617 A.3: `delta_raft_run.json`, gate segment
+ * 1 in 60 s, the main-thread raft). `REPLAY_SMOKE_RUNS=meander` (or `delta-raft`) picks one.
  *
  * 1. Record: a scripted run (`?input=script:<fixture>`) until the gate segment's split lands; the run is
  *    saved as a `.wsghost` through the test API (`getGhostFile()` — the same
@@ -37,7 +36,7 @@
  *
  * Env:
  *   WATERSHED_URL               Base URL (default http://127.0.0.1:4173)
- *   REPLAY_SMOKE_RUNS           Runs, comma-separated (default meander; delta-raft is opt-in, below)
+ *   REPLAY_SMOKE_RUNS           Runs, comma-separated (default meander,delta-raft)
  *   INPUT_SCRIPT                The meander's recording script (default /verification/fixtures/input/meander_run.json)
  *   REPLAY_SMOKE_SECONDS        The meander's sim seconds per run (default 40)
  *   REPLAY_SMOKE_SPLIT_SEGMENT  The meander's gate segment (default 3)
@@ -64,11 +63,7 @@ const RUN_CASES = {
     seconds: Math.max(1, Number(process.env.REPLAY_SMOKE_SECONDS ?? '40')),
     splitSegment: Number(process.env.REPLAY_SMOKE_SPLIT_SEGMENT ?? '3'),
   },
-  // The raft (#617 A.3), opt-in: NOT YET DETERMINISTIC in the browser. Two replays of one raft
-  // ghost agree bit for bit for 12 s, then part by a fraction of a millimetre that grows to metres,
-  // and on some runs the segment-1 split moves (40.2 s vs 44.1 s); the headless raft is exact. The
-  // source is not found: not the raft's turbulence clock (its own sim clock), not the Rapier
-  // worker (off here), not the sim worker's force arrival (off here).
+  // The raft (#617 A.3; in the default runs since #668 C).
   // The script: the headless cautious paddler's own inputs down the delta's first reach
   // (strokes, one-sided turns, A / D), deciding on the ghost's 100 ms windows (every 6th frame) and
   // holding each decision for the window, strokes too: the ghost keeps one time-weighted input row
@@ -83,8 +78,7 @@ const RUN_CASES = {
     query: 'physicsWorker=0&simWorker=0',
   },
 };
-// `delta-raft` is opt-in until the raft's browser replay is deterministic (BALANCE.md, #617 A.3).
-const RUNS = (process.env.REPLAY_SMOKE_RUNS ?? 'meander').split(',').map((s) => s.trim()).filter(Boolean);
+const RUNS = (process.env.REPLAY_SMOKE_RUNS ?? 'meander,delta-raft').split(',').map((s) => s.trim()).filter(Boolean);
 for (const name of RUNS) if (!RUN_CASES[name]) throw new Error(`unknown REPLAY_SMOKE_RUNS entry '${name}' (${Object.keys(RUN_CASES).join(', ')})`);
 const REPLAYS = Math.max(2, Number(process.env.REPLAY_SMOKE_REPLAYS ?? '2'));
 const QUALITY = process.env.REPLAY_SMOKE_QUALITY ?? 'medium';

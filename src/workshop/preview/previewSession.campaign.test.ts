@@ -105,14 +105,15 @@ describe('the Workshop live preview', () => {
     const { session, run, tilesBuilt } = open(level);
     await run(2);
     expect(session.riverRevision).toBe(1);
-    expect(tilesBuilt().sort()).toEqual([0, 1, 2, 3, 4]);
+    // The window round segment 2: the segments it reaches, at their played lengths.
+    expect(tilesBuilt().sort()).toEqual([1, 2, 3]);
     const before = session.widths();
     expect(before.now).toBeGreaterThan(2);
     expect(before.peak).toBeGreaterThanOrEqual(before.now);
 
     session.setLevel(widen(level, 2, 6));
     await run(0.5);
-    expect(tilesBuilt().slice(5)).toEqual([2]);
+    expect(tilesBuilt().slice(3)).toEqual([2]);
     expect(session.riverRevision).toBe(2);
     const narrow = session.widths();
     session.setLevel(widen(level, 2, 26));
@@ -140,7 +141,7 @@ describe('the Workshop live preview', () => {
     session.setLevel({ ...level, metadata: { ...level.metadata, name: 'Renamed' } });
     await run(0.5);
     expect(session.riverRevision).toBe(1);
-    expect(tilesBuilt()).toHaveLength(5);
+    expect(tilesBuilt()).toHaveLength(3);
   });
 
   it.each(['damRelease', 'flashFlood'] as const)('%s raises the flood line from its button, again and again', async (kind) => {

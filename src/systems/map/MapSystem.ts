@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { normalizeBiomeId } from '../../configs/biomes';
+import { ContinuationChain, type WidthBlendStep } from './continuationChain';
 import type {
   BaseMapChunk,
   LevelData,
@@ -336,13 +337,9 @@ export class ProceduralMapManager implements MapManager {
   private config: MapConfig;
   private levelData: LevelData | null;
   private jsonManager: JSONMapManager | null;
-  private continuationManager: JSONMapManager | null;
-  private continuationStartIndex: number;
+  /** The maps after this one: the registry's `continuation`, then one per seamless handoff. */
+  private continuations: ContinuationChain;
   private fallbackManager: DefaultMapManager;
-  /** Global treadmill index where continuation levelData begins (primary totalSegments by default). */
-  private continuationGlobalStart: number | null = null;
-  /** Optional width/water overrides at the handoff seam (segmentOffset → blend). */
-  private handoffWidthBlend: Map<number, { width: number; waterWidth: number }> = new Map();
   /**
    * When true, primary journeyComplete is suppressed so the treadmill can keep
    * generating into an attached handoff continuation. Initial registry
@@ -361,10 +358,16 @@ export class ProceduralMapManager implements MapManager {
     // Pass the authored fallback progression so JSONMapManager's own fallback
     // table is consistent with ProceduralMapManager's fallback (same object).
     this.jsonManager = levelData ? new JSONMapManager(levelData, fallbackProgression) : null;
-    this.continuationManager = continuation?.levelData
-      ? new JSONMapManager(continuation.levelData)
-      : null;
-    this.continuationStartIndex = continuation?.startIndex ?? 0;
+    this.continuations = new ContinuationChain(
+      continuation?.levelData
+        ? {
+            manager: new JSONMapManager(continuation.levelData),
+            localStart: continuation.startIndex ?? 0,
+            globalStart: null,
+            widthBlend: [],
+          }
+        : null,
+    );
     this.fallbackManager = new DefaultMapManager(config, fallbackProgression);
   }
 
@@ -382,28 +385,21 @@ export class ProceduralMapManager implements MapManager {
   }
 
   /**
-   * Attach or replace the continuation map used when the primary authored range
-   * is exhausted. Does not reset the treadmill — call from seamless handoff.
+   * Add the map the treadmill runs into next. Does not reset the treadmill —
+   * call from seamless handoff. `fallbackProgression` is that map's own table:
+   * the meander's finish lives past its authored segments.
    */
   attachContinuation(
-    continuation: { levelData: LevelData; startIndex?: number },
-    options?: {
-      globalStartIndex?: number;
-      widthBlend?: Array<{ segmentOffset: number; width: number; waterWidth: number }>;
-    },
+    continuation: { levelData: LevelData; startIndex?: number; fallbackProgression?: SegmentRange[] },
+    options?: { globalStartIndex?: number; widthBlend?: WidthBlendStep[] },
   ): void {
-    this.continuationManager = new JSONMapManager(continuation.levelData);
-    this.continuationStartIndex = continuation.startIndex ?? 0;
-    this.continuationGlobalStart =
-      options?.globalStartIndex ?? this.getPrimarySegmentCount();
+    this.continuations.attach({
+      manager: new JSONMapManager(continuation.levelData, continuation.fallbackProgression),
+      localStart: continuation.startIndex ?? 0,
+      globalStart: options?.globalStartIndex ?? this.getPrimarySegmentCount(),
+      widthBlend: options?.widthBlend ?? [],
+    });
     this.suppressTerminalComplete = true;
-    this.handoffWidthBlend.clear();
-    for (const step of options?.widthBlend ?? []) {
-      this.handoffWidthBlend.set(step.segmentOffset, {
-        width: step.width,
-        waterWidth: step.waterWidth,
-      });
-    }
   }
 
   getChunkConfig(index: number): SegmentProgressionConfig {
@@ -411,33 +407,17 @@ export class ProceduralMapManager implements MapManager {
       const totalSegments = this.levelData.world.track.totalSegments;
       const hasExplicit = this.levelData.segments.some((segment) => segment.index === index);
       if (hasExplicit || index < totalSegments) {
-        const cfg = this.jsonManager.getChunkConfig(index);
-        if (this.suppressTerminalComplete && cfg.journeyComplete) {
-          return { ...cfg, journeyComplete: false };
-        }
-        return cfg;
+        return this.handedOff(this.jsonManager.getChunkConfig(index));
       }
-      if (this.continuationManager) {
-        const globalStart = this.continuationGlobalStart ?? totalSegments;
-        const continuationIndex =
-          this.continuationStartIndex + (index - globalStart);
-        const cfg = this.continuationManager.getChunkConfig(continuationIndex);
-        const blend = this.handoffWidthBlend.get(index - globalStart);
-        if (blend) {
-          return {
-            ...cfg,
-            width: blend.width,
-            waterWidth: blend.waterWidth,
-            journeyComplete: false,
-          };
-        }
-        return {
-          ...cfg,
-          journeyComplete: index - globalStart === 0 ? false : cfg.journeyComplete,
-        };
-      }
+      const next = this.continuations.configAt(index, totalSegments);
+      if (next) return next;
     }
-    return this.fallbackManager.getChunkConfig(index);
+    return this.handedOff(this.fallbackManager.getChunkConfig(index));
+  }
+
+  /** The first map's config, without its finish once the river runs on. */
+  private handedOff(cfg: SegmentProgressionConfig): SegmentProgressionConfig {
+    return this.suppressTerminalComplete && cfg.journeyComplete ? { ...cfg, journeyComplete: false } : cfg;
   }
 
   getChunkAtPosition(position: THREE.Vector3): BaseMapChunk | null {

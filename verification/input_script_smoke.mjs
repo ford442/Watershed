@@ -33,6 +33,11 @@
  * trestle fast enough to break a plank, then on into segment 11. Every body it meets comes from
  * the segment's LevelPhysicsPlan, so the headless verify holds the page's level to Node's.
  *
+ * `pnpm test:input-smoke:raft` (#668 C, part of `pnpm test:input-smoke`) is the delta raft's
+ * headless ↔ browser pin: the main-thread raft (`physicsWorker=0`, the one the scripted clock
+ * steps) down the delta's first reach, its `.wsrun` re-simulated in Node to the same splits and
+ * SWE checksums.
+ *
  * Usage:
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173
  *   WATERSHED_URL=http://127.0.0.1:4173 pnpm test:input-smoke
@@ -43,6 +48,7 @@
  *                              (default /verification/fixtures/input/meander_run.json)
  *   INPUT_SMOKE_MAP            Map to run (default meander)
  *   INPUT_SMOKE_QUALITY        `?quality=` (default: the page's own)
+ *   INPUT_SMOKE_QUERY          Extra query, e.g. `vehicle=raft&physicsWorker=0`
  *   INPUT_SMOKE_BREAKS         1 requires a broken trestle plank (default 0)
  *   INPUT_SMOKE_SECONDS        Sim seconds to run (default 40)
  *   INPUT_SMOKE_SPLIT_SEGMENT  Segment whose split must land (default 3)
@@ -67,10 +73,11 @@ const RUNS = Math.max(1, Number(process.env.INPUT_SMOKE_RUNS ?? '2'));
 const FRAMES_PER_SECOND = 60;
 const MAP = process.env.INPUT_SMOKE_MAP ?? 'meander';
 const QUALITY = process.env.INPUT_SMOKE_QUALITY ?? '';
+const EXTRA_QUERY = (process.env.INPUT_SMOKE_QUERY ?? '').replace(/^[?&]/, '');
 const NEED_BREAK = process.env.INPUT_SMOKE_BREAKS === '1';
 const VERIFY = process.env.INPUT_SMOKE_VERIFY !== '0';
 const OUT_DIR = path.join(__dirname, 'output', 'input-smoke');
-const QUERY = `map=${MAP}&cleanTest=1&renderer=webgl&screenshot=1${QUALITY ? `&quality=${QUALITY}` : ''}&input=script:${SCRIPT_PATH}`;
+const QUERY = `map=${MAP}&cleanTest=1&renderer=webgl&screenshot=1${QUALITY ? `&quality=${QUALITY}` : ''}${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}&input=script:${SCRIPT_PATH}`;
 
 // SwiftShader is no longer an automatic fallback: ask for it explicitly.
 const CHROME_ARGS = [

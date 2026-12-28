@@ -18,11 +18,12 @@
  * the export from its flattened rows and dropped all of those.
  */
 
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import type { HydroEvent, HydroEventKind } from '../systems/water/hydroEvents';
 import { isHazardKind, type HazardKind, type HazardTrigger } from '../systems/hazards/hazardTypes';
 import { parseHydroEvents } from '../systems/water/hydroEvents';
 import type { LevelData, LevelSegment } from '../systems/map/MapSystem.types';
+import { layoutRiver, type LaidSegment } from '../systems/map/riverLayout';
 
 export interface EditorSegmentConfig {
   /** String identifier, e.g. "segment-0" */
@@ -101,35 +102,16 @@ function decorationCounts(raw: LevelSegment['decorations']): Record<string, numb
   return out;
 }
 
-/** The level's spline as a curve (the same CatmullRom the treadmill's preview uses). */
-export function levelWaypoints(level: LevelData): Vec3[] {
-  const raw = level.world?.track?.waypoints ?? [];
-  return raw.map((wp) => [wp[0] ?? 0, wp[1] ?? 0, wp[2] ?? 0]);
-}
-
 function buildRow(
   seg: LevelSegment,
-  curve: THREE.CatmullRomCurve3 | null,
-  totalSegments: number,
+  laid: LaidSegment | undefined,
   worldBiome: string,
   worldWidth: number,
   hydro: HydroEvent | undefined,
   hazard: AuthoredHazard | undefined,
 ): EditorSegmentConfig {
-  // A campaign map's pre-roll runs at negative indices: its span is clamped onto the spline, not off the end of it.
-  const tStart = totalSegments > 0 ? Math.max(0, Math.min(1, seg.index / totalSegments)) : 0;
-  const tEnd = totalSegments > 0 ? Math.max(0, Math.min(1, (seg.index + 1) / totalSegments)) : 0;
-  const at = (t: number): Vec3 => (curve ? vec3ToTuple(curve.getPoint(t)) : [0, 0, 0]);
-
-  let length = 0;
-  if (curve) {
-    let prev = curve.getPoint(tStart);
-    for (let i = 1; i <= 10; i++) {
-      const cur = curve.getPoint(tStart + (tEnd - tStart) * (i / 10));
-      length += prev.distanceTo(cur);
-      prev = cur;
-    }
-  }
+  const at = (t: number): Vec3 => (laid ? vec3ToTuple(laid.curve.getPoint(t)) : [0, 0, 0]);
+  const length = laid?.length ?? 0;
 
   const decorations = decorationCounts(seg.decorations);
   return {
@@ -139,9 +121,9 @@ function buildRow(
     biome: seg.biomeOverride ?? worldBiome,
     biomeOverride: seg.biomeOverride,
     name: seg.name,
-    startPoint: at(tStart),
-    endPoint: at(tEnd),
-    controlPoints: [at(tStart + (tEnd - tStart) * 0.333), at(tStart + (tEnd - tStart) * 0.667)],
+    startPoint: at(0),
+    endPoint: at(1),
+    controlPoints: [at(0.333), at(0.667)],
     // seg.waterWidth: legacy field name in older map JSON
     width: seg.width ?? seg.waterWidth ?? worldWidth,
     meanderAmount: seg.meanderStrength ?? 1.0,
@@ -208,14 +190,9 @@ const rowsCache = new WeakMap<LevelData, EditorSegmentConfig[]>();
 export function levelToEditorSegments(level: LevelData): EditorSegmentConfig[] {
   const cached = rowsCache.get(level);
   if (cached) return cached;
-  const waypoints = levelWaypoints(level);
-  const curve =
-    waypoints.length >= 2
-      ? new THREE.CatmullRomCurve3(waypoints.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'catmullrom', 0.5)
-      : null;
+  const layout = layoutRiver(level);
   const worldBiome = level.world?.biome?.baseType ?? 'canyonSummer';
   const worldWidth = level.world?.track?.width ?? 35;
-  const totalSegments = level.world?.track?.totalSegments || level.segments.length;
   // One authored source term per segment (the inspector's shape); the first wins.
   const bySegment = new Map<number, HydroEvent>();
   for (const event of parseHydroEvents(level.hydroEvents)) {
@@ -226,7 +203,7 @@ export function levelToEditorSegments(level: LevelData): EditorSegmentConfig[] {
     if (isAuthoredHazard(h) && !hazardBySegment.has(h.segmentIndex)) hazardBySegment.set(h.segmentIndex, h);
   }
   const rows = level.segments.map((seg) =>
-    buildRow(seg, curve, totalSegments, worldBiome, worldWidth, bySegment.get(seg.index), hazardBySegment.get(seg.index)),
+    buildRow(seg, layout.get(seg.index), worldBiome, worldWidth, bySegment.get(seg.index), hazardBySegment.get(seg.index)),
   );
   rowsCache.set(level, rows);
   return rows;

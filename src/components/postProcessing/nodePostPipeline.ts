@@ -8,9 +8,12 @@
  *
  * Cheap effects are always in the graph and go inert via their uniforms. The
  * expensive ones — GTAO, bloom, the god-ray march, and the chromatic-aberration
- * render-to-texture — are *structural*: `setStructure` rebuilds the output node
- * when the quality preset toggles them, so Low never pays for passes it has
- * switched off.
+ * render-to-texture — are *structural*: `setStructure` swaps in the graph of the
+ * passes the quality preset asks for, so Low never pays for passes it has
+ * switched off. Each structure is built once and kept (its own `RenderPipeline`
+ * and passes) until the pipeline is disposed, so a preset change that returns to
+ * one compiles nothing (#668 B); an inactive structure's render targets are
+ * parked small.
  *
  * Anti-aliasing is one mapping, the same on native WebGPU and its WebGL2 backend
  * (`PostAaTier`, `aaSceneSamples`): `msaa4` renders the scene pass into a 4-sample
@@ -62,7 +65,7 @@ import type { FloatNode, Vec2Node, Vec4Node } from '../../materials/tsl/nodeType
 import { renderScaleViewport } from '../../rendering/renderScaleViewport';
 import { photoLook, photoExposureScale } from '../../systems/photo/photoLook';
 
-/** Which expensive passes are in the graph. Changing it rebuilds the output node. */
+/** Which expensive passes are in the graph. Each combination is its own output graph. */
 export interface NodePostStructure {
   bloom: boolean;
   ssao: boolean;
@@ -79,15 +82,18 @@ export function nodePostStructureKey(s: NodePostStructure): string {
 }
 
 export interface NodePostPipeline {
+  /** The active structure's pipeline. */
   readonly pipeline: RenderPipeline;
   /** Samples of the scene pass's render target (`aaSceneSamples` of the tier it was built with). */
   readonly samples: number;
   /**
-   * Rebuild the output node if the structure changed. Returns true when it did.
-   * Throws when `structure.aa` would change the scene pass's sample count: that
-   * needs a new pipeline.
+   * Switch to `structure`, building its graph the first time it is asked for.
+   * Returns true when the active graph changed. Throws when `structure.aa`
+   * would change the scene pass's sample count: that needs another pipeline.
    */
   setStructure(structure: NodePostStructure): boolean;
+  /** Shrink every render target (`PARKED_SIZE`); the next `render` sizes the active ones again. */
+  park(): void;
   /** Push one frame's parameters into the graph's uniforms. */
   update(params: PostFrameParams): void;
   render(): void;
@@ -115,13 +121,26 @@ const DOF_TAPS = 14;
 const DOF_MAX_RADIUS = 0.022;
 const _sceneViewport = { x: 0, y: 0, width: 1, height: 1 };
 
+/** One structure's graph: its pipeline and the passes that own targets and programs. */
+interface PostVariant {
+  readonly pipeline: RenderPipeline;
+  readonly owned: Node[];
+}
+
+/** Side of an inactive pass's targets: small, and still non-zero after GTAO's half scale and bloom's five mips. */
+export const PARKED_SIZE = 32;
+
+/** Give an inactive pass's targets back; `BloomNode`, `GTAONode`, `SMAANode` and `RTTNode` resize in `updateBefore`. */
+function parkNode(node: Node): void {
+  (node as Node & { setSize?(width: number, height: number): void }).setSize?.(PARKED_SIZE, PARKED_SIZE);
+}
+
 export function createNodePostPipeline(
   renderer: WebGPURenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   initial: NodePostStructure,
 ): NodePostPipeline {
-  const pipeline = new RenderPipeline(renderer);
   const samples = aaSceneSamples(initial.aa);
 
   // ── Uniforms (one set, shared across structure rebuilds) ─────────────────
@@ -350,12 +369,13 @@ export function createNodePostPipeline(
   });
 
   // ── Structure ────────────────────────────────────────────────────────────
-  let owned: Node[] = [];
-  let structureKey = '';
+  const variants = new Map<string, PostVariant>();
+  let activeKey = '';
+  let active: PostVariant;
 
-  const build = (s: NodePostStructure) => {
-    for (const node of owned) node.dispose();
-    owned = [];
+  const build = (s: NodePostStructure): PostVariant => {
+    const pipeline = new RenderPipeline(renderer);
+    const owned: Node[] = [];
 
     let color: Vec4Node = sceneColorTexture.sample(
       clamp(screenUV.mul(u.renderScale), u.depthTexel.mul(0.5), u.depthUvMax),
@@ -392,7 +412,7 @@ export function createNodePostPipeline(
 
     if (s.bloom) {
       // BloomNode adopts node arguments as-is, so the long-lived uniforms keep
-      // their per-frame writes across structure rebuilds.
+      // their per-frame writes across structures.
       const bloomPass = bloom(color, u.bloomStrength, u.bloomRadius, u.bloomThreshold);
       owned.push(bloomPass);
       color = vec4(color.rgb.add(bloomPass.rgb), color.a);
@@ -419,12 +439,10 @@ export function createNodePostPipeline(
       owned.push(aaPass);
       color = aaPass;
       pipeline.outputColorTransform = false;
-    } else {
-      pipeline.outputColorTransform = true;
     }
 
     pipeline.outputNode = color;
-    pipeline.needsUpdate = true;
+    return { pipeline, owned };
   };
 
   const setStructure = (s: NodePostStructure) => {
@@ -432,18 +450,31 @@ export function createNodePostPipeline(
       throw new Error(`[Post] AA tier ${s.aa} needs a new pipeline: the scene pass has ${samples} samples.`);
     }
     const key = nodePostStructureKey(s);
-    if (key === structureKey) return false;
-    structureKey = key;
-    build(s);
+    if (key === activeKey) return false;
+    if (activeKey) active.owned.forEach(parkNode);
+    activeKey = key;
+    let variant = variants.get(key);
+    if (!variant) {
+      variant = build(s);
+      variants.set(key, variant);
+    }
+    active = variant;
     return true;
   };
 
   setStructure(initial);
 
   return {
-    pipeline,
+    get pipeline() {
+      return active.pipeline;
+    },
     samples,
     setStructure,
+    park() {
+      active.owned.forEach(parkNode);
+      // The scene target too: under msaa4 it is the largest of all.
+      scenePass.setSize(PARKED_SIZE, PARKED_SIZE);
+    },
     update(params) {
       u.bloomStrength.value = params.bloom.strength * UNREAL_BLOOM_STRENGTH_SCALE;
       u.bloomRadius.value = params.bloom.radius;
@@ -484,13 +515,15 @@ export function createNodePostPipeline(
       setSceneViewport(renderScale);
     },
     render() {
-      pipeline.render();
+      active.pipeline.render();
     },
     dispose() {
-      for (const node of owned) node.dispose();
-      owned = [];
+      for (const variant of variants.values()) {
+        for (const node of variant.owned) node.dispose();
+        variant.pipeline.dispose();
+      }
+      variants.clear();
       scenePass.dispose();
-      pipeline.dispose();
     },
   };
 }

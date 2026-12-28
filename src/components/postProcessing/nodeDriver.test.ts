@@ -108,7 +108,7 @@ describe('createNodeDriver', () => {
       expect(made.samples).toEqual([0, 0, 0, 4]);
     });
 
-    it('rebuilds the pipeline only when the committed tier crosses the sample count, and not on a short wobble', () => {
+    it('adds a pipeline only when the committed tier first crosses the sample count, and not on a short wobble', () => {
       const driver = build(nodeStructureFor(frame('smaa')));
       expect(made.samples).toEqual([0]);
 
@@ -122,10 +122,13 @@ describe('createNodeDriver', () => {
       hold(driver, 'msaa4');
       expect(made.samples).toEqual([0, 4]);
 
+      // Back below msaa4, and up again: both pipelines are kept (#668 B).
       hold(driver, 'none');
-      expect(made.samples).toEqual([0, 4, 0]);
+      expect(made.samples).toEqual([0, 4]);
       hold(driver, 'smaa');
-      expect(made.samples).toEqual([0, 4, 0]);
+      hold(driver, 'msaa4');
+      hold(driver, 'none');
+      expect(made.samples).toEqual([0, 4]);
     });
 
     it('keeps rendering and disposes cleanly across a rebuild', () => {

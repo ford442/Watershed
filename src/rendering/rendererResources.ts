@@ -33,11 +33,29 @@ export function readRendererResources(target: object | null = getSceneRenderer()
   };
 }
 
+// run-state: session — a diagnostic number per pipeline object, for the labels
+const programIds = new WeakMap<object, number>();
+// run-state: session — the last number handed out
+let lastProgramId = 0;
+
+/** `name#n`: the same `n` for as long as three keeps the pipeline, a new one once it is built again. */
+function identifiedLabel(entry: object): string {
+  let id = programIds.get(entry);
+  if (id === undefined) {
+    lastProgramId += 1;
+    id = lastProgramId;
+    programIds.set(entry, id);
+  }
+  return `${liveProgramLabel(entry)}#${id}`;
+}
+
 /**
- * The live programs' labels, for a harness to say which program a step
- * compiled (`__watershed.rendererPrograms`; perf_trace_smoke.mjs's preset
- * walk). Builds an array: on demand only, never per frame.
+ * The live programs' labels, one per pipeline object, for a harness to say
+ * which program a step compiled (`__watershed.rendererPrograms`;
+ * perf_trace_smoke.mjs's preset walk). The number tells a program released and
+ * compiled again from one that was kept (#668 B). Builds an array: on demand
+ * only, never per frame.
  */
 export function readRendererProgramLabels(target: object | null = getSceneRenderer()): string[] | null {
-  return liveProgramList(target)?.map(liveProgramLabel) ?? null;
+  return liveProgramList(target)?.map(identifiedLabel) ?? null;
 }

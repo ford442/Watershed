@@ -17,10 +17,7 @@ Status lives in the issues. Only the remainder table below is hand-written.
 
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
-| #656 | P0 | Foundation hygiene: ABI doc drift, retire the dead particle ABI (ABI 20), finish the type ratchets, one owner per context option, one VehicleKind |  |
 | #668 | P0 | Board remainder: close #656 / #658 / #659 by SHA, commit the per-map perf baselines, preset-walk compiles to 0, handoff chain test, unused textures | chore, documentation |
-| #658 | P1 | Workshop v2 remainder (#641 B–D): runs as values in the browser (RunContext D.3 + store split), live reach preview, inline Verify, share thumbnails |  |
-| #659 | P1 | Kayak: a third vehicle that reads the SWE field (eddy catching, edging, roll recovery), vehicle registry, read-the-water assist |  |
 | #669 | P1 | Image quality on the settled renderer: temporal AA + reconstruction under the render-scale valve, cascaded shadows, HDR / P3 output on native WebGPU | enhancement, graphics |
 | #670 | P1 | First Descent: a taught reach, contextual coach prompts per device, wake lock, fullscreen and an in-game controls page | enhancement, gameplay |
 | #660 | P2 | Ghost League B–D (#642 remainder): verification service, opt-in submit queue and boards, seasons on sim change |  |
@@ -39,19 +36,16 @@ that comment. "The PR merged" and "the plan says done" are not evidence. #594–
 
 ## Remainder owned by this issue set
 
-What earlier epics did not land, checked again at `9a65354` (#656 A). Rows owned by closed issues
-(#608–#613, #640) were dropped without a new check. The 2026-12-09 walk is
-[`BOARD_AUDIT.md`](./BOARD_AUDIT.md), now superseded.
+What earlier epics did not land, checked again at `6196850` (#668). Work with its own open issue
+is in the table above. The 2026-12-09 walk is [`BOARD_AUDIT.md`](./BOARD_AUDIT.md), now
+superseded.
 
 | From | Remainder | Now owned by |
 |---|---|---|
-| #658 | the Workshop draws a river along `waypoints`, the treadmill lays it out from meander and drop ([`BALANCE.md`](./BALANCE.md)) | no issue |
-| #642 B–D | verification service, boards, submit queue | #660 |
-| #574 | three green `main` runs in a row | no issue |
-| #576 · #594 | the quality preset walk still compiles programs (`presetMaxCompiles`, `verification/perf-baselines/tolerance.json`) | no issue |
-| #577 · #596 | headless `performSeamlessMapHandoff` chain test; delta raft: bundled rival, exact headless ↔ browser pin, replay smoke (opt-in, not deterministic); campaign diff as a PR comment | no issue |
-| #595 | waterfall perf-trace gate; GPU indirect cull (blocked on three) | no issue |
-| #597 | Rock058 / Rock029 / Concrete034 textures built but used by no biome; 24 h launch-hour timeline axis; two hazards per map (#610 asked for each kind once) | no issue |
+| #577 · #596 | a bundled delta raft rival | #668 |
+| #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)) | #668 |
+| #597 | 24 h launch-hour timeline axis | #668 |
+| #659 | adding a vehicle still needs cases outside the registry and its own folder (`VehicleMount.tsx`, `useGamePhase.ts`, `waterForceBridge.ts`, `sim/headless/vehicleRigs.ts`) | #668 |
 
 ## Ratchets on `main`
 

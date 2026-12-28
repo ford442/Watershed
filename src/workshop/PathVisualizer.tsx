@@ -1,8 +1,8 @@
 /**
  * Path Visualizer Component
- * 
- * Displays track waypoints as 3D line in the viewport with segment boundaries
- * and difficulty visualization.
+ *
+ * Draws the river as the game lays it out (`systems/map/riverLayout.ts`), with segment
+ * boundaries and difficulty colours.
  */
 
 import React, { useMemo } from 'react';
@@ -10,9 +10,11 @@ import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { WorkshopLine } from './viewportPrimitives';
 import { type EditorSegmentConfig } from './editorSegments';
+import { layoutRiver } from '../systems/map/riverLayout';
+import type { LevelData } from '../systems/map/MapSystem.types';
 
 interface PathVisualizerProps {
-  waypoints: [number, number, number][];
+  level: LevelData;
   segments: EditorSegmentConfig[];
   selectedSegment?: number;
   onSelectSegment?: (index: number) => void;
@@ -30,75 +32,37 @@ const getDifficultyColor = (difficulty: number): string => {
 };
 
 export const PathVisualizer: React.FC<PathVisualizerProps> = ({
-  waypoints,
+  level,
   segments,
   selectedSegment,
   onSelectSegment,
   showSegmentBoundaries = true,
   showDifficultyGradient = true,
 }) => {
-  // Create the main path curve
-  const curve = useMemo(() => {
-    const points = waypoints.map(p => new THREE.Vector3(p[0], p[1], p[2]));
-    return new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.5);
-  }, [waypoints]);
-
-  // Generate path points for line
-  const pathPoints = useMemo(() => {
-    const points: THREE.Vector3[] = [];
-    const divisions = 100;
-    for (let i = 0; i <= divisions; i++) {
-      points.push(curve.getPoint(i / divisions));
-    }
-    return points;
-  }, [curve]);
-
-  // Calculate segment boundary positions
-  const segmentBoundaries = useMemo(() => {
-    if (!showSegmentBoundaries || segments.length === 0) return [];
-    
-    const boundaries: Array<{ position: THREE.Vector3; index: number; difficulty: number }> = [];
-    const totalSegments = segments.length;
-    
-    for (let i = 0; i <= totalSegments; i++) {
-      const t = i / totalSegments;
-      const point = curve.getPoint(Math.min(1, t));
-      const segment = segments.find(s => s.index === i);
-      boundaries.push({
-        position: point,
-        index: i,
-        difficulty: segment?.difficulty ?? 0.5,
+  // The segments in river order, each with the path the treadmill gives it.
+  const river = useMemo(() => {
+    const layout = layoutRiver(level);
+    return [...segments]
+      .sort((a, b) => a.index - b.index)
+      .flatMap((segment) => {
+        const laid = layout.get(segment.index);
+        return laid ? [{ segment, points: laid.curve.getPoints(20) }] : [];
       });
-    }
-    
-    return boundaries;
-  }, [curve, segments, showSegmentBoundaries]);
+  }, [level, segments]);
 
-  // Generate difficulty-colored segments
-  const difficultySegments = useMemo(() => {
-    if (!showDifficultyGradient || segments.length === 0) return [];
-    
-    const segLines: Array<{ points: THREE.Vector3[]; color: string }> = [];
-    
-    for (const segment of segments) {
-      const tStart = segment.index / segments.length;
-      const tEnd = (segment.index + 1) / segments.length;
-      
-      const points: THREE.Vector3[] = [];
-      const divisions = 20;
-      for (let i = 0; i <= divisions; i++) {
-        const t = tStart + (tEnd - tStart) * (i / divisions);
-        points.push(curve.getPoint(Math.min(1, t)));
-      }
-      
-      segLines.push({
-        points,
-        color: getDifficultyColor(segment.difficulty),
-      });
-    }
-    
-    return segLines;
-  }, [curve, segments, showDifficultyGradient]);
+  const pathPoints = useMemo(() => river.flatMap((r) => r.points), [river]);
+
+  // One plane where each segment starts.
+  const segmentBoundaries = useMemo(
+    () =>
+      showSegmentBoundaries
+        ? river.map(({ segment, points }) => ({ position: points[0]!, index: segment.index, difficulty: segment.difficulty }))
+        : [],
+    [river, showSegmentBoundaries],
+  );
+
+  const start = pathPoints[0];
+  if (!start) return null;
 
   return (
     <group name="path-visualizer">
@@ -110,41 +74,19 @@ export const PathVisualizer: React.FC<PathVisualizerProps> = ({
       />
 
       {/* Difficulty-colored segments */}
-      {showDifficultyGradient && difficultySegments.map((seg, i) => (
+      {showDifficultyGradient && river.map(({ segment, points }) => (
         <WorkshopLine
-          key={`diff-${i}`}
-          points={seg.points}
-          color={seg.color}
+          key={`diff-${segment.index}`}
+          points={points}
+          color={getDifficultyColor(segment.difficulty)}
           width={0.9}
           opacity={0.6}
         />
       ))}
 
-      {/* Waypoint markers */}
-      {waypoints.map((wp, i) => (
-        <group key={`wp-${i}`} position={[wp[0], wp[1], wp[2]]}>
-          <mesh>
-            <sphereGeometry args={[0.8, 16, 16]} />
-            <meshBasicMaterial color={i === 0 ? '#4ade80' : i === waypoints.length - 1 ? '#ef4444' : '#4a9eff'} />
-          </mesh>
-          {/* Label */}
-          <Html position={[0, 1.5, 0]} center>
-            <div style={{
-              color: 'white',
-              fontSize: '12px',
-              fontWeight: 'bold',
-              textShadow: '0 0 4px rgba(0,0,0,0.8)',
-              pointerEvents: 'none',
-            }}>
-              WP{i}
-            </div>
-          </Html>
-        </group>
-      ))}
-
       {/* Segment boundary planes */}
-      {showSegmentBoundaries && segmentBoundaries.map((boundary, i) => (
-        <group key={`boundary-${i}`} position={boundary.position}>
+      {segmentBoundaries.map((boundary) => (
+        <group key={`boundary-${boundary.index}`} position={boundary.position}>
           {/* Vertical plane marker */}
           <mesh rotation={[0, 0, 0]}>
             <planeGeometry args={[20, 15]} />
@@ -190,30 +132,24 @@ export const PathVisualizer: React.FC<PathVisualizerProps> = ({
           </mesh>
 
           {/* Segment label */}
-          {i < segments.length && (
-            <Html position={[0, 8, 0]} center>
-              <div style={{
-                background: '#1a1a1a',
-                color: getDifficultyColor(boundary.difficulty),
-                padding: '4px 8px',
-                borderRadius: '4px',
-                fontSize: '11px',
-                fontWeight: 'bold',
-                whiteSpace: 'nowrap',
-              }}>
-                Seg {i}
-              </div>
-            </Html>
-          )}
+          <Html position={[0, 8, 0]} center>
+            <div style={{
+              background: '#1a1a1a',
+              color: getDifficultyColor(boundary.difficulty),
+              padding: '4px 8px',
+              borderRadius: '4px',
+              fontSize: '11px',
+              fontWeight: 'bold',
+              whiteSpace: 'nowrap',
+            }}>
+              Seg {boundary.index}
+            </div>
+          </Html>
         </group>
       ))}
 
       {/* Legend */}
-      <group position={[
-        waypoints[0][0] + 30,
-        waypoints[0][1] + 10,
-        waypoints[0][2]
-      ]}>
+      <group position={[start.x + 30, start.y + 10, start.z]}>
         <Html center>
           <div style={{
             background: 'rgba(10, 10, 10, 0.9)',
