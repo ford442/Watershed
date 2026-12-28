@@ -1,5 +1,5 @@
 /**
- * pilot.ts — a headless driver for the runner or the raft (#556 C, #577 C.2).
+ * pilot.ts — a headless driver for the runner, the raft or the kayak (#556 C, #577 C.2, #659).
  *
  * A pilot is a `HeadlessInput` (what `stepHeadless` already takes): an `InputSource` the hub
  * polls, plus the camera heading it holds. It differs from a script in one way: it reads the
@@ -30,6 +30,7 @@ import type { HeadlessInput } from '../stepHeadless';
 import { getVehicleModeView } from '../../../vehicles/vehicleModeRun';
 import { VEHICLE_MODE_TUNING } from '../../../vehicles/vehicleMode';
 import type { VehicleMode } from '../../../systems/vehicle/vehicleModeTypes';
+import { kayakRunState } from '../../../vehicles/KayakVehicle/kayakState';
 
 /** The water at the hull, as a player feels it (drag, spray, the bank they stand on). */
 export interface PilotFlow {
@@ -61,6 +62,9 @@ export interface PilotRaftMode {
   toRaftZ: number;
   /** Within the climb's reach of the hull. */
   nearRaft: boolean;
+  /** The kayak is over (the screen says so), and whether the roll prompt is up (#659). */
+  upsideDown: boolean;
+  rollWindow: boolean;
 }
 
 /** What a policy sees this frame: a player's observation. Fields are rewritten in place before every call. */
@@ -91,8 +95,10 @@ export interface PilotView {
   readonly flow: PilotFlow;
   /** The HUD's hazards: phase, countdown, anchor, reach (`getLiveHazards()`). */
   hazards: readonly LiveHazard[];
-  /** What floats near a raft: the live debris in the window (`LevelPhysicsWorld.eachDebris`). Raft runs only. */
+  /** What floats near a boat: the live debris in the window (`LevelPhysicsWorld.eachDebris`). Boat runs only. */
   readonly afloat: Array<{ x: number; z: number }>;
+  /** The rocks standing in a kayak run's channel (#659), as the player sees them. */
+  rocks: ReadonlyArray<{ x: number; z: number; radius: number }>;
   /** The raft's mode line (#624 C). */
   readonly raftMode: PilotRaftMode;
 }
@@ -161,7 +167,11 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
     flow: { wet: false, speed: 0, dirX: 0, dirZ: 0, depth: 0 },
     hazards: [],
     afloat: [],
-    raftMode: { mode: 'raft', capsizeWarning: false, portageSeconds: null, inWater: false, toRaftX: 0, toRaftZ: 0, nearRaft: false },
+    rocks: [],
+    raftMode: {
+      mode: 'raft', capsizeWarning: false, portageSeconds: null, inWater: false, toRaftX: 0, toRaftZ: 0,
+      nearRaft: false, upsideDown: false, rollWindow: false,
+    },
   };
   const command: PilotCommand = { moveX: 0, moveY: 0, buttons: 0, yaw: 0, pitch: 0 };
   const look: [number, number] = [0, 0];
@@ -200,9 +210,15 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
       flow.dirZ = sample?.dirZ ?? 0;
       flow.depth = sample?.depth ?? 0;
       view.hazards = getLiveHazards();
-      if (run.vehicle === 'raft') {
+      if (run.swimmer) {
         view.afloat.length = 0;
         run.level.eachDebris(({ x, z }) => view.afloat.push({ x, z }));
+      }
+      if (run.kayak) {
+        view.rocks = run.kayak.boulders();
+        const phase = kayakRunState().roll.phase;
+        view.raftMode.upsideDown = phase === 'capsized' || phase === 'roll-window';
+        view.raftMode.rollWindow = phase === 'roll-window';
       }
       policy(view, command);
       out.moveX = command.moveX;

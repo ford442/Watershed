@@ -43,10 +43,8 @@ import {
   resolveActiveRaftEnvelope,
   triggerOutOfBoundsWipeout,
 } from '../../vehicles/RunnerVehicle/hooks/runnerAirControl';
-import { syncRunnerCamera } from '../../vehicles/RunnerVehicle/runnerCameraSync';
-import { syncRaftCamera } from '../../vehicles/RaftVehicle/raftCameraSync';
 import { getVehicleWaterLevel } from '../../systems/water/vehicleWaterDatum';
-import { getComfort } from '../../systems/settings/comfortRuntime';
+import { VEHICLES } from '../../vehicles/registry';
 import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
 import type { RapierBody } from '../../physics/rapierTypes';
 import type { HeadlessRun } from './createHeadlessRun';
@@ -150,16 +148,14 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
       sample.input = hub.readFrame();
       sample.isPaused = state.isPaused;
       sample.currentSegmentIndex = state.currentSegmentIndex;
-      sample.isRaft = run.vehicle === 'raft';
+      sample.floats = VEHICLES[run.vehicle].floats;
       sample.camera = run.camera;
       sample.body = run.body as unknown as SimSampleInputs['body'];
       sampleSimContext(sim.ctx, sample);
       sim.advance(delta);
 
-      // 0: the vehicle's camera follow: the runner's once its step reached the camera stage; the
-      // raft's every frame (useRaftControls' useFrame).
-      if (run.raftCamera) syncRaftCamera(run.camera, run.swimmer?.swimmer() ?? body, run.raftCamera, getComfort());
-      else if (run.runnerState.stepScratch.followCamera) syncRunnerCamera(run.camera, body, run.runnerState);
+      // 0: the vehicle's camera follow (vehicleRigs.ts).
+      run.follow();
 
       // 0: the water — field and forces, then the splash disturbances the next frame's field takes.
       run.water.frame(delta, timestamp);
@@ -174,7 +170,7 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
       }
 
       // 0: the lifecycle's mirror and out-of-bounds check.
-      lifecycleFrame(store, body, run.vehicle === 'raft');
+      lifecycleFrame(store, body, VEHICLES[run.vehicle].floats);
 
       if (clock.frame % commitEvery === 0) run.commit();
     }
@@ -184,7 +180,7 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
   return n;
 }
 
-function lifecycleFrame(store: ReturnType<typeof runGameStore>['hook'], body: RapierBody, isRaft: boolean): void {
+function lifecycleFrame(store: ReturnType<typeof runGameStore>['hook'], body: RapierBody, floats: boolean): void {
   const vel = body.linvel();
   const pos = body.translation();
   const velOk = Number.isFinite(vel.x) && Number.isFinite(vel.z);
@@ -194,8 +190,8 @@ function lifecycleFrame(store: ReturnType<typeof runGameStore>['hook'], body: Ra
   batchFrameUpdate({ x: posOk ? pos.x : 0, y: posOk ? pos.y : 0, z: posOk ? pos.z : 0 }, speed, store.getState().currentSegmentIndex);
   store.getState().setDistance(Math.floor((posOk ? Math.abs(pos.z) : 0) * 0.5));
   if (posOk && !store.getState().isWipeout) {
-    // A raft's envelope is depth under the surface it floats on (useExperienceLifecycle).
-    const envelope = isRaft ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel()) : resolveActiveEnvelopeInto(lifecycleEnvelope, pos);
+    // A boat's envelope is depth under the surface it floats on (useExperienceLifecycle).
+    const envelope = floats ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel()) : resolveActiveEnvelopeInto(lifecycleEnvelope, pos);
     if (pos.y < envelope.yMin || pos.y > envelope.yMax) triggerOutOfBoundsWipeout(store.getState(), envelope);
   }
 }

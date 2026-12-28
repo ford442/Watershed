@@ -59,7 +59,8 @@ export interface SimVehicleProbe {
   valid: boolean;
   /** The body's translation was finite (the ghost gate). */
   posOk: boolean;
-  isRaft: boolean;
+  /** The vehicle is a boat: its heading is the hull's, and "in the water" is its own answer. */
+  floats: boolean;
   x: number;
   y: number;
   z: number;
@@ -85,6 +86,8 @@ export interface SimWaterProbe {
   hydroEvents: readonly HydroEvent[];
   /** SWE stage η (m) at world (x, z); null outside the field's window or with no field. */
   stageAt(x: number, z: number): number | null;
+  /** The field's velocity (m/s) at world (x, z) into `out`; false where there is no water field. */
+  flowAt(x: number, z: number, out: { u: number; w: number }): boolean;
 }
 
 /**
@@ -140,16 +143,17 @@ export interface SimSystem {
 }
 
 const noStage = (): number | null => null;
+const noFlow = (): boolean => false;
 
 function createWaterProbe(): SimWaterProbe {
-  return { launchHour: 0, hydroEvents: [], stageAt: noStage };
+  return { launchHour: 0, hydroEvents: [], stageAt: noStage, flowAt: noFlow };
 }
 
 function createVehicleProbe(): SimVehicleProbe {
   return {
     valid: false,
     posOk: false,
-    isRaft: false,
+    floats: false,
     x: 0,
     y: 0,
     z: 0,

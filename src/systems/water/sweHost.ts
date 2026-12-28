@@ -28,7 +28,7 @@ import { sweStepInterval, type SWEBudget } from './sweQuality';
 import { SWE_REST_INFLOW, advanceSweWindow, type SweWindow } from './sweScroll';
 import { getRoutingReach } from '../map/routingReach';
 import { getRegisteredBathymetrySource, sampleWaterSheetY } from './bathymetrySampler';
-import { readVoiceListener } from '../audio/riverVoice/voiceListener';
+import { readVoiceListener, takeVoiceSplash } from '../audio/riverVoice/voiceListener';
 import type { SimVoiceListener } from '../../sim/simWorkerProtocol';
 import { setSweChecksumGrid } from './sweChecksum';
 import { setSweStageWindow } from './sweStageProbe';
@@ -259,7 +259,10 @@ function voiceListenerForStep(): SimVoiceListener | null {
   const pose = readVoiceListener();
   if (!pose.active) return null;
   const sheet = sampleWaterSheetY(pose.x, pose.z);
+  const splash = takeVoiceSplash();
   return {
+    splashLeft: splash.left,
+    splashRight: splash.right,
     x: pose.x,
     z: pose.z,
     fx: pose.fx,

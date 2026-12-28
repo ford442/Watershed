@@ -73,6 +73,9 @@ export interface VoiceFrameListener {
   vz: number;
   /** Listener Y over the still-water sheet under it (m); η at the listener is subtracted here. */
   heightAboveSheet: number;
+  /** Splash energy the field did not take (a paddle blade, a hull slap), by side. */
+  splashLeft?: number;
+  splashRight?: number;
 }
 
 export interface VoiceFrameStep {
@@ -219,8 +222,8 @@ export function computeVoiceFrame(
   out[0] = clamp(step.dt, 0, VOICE_FRAME_MAX_DT);
   out[1] = clamp(step.discharge, 0, 1e6);
   out[2] = clamp(step.dischargeRef, 0, 1e6);
-  out[3] = clamp(out[3]!, 0, 1e4);
-  out[4] = clamp(out[4]!, 0, 1e4);
+  out[3] = clamp(out[3]! + (listener.splashLeft ?? 0), 0, 1e4);
+  out[4] = clamp(out[4]! + (listener.splashRight ?? 0), 0, 1e4);
   out[5] = clamp(listener.heightAboveSheet - etaHere, -100, 1000);
   out[6] = cells > 0 ? sat(wet / cells) : 0;
   out[7] = clamp(Math.hypot(listener.vx - waterU, listener.vz - waterW), 0, 1000);

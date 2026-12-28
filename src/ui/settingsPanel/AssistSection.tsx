@@ -1,6 +1,6 @@
 /**
- * Options → Assist: game speed, non-lethal survival, the centreline guide,
- * auto-jump (#558; #559 C, from `SettingsPanel.tsx`).
+ * Options → Assist: game speed, non-lethal survival, the centreline guide, the
+ * read-the-water overlay, auto-jump (#558; #559 C, from `SettingsPanel.tsx`).
  */
 import React from 'react';
 import { useT } from '../../i18n/useT';
@@ -16,6 +16,8 @@ export const AssistSection: React.FC = () => {
   const setNonLethal = useSettingsStore((s) => s.setNonLethal);
   const guideRibbon = useSettingsStore((s) => s.guideRibbon);
   const setGuideRibbon = useSettingsStore((s) => s.setGuideRibbon);
+  const readWater = useSettingsStore((s) => s.readWater);
+  const setReadWater = useSettingsStore((s) => s.setReadWater);
   const autoJump = useSettingsStore((s) => s.autoJump);
   const setAutoJump = useSettingsStore((s) => s.setAutoJump);
 
@@ -39,6 +41,7 @@ export const AssistSection: React.FC = () => {
         value={guideRibbon}
         onChange={setGuideRibbon}
       />
+      <ToggleRow id="assist-read-water" label={t('settings.assist.readWater')} value={readWater} onChange={setReadWater} />
       <ToggleRow id="assist-auto-jump" label={t('settings.assist.autoJump')} value={autoJump} onChange={setAutoJump} />
       <p className="settings-panel-note">{t('settings.assist.note')}</p>
     </section>

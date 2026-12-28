@@ -76,7 +76,7 @@ export function runUntil(run: HeadlessRun, input: HeadlessInput, options: RunUnt
     const p = run.body.translation();
     const pos = { x: p.x, y: p.y, z: p.z };
     // The envelope the lifecycle checked: a raft's is depth under the surface it floats on.
-    const env = run.vehicle === 'raft' ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel()) : resolveActiveEnvelopeInto(scratchEnvelope, pos);
+    const env = run.swimmer ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel()) : resolveActiveEnvelopeInto(scratchEnvelope, pos);
     wipeout = {
       frame: run.clock.frame,
       segmentIndex: state.currentSegmentIndex,

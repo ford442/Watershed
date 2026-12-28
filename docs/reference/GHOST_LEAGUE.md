@@ -40,6 +40,7 @@ format version:
 | 1 | Pose payload only (7-float delta-encoded samples, base64). |
 | 2 | Optional `splits: RunSplitEntry[]`. The pose encoding is unchanged, so a v1 file is a valid v2 file with no splits. |
 | 3 | Optional `launchHour`, `hydroEventHash`, `qualityPreset` (#391). |
+| 7 | An edge-angle channel for the kayak (#659): payload layout 7, 16 floats a sample. Written only when a sample has an edge; other runs keep the layout 4 payload byte for byte. A kayak ghost races kayak runs only (`vehicle_mismatch`). |
 
 `importGhostFromJson` accepts `codecVersion <= GHOST_CODEC_VERSION` — only a
 file *newer* than this build understands is rejected. A malformed `splits`

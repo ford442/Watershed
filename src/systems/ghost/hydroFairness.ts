@@ -9,6 +9,8 @@
  */
 
 import type { QualityPreset } from '../session/sessionStore';
+import { VEHICLES } from '../../vehicles/registry';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 import type { HydroEvent } from '../water/hydroEvents';
 import { hashHydroEvents, eventsActiveAtHour } from '../water/hydroEvents';
 import { weatherFairnessKey, type RunWeather } from '../map/weatherInflow';
@@ -20,6 +22,8 @@ export interface GhostHydroFairness {
   qualityPreset?: QualityPreset | undefined;
   /** Assists bitfield (#558 D.2); absent / 0 = unassisted. Runs with different assists never race. */
   assists?: number;
+  /** The vehicle's ghost class (#659 A.2); absent = the runner's and raft's. Classes never race. */
+  boat?: string;
 }
 
 export function buildGhostHydroFairness(input: {
@@ -35,6 +39,8 @@ export function buildGhostHydroFairness(input: {
   conditionsKey?: string;
   /** The run's assists bits; 0 / absent adds nothing (an unassisted run is unchanged). */
   assists?: number;
+  /** The vehicle's ghost class; '' adds nothing. */
+  boat?: string;
 }): GhostHydroFairness {
   const key = input.conditionsKey ?? weatherFairnessKey(input.weather);
   return {
@@ -42,6 +48,7 @@ export function buildGhostHydroFairness(input: {
     hydroEventHash: hashHydroEvents(input.events, input.launchHour, key),
     qualityPreset: input.qualityPreset,
     ...(input.assists ? { assists: input.assists } : {}),
+    ...(input.boat ? { boat: input.boat } : {}),
   };
 }
 
@@ -62,7 +69,7 @@ export type GhostFairnessVerdict =
   | { kind: 'match' }
   /** Ghost predates codec v3 (no hour/hash) — raced, but labeled. */
   | { kind: 'unverified'; message: string }
-  | { kind: 'refused'; reason: 'hour_mismatch' | 'hydro_mismatch' | 'assist_mismatch'; message: string };
+  | { kind: 'refused'; reason: 'hour_mismatch' | 'hydro_mismatch' | 'assist_mismatch' | 'vehicle_mismatch'; message: string };
 
 /**
  * Decide whether `ghost` may be raced under `current` conditions. Hour or
@@ -76,6 +83,13 @@ export function judgeGhostFairness(
 ): GhostFairnessVerdict {
   const ghostHour = ghost?.launchHour;
   const ghostHash = ghost?.hydroEventHash;
+  if ((ghost?.boat ?? '') !== (current.boat ?? '')) {
+    return {
+      kind: 'refused',
+      reason: 'vehicle_mismatch',
+      message: ghost?.boat ? `${label} was a ${ghost.boat} run` : `${label} was not a ${current.boat} run`,
+    };
+  }
   // An assisted run and an unassisted one (or two different assist sets) are not
   // the same race (#558 D.2) — refused like a different river.
   const ghostAssists = ghost?.assists ?? 0;
@@ -193,8 +207,11 @@ export function fairnessFromGhostFile(file: {
   hydroEventHash?: string;
   qualityPreset?: QualityPreset;
   assists?: number;
+  vehicle?: VehicleKind;
 }): GhostHydroFairness {
+  const boat = VEHICLES[file.vehicle ?? 'runner'].ghostClass;
   return {
+    ...(boat ? { boat } : {}),
     launchHour: file.launchHour,
     hydroEventHash: file.hydroEventHash,
     qualityPreset: file.qualityPreset,

@@ -78,6 +78,9 @@ export const esJourney = {
   "journey.item.props.wetland.desc": "Taller de ríos: juncos, nenúfares, libélulas y peces.",
   "journey.item.props.nightLife": "Vida nocturna",
   "journey.item.props.nightLife.desc": "Taller de ríos: luciérnagas, niebla y setas para un río de noche.",
+  "journey.item.access.kayak": "El kayak",
+  "journey.item.access.kayak.desc": "Bajo y rápido, remando a cada lado: entra en los remansos, canta el casco en los giros y vuelve a levantarte con un esquimotaje.",
+  "journey.locked": "Termina {map} primero",
   "journey.item.access.raftEverywhere": "Balsa en todos los mapas",
   "journey.item.access.raftEverywhere.desc": "Elige la balsa en los mapas que solo ofrecen el corredor.",
 } as const;

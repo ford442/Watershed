@@ -40,6 +40,7 @@ import { formatMinutes, formatNumber } from '../i18n/format';
 import { mapLabel } from '../i18n/mapLabel';
 import { promptInstall, useCanInstall } from '../platform/installPrompt';
 import type { VehicleKind } from '../vehicles/vehicleKind';
+import { VEHICLES } from '../vehicles/registry';
 
 // Today's River pulls in the day generator; it loads after the menu paints.
 const TodaysRiverChunk = lazyComponent(() => import('./TodaysRiverCard'));
@@ -82,19 +83,6 @@ interface StartMenuProps {
   onOpenHistory?: () => void;
   onPreloadHistory?: () => void;
 }
-
-/** Vehicle picks; labels are catalog keys, resolved at render. */
-const VEHICLE_OPTIONS = [
-  { id: null, labelKey: 'menu.vehicle.auto' },
-  { id: 'runner', labelKey: 'menu.vehicle.runner' },
-  { id: 'raft', labelKey: 'menu.vehicle.raft' },
-] as const satisfies ReadonlyArray<{ id: VehicleKind | null; labelKey: string }>;
-
-/** The line shown when a map allows one vehicle only. */
-const ONLY_VEHICLE_KEYS = {
-  runner: 'menu.vehicle.onlyRunner',
-  raft: 'menu.vehicle.onlyRaft',
-} as const satisfies Record<VehicleKind, string>;
 
 const difficultyKey = (difficulty: MapMenuEntry['difficulty']) => `difficulty.${difficulty}` as const;
 
@@ -326,22 +314,22 @@ export const StartMenu: React.FC<StartMenuProps> = ({
               <div className="start-menu-map-select-label">{t('menu.vehicle')}</div>
               {allowedVehicles.length > 1 ? (
                 <div className="start-menu-mode-row">
-                  {VEHICLE_OPTIONS.map((option) => (
+                  {[null, ...allowedVehicles].map((id) => (
                     <button
-                      key={option.id ?? 'river'}
+                      key={id ?? 'river'}
                       type="button"
                       role="radio"
-                      aria-checked={vehicle === option.id}
-                      className={`start-menu-mode-option ${vehicle === option.id ? 'active' : ''}`}
-                      onClick={() => setVehiclePick(option.id)}
+                      aria-checked={vehicle === id}
+                      className={`start-menu-mode-option ${vehicle === id ? 'active' : ''}`}
+                      onClick={() => setVehiclePick(id)}
                     >
-                      {t(option.labelKey)}
+                      {t(id ? VEHICLES[id].labelKey : 'menu.vehicle.auto')}
                     </button>
                   ))}
                 </div>
               ) : (
                 <p className="start-menu-map-hint">
-                  {t(ONLY_VEHICLE_KEYS[allowedVehicles[0] ?? 'runner'], { map: mapLabel(effectiveMapId) })}
+                  {t(VEHICLES[allowedVehicles[0] ?? 'runner'].onlyKey, { map: mapLabel(effectiveMapId) })}
                 </p>
               )}
             </div>

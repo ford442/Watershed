@@ -24,6 +24,16 @@ import { PLAN_VERSION } from '../physics/levelWorld/planFormat';
 import { RAPIER_BUILD } from '../physics/rapierBuild';
 import { SIM_DT } from '../sim/core/SimCore';
 import { canonicalJson } from '../utils/canonicalJson';
+import { BOULDER } from '../vehicles/KayakVehicle/kayakBoulders';
+import {
+  KAYAK,
+  KAYAK_BEACHED,
+  KAYAK_EDDY,
+  KAYAK_EDGE,
+  KAYAK_PADDLE,
+  KAYAK_ROLL,
+  KAYAK_WATER,
+} from '../vehicles/KayakVehicle/kayakTuning';
 import { SWIM, VEHICLE_MODE_TUNING } from '../vehicles/vehicleMode';
 
 export type TunableTable = Record<string, unknown>;
@@ -42,6 +52,15 @@ export const SIM_TUNABLE_TABLES: Readonly<Record<string, TunableTable>> = Object
   // The raft's capsize / reboard machine and the swim (#624 A).
   vehicleMode: VEHICLE_MODE_TUNING as unknown as TunableTable,
   SWIM: SWIM as unknown as TunableTable,
+  // The kayak (#659 B): hull, water on the keel, strokes, edge, roll, push-off and boulders.
+  KAYAK: KAYAK as unknown as TunableTable,
+  KAYAK_WATER: KAYAK_WATER as unknown as TunableTable,
+  KAYAK_PADDLE: KAYAK_PADDLE as unknown as TunableTable,
+  KAYAK_EDGE: KAYAK_EDGE as unknown as TunableTable,
+  KAYAK_ROLL: KAYAK_ROLL as unknown as TunableTable,
+  KAYAK_BEACHED: KAYAK_BEACHED as unknown as TunableTable,
+  KAYAK_EDDY: KAYAK_EDDY as unknown as TunableTable,
+  KAYAK_BOULDER: BOULDER as unknown as TunableTable,
 });
 
 /**

@@ -72,7 +72,7 @@ export interface GhostRunMeta {
 export type GhostImportResult =
   | { ok: true; file: WsGhostFile }
   | { ok: false; reason: 'invalid_json' | 'invalid_format' | 'version_mismatch' | 'map_mismatch' }
-  | { ok: false; reason: 'hour_mismatch' | 'hydro_mismatch' | 'assist_mismatch'; message: string };
+  | { ok: false; reason: 'hour_mismatch' | 'hydro_mismatch' | 'assist_mismatch' | 'vehicle_mismatch'; message: string };
 
 /**
  * Serialise a ghost payload to a downloadable WsGhostFile JSON string.

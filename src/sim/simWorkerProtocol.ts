@@ -85,6 +85,9 @@ export interface SimVoiceListener {
   vx: number;
   vz: number;
   heightAboveSheet: number;
+  /** Splashes for the voice alone, added to the field's (voiceListener.addVoiceSplash). */
+  splashLeft?: number;
+  splashRight?: number;
 }
 
 /** What cells entering on a SCROLL take. */

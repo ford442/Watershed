@@ -36,7 +36,7 @@ describe('SplashSystem consolidation', () => {
       );
       const mounts = physicsBlock.match(/<SplashSystem\b/g) ?? [];
       expect(mounts).toHaveLength(1);
-      expect(physicsBlock).toMatch(/isRaft=\{vehicleType === 'raft'\}/);
+      expect(physicsBlock).toMatch(/isRaft=\{VEHICLES\[vehicleType\]\.floats\}/);
     });
   });
 

@@ -50,7 +50,7 @@ import {
 import { SWE_MEAN_DEPTH, type SWEBudget } from '../../systems/water/sweQuality';
 import { SWE_DRY_BANK_BED } from '../../systems/water/sweBedGuard';
 import { SWE_FLOW_CHANNELS } from '../../systems/water/sweSurfaceField';
-import { sampleSweStage } from '../../systems/water/sweStageProbe';
+import { sampleSweFlowAt, sampleSweStage } from '../../systems/water/sweStageProbe';
 import { createWeatherSimSystem } from '../../systems/weather/weatherSimSystem';
 import { segmentMeshSpec, type SegmentMeshBuffers } from '../../terrain/segmentMeshBuild';
 import { segmentFrame, type SegmentFrame } from '../placement/segmentFrame';
@@ -160,6 +160,7 @@ export class PreviewSession {
       });
       sim.ctx.game = { state: () => store.getState() };
       sim.ctx.water.stageAt = sampleSweStage;
+      sim.ctx.water.flowAt = sampleSweFlowAt;
       sim.ctx.water.launchHour = getActiveLaunchHour();
     });
   }

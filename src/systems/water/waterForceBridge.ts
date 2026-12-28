@@ -52,6 +52,7 @@ import { sampleWaterSheetY } from './bathymetrySampler';
 import { publishVehicleWaterLevel } from './vehicleWaterDatum';
 import { resolveWaterForceOwner, WATER_FORCE_IMPULSE_SCALE, type WaterForceOwner } from '../../physics/waterForceAuthority';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
+import { VEHICLES } from '../../vehicles/registry';
 import { assertNever } from '../../utils/assertNever';
 
 export function vehicleForceConfig(
@@ -62,7 +63,7 @@ export function vehicleForceConfig(
   turbulenceStrength: number,
   turbulenceFrequency: number,
   dragScale = 1,
-): NativeWaterForceConfig {
+): NativeWaterForceConfig | null {
   switch (vehicleType) {
     case 'raft':
       return {
@@ -90,6 +91,10 @@ export function vehicleForceConfig(
         turbulenceStrength: turbulenceStrength * 0.75,
         turbulenceFrequency,
       };
+    case 'kayak':
+      // The kayak reads the field along its keel in its own sim step (#659 B): the bridge only
+      // publishes its water datum.
+      return null;
     default:
       return assertNever(vehicleType, 'vehicle kind');
   }
@@ -121,6 +126,8 @@ export function floatingForceConfig(
 const VEHICLE_IMPULSE_SCALE: Record<VehicleKind, number> = {
   runner: WATER_FORCE_IMPULSE_SCALE,
   raft: WATER_PHYSICS.RAFT_WATER_IMPULSE_SCALE,
+  // Unused: the bridge gives the kayak no force.
+  kayak: WATER_FORCE_IMPULSE_SCALE,
 };
 
 /**
@@ -219,6 +226,8 @@ function postWorkerForces(requests: SimForceRequests<ForceTarget>, frame: Worker
       const isVehicle = i === 0 && vehicleBody != null;
       // A Rapier-worker raft takes its force over the hull link instead.
       if (isVehicle && frame.workerOwnsVehicleForces) continue;
+      // A vehicle that reads the water itself takes nothing from the bridge.
+      if (isVehicle && VEHICLES[frame.vehicleType].waterForces === 'own') continue;
       const sheet = sampleWaterSheetY(pos.x, pos.z, frame.waterLevel);
       if (sheet === null) continue;
       const config = isVehicle
@@ -230,7 +239,7 @@ function postWorkerForces(requests: SimForceRequests<ForceTarget>, frame: Worker
             frame.turbulenceStrength,
             frame.turbulenceFrequency,
             frame.dragScale,
-          )
+          )!
         : floatingForceConfig(
             frame.flowSpeed,
             sheet,
@@ -378,6 +387,7 @@ export function applyWaterForces(frame: WaterForceFrame): {
       // A Rapier-worker raft gets this same mirror from RaftVehicle, which
       // sends it with the step (hullMirrorForce.ts).
       if (isVehicle && workerOwnsVehicleForces) continue;
+      if (isVehicle && VEHICLES[frame.vehicleType].waterForces === 'own') continue;
       const sheet = sampleWaterSheetY(pos.x, pos.z, frame.waterLevel);
       if (sheet === null) continue;
       const flow = isVehicle
@@ -402,7 +412,7 @@ export function applyWaterForces(frame: WaterForceFrame): {
             frame.turbulenceStrength,
             frame.turbulenceFrequency,
             frame.dragScale,
-          )
+          )!
         : floatingForceConfig(
             flow.speed,
             localWaterLevel,

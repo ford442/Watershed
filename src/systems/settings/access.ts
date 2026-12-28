@@ -133,6 +133,7 @@ export const ASSIST_GAME_SPEED = 1 << 0;
 export const ASSIST_NON_LETHAL = 1 << 1;
 export const ASSIST_GUIDE_RIBBON = 1 << 2;
 export const ASSIST_AUTO_JUMP = 1 << 3;
+export const ASSIST_READ_WATER = 1 << 4;
 
 /** The assists that change what a run can do. Hold / toggle is an input preference, like a rebind. */
 export interface AssistSettings {
@@ -140,6 +141,8 @@ export interface AssistSettings {
   nonLethal: boolean;
   guideRibbon: boolean;
   autoJump: boolean;
+  /** The "read the water" overlay (#659 C.3). */
+  readWater: boolean;
 }
 
 export const NO_ASSISTS: Readonly<AssistSettings> = Object.freeze({
@@ -147,6 +150,7 @@ export const NO_ASSISTS: Readonly<AssistSettings> = Object.freeze({
   nonLethal: false,
   guideRibbon: false,
   autoJump: false,
+  readWater: false,
 });
 
 export function assistBits(a: Readonly<AssistSettings>): number {
@@ -155,13 +159,14 @@ export function assistBits(a: Readonly<AssistSettings>): number {
   if (a.nonLethal) bits |= ASSIST_NON_LETHAL;
   if (a.guideRibbon) bits |= ASSIST_GUIDE_RIBBON;
   if (a.autoJump) bits |= ASSIST_AUTO_JUMP;
+  if (a.readWater) bits |= ASSIST_READ_WATER;
   return bits;
 }
 
 /** Normalise a stored / imported bitfield (unknown bits dropped, non-numbers → 0). */
 export function sanitizeAssistBits(v: unknown): number {
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) return 0;
-  return v & (ASSIST_GAME_SPEED | ASSIST_NON_LETHAL | ASSIST_GUIDE_RIBBON | ASSIST_AUTO_JUMP);
+  return v & (ASSIST_GAME_SPEED | ASSIST_NON_LETHAL | ASSIST_GUIDE_RIBBON | ASSIST_AUTO_JUMP | ASSIST_READ_WATER);
 }
 
 /**

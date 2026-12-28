@@ -1,0 +1,9 @@
+{
+  "licence": "CC0-1.0",
+  "source": "scripts/author/kayak.mjs",
+  "lods": [
+    {
+      "distance": 0
+    }
+  ]
+}

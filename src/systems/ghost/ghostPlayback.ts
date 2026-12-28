@@ -48,9 +48,20 @@ export interface GhostPose {
   qy: number;
   qz: number;
   qw: number;
+  /** Edge angle (rad, right positive); 0 for a track with no edge channel. */
+  edge: number;
 }
 
-function readSample(samples: Float32Array, index: number, out: GhostSample): GhostSample {
+/** The edge at a fractional sample, the short way round (upside down is ±π). */
+function edgeAt(edge: Float32Array, index: number, frac: number): number {
+  const a = edge[index] ?? 0;
+  const b = edge[index + 1] ?? a;
+  const turn = Math.PI * 2;
+  const d = b - a;
+  return a + (d - turn * Math.round(d / turn)) * frac;
+}
+
+function readSample<T extends GhostSample>(samples: Float32Array, index: number, out: T): T {
   const maxIndex = samples.length / GHOST_FLOATS_PER_SAMPLE - 1;
   const clamped = Math.max(0, Math.min(index, maxIndex));
   const offset = clamped * GHOST_FLOATS_PER_SAMPLE;
@@ -82,6 +93,7 @@ export function interpolateGhost(
     qy: 0,
     qz: 0,
     qw: 1,
+    edge: 0,
   },
 ): GhostPose | null {
   const { samples, sampleCount } = ghost;
@@ -93,6 +105,7 @@ export function interpolateGhost(
   const i1 = Math.floor(floatIndex);
   const frac = floatIndex - i1;
 
+  out.edge = edgeAt(ghost.edge, i1, frac);
   if (sampleCount === 1) {
     return readSample(samples, 0, out);
   }

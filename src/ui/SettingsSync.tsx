@@ -58,6 +58,7 @@ export const SettingsSync: React.FC = () => {
   const gameSpeed = useSettingsStore((s) => s.gameSpeed);
   const nonLethal = useSettingsStore((s) => s.nonLethal);
   const guideRibbon = useSettingsStore((s) => s.guideRibbon);
+  const readWater = useSettingsStore((s) => s.readWater);
   const autoJump = useSettingsStore((s) => s.autoJump);
   const sprintMode = useSettingsStore((s) => s.sprintMode);
   const brakeMode = useSettingsStore((s) => s.brakeMode);
@@ -148,8 +149,8 @@ export const SettingsSync: React.FC = () => {
   // Assists → the sim (store-free). Before hydration the runtime holds none.
   useEffect(() => {
     if (!hasHydrated) return;
-    setLiveAssists({ gameSpeed, nonLethal, guideRibbon, autoJump });
-  }, [hasHydrated, gameSpeed, nonLethal, guideRibbon, autoJump]);
+    setLiveAssists({ gameSpeed, nonLethal, guideRibbon, autoJump, readWater });
+  }, [hasHydrated, gameSpeed, nonLethal, guideRibbon, autoJump, readWater]);
 
   useEffect(() => {
     if (!hasHydrated) return;

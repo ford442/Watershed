@@ -40,7 +40,9 @@ describe('loadPack', () => {
 
     // Manifest unstamped (it names the stamp); every .glb stamped with it.
     expect(urls[0]).toBe('/packs/core/manifest.json');
-    expect(urls.slice(1)).toEqual([`/packs/core/raft.hull.default.glb?v=${pack.manifest.stamp}`]);
+    expect(urls.slice(1).sort()).toEqual(
+      ['kayak.hull.default', 'kayak.paddle.default', 'raft.hull.default'].map((id) => `/packs/core/${id}.glb?v=${pack.manifest.stamp}`),
+    );
   });
 
   it('joins a load in flight and forgets a failed one, so the next request retries', async () => {
@@ -50,8 +52,8 @@ describe('loadPack', () => {
     const a = loadPack('core', { base: '/', fetchImpl: diskFetch(urls) });
     const b = loadPack('core', { base: '/', fetchImpl: diskFetch(urls) });
     expect(a).toBe(b);
-    await a;
-    expect(urls).toHaveLength(2);
+    const pack = await a;
+    expect(urls).toHaveLength(1 + pack.assets.size);
   });
 
   it('refuses bytes that do not match the manifest row (a stale cache, a partial deploy)', async () => {

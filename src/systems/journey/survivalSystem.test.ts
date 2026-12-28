@@ -58,7 +58,7 @@ describe('survival sim system', () => {
 
   it('the raft\'s float, published through publishRaftSurvival, is its inWater', () => {
     const core = setup();
-    core.ctx.vehicle.isRaft = true;
+    core.ctx.vehicle.floats = true;
     core.ctx.vehicle.y = WATER_LEVEL - 5; // a height test would say "in water"
     publishRaftSurvival(false);
     for (let i = 0; i < 30; i += 1) core.step();

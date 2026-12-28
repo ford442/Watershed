@@ -1,5 +1,7 @@
 // Per-frame water uniform updates for the TSL water material.
 
+import { getAccessPalette, getLiveAssists } from '../systems/settings/accessRuntime';
+import type { AccessPalette } from '../systems/settings/access';
 import * as THREE from 'three';
 import { getSWEHeightFieldSnapshot } from '../systems/water/SWEHeightField';
 import { getWaterFieldSnapshot } from '../rendering/compute/waterFieldSnapshot';
@@ -58,6 +60,10 @@ export interface FlowingWaterUniformFrameInput {
   vortexRadius: number;
   vortexIntensity: number;
 }
+
+/** The palette each material's reading tints were last set from. */
+// run-state: cache — keyed by the material, which goes with its scene
+const tinted = new WeakMap<WaterMaterial, Readonly<AccessPalette>>();
 
 /** The camera-height turbulence gain: off under reduced motion, else full. */
 export function nearSurfaceTurbulenceGain(reducedMotion: boolean): number {
@@ -157,6 +163,19 @@ export function updateFlowingWaterUniforms(
   }
   if (mat.uniforms['vortexIntensity']) {
     mat.uniforms['vortexIntensity'].value = vortexIntensity || 0;
+  }
+
+  // The "read the water" assist (#659 C.3): the tints are re-read only when the palette changes.
+  if (mat.uniforms['readWater']) {
+    const on = getLiveAssists().readWater;
+    mat.uniforms['readWater'].value = on ? 1 : 0;
+    const palette = getAccessPalette();
+    if (on && tinted.get(mat) !== palette) {
+      tinted.set(mat, palette);
+      mat.uniforms['readWaterTongue']?.value.set(palette.ok);
+      mat.uniforms['readWaterLine']?.value.set(palette.warn);
+      mat.uniforms['readWaterEddy']?.value.set(palette.wetHigh);
+    }
   }
 
   const swe = getSWEHeightFieldSnapshot();

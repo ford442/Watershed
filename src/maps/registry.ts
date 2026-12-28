@@ -34,6 +34,7 @@ import {
   HYDRO_DAM_FALLBACK_PROGRESSION,
 } from './hydro_dam';
 import { VEHICLE_KINDS, type VehicleKind } from '../vehicles/vehicleKind';
+import { VEHICLES } from '../vehicles/registry';
 
 /** Stable registry keys — declared early so MapDefinition can reference them. */
 export type MapRegistryId = 'glacial' | 'lumber' | 'meander' | 'hydro' | 'delta';
@@ -215,7 +216,8 @@ export function getActiveMap(): MapDefinition {
 
 /** The vehicles a player may pick for `mapId` (both unless the map forces one). */
 export function allowedVehiclesForMap(mapId: MapRegistryId): ReadonlyArray<VehicleKind> {
-  return MAP_REGISTRY[mapId].allowedVehicles ?? VEHICLE_KINDS;
+  // A vehicle behind an unlock is never a map's own offer (systems/journey/vehicleAccess adds it).
+  return MAP_REGISTRY[mapId].allowedVehicles ?? VEHICLE_KINDS.filter((kind) => VEHICLES[kind].unlock === null);
 }
 
 /** Resolve `?map=` URL tokens (and registry ids) to a MapRegistryId. */

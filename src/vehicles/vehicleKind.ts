@@ -6,7 +6,7 @@
  * `VEHICLE_KINDS` turns every exhaustive switch and `Record<VehicleKind, …>`
  * into a type error until it says what the new vehicle does.
  */
-export const VEHICLE_KINDS = ['runner', 'raft'] as const;
+export const VEHICLE_KINDS = ['runner', 'raft', 'kayak'] as const;
 
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
 

@@ -25,13 +25,14 @@ import { useFrame } from '@react-three/fiber';
 import type { DebugStageController } from '../debug/debugStages';
 import { getBrowserRunContext } from '../sim/core/RunContext';
 import { useGameStore } from '../systems/GameState';
-import { sampleSweStage } from '../systems/water/sweStageProbe';
+import { sampleSweFlowAt, sampleSweStage } from '../systems/water/sweStageProbe';
 import type { VehicleRigidBodyRef } from './types';
 import { createSimSystems } from './simSystems';
 import { storeSimGame, tapSimDebug } from './simGameBinding';
 import { sampleSimContext, type SimSampleInputs } from './simContextSample';
 import { getLiveAssists } from '../systems/settings/accessRuntime';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
+import { VEHICLES } from '../vehicles/registry';
 
 /** The tick as a whole; each system's step is its own child span (SimCore.ts). */
 const SIM_TICK_SPAN = traceName('sim-core');
@@ -60,6 +61,7 @@ export function SimCoreTick({ debug, vehicleRef }: SimCoreTickProps): null {
     const { sim, events } = run;
     const offs = createSimSystems({ isStageEnabled, setStageFailure }).map((system) => sim.register(system));
     sim.ctx.water.stageAt = sampleSweStage;
+    sim.ctx.water.flowAt = sampleSweFlowAt;
     sim.ctx.game = storeSimGame;
     sim.ctx.debug = tapSimDebug;
     const offReset = events.on('watershed-run-reset', () => sim.reset());
@@ -75,7 +77,7 @@ export function SimCoreTick({ debug, vehicleRef }: SimCoreTickProps): null {
     sample.input = run.input.readFrame();
     sample.isPaused = store.isPaused;
     sample.currentSegmentIndex = store.currentSegmentIndex;
-    sample.isRaft = store.vehicleType === 'raft';
+    sample.floats = VEHICLES[store.vehicleType].floats;
     sample.camera = state.camera;
     sample.body = vehicleRef.current;
     sampleSimContext(run.sim.ctx, sample);

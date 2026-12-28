@@ -1,7 +1,7 @@
 /**
- * RaftModeHud.tsx — the raft's vehicle mode on the HUD (#624 C), its own lazy chunk.
+ * RaftModeHud.tsx — a boat's vehicle mode on the HUD (#624 C), its own lazy chunk.
  *
- * GameHUD mounts it on a raft run. One status line — the capsize warning, capsized, in the water,
+ * GameHUD mounts it on a raft or kayak run (the kayak adds its balance and roll, #659 B.3). One status line — the capsize warning, capsized, in the water,
  * the climb aboard, a portage on offer or under way — each led by a shape (`TELEGRAPH_GLYPH`) and
  * a word, so the warning never rests on colour (ACCESS.md); and while the player swims, the
  * breath and cold meters, graded with `GRADE_GLYPH` like the survival bars. Polled once a frame
@@ -10,6 +10,8 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { getVehicleModeView, type VehicleModeView } from '../../vehicles/vehicleModeRun';
+import type { RollPhase } from '../../vehicles/KayakVehicle/kayakRoll';
+import { kayakRunState } from '../../vehicles/KayakVehicle/kayakState';
 import { VEHICLE_MODE_TUNING } from '../../vehicles/vehicleMode';
 import { getHoldModes } from '../../systems/settings/accessRuntime';
 import { GRADE_GLYPH, TELEGRAPH_GLYPH, staminaGrade, exposureGrade } from '../../systems/settings/access';
@@ -29,11 +31,26 @@ interface Line {
   swimming: boolean;
 }
 
+/** The kayak's balance (#659 B.3), as far as the line needs it. */
+export interface BalanceView {
+  phase: RollPhase;
+  /** The capsize cue is up. */
+  tipping: boolean;
+}
+
 /** The status line for a view, or null aboard with nothing to say. */
-export function raftModeLine(view: VehicleModeView | null, swimmerNear: boolean, toggle: boolean): Line | null {
+export function raftModeLine(
+  view: VehicleModeView | null,
+  swimmerNear: boolean,
+  toggle: boolean,
+  balance?: BalanceView,
+): Line | null {
   if (!view) return null;
   switch (view.mode) {
     case 'raft':
+      if (balance?.phase === 'roll-window') return { key: 'raftHud.rollNow', phase: 'telegraph', seconds: 0, swimming: false };
+      if (balance?.phase === 'capsized') return { key: 'raftHud.rollSetup', phase: 'active', seconds: 0, swimming: false };
+      if (balance?.tipping) return { key: 'raftHud.tipping', phase: 'telegraph', seconds: 0, swimming: false };
       if (view.capsizeWarning) return { key: 'raftHud.capsizeWarning', phase: 'telegraph', seconds: 0, swimming: false };
       if (view.offer) return { key: 'raftHud.portageOffer', phase: 'armed', seconds: Math.round(view.offer.seconds), swimming: false };
       return null;
@@ -107,11 +124,15 @@ export default function RaftModeHud(): React.ReactElement | null {
 
   useEffect(() => {
     let raf = 0;
+    const balance: BalanceView = { phase: 'upright', tipping: false };
     const say = (k: MessageKey) => (tRef.current as unknown as (key: MessageKey) => string)(k);
     const tick = () => {
       const view = getVehicleModeView(VEHICLE_MODE_TUNING.CLIMB_SEC);
       // "Near" is the climb's own reach: the HUD shows the hint once Jump would start it.
-      const next = raftModeLine(view, view?.nearRaft === true, getHoldModes().paddle === 'toggle');
+      const roll = kayakRunState().roll;
+      balance.phase = roll.phase;
+      balance.tipping = roll.cueTime > 0;
+      const next = raftModeLine(view, view?.nearRaft === true, getHoldModes().paddle === 'toggle', balance);
       setLine((prev) => (same(prev, next) ? prev : next));
       if (view && (view.mode === 'swimming' || view.mode === 'reboarding')) writeMeters(view, refsRef.current, say);
       raf = window.requestAnimationFrame(tick);

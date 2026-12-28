@@ -6,6 +6,7 @@ import {
   encodeGhostSamples,
   encodeGhostToBase64,
   GHOST_BYTES_PER_SAMPLE,
+  GHOST_EDGE_FLOATS_PER_SAMPLE,
   GHOST_CODEC_VERSION,
   GHOST_PAYLOAD_LAYOUT,
   GHOST_FLOATS_PER_SAMPLE,
@@ -90,7 +91,7 @@ describe('ghostCodec', () => {
 
   it('stores the 15-float v4 stride (7 pose + 8 input)', () => {
     // v5 (#522 A) and v6 (#624 C) are file-level additions: the payload layout stays v4.
-    expect(GHOST_CODEC_VERSION).toBe(6);
+    expect(GHOST_CODEC_VERSION).toBe(7);
     expect(GHOST_PAYLOAD_LAYOUT).toBe(4);
     expect(GHOST_FLOATS_PER_SAMPLE).toBe(15);
     expect(GHOST_BYTES_PER_SAMPLE).toBe(60);
@@ -214,5 +215,17 @@ describe('GhostRecorder input track', () => {
     expect(decodeGhostFromBase64(payload)?.sampleCount).toBe(GHOST_MAX_SAMPLES);
     inputHub.reset();
   });
-});
 
+  it('writes an edge channel (v7, stride 16) only for a track that has one', () => {
+    const level = encodeGhostSamples([SAMPLE_A, SAMPLE_B]);
+    expect(level[1]).toBe(4);
+    const edged = encodeGhostSamples([SAMPLE_A, { ...SAMPLE_B, edge: 0.5 }]);
+    expect(edged[1]).toBe(7);
+    expect(edged.length).toBe(2 + 2 * GHOST_EDGE_FLOATS_PER_SAMPLE);
+    const decoded = decodeGhost(edged)!;
+    expect(decoded.codecVersion).toBe(7);
+    expect(Array.from(decoded.edge)).toEqual([0, 0.5]);
+    // The sample track reads the same either way: playback, replay and Director need no second layout.
+    expect(Array.from(decoded.samples)).toEqual(Array.from(decodeGhost(level)!.samples));
+  });
+});

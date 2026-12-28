@@ -15,11 +15,14 @@ import {
 } from '../systems/ghost/ghostPlayback';
 import type { DecodedGhost } from '../systems/ghost/ghostCodec';
 import { gameEvents } from '../systems/events/GameEvents';
+import { VEHICLES } from '../vehicles/registry';
 
 interface GhostBodyProps {
   payload: string | undefined;
   color: string;
   emissive: string;
+  /** Draw a hull (a boat with an edge to show) rather than the runner's capsule. */
+  hull: boolean;
 }
 
 /**
@@ -27,14 +30,14 @@ interface GhostBodyProps {
  * Kinematic only — no physics body. Shared by the PB and rival replayers
  * (capped at those two bodies — see GhostReplayer below).
  */
-function GhostBody({ payload, color, emissive }: GhostBodyProps) {
+function GhostBody({ payload, color, emissive, hull }: GhostBodyProps) {
   const ghostEnabled = useSessionStore((s) => s.ghostEnabled);
   const isPaused = useGameStore((s) => s.isPaused);
   const isWipeout = useGameStore((s) => s.isWipeout);
   const groupRef = useRef<THREE.Group>(null);
   const ghostRef = useRef<DecodedGhost | null>(null);
   const playbackTimeRef = useRef(0);
-  const poseRef = useRef<GhostPose>({ px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
+  const poseRef = useRef<GhostPose>({ px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, edge: 0 });
   const [hasGhost, setHasGhost] = useState(false);
 
   useEffect(() => {
@@ -68,6 +71,8 @@ function GhostBody({ payload, color, emissive }: GhostBodyProps) {
 
     group.position.set(pose.px, pose.py, pose.pz);
     group.quaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
+    // The edge rides on top of the pose, as on the live hull (KayakVehicle).
+    group.rotateZ(-pose.edge);
   });
 
   if (!ghostEnabled || !hasGhost) {
@@ -77,7 +82,7 @@ function GhostBody({ payload, color, emissive }: GhostBodyProps) {
   return (
     <group ref={groupRef}>
       <mesh castShadow={false} receiveShadow={false}>
-        <capsuleGeometry args={[0.35, 0.9, 6, 10]} />
+        {hull ? <boxGeometry args={[0.6, 0.3, 2.7]} /> : <capsuleGeometry args={[0.35, 0.9, 6, 10]} />}
         <meshStandardMaterial
           color={color}
           transparent
@@ -124,8 +129,10 @@ export default function GhostReplayer({ runKey }: GhostReplayerProps) {
 
   return (
     <>
-      <GhostBody payload={pbPayload} color="#7ec8ff" emissive="#224466" />
-      {rivalPayload && <GhostBody payload={rivalPayload} color="#f5a623" emissive="#663d0c" />}
+      <GhostBody payload={pbPayload} color="#7ec8ff" emissive="#224466" hull={VEHICLES[vehicle].edgeChannel} />
+      {rivalPayload && (
+        <GhostBody payload={rivalPayload} color="#f5a623" emissive="#663d0c" hull={VEHICLES[vehicle].edgeChannel} />
+      )}
     </>
   );
 }

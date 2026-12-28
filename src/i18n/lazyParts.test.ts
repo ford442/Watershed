@@ -14,6 +14,7 @@ import { pauseMenu } from './en/lazy/pauseMenu';
 import { photo } from './en/lazy/photo';
 import { platform } from './en/lazy/platform';
 import { raftHud } from './en/lazy/raftHud';
+import { readWater } from './en/lazy/readWater';
 import { runResults } from './en/lazy/runResults';
 import { settingsPanel } from './en/lazy/settingsPanel';
 import { todaysRiver } from './en/lazy/todaysRiver';
@@ -21,7 +22,7 @@ import { touchControls } from './en/lazy/touchControls';
 import { userRivers } from './en/lazy/userRivers';
 import { workshop } from './en/lazy/workshop';
 
-const lazy = { captions, hazards, history, journey, pauseMenu, photo, platform, raftHud, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
+const lazy = { captions, hazards, history, journey, pauseMenu, photo, platform, raftHud, readWater, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
 
 /** `alsoUnder`: a folder of modules only the owner imports, so they ride in its chunk (#559 C). */
 const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; alsoUnder?: string | string[] }> = {
@@ -41,6 +42,7 @@ const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; als
   photo: { file: 'src/ui/PhotoPanel.tsx' },
   platform: { file: 'src/ui/ServiceWorkerToast.tsx' },
   raftHud: { file: 'src/components/hud/RaftModeHud.tsx' },
+  readWater: { file: 'src/components/hud/WaterReadingHud.tsx' },
   runResults: { file: 'src/components/RunResultsPanel.tsx' },
   touchControls: { file: 'src/components/TouchControls.tsx' },
   todaysRiver: { file: 'src/components/TodaysRiverCard.tsx' },

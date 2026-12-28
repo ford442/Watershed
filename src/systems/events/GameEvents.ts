@@ -223,6 +223,14 @@ export interface GameEventMap {
   'raft-paddle': { side: 'left' | 'right' };
   'raft-splash': { intensity: number };
   'raft-tip': void;
+  /** A kayak blade entering the water (#659 D): which side, how hard, where. */
+  'kayak-stroke': { side: 'left' | 'right'; power: number; reverse: boolean; point: Vec3Like };
+  /** The kayak's hull meeting the water from a drop. */
+  'kayak-slap': { intensity: number };
+  /** Caught an eddy, or peeled out of one back into the current. */
+  'kayak-eddy': { phase: 'catch' | 'peel'; speed: number };
+  /** The hip-snap roll: the window opening, made, or missed. */
+  'kayak-roll': { phase: 'window' | 'rolled' | 'missed' };
   /** The hull is going over (#624 A): the capsize cue — glyph, word, caption and sound. */
   'raft-capsize-cue': { segmentIndex: number };
   /** The player changed vehicle mode (#624 A; vehicles/vehicleMode.ts). */

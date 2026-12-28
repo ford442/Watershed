@@ -18,6 +18,7 @@ import {
 } from './scoreLaunch';
 import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
 import { gameEvents } from '../events/GameEvents';
+import { VEHICLES } from '../../vehicles/registry';
 import { defineRunState } from '../../sim/core/runScope';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
 
@@ -167,7 +168,7 @@ export function tickLaunchScoring(input: {
   const validLanding =
     (input.vehicle === 'runner' &&
       (input.contactSurface === 'terrain' || input.contactSurface === 'water')) ||
-    (input.vehicle === 'raft' && input.contactSurface === 'water');
+    (VEHICLES[input.vehicle].floats && input.contactSurface === 'water');
 
   if (!validLanding) {
     launch.landingDebounceSteps = 0;

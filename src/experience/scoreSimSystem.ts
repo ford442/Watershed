@@ -15,6 +15,7 @@ import type { SimDebugStages } from './simSystems';
 import type { SimSystem } from '../sim/core/SimCore';
 import { tickGhostRecording } from '../systems/ghost/GhostRecorder';
 import { tickScoreSystem } from '../systems/score/ScoreSystem';
+import { getVehicleEdge } from '../systems/vehicle/edgeChannel';
 
 export const SCORE_SIM_ORDER = 90;
 
@@ -31,7 +32,8 @@ export function createScoreSimSystem(debug: SimDebugStages): SimSystem {
 
         const game = ctx.game.state();
         if (!game.isPaused && !game.isWipeout && v.posOk) {
-          tickGhostRecording(dt, { px: v.x, py: v.y, pz: v.z, qx: v.qx, qy: v.qy, qz: v.qz, qw: v.qw });
+          const edge = getVehicleEdge(ctx.run);
+          tickGhostRecording(dt, { px: v.x, py: v.y, pz: v.z, qx: v.qx, qy: v.qy, qz: v.qz, qw: v.qw, edge });
         }
       } catch (error) {
         debug.setStageFailure('stateManagement', error);

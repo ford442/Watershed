@@ -45,7 +45,7 @@ import { resetScoreSystemState } from '../../systems/score/ScoreSystem';
 import { initSplitRecordingListener } from '../../systems/ghost/SplitRecorder';
 import { armRunRecording, installRunRecorder } from '../../systems/runRecord/RunRecorder';
 import { setSegmentFlow } from '../../systems/water/segmentFlow';
-import { sampleSweStage } from '../../systems/water/sweStageProbe';
+import { sampleSweFlowAt, sampleSweStage } from '../../systems/water/sweStageProbe';
 import { loadHazardRuntime } from '../../systems/hazards/hazardSimSystem';
 import { resolveRespawnSegment } from '../../systems/survival';
 import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
@@ -55,15 +55,8 @@ import { createPhysicsHost, disposePhysicsHost } from '../../physics/createPhysi
 import type { LevelPhysicsWorld } from '../../physics/levelWorld/LevelPhysicsWorld';
 import { loadRapier, type Rapier, type RapierPhysicsWorld, type RapierRigidBody } from '../../physics/rapierModule';
 import { createPhysicsEventsSimSystem, createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
-import { createRunnerBody } from '../../vehicles/RunnerVehicle/runnerBody';
-import { createRaftBody } from '../../vehicles/RaftVehicle/raftBody';
-import { createRunnerSimSystem } from '../../vehicles/RunnerVehicle/runnerSimSystem';
 import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/runnerPhysicsState';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
-import { createRaftSimSystem, type RaftSimSystem } from '../../vehicles/RaftVehicle/raftSimSystem';
-import { createRaftCameraState, type RaftCameraState } from '../../vehicles/RaftVehicle/raftCameraSync';
-import { swimmerWorldBinding } from '../../vehicles/swimmer/swimmerBody';
-import { createSwimmerSimSystem, type SwimmerSimSystem } from '../../vehicles/swimmer/swimmerSimSystem';
 import { computeShelfTrigger, type ShelfTrigger } from '../../vehicles/utils/shelfLaunch';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
@@ -72,10 +65,12 @@ import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rap
 import { SegmentWorld } from './segmentWorld';
 import { createHeadlessWater, type HeadlessWater } from './headlessWater';
 import { defaultHeadlessVehicle } from './vehicle';
+import { HEADLESS_BODY, mountHeadlessVehicle, type HeadlessVehicle } from './vehicleRigs';
 import type { HeadlessRunOptions } from './headlessRunOptions';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
 import type { InputSource } from '../../input/InputHub';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
+import { VEHICLES } from '../../vehicles/registry';
 
 // The options live beside this file (the module cap); importers keep reading them from here.
 export type { HeadlessRunOptions };
@@ -107,11 +102,13 @@ export interface HeadlessRun {
   /** The vehicle this run drives. */
   readonly vehicle: VehicleKind;
   /** The raft's SimCore system (its state: stamina, tipping, buoyancy), on a raft run. */
-  readonly raft: RaftSimSystem | null;
-  /** Capsize, swim, reboard, portage (#624 A), on a raft run: the swimmer's body while in the water. */
-  readonly swimmer: SwimmerSimSystem | null;
-  /** The raft camera's follow state, on a raft run. */
-  readonly raftCamera: RaftCameraState | null;
+  readonly raft: HeadlessVehicle['raft'];
+  /** The kayak's SimCore system (#659; its boulders), on a kayak run. */
+  readonly kayak: HeadlessVehicle['kayak'];
+  /** Capsize, swim, reboard, portage (#624 A), on a floating vehicle: the swimmer's body while in the water. */
+  readonly swimmer: HeadlessVehicle['swimmer'];
+  /** The vehicle's camera follow, once a frame after SimCore. */
+  follow(): void;
   /** The page's clock for a stepped run: frames taken, and R3F's `elapsedTime` after the last. */
   readonly clock: { frame: number; simTimeSec: number; elapsed: number };
   /** The source stepHeadless last registered with the hub. */
@@ -132,11 +129,6 @@ function createCamera(): THREE.PerspectiveCamera {
   camera.updateMatrixWorld();
   return camera;
 }
-
-const CREATE_BODY: Record<VehicleKind, typeof createRunnerBody> = {
-  runner: createRunnerBody,
-  raft: createRaftBody,
-};
 
 /**
  * The Node loader (nativeNode.ts), for a caller that hands no module in. Its specifier is a value,
@@ -204,7 +196,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   // --- Physics ------------------------------------------------------------
   const physics = createPhysicsHost(rapier);
   const { world, level } = physics;
-  const body = CREATE_BODY[vehicle](rapier, world);
+  const body = HEADLESS_BODY[vehicle](rapier, world);
   level.trackPlayer(body);
   const camera = createCamera();
   const runnerState = createRunnerPhysicsState();
@@ -342,44 +334,19 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   for (const system of createSimSystems(stages)) sim.register(system);
   sim.register(createRapierWorldSimSystem(physics));
   sim.register(createPhysicsEventsSimSystem(level));
-  // One vehicle is mounted at a time (VehicleMount): the runner's step, or the raft's.
-  let raft: RaftSimSystem | null = null;
-  let swimmer: SwimmerSimSystem | null = null;
-  if (vehicle === 'raft') {
-    raft = createRaftSimSystem({
-      getBody: () => body as unknown as RapierBody,
-      shelfLaunchFiredRef: { current: false },
-      shelfTriggerRef,
-      worker: null,
-    });
-    // mountRaftSession: the tipping reset's first safe position is the spawn.
-    raft.state.tippingState.current.lastSafePosition.copy(body.translation());
-    sim.register(raft);
-    swimmer = createSwimmerSimSystem(swimmerWorldBinding(rapier, world, () => body as unknown as RapierBody));
-    sim.register(swimmer);
-  } else {
-    sim.register(
-      createRunnerSimSystem({
-        world: world as unknown as RapierWorld,
-        rapier: rapier as unknown as RapierNamespace,
-        getBody: () => body as unknown as RapierBody,
-        camera,
-        vehicleState: runnerState,
-        shelfLaunchFiredRef: { current: false },
-        shelfTriggerRef: { current: null },
-      }),
-    );
-  }
+  // One vehicle is mounted at a time (VehicleMount).
+  const rig = mountHeadlessVehicle(vehicle, { sim, world, rapier, body, camera, native, runnerState, shelfTriggerRef });
   // TrackManager's `useVehicleTunerSim` (#577 A.2): the tuner right after the vehicle step.
   sim.register(
     createVehicleTunerSimSystem({
       world: world as unknown as RapierWorld,
       rapier: rapier as unknown as RapierNamespace,
-      getBody: () => body as unknown as TunedBody,
-      isRaft: () => vehicle === 'raft',
+      getBody: () => (VEHICLES[vehicle].tuned ? (body as unknown as TunedBody) : null),
+      floats: () => VEHICLES[vehicle].floats,
     }),
   );
   sim.ctx.water.stageAt = sampleSweStage;
+  sim.ctx.water.flowAt = sampleSweFlowAt;
   sim.ctx.game = { state: () => store.getState() };
 
   // The page's mount effect: score / ghost recording / split recorder reset, the sim clock to zero.
@@ -400,9 +367,10 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     native,
     runnerState,
     vehicle,
-    raft,
-    swimmer,
-    raftCamera: vehicle === 'raft' ? createRaftCameraState() : null,
+    raft: rig.raft,
+    kayak: rig.kayak,
+    swimmer: rig.swimmer,
+    follow: rig.follow,
     clock: { frame: 0, simTimeSec: 0, elapsed: 0 },
     input: null,
     get finish() {
@@ -430,6 +398,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       if (ctx.run.disposed) return;
       withRun(ctx.run, () => {
         for (const off of offs) off();
+        rig.dispose();
         water.dispose();
         segmentWorld.dispose();
         chunk.dispose();

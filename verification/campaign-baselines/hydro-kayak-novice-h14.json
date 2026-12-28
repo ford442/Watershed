@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "spec": {
+    "map": "hydro",
+    "pilot": "novice",
+    "vehicle": "kayak",
+    "seedIndex": 0,
+    "launchHour": 14,
+    "conditions": {
+      "temperature": 0,
+      "snowpackIndex": 0.3
+    },
+    "quality": "medium",
+    "maxDeaths": 5,
+    "maxFrames": 60000,
+    "stallSec": 90
+  },
+  "expect": {
+    "finished": true,
+    "stop": "finished",
+    "timeSec": 202.633,
+    "finishSegment": 15,
+    "furthestSegment": 13,
+    "deaths": 0,
+    "deathsBySegment": {},
+    "respawns": 0,
+    "hazards": {
+      "telegraphed": 1,
+      "activated": 1,
+      "hits": 0,
+      "survived": 1
+    },
+    "vehicleModes": {
+      "capsizes": 0,
+      "uncued": 0,
+      "reboards": 0,
+      "portages": 0
+    }
+  },
+  "tolerance": {
+    "timePct": 5
+  }
+}

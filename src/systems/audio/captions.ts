@@ -102,7 +102,15 @@ export function startHazardCaptions(getListener: () => THREE.Object3D | null): (
     );
   });
   const offHit = gameEvents.on('hazard-hit', (e) => emitCaption(`hazardHit.${e.kind}`, 0, 3));
-  // The raft's vehicle modes (#624 A): back aboard, a portage offered, begun and done.
+  // The kayak's river cues (#659 D). Priority 1 is texture; a roll is a call to act.
+  const offStroke = gameEvents.on('kayak-stroke', () => emitCaption('bladeEntry', 0, 1));
+  const offSlap = gameEvents.on('kayak-slap', () => emitCaption('hullSlap', 0, 1));
+  const offEddy = gameEvents.on('kayak-eddy', ({ phase }) => emitCaption(phase === 'catch' ? 'eddyCatch' : 'peelOut', 0, 2));
+  const offRoll = gameEvents.on('kayak-roll', ({ phase }) => {
+    if (phase === 'window') emitCaption('rollWindow', 0, 3);
+    else emitCaption(phase === 'rolled' ? 'rolled' : 'rollMissed', 0, 2);
+  });
+  // The boat's vehicle modes (#624 A): back aboard, a portage offered, begun and done.
   const offMode = gameEvents.on('vehicle-mode', (e) => {
     if (e.to === 'raft' && e.cause === 'climbed') emitCaption('raftReboard', 0, 2);
     else if (e.to === 'portage') emitCaption('portageStart', 0, 2);
@@ -114,6 +122,10 @@ export function startHazardCaptions(getListener: () => THREE.Object3D | null): (
   bridged = () => {
     offPhase();
     offHit();
+    offStroke();
+    offSlap();
+    offEddy();
+    offRoll();
     offMode();
     offOffer();
     offCue();

@@ -20,6 +20,7 @@ import {
   sampleBathymetryInto,
 } from './bathymetrySampler';
 import { publishSWEBedSnapshot } from './sweBedDebug';
+import { getSweObstacleRevision, stampSweObstacles } from './sweObstacles';
 
 function worldToGridIndex(
   worldX: number,
@@ -122,7 +123,8 @@ export function refreshBed(
   budget: SWEBudget,
   state: BedState,
 ): void {
-  const revision = getBathymetryRevision();
+  // Segments swapped, or the things standing in them (sweObstacles.ts).
+  const revision = getBathymetryRevision() + getSweObstacleRevision();
   // The window only ever moves by whole cells (advanceSweWindow), so half a cell
   // is a threshold no rounding can miss — a scroll always re-rasterizes.
   const moved =
@@ -138,6 +140,7 @@ export function refreshBed(
     grid.width,
     grid.height,
   );
+  stampSweObstacles(grid.b, originX, originZ, budget.cellSize, grid.width, grid.height);
   const repaired = grid.commitBed();
 
   state.valid = true;

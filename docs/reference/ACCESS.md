@@ -66,7 +66,8 @@ has none).
 | Game speed 70–100 % | `SimCoreTick` feeds SimCore `delta × speed` (the step stays 1/60 s); the raft, its worker step and the water forces, which run on the frame clock, scale the same | 1 |
 | Non-lethal survival | `runSession` clamps every survival multiplier to neutral; sprint stamina never falls below the recovery threshold. In the water after a capsize (#624), breath never falls below 15 % and cold never past 85 % (`SWIM.NON_LETHAL_*`), so a swim never ends the run, and a tether pulls the swimmer back within 4 m of the raft | 2 |
 | Centreline guide | `GuideRibbon` (lazy) along `SegmentFrame.samples`, 3 segments | 4 |
-| Auto-jump at gaps | runner step, `systems/map/autoJump.ts`, on `SegmentFrame.gapT` (`launchShelf` rock / `openFloor` lip) | 8 |
+| Auto-jump at gaps | runner step, `systems/map/autoJump.ts`, on `SegmentFrame.gapT` (`launchShelf` rock / `openFloor` lip); in the kayak it snaps the roll (#659) | 8 |
+| Read the water (#659) | Tints the tongue, eddy lines and eddies on the water (`materials/water/readWaterNode.ts`: chevrons, solid, dots, in the palette's colours), and `WaterReadingHud` names the water under the hull with a glyph and a word (▼ Tongue, ≋ Eddy line, ○ Eddy). Off by default; says nothing over unremarkable water, and nothing on Low quality, which has no field | 16 |
 | Hold / toggle sprint, brake, paddle | `InputHub.tick` → `holdToggle.ts`, once for every device; skipped for a scripted / replay run. The climb back aboard the raft (#624) follows the paddle setting: in toggle mode one press climbs and the next lets go | — (an input preference, like a rebind) |
 
 **Fairness.** Bits are sticky per run (`beginRunAssists` in `initRunSession`). An assisted run's key

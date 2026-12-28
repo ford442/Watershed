@@ -27,7 +27,7 @@ prints every option.
 |--------|---------|
 | `--map <ids\|all>` | `glacial`, `lumber`, `meander`, `hydro`, `delta` (default all) |
 | `--pilot <names\|all>` | `cautious`, `centreline`, `racer`, `novice` (default `cautious,racer,novice`) |
-| `--vehicle <v\|all>` | `runner`, `raft`, or `all` (every vehicle the baselines cover on the map). Default: the map's own — the raft on the delta (`allowedVehicles: ['raft']`), the runner elsewhere |
+| `--vehicle <v\|all>` | `runner`, `raft`, `kayak`, or `all` (every vehicle the baselines cover on the map). Default: the map's own — the raft on the delta (`allowedVehicles: ['raft']`), the runner elsewhere |
 | `--hour <n>` / `--sweep hour=A..B` | launch hour, or one run per hour in the range (default 18) |
 | `--seeds <n>` | seed indices for a seeded pilot (the novice); deterministic pilots run once per cell |
 | `--set KEY=VALUE` | override a tunable for every run (repeatable) |
@@ -102,6 +102,17 @@ Progress toward the aim is measured along the aim, the current at the hull inclu
 measure (it used to be the hull's speed, so a racer caught in an upstream eddy in segment 14 felt fast
 enough and sat there for 90 s).
 
+On a kayak run the names are paddlers too (`pilots/kayak.ts`). Each ferries toward an aim down the
+centreline, one blade to bring the nose round and both to make way, edges into its turns, goes
+round the rocks it can see, and snaps the roll when the HUD asks.
+
+| Kayak pilot | What it is |
+|-------------|------------|
+| `cautious` | Holds 3 m/s and back-paddles 1 m/s over it, ducks into an eddy where it sees one, takes a portage on offer |
+| `centreline` | 6 m/s, no eddies, straight at the rocks |
+| `racer` | 9 m/s, never checks its speed, looks further ahead, goes straight at the rocks |
+| `novice` | 4 m/s through a reaction delay, now and then leaning the wrong way, no eddies; seeded |
+
 A spec can turn the player's assists on for one run (`assists: { nonLethal: true }`; the report's
 `assistBits` says what the run carried). Baselines run unassisted and store no `assists`;
 `hazardAssist.campaign.test.ts` (#610) is the assisted check: a novice under the non-lethal assist
@@ -118,9 +129,9 @@ one-frame boost taps replay up to five frames late inside their window).
 
 `verification/campaign-baselines/<map>-<vehicle>-<pilot>-h<HH>.json` holds the resolved spec (every
 default filled in, the vehicle too) and what the run read, for the 5 maps × the runner × cautious,
-racer and novice, plus the delta's raft × the same three, each at 06:00, 14:00 and 18:00
-(`BASELINE_HOURS`; 54 files, #617 D.1). On 4 cores the 54 runs take about 1.5 minutes of wall
-time. The CI's `Headless campaign` job runs `pnpm campaign --baselines --out campaign-reports`,
+racer and novice, the delta's raft × the same three, and the 5 maps × the kayak × the same three
+(#659), each at 06:00, 14:00 and 18:00 (`BASELINE_HOURS`; 99 files). On 4 cores the 99 runs take
+about 5.5 minutes of wall time. The CI's `Headless campaign` job runs `pnpm campaign --baselines --out campaign-reports`,
 which fails on:
 
 - a pilot that finished a map and no longer does (with where it last died);

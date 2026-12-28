@@ -20,6 +20,9 @@ import { initRunSession } from '../systems/journey/runSession';
 import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { resolveInitialVehicle } from '../experience/hooks/useInnerExperience';
 import { prefetchRaftVehicle } from '../vehicles/raftVehicleChunk';
+import { prefetchKayakVehicle } from '../vehicles/kayakVehicleChunk';
+import { VEHICLES } from '../vehicles/registry';
+import { assertNever } from '../utils/assertNever';
 import { rehydrateSettings } from '../systems/settings/useSettingsStore';
 import { lazyModule } from '../utils/lazyModule';
 import { isScriptedInputMode } from '../input/scriptedRun';
@@ -101,11 +104,22 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   // The map the page booted on, read once; the pick below starts there and moves.
   const [bootMapId] = useState<MapRegistryId>(() => getActiveMapId());
   const [selectedMapId, setSelectedMapId] = useState<MapRegistryId>(bootMapId);
-  // The raft is its own chunk: a map that starts on it fetches it while the menu is up.
+  // The boats are their own chunks: a map that starts on one fetches it while the menu is up.
   useEffect(() => {
-    if (resolveInitialVehicle(selectedMapId) !== 'raft') return;
-    prefetchRaftVehicle();
-    void raftWorkerSpawn.load().catch(() => {});
+    const vehicle = resolveInitialVehicle(selectedMapId);
+    switch (vehicle) {
+      case 'runner':
+        return;
+      case 'raft':
+        prefetchRaftVehicle();
+        void raftWorkerSpawn.load().catch(() => {});
+        return;
+      case 'kayak':
+        prefetchKayakVehicle();
+        return;
+      default:
+        assertNever(vehicle, 'VehicleKind');
+    }
   }, [selectedMapId]);
   const [activeLaunchHour, setActiveLaunchHour] = useState(() => getLaunchHour());
   // The River Workshop (src/workshop/, lazy): `?editor=1` opens it at boot.
@@ -115,7 +129,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   useEffect(() => {
     // Once, for the boot map. A later pick re-syncs the URL itself (onMapSelect).
-    initPersistence(getActiveRunKey(bootMapId));
+    initPersistence(getActiveRunKey(bootMapId, resolveInitialVehicle(bootMapId)));
     syncMapUrl(bootMapId);
   }, [bootMapId]);
 
@@ -145,7 +159,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     setSelectedMapId(mapId);
     syncMapUrl(mapId);
     setLastMapId(mapId);
-    hydrateStoreForRun(getActiveRunKey(mapId));
+    hydrateStoreForRun(getActiveRunKey(mapId, resolveInitialVehicle(mapId)));
   }, []);
 
   useEffect(() => {
@@ -251,10 +265,12 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
       });
       // The run key depends on the new session (a Daily River keys by date),
       // so the store's bests hydrate again now that it exists.
-      hydrateStoreForRun(getActiveRunKey(mapId));
+      hydrateStoreForRun(getActiveRunKey(mapId, resolveInitialVehicle(mapId)));
       setActiveLaunchHour(options?.launchHour ?? getLaunchHour());
       setPhase('playing');
-      if (resolveInitialVehicle(mapId) === 'raft') prewarmRaftWorker();
+      // Only the raft steps in the Rapier worker.
+      const initial = resolveInitialVehicle(mapId);
+      if (VEHICLES[initial].floats && VEHICLES[initial].waterForces === 'bridge') prewarmRaftWorker();
       if (isTouchInputMode()) void import('../input/handheld').then((m) => m.tryLockLandscape());
       // Defer world mount by two frames so StartMenu can unmount and paint
       // before Rapier + 7 track segments block the main thread.

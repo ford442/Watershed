@@ -659,6 +659,15 @@ by TrackManager through `hooks/useVehicleTunerSim`; #577 A.2; it acts only while
 `vehicle-aboard`). The list lives in
 `experience/simSystems.ts`; the world and the vehicles register from inside `<PhysicsStage>`.
 
+**The kayak (#659):** `vehicle-kayak` takes the same vehicle slot (95) with `vehicle-swimmer` behind it,
+registered by `useKayakControls` and by `createHeadlessRun` (`vehicleRigs.ts`). Eddies are not
+scripted: `kayakWater.ts` reads the SWE surface velocity under each keel point (the TS twin of the
+water-force kernel), so a difference across the hull turns it and slack water stops it. It steps on
+the SimCore thread only, never in the Rapier worker: the worker answers a step per round trip, and a
+run has to replay step for step. The tuner does not shape it (`registry.tuned: false`). Its boulders
+are solid in the hull's world and raised in the SWE bed (`sweObstacles.ts`), so the eddies behind
+them are the solver's. Low quality has no SWE field, so it has no eddies.
+
 **The vehicle step (#556 A, #577 A):** world (92), then the vehicle (95), then the tuner (96), so the
 vehicle reads the stepped body and its impulses ride the next world step; everything after the sim
 step this frame (camera follow, lifecycle, water forces) reads the tuned body. The raft's step

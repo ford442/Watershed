@@ -33,7 +33,14 @@ export const nd = <T extends Node>(u: T): T => u;
 export type WaterNodeUniforms = Record<WaterUniformName, { value: unknown }>;
 
 type WaterTextureUniformName = 'flowMap' | 'sweHeightMap' | 'sweFlowMap' | 'reflectionTexture' | 'fieldMap';
-type WaterColorUniformName = 'waterColor' | 'deepColor' | 'foamColor' | 'edgeHighlight';
+type WaterColorUniformName =
+  | 'waterColor'
+  | 'deepColor'
+  | 'foamColor'
+  | 'edgeHighlight'
+  | 'readWaterTongue'
+  | 'readWaterLine'
+  | 'readWaterEddy';
 type WaterVec3UniformName = 'vehiclePos' | 'vehicleVelocity' | 'sunDir' | 'sunWorldPos' | 'vortexCenter';
 type WaterVec2UniformName = 'sweOrigin' | 'sweGridSize' | 'fieldOrigin';
 

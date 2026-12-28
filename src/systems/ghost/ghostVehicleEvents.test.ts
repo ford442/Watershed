@@ -23,7 +23,7 @@ const LOG: VehicleEvent[] = [
 
 describe('.wsghost v6 vehicleEvents (#624 C)', () => {
   it('is codec v6', () => {
-    expect(GHOST_CODEC_VERSION).toBe(6);
+    expect(GHOST_CODEC_VERSION).toBe(7);
   });
 
   it('round-trips the log beside the starting vehicle', () => {
@@ -31,7 +31,7 @@ describe('.wsghost v6 vehicleEvents (#624 C)', () => {
     const result = importGhostFromJson(json, 'delta');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.file.codecVersion).toBe(6);
+    expect(result.file.codecVersion).toBe(7);
     expect(result.file.vehicle).toBe('raft');
     expect(result.file.vehicleEvents).toEqual(LOG);
   });

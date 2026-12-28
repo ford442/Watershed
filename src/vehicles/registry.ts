@@ -1,0 +1,98 @@
+/**
+ * registry.ts — what each vehicle is (#659 A), as data.
+ *
+ * The one table the menus, the HUD, the run tallies, the ghost and the harness read instead of
+ * asking "is it the raft?". A new vehicle is a `VehicleKind`, a row here, a mount
+ * (experience/VehicleMount.tsx), a headless rig (sim/headless/vehicleRigs.ts) and its own folder.
+ *
+ * A leaf: types only, so menus and pure modules can import it without pulling a vehicle's code.
+ */
+import type { PlainKey } from '../i18n/i18n';
+import type { VehicleKind } from './vehicleKind';
+
+export interface VehicleDescriptor {
+  readonly labelKey: PlainKey;
+  /** The line shown where a map offers this vehicle only. */
+  readonly onlyKey: 'menu.vehicle.onlyRunner' | 'menu.vehicle.onlyRaft' | 'menu.vehicle.onlyKayak';
+  /** Floats: the water-surface envelope, soaking, and a segment's "you need a boat". */
+  readonly floats: boolean;
+  /** Paddles with two sides: the touch paddle buttons and analog triggers. */
+  readonly paddles: boolean;
+  /** Has the overboard / swim / reboard / portage flow (#624). */
+  readonly swims: boolean;
+  /** The shared vehicle tuner (drift, wall ride, damping, boosts) shapes it; else its own model is all. */
+  readonly tuned: boolean;
+  /** Where the ghost's (and a subject camera's) orientation comes from. */
+  readonly ghostPose: 'camera' | 'hull';
+  /** Records an edge-angle channel in the ghost (codec v7). */
+  readonly edgeChannel: boolean;
+  /**
+   * Who turns the river into forces on the hull: the water-force bridge's single hull sample, or
+   * the vehicle's own sim system (the kayak's keel samples).
+   */
+  readonly waterForces: 'bridge' | 'own';
+  /** The HUD under the score: survival bars, or the paddler's readouts. */
+  readonly hud: 'survival' | 'raft' | 'kayak';
+  /** A capsize is rolled upright with a timed Jump (so touch keeps the button). */
+  readonly rolls: boolean;
+  /**
+   * Whose ghosts it races: its bests, splits and PB ghost key apart under this name, and a rival
+   * of another class is withheld. '' is the class the runner and the raft have always shared.
+   */
+  readonly ghostClass: '' | 'kayak';
+  /** The Journey unlock that offers it; null = where the map allows it. */
+  readonly unlock: 'access.kayak' | null;
+}
+
+export const VEHICLES: Readonly<Record<VehicleKind, VehicleDescriptor>> = {
+  runner: {
+    labelKey: 'menu.vehicle.runner',
+    onlyKey: 'menu.vehicle.onlyRunner',
+    floats: false,
+    paddles: false,
+    swims: false,
+    tuned: true,
+    ghostPose: 'camera',
+    edgeChannel: false,
+    waterForces: 'bridge',
+    hud: 'survival',
+    rolls: false,
+    ghostClass: '',
+    unlock: null,
+  },
+  raft: {
+    labelKey: 'menu.vehicle.raft',
+    onlyKey: 'menu.vehicle.onlyRaft',
+    floats: true,
+    paddles: true,
+    swims: true,
+    tuned: true,
+    ghostPose: 'hull',
+    edgeChannel: false,
+    waterForces: 'bridge',
+    hud: 'raft',
+    rolls: false,
+    ghostClass: '',
+    unlock: null,
+  },
+  kayak: {
+    labelKey: 'menu.vehicle.kayak',
+    onlyKey: 'menu.vehicle.onlyKayak',
+    floats: true,
+    paddles: true,
+    swims: true,
+    tuned: false,
+    ghostPose: 'hull',
+    edgeChannel: true,
+    waterForces: 'own',
+    hud: 'kayak',
+    rolls: true,
+    ghostClass: 'kayak',
+    unlock: 'access.kayak',
+  },
+};
+
+/** True when a segment that forces `forced` accepts a player in `current`: any boat is a boat. */
+export function satisfiesForcedVehicle(current: VehicleKind, forced: VehicleKind): boolean {
+  return current === forced || (VEHICLES[forced].floats && VEHICLES[current].floats);
+}

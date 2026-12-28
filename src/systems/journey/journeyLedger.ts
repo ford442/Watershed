@@ -199,12 +199,13 @@ export function applyAward(ledger: JourneyLedger, award: StoneAward, meta: Award
   };
 }
 
-export type UnlockRefusal = 'owned' | 'short';
+export type UnlockRefusal = 'owned' | 'short' | 'locked';
 
 /** Spend stones on `id`; the reason it cannot be bought otherwise. Equips a cosmetic it buys. */
 export function purchase(ledger: JourneyLedger, id: UnlockId): JourneyLedger | UnlockRefusal {
   if (ledger.unlocked.includes(id)) return 'owned';
   const item = unlockDef(id);
+  if (item.requiresFinish && !ledger.finishedMaps.includes(item.requiresFinish)) return 'locked';
   if (ledger.balance < item.cost) return 'short';
   const next: JourneyLedger = { ...ledger, balance: ledger.balance - item.cost, unlocked: [...ledger.unlocked, id] };
   return isCosmeticSlot(item.kind) ? equip(next, id) : next;

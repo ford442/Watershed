@@ -9,6 +9,7 @@
  *
  *   flow     a soft, even rumble in both motors — the river's pull. The feeder
  *            re-issues it a few times a second while the player moves.
+ *   eddy     a tug and a trailing swirl — the kayak catching an eddy (#659 D).
  *   impact   one sharp heavy-motor hit with a short tail — a wall, a landing,
  *            a splash entry.
  *   wipeout  a long decaying double surge.
@@ -34,7 +35,7 @@ import { useInputStore } from './InputHub';
 import { getActivePadIndex } from './activePad';
 import type { InputSourceId } from './InputFrame';
 
-export type HapticKind = 'flow' | 'impact' | 'warn' | 'wipeout';
+export type HapticKind = 'flow' | 'eddy' | 'impact' | 'warn' | 'wipeout';
 
 /** One `playEffect` call: starts `atMs` after the pulse, lasts `durationMs`. */
 export interface HapticStep {
@@ -49,6 +50,10 @@ export interface HapticStep {
 /** The authored envelopes. Magnitudes are at scale 1 and strength 1. */
 export const HAPTIC_ENVELOPES: Readonly<Record<HapticKind, readonly HapticStep[]>> = {
   flow: [{ atMs: 0, durationMs: 160, weak: 0.14, strong: 0.2 }],
+  eddy: [
+    { atMs: 0, durationMs: 90, weak: 0.2, strong: 0.6 },
+    { atMs: 90, durationMs: 220, weak: 0.45, strong: 0.15 },
+  ],
   impact: [
     { atMs: 0, durationMs: 70, weak: 0.6, strong: 1.0 },
     { atMs: 70, durationMs: 110, weak: 0.25, strong: 0.45 },
@@ -66,7 +71,7 @@ export const HAPTIC_ENVELOPES: Readonly<Record<HapticKind, readonly HapticStep[]
 };
 
 /** Higher wins; equal restarts. */
-export const HAPTIC_PRIORITY: Readonly<Record<HapticKind, number>> = { flow: 0, impact: 1, warn: 2, wipeout: 3 };
+export const HAPTIC_PRIORITY: Readonly<Record<HapticKind, number>> = { flow: 0, eddy: 1, impact: 2, warn: 3, wipeout: 4 };
 
 export function envelopeDurationMs(kind: HapticKind): number {
   const steps = HAPTIC_ENVELOPES[kind];
