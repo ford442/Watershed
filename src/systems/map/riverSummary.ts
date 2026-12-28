@@ -1,7 +1,6 @@
 /** riverSummary.ts — what a river is, before anyone runs it (#658 D): how long, and through which biomes. */
-import type * as THREE from 'three';
 import { BIOME_HUD_LABELS, type BiomeId } from '../../configs/biomes';
-import { ProceduralMapManager, buildProceduralSegment } from './MapSystem';
+import { layoutRiver } from './riverLayout';
 import type { LevelData } from './MapSystem.types';
 
 export interface RiverSummary {
@@ -12,17 +11,15 @@ export interface RiverSummary {
   biomes: BiomeId[];
 }
 
-/** As played: the treadmill's own path for each authored segment (`routingReach` walks campaign maps the same way). */
+/** As played: the treadmill's own path for each authored segment (`riverLayout.ts`). */
 export function summarizeRiver(level: LevelData): RiverSummary {
-  const manager = new ProceduralMapManager(level, [], {}, null);
-  let previous: THREE.Vector3[] | null = null;
+  const layout = layoutRiver(level);
   let lengthM = 0;
   const biomes = new Set<BiomeId>();
   for (const { index } of [...level.segments].sort((a, b) => a.index - b.index)) {
-    const { chunk } = buildProceduralSegment(index, previous, manager, { ensureContinuity: previous !== null });
-    previous = chunk.pathPoints;
-    lengthM += chunk.length;
-    if (BIOME_HUD_LABELS[chunk.biome] !== undefined) biomes.add(chunk.biome);
+    const laid = layout.get(index)!;
+    lengthM += laid.length;
+    if (BIOME_HUD_LABELS[laid.biome] !== undefined) biomes.add(laid.biome);
   }
   return { lengthM, segments: level.segments.length, biomes: [...biomes] };
 }

@@ -15,10 +15,11 @@
  * compute; `?waterField=0` turns it off. Render-only: it reads the SWE
  * snapshot and the camera, and nothing it writes reaches the sim.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { queryFlags } from '../config/queryFlags';
+import { useKeyedResources } from '../hooks/useKeyedResources';
 import { getLoadedNodeMaterials } from '../materials/nodeMaterials';
 import { isComputeCapableRenderer } from '../rendering/compute/particleComputeGate';
 import {
@@ -65,24 +66,27 @@ export default function VisualWaterField() {
   const quality = useQualityPreset();
   const budget = useMemo(() => resolveWaterFieldBudget(gl, quality), [gl, quality]);
 
-  const field = useMemo(() => {
-    const modules = getLoadedNodeMaterials();
-    if (!budget.enabled || !modules) return null;
-    return modules.waterField.createWaterField(budget.size, budget.driver);
-  }, [budget]);
+  // One field per grid and driver, kept (#668 B): presets that share a budget
+  // share the field, and Low only stops stepping it.
+  const modules = getLoadedNodeMaterials();
+  const fieldKey = budget.enabled && modules ? `${budget.size}:${budget.driver}` : null;
+  const createField = useCallback(
+    () => modules!.waterField.createWaterField(budget.size, budget.driver),
+    [modules, budget],
+  );
+  const field = useKeyedResources(gl, fieldKey, createField);
 
   // Wall spray and mist (B.3): only with the field, and only on the compute path.
   const gpu = useParticleGpu();
-  const spray = useMemo(() => {
-    if (!field || !gpu) return null;
-    const created = gpu.recipes.createFieldSprayGpu(fieldSprayCapacity(budget));
+  const createSpray = useCallback(() => {
+    const created = gpu!.recipes.createFieldSprayGpu(fieldSprayCapacity(budget));
     // On the water layer: the planar reflection's camera leaves it out (spray a
     // few cm over the water is not worth a draw in the mirror); the main camera
     // enables it with the water surface.
     created.mesh.layers.set(WATER_SURFACE_LAYER);
     return created;
-  }, [field, gpu, budget]);
-  useEffect(() => () => spray?.dispose(), [spray]);
+  }, [gpu, budget]);
+  const spray = useKeyedResources(gpu, fieldKey && gpu ? String(fieldSprayCapacity(budget)) : null, createSpray);
 
   const stateRef = useRef<{
     window: SweWindow | null;
@@ -91,14 +95,13 @@ export default function VisualWaterField() {
     flowX: number;
     flowZ: number;
     sprayCarry: number;
-  }>({ window: null, version: -1, step: 0, flowX: 0, flowZ: 0, sprayCarry: 0 });
+    clear: boolean;
+  }>({ window: null, version: -1, step: 0, flowX: 0, flowZ: 0, sprayCarry: 0, clear: true });
 
   useEffect(() => {
-    stateRef.current = { window: null, version: -1, step: 0, flowX: 0, flowZ: 0, sprayCarry: 0 };
-    return () => {
-      publishWaterFieldSnapshot(null);
-      field?.dispose();
-    };
+    // `clear`: a kept field comes back with old water in it.
+    stateRef.current = { window: null, version: -1, step: 0, flowX: 0, flowZ: 0, sprayCarry: 0, clear: true };
+    return () => publishWaterFieldSnapshot(null);
   }, [field]);
 
   useFrame(({ camera }, delta) => {
@@ -173,8 +176,9 @@ export default function VisualWaterField() {
         cellSize: budget.cellSize,
         originCellX: advance.window.cellX,
         originCellZ: advance.window.cellZ,
-        shiftX: advance.shiftX,
-        shiftZ: advance.shiftZ,
+        // A shift past the grid reads history from outside it, which is zero.
+        shiftX: state.clear ? 2 * budget.size : advance.shiftX,
+        shiftZ: state.clear ? 2 * budget.size : advance.shiftZ,
         dt: swe.stepInterval,
         step: state.step,
         swe: {
@@ -192,6 +196,7 @@ export default function VisualWaterField() {
       swe.flowTexture,
     );
     state.window = advance.window;
+    state.clear = false;
     state.step = (state.step + 1) >>> 0;
     publishWaterFieldSnapshot({
       texture: field.texture,

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * build-textures — encode the rock / concrete PBR sets to KTX2 (#466 Phase D, #597 C.3).
+ * build-textures — encode the rock PBR set to KTX2 (#466 Phase D, #597 C.3).
  *
  *   bash scripts/ktx-pinned.sh                 # once: the pinned `ktx` → ./ktx-sdk
  *   node scripts/build-textures.mjs            # (pnpm build:textures) sources → public/textures/
@@ -13,20 +13,19 @@
  * across thread counts), not across versions, so the pin is what makes `--check` meaningful.
  * Not a `pnpm build` dependency: the outputs are committed under public/textures/.
  *
- * Sets (TEXTURE_SETS below): Rock031 is the canyon default and keeps its JPGs in public/ as
- * the fallback for a GPU with no compressed target (src/rendering/ktx2Textures.ts). The biome
- * sets (#597 C.2; CC0, ambientCG) keep their sources in textures/src/<Set>/, are KTX2-only and
- * never precached: a GPU that can't take KTX2 draws Rock031 under the biome's palette instead.
+ * Sets (TEXTURE_SETS below): Rock031 is the canyon rock every biome samples under its palette,
+ * and keeps its JPGs in public/ as the fallback for a GPU with no compressed target
+ * (src/rendering/ktx2Textures.ts). A new set is wired to a biome in the same change: the
+ * three that shipped unused (#597 C.2) were removed (#668 D).
  *
  * Encoding per map (all RGB, never single-channel: three samples roughness from G and AO from
  * R, and a single-channel KTX2 can transcode to BC4/EAC R11, where G reads 0):
  *   Color             ETC1S (BasisLZ), sRGB transfer — albedo tolerates it best.
  *   NormalGL          UASTC + zstd, linear — ETC1S smears normals. Never --normal-mode: it
  *                     repacks to RGB=X, A=Y, and three's normalMap reads RGB=XYZ.
- *   Roughness         ETC1S, linear (biome sets). Rock031 keeps UASTC + zstd: it was encoded
- *                     that way first and its banding was what the UASTC choice fixed, so its
- *                     committed bytes stay as they are.
- *   AmbientOcclusion  ETC1S, linear. Optional: a set without one (Concrete034) uses no AO map.
+ *   Roughness         Per set (`roughness`). Rock031 keeps UASTC + zstd: it was encoded that
+ *                     way first and its banding was what the UASTC choice fixed.
+ *   AmbientOcclusion  ETC1S, linear. A set may list it in `optional` and use no AO map.
  *   Displacement      ETC1S, linear.
  * Every map gets a full mip chain (the JPGs get theirs from the GPU at upload; a compressed
  * texture can't, so it ships them), and rows are stored bottom-first
@@ -50,7 +49,6 @@ import { fileURLToPath } from 'node:url';
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(rootDir, 'public');
 const outDir = path.join(publicDir, 'textures');
-const srcDir = path.join(rootDir, 'textures', 'src');
 const PIN = fs.readFileSync(path.join(rootDir, 'textures', 'KTX_VERSION'), 'utf8').trim();
 
 const ETC1S = ['--encode', 'basis-lz', '--clevel', '4', '--qlevel', '192'];
@@ -88,30 +86,6 @@ export const TEXTURE_SETS = [
     optional: [],
     licence: 'CC0-1.0',
     source: 'https://ambientcg.com/a/Rock031',
-  },
-  {
-    id: 'Rock058',
-    src: (map) => path.join(srcDir, 'Rock058', `Rock058_1K-JPG_${map}.jpg`),
-    roughness: 'etc1s',
-    optional: [],
-    licence: 'CC0-1.0',
-    source: 'https://ambientcg.com/a/Rock058',
-  },
-  {
-    id: 'Rock029',
-    src: (map) => path.join(srcDir, 'Rock029', `Rock029_1K-JPG_${map}.jpg`),
-    roughness: 'etc1s',
-    optional: [],
-    licence: 'CC0-1.0',
-    source: 'https://ambientcg.com/a/Rock029',
-  },
-  {
-    id: 'Concrete034',
-    src: (map) => path.join(srcDir, 'Concrete034', `Concrete034_1K-JPG_${map}.jpg`),
-    roughness: 'etc1s',
-    optional: ['AmbientOcclusion'],
-    licence: 'CC0-1.0',
-    source: 'https://ambientcg.com/a/Concrete034',
   },
 ];
 

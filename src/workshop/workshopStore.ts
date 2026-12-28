@@ -51,6 +51,8 @@ interface WorkshopData {
   gizmoMode: GizmoMode;
   /** Where the camera was when the Workshop last unmounted (Test run, Close). */
   camera: WorkshopCamera | null;
+  /** A river was just loaded and the viewport has not moved to show it yet. */
+  needsFraming: boolean;
 }
 
 export interface EditOptions {
@@ -80,6 +82,7 @@ export interface WorkshopState extends WorkshopData {
   deleteSelectedPlaceable: () => void;
   setViewportMode: (mode: ViewportMode) => void;
   setCamera: (camera: WorkshopCamera) => void;
+  framed: () => void;
   /** Close the open gesture: the next edit starts a new undo step. */
   endGesture: () => void;
   undo: () => void;
@@ -112,6 +115,7 @@ const INITIAL: WorkshopData = {
   selectedPlaceable: null,
   gizmoMode: 'translate',
   camera: null,
+  needsFraming: false,
 };
 
 function createWorkshopStore() {
@@ -134,7 +138,7 @@ function createWorkshopStore() {
           ...INITIAL,
           loadLevel: (level) => {
             closeGesture();
-            set({ level, selectedSegmentIndex: 0, selectedPlaceable: null });
+            set({ level, selectedSegmentIndex: 0, selectedPlaceable: null, needsFraming: true });
           },
           editLevel: edit,
           updateSegment: (index, updates, options) => edit((l) => applySegmentEdit(l, index, updates), options),
@@ -170,6 +174,7 @@ function createWorkshopStore() {
           },
           setViewportMode: (viewportMode) => set({ viewportMode }),
           setCamera: (camera) => set({ camera }),
+          framed: () => set({ needsFraming: false }),
           endGesture: closeGesture,
           undo: () => {
             closeGesture();

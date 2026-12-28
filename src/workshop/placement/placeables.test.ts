@@ -231,8 +231,9 @@ describe('applyPose — drag-placing stays on the tile', () => {
   it('snapPosition is the live constraint: on the row, on the tile', () => {
     const level = authored();
     const frame = segmentFrame(level, 2)!;
-    const snapped = snapPosition(level, 2, [3, 999, frame.path.getPoint(0.5).z]);
-    expect(snapped[1]).toBeCloseTo(surfaceY(level, 2, 0.5, 3 - frame.path.getPoint(0.5).x), 3);
+    const mid = frame.path.getPoint(0.5);
+    const snapped = snapPosition(level, 2, [mid.x + 3, 999, mid.z]);
+    expect(snapped[1]).toBeCloseTo(surfaceY(level, 2, 0.5, 3), 3);
   });
 });
 

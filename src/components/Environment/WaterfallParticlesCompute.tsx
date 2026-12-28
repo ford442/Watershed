@@ -14,13 +14,15 @@
  * with a share of the river's velocity at its lip — the SWE frame the visual
  * water field is forced by.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useLOD } from '../../systems/lod/LODManager';
+import { useKeyedResources } from '../../hooks/useKeyedResources';
 import { usePooledPointLights } from '../../rendering/sceneLightPool';
 import type { ParticleGpu } from '../../rendering/compute/particleComputeGate';
 import { createRng } from '../../math/random';
+import { traceCounter, traceName } from '../../debug/trace/traceProbe';
 import { getSWEHeightFieldSnapshot } from '../../systems/water/SWEHeightField';
 import { meanSweFlow, sampleSweFlowBits } from '../../rendering/compute/waterFieldCore';
 import type { WaterfallParticlesProps } from './types';
@@ -36,6 +38,8 @@ import {
 /** This host's visual stream: burst and chute seeds, reproducible run to run (#503 A). */
 const random = createRng(0x5be3a1c7);
 
+/** Droplets in flight, for the perf trace's waterfall pose (verification/perf_trace_waterfall.mjs). */
+const DROPLETS_COUNTER = traceName('waterfall droplets');
 const SPRAY_LIGHT = { color: '#aaddff', distance: 20, decay: 2 } as const;
 const DEPTH_Z = 5;
 const ZERO_VELOCITY = { current: 0 } as const;
@@ -84,14 +88,15 @@ export default function WaterfallParticlesCompute({
 
   // The whole chute at once
   // (`createWaterfallSpray` in particleRecipes.ts); the seed is this host's stream.
-  const spray = useMemo(
+  // One per field size: a preset change keeps what is already compiled (#668 B).
+  const createSpray = useCallback(
     () => gpu.recipes.createWaterfallSpray(capacity, { width, height, depth: DEPTH_Z, fanSpreadRad }, random()),
     [gpu, capacity, width, height, fanSpreadRad],
   );
+  const spray = useKeyedResources(gpu, `${capacity}:${width}:${height}:${fanSpreadRad}`, createSpray);
 
   useEffect(() => {
     spray.setDropletScale(waterfallDropletScale(density));
-    return () => spray.dispose();
   }, [spray, density]);
 
   useFrame((state, delta) => {
@@ -102,6 +107,7 @@ export default function WaterfallParticlesCompute({
     const drift = driftRef.current;
     if (group instanceof THREE.Object3D) easeDrift(group, height, drift, delta);
     spray.step(gpu.renderer, delta, count, flow.fade, drift);
+    traceCounter(DROPLETS_COUNTER, count);
 
     if (sprayLight && group) {
       group.getWorldPosition(sprayLight.position);

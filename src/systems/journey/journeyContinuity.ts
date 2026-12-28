@@ -8,6 +8,8 @@
 
 import * as THREE from 'three';
 import { ensureTangentContinuity } from '../map/MapSystem.generation';
+import type { WidthBlendStep } from '../map/continuationChain';
+import type { ProceduralMapManager } from '../map/MapSystem';
 import type { MapRegistryId } from '../../maps/registry';
 import { getMapDefinition } from '../../maps/registry';
 import { getContinuationTarget } from '../../maps/campaign';
@@ -32,11 +34,7 @@ export interface JoinWaypointsResult {
   prevTangent: THREE.Vector3;
 }
 
-export interface WidthBlendStep {
-  segmentOffset: number;
-  width: number;
-  waterWidth: number;
-}
+export type { WidthBlendStep };
 
 export interface HandoffPlan {
   fromMapId: MapRegistryId;
@@ -123,6 +121,18 @@ export function blendWaterLevel(fromY: number, toY: number, t: number): number {
 }
 
 /**
+ * Wire `plan`'s next map into the treadmill's map manager, without resetting the treadmill
+ * (TrackManager's `handoffToMap`, and the headless run's).
+ */
+export function attachHandoffContinuation(manager: ProceduralMapManager, plan: HandoffPlan): void {
+  const next = getMapDefinition(plan.toMapId);
+  manager.attachContinuation(
+    { levelData: next.levelData, startIndex: plan.toMapLocalStartIndex, fallbackProgression: next.fallbackProgression },
+    { globalStartIndex: plan.nextMapStartIndex, widthBlend: plan.widthBlend },
+  );
+}
+
+/**
  * Build a handoff plan for an authored campaign pair (e.g. hydro → delta).
  * Pure: does not mutate scene state.
  */
@@ -147,14 +157,9 @@ export function planMapHandoff(options: {
       ? (fromDef.continuation.startIndex ?? toDef.startIndex)
       : toDef.startIndex;
 
-  const fromTotal = fromDef.levelData.world.track.totalSegments;
-  // Next map starts immediately after the last authored outgoing segment when
-  // the outgoing map already wired continuation levelData; otherwise after
-  // lastSegmentIndex (journeyComplete fire point).
-  const nextMapStartIndex =
-    fromDef.continuation?.levelData && fromDef.continuation?.mapId === toMapId
-      ? fromTotal
-      : options.lastSegmentIndex + 1;
+  // The next map starts after the segment that finished this one, in the treadmill's own
+  // (global) indices: a map's own segment count is one only for the run's first map.
+  const nextMapStartIndex = options.lastSegmentIndex + 1;
 
   const lastWidth = options.lastWidth ?? 35;
   const lastWaterWidth = options.lastWaterWidth ?? 10;

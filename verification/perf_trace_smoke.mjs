@@ -47,19 +47,21 @@
  * holds no readable byte count: those are not measured. Written to
  * `<map>.resources.json`.
  *
+ * The waterfall pose (#668 B), with the meander: perf_trace_waterfall.mjs draws segment 14 and
+ * gates it by itself; see there.
+ *
  * The Workshop (#658 B.4), suite `workshop`: perf_trace_workshop.mjs opens the River Workshop
  * with its live preview and edits a canyon width; see there for what it gates.
  *
  * Recompiles (#620 C.1), run 1 only, after the appends: the quality preset
- * walks PRESET_CYCLE twice (stepping frames at each) and every program a step
- * adds is listed by label (`__watershed.rendererPrograms`). The first walk may
- * compile what a preset is the first to need; the second should compile
- * nothing. It does not yet: each change releases the previous preset's post /
- * shadow / scene pipelines and the way back compiles them again (18 programs
- * per walk on the meander, while the net program count barely moves). So the
- * gate is a ratchet, the suite's `presetMaxCompiles` in tolerance.json: fewer
- * passes, more fails; lower it as the churn goes, to 0. Both walks are written
- * to `<map>.resources.json`.
+ * walks PRESET_CYCLE twice (PRESET_DRAWS frames at each) and every program a
+ * step adds is listed by label (`__watershed.rendererPrograms`, one number per
+ * pipeline object, so a program released and compiled again counts). The first
+ * walk may compile what a preset is the first to need; the second compiles
+ * nothing, because each preset's post graph and GPU resources are kept
+ * (#668 B; RENDERER.md, *Changing preset*). The gate is the suite's
+ * `presetMaxCompiles` in tolerance.json. Both walks are written to
+ * `<map>.resources.json`.
  *
  * A scripted run steps the SWE field on the main thread (sweBackend.ts: worker
  * replies would land at wall-clock time and break determinism), so it has no
@@ -107,6 +109,7 @@ import puppeteer from 'puppeteer';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { traceWaterfall } from './perf_trace_waterfall.mjs';
 import { traceWorkshop } from './perf_trace_workshop.mjs';
 import {
   CALIBRATE_SOURCE,
@@ -145,7 +148,14 @@ const HEAP_GROWTH = Number(process.env.PERF_TRACE_HEAP_GROWTH ?? '0.25');
 const RESOURCE_GROWTH = Number(process.env.PERF_TRACE_RESOURCE_GROWTH ?? '0.10');
 /** #620 C.1: walked twice after the appends; the second walk must compile nothing. */
 const PRESET_CYCLE = ['medium', 'low', 'ultra', 'high'];
-const PRESET_STEP_FRAMES = 30;
+/**
+ * Frames drawn at each preset, one at a time. Two, because three finishes some node materials on a
+ * graph's second frame (BloomNode's high-pass and composite). No more, so the camera barely moves
+ * and scenery scrolling into view is not counted as a preset compile.
+ */
+const PRESET_DRAWS = 2;
+/** Wall ms after a preset change, for the React commit and any lazy chunk it asks for. */
+const PRESET_SETTLE_MS = 250;
 /** The ratchet on the second walk: the suite's `presetMaxCompiles` (tolerance.json) unless overridden; the target is 0. */
 const PRESET_MAX_OVERRIDE = process.env.PERF_TRACE_PRESET_MAX_COMPILES;
 function presetMaxCompiles(map) {
@@ -170,7 +180,7 @@ const LIVE_SETTLE_TIMEOUT_MS = 120_000;
 const FRAMES_PER_SECOND = 60;
 const MAX_ALIGN_ERROR_MS = 1;
 // spawnProfile=1: segment-mount user-timing marks to wait on, and the boot preset held (no adaptive ladder).
-const queryFor = (map) => {
+export const queryFor = (map) => {
   const c = MAP_CASES[map];
   return `map=${map}&cleanTest=1&renderer=webgl&screenshot=1&trace=1&spawnProfile=1${c.query ? `&${c.query}` : ''}&input=script:${c.script}`;
 };
@@ -211,7 +221,7 @@ function resolveChromePath() {
   }
 }
 
-async function serveFixtures(page) {
+export async function serveFixtures(page) {
   await page.setRequestInterception(true);
   page.on('request', (req) => {
     const url = new URL(req.url());
@@ -412,7 +422,10 @@ async function presetCycle(page) {
     const added = [];
     for (const preset of PRESET_CYCLE) {
       await page.evaluate((q) => window.__watershedScreenshot.setQuality(q), preset);
-      await page.evaluate((n) => window.__watershedScreenshot.stepScripted(n), PRESET_STEP_FRAMES);
+      await sleep(PRESET_SETTLE_MS);
+      for (let draw = 0; draw < PRESET_DRAWS; draw += 1) {
+        await page.evaluate(() => window.__watershedScreenshot.stepScripted(1));
+      }
       const after = await labels();
       if (before === null || after === null) {
         walks.push(null);
@@ -745,7 +758,10 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   console.log(`[perf-trace] ${SECONDS} sim s × ${RUNS} runs, maps ${MAPS.join(', ')}${UPDATE ? ' (updating baselines)' : ''}`);
   const failures = [];
-  for (const map of MAPS) failures.push(...(map === 'workshop' ? await traceWorkshop(RUNS) : await traceMap(map)));
+  for (const map of MAPS) {
+    failures.push(...(map === 'workshop' ? await traceWorkshop(RUNS) : await traceMap(map)));
+    if (map === 'meander') failures.push(...(await traceWaterfall()));
+  }
 
   if (LIVE_MS > 0 && MAPS.includes('meander')) {
     const live = await liveRun();

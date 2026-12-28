@@ -1,0 +1,192 @@
+{
+  "calibrationMs": 8.8,
+  "recordedAt": "2026-12-28T05:38:33.834Z",
+  "note": "scripted delta, 30 sim s, min of 3 runs; SwiftShader (render spans are not GPU numbers), recorded on the CI perf-trace-maps job (ubuntu-latest, run 52232073771 @ 31fd962). Copied unchanged from the job artifact delta.candidate.json apart from this note. See README.md, #668 decision.",
+  "metrics": {
+    "main: longtask/longtask": {
+      "n": 30,
+      "p50": 144,
+      "p95": 8692
+    },
+    "main: segments/mount-commit": {
+      "n": 32,
+      "p50": 1.2,
+      "p95": 4.67
+    },
+    "main: segments/mount-effects": {
+      "n": 32,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main: segments/mount-first-frame": {
+      "n": 33,
+      "p50": 6.6,
+      "p95": 741.34
+    },
+    "main: segments/mount-gap": {
+      "n": 32,
+      "p50": 0.4,
+      "p95": 0.8
+    },
+    "main: segments/mount-render": {
+      "n": 32,
+      "p50": 14.1,
+      "p95": 25.245
+    },
+    "main: segments/pool-register": {
+      "n": 1311,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main: segments/segment-build": {
+      "n": 32,
+      "p50": 6.35,
+      "p95": 14.49
+    },
+    "main: segments/segment-mount": {
+      "n": 32,
+      "p50": 16.3,
+      "p95": 28.815
+    },
+    "main/frame": {
+      "n": 1832,
+      "p50": 1.9,
+      "p95": 5.245
+    },
+    "main/gpu frame ms": {
+      "n": 1680,
+      "p50": 5587.3812,
+      "p95": 5587.6358
+    },
+    "main/input-hub": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main/instance-pools": {
+      "n": 1832,
+      "p50": 0.1,
+      "p95": 0.2
+    },
+    "main/js heap MB": {
+      "n": 19,
+      "p50": 9,
+      "p95": 9
+    },
+    "main/pool-geometry-swap": {
+      "n": 4,
+      "p50": 0.15,
+      "p95": 0.2
+    },
+    "main/render": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main/render target resizes": {
+      "n": 1800,
+      "p50": 19,
+      "p95": 19
+    },
+    "main/render targets first bound": {
+      "n": 1800,
+      "p50": 22,
+      "p95": 22
+    },
+    "main/renderer draw calls": {
+      "n": 30,
+      "p50": 97,
+      "p95": 260.55
+    },
+    "main/renderer pixel ratio": {
+      "n": 1800,
+      "p50": 1,
+      "p95": 1
+    },
+    "main/renderer textures": {
+      "n": 1800,
+      "p50": 40,
+      "p95": 41
+    },
+    "main/sim-core": {
+      "n": 1832,
+      "p50": 0.3,
+      "p95": 0.7
+    },
+    "main/sim-step": {
+      "n": 1832,
+      "p50": 0.3,
+      "p95": 0.7
+    },
+    "main/sim:chunk-biome": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0
+    },
+    "main/sim:gameplay-profile": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0
+    },
+    "main/sim:hazards": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0
+    },
+    "main/sim:physics-events": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0
+    },
+    "main/sim:physics-world": {
+      "n": 1832,
+      "p50": 0.2,
+      "p95": 0.3
+    },
+    "main/sim:score": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.2
+    },
+    "main/sim:sky-clock": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main/sim:survival": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0
+    },
+    "main/sim:vehicle-raft": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main/sim:vehicle-swimmer": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main/sim:vehicle-tuner": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main/sim:weather-director": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0
+    },
+    "main/swe-step": {
+      "n": 1832,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main/world.step": {
+      "n": 1832,
+      "p50": 0.2,
+      "p95": 0.3
+    }
+  }
+}

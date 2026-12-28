@@ -52,10 +52,11 @@ export function initialNodeStructure({ effectPresence, quality, enableGodRays }:
  * Three's node RenderPipeline (epic #434 B2). Needs `loadNodePost()` to have
  * resolved; exported for the shader warm-up's warm frame (#576 A.3).
  *
- * Structure changes rebuild the output node in place. The one thing that cannot
- * change in place is the scene target's sample count (`msaa4` vs the other
- * tiers), so the driver commits the AA tier through a hysteresis latch and builds
- * a fresh pipeline when the committed tier crosses it.
+ * Structure changes swap graphs inside one pipeline. The one thing that cannot
+ * change there is the scene target's sample count (`msaa4` vs the other tiers),
+ * so the driver commits the AA tier through a hysteresis latch and switches
+ * pipelines when the committed tier crosses it. Both are kept once built, the
+ * inactive one with its targets parked, so crossing back compiles nothing.
  */
 export function createNodeDriver(
   gl: WebGPURenderer,
@@ -68,18 +69,24 @@ export function createNodeDriver(
   aaLatch.update(initial.aa);
   let renderScale = 1;
   let pipeline: NodePostPipeline = mod.createNodePostPipeline(gl, scene, camera, initial);
+  const bySamples = new Map<number, NodePostPipeline>([[pipeline.samples, pipeline]]);
 
   return {
     apply(p) {
       const aa = aaLatch.update(p.aa);
       const structure = nodeStructureFor(p, aa);
-      if (aaSceneSamples(aa) !== pipeline.samples) {
-        pipeline.dispose();
-        pipeline = mod.createNodePostPipeline(gl, scene, camera, structure);
+      const samples = aaSceneSamples(aa);
+      if (samples !== pipeline.samples) {
+        pipeline.park();
+        let next = bySamples.get(samples);
+        if (!next) {
+          next = mod.createNodePostPipeline(gl, scene, camera, structure);
+          bySamples.set(samples, next);
+        }
+        pipeline = next;
         pipeline.setRenderScale(renderScale);
-      } else {
-        pipeline.setStructure(structure);
       }
+      pipeline.setStructure(structure);
       pipeline.update(p);
     },
     setRenderScale(scale) {
@@ -90,7 +97,8 @@ export function createNodeDriver(
       pipeline.render();
     },
     dispose() {
-      pipeline.dispose();
+      for (const each of bySamples.values()) each.dispose();
+      bySamples.clear();
     },
   };
 }

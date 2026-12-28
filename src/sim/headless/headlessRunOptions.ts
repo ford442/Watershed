@@ -44,4 +44,9 @@ export interface HeadlessRunOptions {
    * fixed clock does: `currentRunRecordFile` then reads it out. Default off.
    */
   recordRun?: boolean | undefined;
+  /**
+   * TrackManager's seamless journey: a `journeyComplete` segment calls this instead of ending the
+   * run. The callee hands off with `run.handoffToMap`. Default: the run finishes there.
+   */
+  onSeamlessHandoff?: ((info: { segmentIndex: number; fromMapId: MapRegistryId }) => void) | undefined;
 }

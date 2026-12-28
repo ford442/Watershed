@@ -6,10 +6,11 @@
  * a segment, not world metres, so the line lies on the river as drawn. When the river has
  * changed since, the whole thing is drawn faint and its labels say so.
  */
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import type { LevelData } from '../../systems/map/MapSystem.types';
+import { clamp } from '../../math/scalar';
 import { useT } from '../../i18n/useT';
 import { segmentFrame } from '../placement/segmentFrame';
 import { WorkshopLine } from '../viewportPrimitives';
@@ -55,10 +56,29 @@ interface MarkerProps {
 }
 
 function Marker({ at, kind, glyph, label, text, onPick }: MarkerProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  const projected = useMemo(() => new THREE.Vector3(), []);
+  // A marker whose spot is out of the picture is no button to tab to (the timeline's Verify row says
+  // the same thing); one whose spot is near an edge stays whole inside it.
+  const spot = useCallback(
+    (object: THREE.Object3D, camera: THREE.Camera, size: { width: number; height: number }): number[] => {
+      projected.setFromMatrixPosition(object.matrixWorld).project(camera);
+      const x = ((projected.x + 1) / 2) * size.width;
+      const y = ((1 - projected.y) / 2) * size.height;
+      const inside = projected.z < 1 && x >= 0 && x <= size.width && y >= 0 && y <= size.height;
+      const element = button.current;
+      if (element) element.style.visibility = inside ? '' : 'hidden';
+      if (!element || !inside) return [x, y];
+      const halfWidth = element.offsetWidth / 2;
+      const halfHeight = element.offsetHeight / 2;
+      return [clamp(x, halfWidth, size.width - halfWidth), clamp(y, halfHeight, size.height - halfHeight)];
+    },
+    [projected],
+  );
   if (!at) return null;
   return (
-    <Html position={[at.x, at.y + 1.5, at.z]} center zIndexRange={[ABOVE_LABELS + 20, ABOVE_LABELS]}>
-      <button type="button" className={`ws-verify-marker is-${kind}`} aria-label={label} title={label} onClick={onPick}>
+    <Html position={[at.x, at.y + 1.5, at.z]} center zIndexRange={[ABOVE_LABELS + 20, ABOVE_LABELS]} calculatePosition={spot}>
+      <button ref={button} type="button" className={`ws-verify-marker is-${kind}`} aria-label={label} title={label} onClick={onPick}>
         <span aria-hidden="true">{glyph}</span> {text}
       </button>
     </Html>

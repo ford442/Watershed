@@ -1,0 +1,87 @@
+{
+  "calibrationMs": 8.7,
+  "recordedAt": "2026-12-28T05:37:20.547Z",
+  "note": "6 width edits on a blank river, min of 3 runs; SwiftShader, recorded on the CI perf-trace job (ubuntu-latest, run 52232073771 @ 31fd962). Copied unchanged from the job artifact workshop.candidate.json apart from this note. See README.md, #668 decision.",
+  "metrics": {
+    "main: workshop/preview frame": {
+      "n": 105,
+      "p50": 0.9,
+      "p95": 3.7
+    },
+    "main/frame": {
+      "n": 104,
+      "p50": 2.1,
+      "p95": 5.655
+    },
+    "main/gpu frame ms": {
+      "n": 105,
+      "p50": 67.6671,
+      "p95": 67.6671
+    },
+    "main/js heap MB": {
+      "n": 50,
+      "p50": 8.9,
+      "p95": 8.9
+    },
+    "main/render target resizes": {
+      "n": 105,
+      "p50": 19,
+      "p95": 19
+    },
+    "main/render targets first bound": {
+      "n": 105,
+      "p50": 20,
+      "p95": 20
+    },
+    "main/renderer pixel ratio": {
+      "n": 105,
+      "p50": 1,
+      "p95": 1
+    },
+    "main/renderer textures": {
+      "n": 105,
+      "p50": 43,
+      "p95": 43
+    },
+    "main/sim-step": {
+      "n": 301,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "main/sim:hazards": {
+      "n": 301,
+      "p50": 0,
+      "p95": 0
+    },
+    "main/sim:weather-director": {
+      "n": 301,
+      "p50": 0,
+      "p95": 0.1
+    },
+    "preview worker/BUILD_TILE": {
+      "n": 6,
+      "p50": 1.15,
+      "p95": 3.3
+    },
+    "preview worker/COMMIT_BED": {
+      "n": 6,
+      "p50": 0,
+      "p95": 0
+    },
+    "preview worker/RETURN_FRAME": {
+      "n": 148,
+      "p50": 0,
+      "p95": 0
+    },
+    "preview worker/SCROLL": {
+      "n": 6,
+      "p50": 0.05,
+      "p95": 0.1
+    },
+    "preview worker/STEP": {
+      "n": 148,
+      "p50": 0.2,
+      "p95": 0.3
+    }
+  }
+}

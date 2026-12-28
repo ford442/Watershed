@@ -14,6 +14,7 @@ import { shrinkCanvas, webpUnder } from '../../systems/photo/captureCanvas';
 import { RIVER_LINK_THUMB_MAX_BYTES, RIVER_THUMB_MAX_BYTES } from '../../systems/map/riverShare';
 import type { LevelData } from '../../systems/map/MapSystem.types';
 import { segmentFrame } from '../placement/segmentFrame';
+import { fitCamera } from '../framing';
 import { previewStore } from '../preview/previewStore';
 import { workshopStore } from '../workshopStore';
 import { EDITOR_ONLY } from '../viewportPrimitives';
@@ -53,20 +54,8 @@ function reachPoints(level: LevelData, focus: number): THREE.Vector3[] {
 /** A camera with `points` in the middle 16:9 of the picture, looking down along the river. */
 function cameraOn(points: readonly THREE.Vector3[], aspect: number): THREE.PerspectiveCamera {
   const camera = new THREE.PerspectiveCamera(FOV, aspect, 0.5, 5000);
-  const centre = new THREE.Box3().setFromPoints([...points]).getCenter(new THREE.Vector3());
-  camera.position.copy(centre).add(VIEW_FROM);
-  camera.lookAt(centre);
-  camera.updateMatrixWorld();
-  // Back off until every point is inside: each asks for the distance its offset needs.
-  const tanV = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * Math.min(1, aspect / CROP);
-  const view = new THREE.Vector3();
-  let distance = 10;
-  for (const point of points) {
-    view.copy(point).applyMatrix4(camera.matrixWorldInverse);
-    distance = Math.max(distance, view.z + 1 + MARGIN * Math.max(Math.abs(view.y) / tanV, Math.abs(view.x) / (tanV * CROP)));
-  }
-  camera.position.copy(centre).addScaledVector(VIEW_FROM, distance);
-  camera.updateMatrixWorld();
+  const v = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * Math.min(1, aspect / CROP);
+  fitCamera(camera, points, VIEW_FROM, { v, h: v * CROP }, MARGIN);
   return camera;
 }
 

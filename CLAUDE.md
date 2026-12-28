@@ -361,15 +361,15 @@ pnpm typecheck                    # tsc + repo layout / tracked-junk guards + kn
 pnpm typecheck:test               # tsc over test files (tsconfig.test.json)
 pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm preview`); includes the 390×844 touch layout (10_touch_layout) and a GPU-loss gate (`?debugGpuLoss=1`: forced WebGL2 context loss, plus a native-WebGPU device loss when a hardware adapter exists — `VISUAL_REQUIRE_WEBGPU=1` fails instead of skipping — must end with a new canvas drawing again)
 pnpm test:warmup-report           # boot shader warm-up: programs the first 3 s of a run still compiled (`WARMUP_RUNS` boots, worst-run gate; needs `pnpm preview`)
-pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`); then `:lumber`, the collision route (#657 E): logs hit, a trestle plank broken, verified headless too
+pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`); then `:lumber`, the collision route (#657 E): logs hit, a trestle plank broken, verified headless too; then `:raft`, the delta raft, verified headless too
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
-pnpm test:replay-smoke            # that run saved as a .wsghost, ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)
+pnpm test:replay-smoke            # that run and a delta raft run saved as .wsghosts, each ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)
 pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)
 pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless Chromium WebGPU)
 pnpm test:particle-compute        # GPU particle kernel + the visual water field's drivers on WebGPU + the WebGL2 node backend vs their CPU references, every particle material drawn (headless Chromium)
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
-pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop to pick (needs `pnpm preview`)
+pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles, the waterfall pose; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop to pick (needs `pnpm preview`)
 pnpm test:sim-thread              # today's page vs ?simThread=1 (#661 A): input-to-photon latency and thread times, reported; the scripted run on the sim thread must be the pinned one (needs `pnpm preview`)
 ```
 
@@ -454,6 +454,7 @@ The league service is its own deploy (`server/Dockerfile`), before the site's on
 | `src/components/PostProcessingPipeline.tsx` | Live post-processing stack (the node `RenderPipeline`; `nodePostPipeline.ts`, `aaTierFor` → none / smaa / msaa4) |
 | `src/systems/map/MapSystem.ts` | Chunk interfaces, JSON maps, spawn calc |
 | `src/maps/registry.ts` | Active map switch point |
+| `src/systems/map/riverLayout.ts` | A level's river for anything that draws it without running it (Workshop viewport, share card), built by the treadmill's own builder — never lay one out along `waypoints` (#668 D) |
 | `src/workshop/Workshop.tsx` / `workshopStore.ts` | River Workshop (player river editor): one lazy chunk (`workshopMaxBytes`), undo/redo store |
 | `src/workshop/timeline/RiverTimeline.tsx` / `timelineOps.ts` | Workshop timeline: one column per segment, rows per track, pointer drag + Alt+Arrow reorder; ops remap hazards / hydro events / checkpoints / respawn on move, add, duplicate, delete |
 | `src/workshop/schemaForm/` | Inspector fields generated from `level.schema.json` (the precompiled validator exports its schema; `scripts/compile-validators.mjs`), errors mapped per field |

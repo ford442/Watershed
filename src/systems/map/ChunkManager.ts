@@ -286,12 +286,12 @@ export class ChunkManager {
     return true;
   }
 
-  /** Append one segment regardless of the camera (screenshot/profile harnesses only). */
+  /** Append one segment regardless of the camera (harnesses only). Notifies as `update` does, so frames republish. */
   appendForHarness(): boolean {
-    if (!this.initialized) return false;
-    const activeSegments = this.getActiveSegments();
-    if (activeSegments.length === 0) return false;
-    return this.appendSegment(activeSegments);
+    const activeSegments = this.initialized ? this.getActiveSegments() : [];
+    if (activeSegments.length === 0 || !this.appendSegment(activeSegments)) return false;
+    this.callbacks.onPoolChange?.();
+    return true;
   }
 
   // ---------------------------------------------------------------------------

@@ -21,6 +21,7 @@ import {
   type LevelData,
 } from '../systems/map/MapSystem';
 import { getActiveMap, getMapDefinition, type MapDefinition, type MapRegistryId } from '../maps/registry';
+import { attachHandoffContinuation } from '../systems/journey/journeyContinuity';
 import { getProceduralBaseSeed, getActiveRunKey } from '../utils/runContext';
 import { commitTimedFinish } from '../systems/ghost/runFinish';
 import { ChunkManager } from '../systems/map/ChunkManager';
@@ -108,6 +109,11 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
 ) {
   const resolvedMap = mapDefinition ?? (mapId ? getMapDefinition(mapId) : getActiveMap());
   const effectiveStartIndex = startIndex ?? resolvedMap.startIndex;
+  // A handed-off treadmill keeps the start it was built with (#668 C): the next map's own
+  // (the meander's is −3) is no reason to rebuild the river under the player.
+  const handedOffRef = useRef<{ mapId: string; startIndex: number } | null>(null);
+  const handedOff = handedOffRef.current?.mapId === resolvedMap.id ? handedOffRef.current : null;
+  const treadmillStartIndex = handedOff?.startIndex ?? effectiveStartIndex;
   const effectiveLevelData = mapData ?? resolvedMap.levelData;
   const effectiveFallback =
     mapProgression ?? resolvedMap.fallbackProgression;
@@ -143,38 +149,23 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
     },
     isInitialized: () => chunkManagerRef.current?.isInitialized() ?? false,
     getLastEnteredSegment: () => chunkManagerRef.current?.getLastEnteredSegment?.() ?? -1,
-    appendSegmentForHarness: () => {
-      const appended = chunkManagerRef.current?.appendForHarness() ?? false;
-      if (appended) refreshPool();
-      return appended;
-    },
+    appendSegmentForHarness: () => chunkManagerRef.current?.appendForHarness() ?? false,
     handoffToMap: ({ nextMapId, plan }) => {
       const cm = chunkManagerRef.current;
       if (!cm?.isInitialized()) return false;
 
-      const nextDef = getMapDefinition(nextMapId);
-      let manager = mapManagerRef.current;
-      if (!(manager instanceof ProceduralMapManager)) {
-        manager = new ProceduralMapManager(
-          effectiveLevelData,
-          effectiveFallback,
-          {},
-          null,
-        );
+      const live = mapManagerRef.current;
+      const manager =
+        live instanceof ProceduralMapManager
+          ? live
+          : new ProceduralMapManager(effectiveLevelData, effectiveFallback, {}, null);
+      if (manager !== live) {
         mapManagerRef.current = manager;
         cm.setMapManager(manager);
       }
 
-      (manager as ProceduralMapManager).attachContinuation(
-        {
-          levelData: nextDef.levelData,
-          startIndex: plan.toMapLocalStartIndex,
-        },
-        {
-          globalStartIndex: plan.nextMapStartIndex,
-          widthBlend: plan.widthBlend,
-        },
-      );
+      attachHandoffContinuation(manager, plan);
+      handedOffRef.current = { mapId: nextMapId, startIndex: treadmillStartIndex };
       activeMapIdRef.current = nextMapId;
       handoffInFlightRef.current = false;
       skipNextMapEffectResetRef.current = true;
@@ -363,7 +354,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
       reachSegments: reachSegmentsRef.current,
       forecastByIndex: forecastByIndexRef.current,
       callbacks,
-      startIndex: effectiveStartIndex,
+      startIndex: treadmillStartIndex,
       proceduralBaseSeed: getProceduralBaseSeed(),
     });
 
@@ -387,7 +378,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
       clearSegmentFrames();
       pendingSynthesizesRef.current = [];
     };
-  }, [rockMaterial, reachSegments, effectiveStartIndex]);
+  }, [rockMaterial, reachSegments, treadmillStartIndex]);
 
   // Night mode: update scene fog and background
   useEffect(() => {

@@ -36,6 +36,7 @@ import { pulse } from '../../input/haptics';
 import { createRng } from '../../math/random';
 import { runSimCore } from '../../sim/core/SimCore';
 import { WATER_LEVEL } from '../../constants/game';
+import { useKeyedResources } from '../../hooks/useKeyedResources';
 import { useParticleGpu } from '../../rendering/compute/useParticleGpu';
 import type { VehicleRigidBodyRef } from '../../experience/types';
 
@@ -108,13 +109,13 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
 
   // GPU particle fields (#595 A.1), or null for the JS pools below.
   const gpu = useParticleGpu();
-  const splashGpu = useMemo(
-    () => (gpu ? gpu.recipes.createSplashGpu(maxInstances, foamColor) : null),
-    // foamColor is applied live below; a new colour does not rebuild the fields.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gpu, maxInstances],
+  // One set of fields per capacity, kept: a preset change back compiles nothing.
+  // The colour is applied live below, so it is not part of the key.
+  const createSplash = useCallback(
+    () => gpu!.recipes.createSplashGpu(maxInstances, foamColor),
+    [gpu, maxInstances, foamColor],
   );
-  useEffect(() => () => splashGpu?.dispose(), [splashGpu]);
+  const splashGpu = useKeyedResources(gpu, gpu ? String(maxInstances) : null, createSplash);
   useEffect(() => {
     splashGpu?.setFoamColor(foamColor);
   }, [splashGpu, foamColor]);

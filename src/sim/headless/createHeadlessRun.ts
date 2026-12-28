@@ -51,6 +51,8 @@ import { resolveRespawnSegment } from '../../systems/survival';
 import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
 import { CLEAR_WEATHER } from '../../systems/GameState';
 import { createSimSystems } from '../../experience/simSystems';
+import { attachHandoffContinuation, type HandoffPlan } from '../../systems/journey/journeyContinuity';
+import type { MapRegistryId } from '../../maps/registry';
 import { createPhysicsHost, disposePhysicsHost } from '../../physics/createPhysicsHost';
 import type { LevelPhysicsWorld } from '../../physics/levelWorld/LevelPhysicsWorld';
 import { loadRapier, type Rapier, type RapierPhysicsWorld, type RapierRigidBody } from '../../physics/rapierModule';
@@ -116,6 +118,10 @@ export interface HeadlessRun {
   input: InputSource | null;
   /** Set once the treadmill reports the map's end. */
   finish: HeadlessFinish | null;
+  /** The map the treadmill is in: `options.mapId` until a seamless handoff. */
+  readonly activeMapId: MapRegistryId;
+  /** TrackManager's `handoffToMap`: run on into `plan`'s map without resetting the treadmill. */
+  handoffToMap(options: { nextMapId: MapRegistryId; plan: HandoffPlan }): boolean;
   /** Mount the treadmill / erosion changes the frames queued (see `stepHeadless`'s `commitEvery`). */
   commit(): void;
   /** True once something queued a pool or erosion change `commit` has not applied. */
@@ -207,6 +213,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   // --- The treadmill ------------------------------------------------------
   const mapManager = new ProceduralMapManager(map.levelData, map.fallbackProgression, {}, map.continuation ?? null);
   let finish: HeadlessFinish | null = null;
+  let activeMapId = options.mapId;
   let dirty = false;
   const journeyHandled = new Set<number>();
   // `chunk` is assigned before initializePool, which calls back into these.
@@ -239,6 +246,10 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     const cfg = mapManager.getChunkConfig?.(index);
     if (cfg?.journeyComplete) journeyHandled.add(index);
     if (cfg?.journeyComplete && !store.getState().isJourneyComplete) {
+      if (options.onSeamlessHandoff) {
+        options.onSeamlessHandoff({ segmentIndex: index, fromMapId: activeMapId });
+        return;
+      }
       finish = { segmentIndex: index, stepIndex: sim.ctx.stepIndex };
       // The page's non-seamless finish also commits the timed best to storage; a headless run keeps none.
       store.getState().setJourneyComplete();
@@ -381,6 +392,14 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     follow: rig.follow,
     clock: { frame: 0, simTimeSec: 0, elapsed: 0 },
     input: null,
+    get activeMapId() {
+      return activeMapId;
+    },
+    handoffToMap({ nextMapId, plan }) {
+      attachHandoffContinuation(mapManager, plan);
+      activeMapId = nextMapId;
+      return true;
+    },
     get finish() {
       return finish;
     },

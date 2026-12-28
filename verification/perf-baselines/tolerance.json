@@ -6,7 +6,7 @@
   },
   "suites": {
     "meander": {
-      "$comment": "#620 C.1 presetMaxCompiles: the programs perf_trace_smoke.mjs's second walk through the quality presets may compile, a ratchet at today's count plus one (single local SwiftShader runs per map: meander 18 and 19, glacial 18, lumber 19, hydro 18, delta 30; the count moves by one with what the appends left drawn). Each change releases the previous preset's post / shadow / scene pipelines and the way back compiles them again; the target is 0. Lower it as that goes; never raise it without a reason here.",
+      "$comment": "#620 C.1 / #668 B presetMaxCompiles: the programs perf_trace_smoke.mjs's second walk through the quality presets may compile. 0 on every map: a preset change keeps its post graph and GPU resources (RENDERER.md, Changing preset). Never raise it without a reason here.",
       "gated": {
         "main/sim-step": {
           "floorMs": 0.15
@@ -22,10 +22,15 @@
           "floor": 25
         }
       },
-      "presetMaxCompiles": 19
+      "presetMaxCompiles": 0,
+      "waterfallPose": {
+        "$comment": "#668 B: perf_trace_waterfall.mjs, meander segment 14. minDroplets is the map's authored particleCount; maxDrawCalls is a ratchet on the measured peak (210) plus about 10 %.",
+        "minDroplets": 400,
+        "maxDrawCalls": 232
+      }
     },
     "glacial": {
-      "$comment": "#620 A.1: the meander's gates on this map's scripted run. Nothing gates until perf-baselines/glacial.json is committed from CI's perf-trace-maps artifact (glacial.candidate.json); until then perf_trace_smoke.mjs reports it.",
+      "$comment": "#620 A.1: the meander's gates on this map's scripted run, against perf-baselines/glacial.json (#668 B; how coarse each gate is: README.md).",
       "gated": {
         "main/sim-step": {
           "floorMs": 0.15
@@ -41,10 +46,10 @@
           "floor": 25
         }
       },
-      "presetMaxCompiles": 19
+      "presetMaxCompiles": 0
     },
     "lumber": {
-      "$comment": "#620 A.1: the meander's gates on this map's scripted run. Nothing gates until perf-baselines/lumber.json is committed from CI's perf-trace-maps artifact (lumber.candidate.json); until then perf_trace_smoke.mjs reports it.",
+      "$comment": "#620 A.1: the meander's gates on this map's scripted run, against perf-baselines/lumber.json (#668 B; how coarse each gate is: README.md).",
       "gated": {
         "main/sim-step": {
           "floorMs": 0.15
@@ -60,10 +65,10 @@
           "floor": 25
         }
       },
-      "presetMaxCompiles": 20
+      "presetMaxCompiles": 0
     },
     "hydro": {
-      "$comment": "#620 A.1: the meander's gates on this map's scripted run. Nothing gates until perf-baselines/hydro.json is committed from CI's perf-trace-maps artifact (hydro.candidate.json); until then perf_trace_smoke.mjs reports it.",
+      "$comment": "#620 A.1: the meander's gates on this map's scripted run, against perf-baselines/hydro.json (#668 B; how coarse each gate is: README.md).",
       "gated": {
         "main/sim-step": {
           "floorMs": 0.15
@@ -79,10 +84,10 @@
           "floor": 25
         }
       },
-      "presetMaxCompiles": 19
+      "presetMaxCompiles": 0
     },
     "delta": {
-      "$comment": "#620 A.1: the meander's gates on this map's scripted run. Nothing gates until perf-baselines/delta.json is committed from CI's perf-trace-maps artifact (delta.candidate.json); until then perf_trace_smoke.mjs reports it.",
+      "$comment": "#620 A.1: the meander's gates on this map's scripted run, against perf-baselines/delta.json (#668 B; how coarse each gate is: README.md).",
       "gated": {
         "main/sim-step": {
           "floorMs": 0.15
@@ -98,10 +103,10 @@
           "floor": 25
         }
       },
-      "presetMaxCompiles": 31
+      "presetMaxCompiles": 0
     },
     "workshop": {
-      "$comment": "#658 B.4: the River Workshop's live preview while a canyon width is edited. perf_trace_workshop.mjs gates by itself, on any box: edit to flood line within 1 s, the play run's digest unchanged, the heap under the 300 MB ceiling. The spans below join once perf-baselines/workshop.json is committed from CI's perf-trace artifact (workshop.candidate.json).",
+      "$comment": "#658 B.4: the River Workshop's live preview while a canyon width is edited. perf_trace_workshop.mjs gates by itself, on any box: edit to flood line within 1 s, the play run's digest unchanged, the heap under the 300 MB ceiling. The span below is held against perf-baselines/workshop.json (#668 B; README.md).",
       "gated": {
         "main: workshop/preview frame": {
           "floorMs": 0.5

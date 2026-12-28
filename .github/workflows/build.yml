@@ -398,6 +398,7 @@ jobs:
     env:
       CI: true
       WATERSHED_URL: http://127.0.0.1:4173
+      PERF_TRACE_REQUIRE_BASELINE: '1'
 
     steps:
       - name: Check out repository
@@ -483,10 +484,10 @@ jobs:
 
   # #620 A.1: the same scripted trace on every other map, one runner each, so
   # every biome has a pinned frame / segment / draw-call baseline and the heap,
-  # resource and preset-walk gates. A map without a committed
-  # perf-baselines/<map>.json is reported only; copy its <map>.candidate.json
-  # from this job's artifact to start gating it (perf-baselines/README.md).
-  # The live raft phase is the meander job's.
+  # resource and preset-walk gates, against perf-baselines/<map>.json (#668 B;
+  # a missing one fails). The job uploads this runner's <map>.candidate.json to
+  # refresh it from (perf-baselines/README.md). The live raft phase is the
+  # meander job's.
   perf-trace-maps:
     name: Perf trace (${{ matrix.map }})
     needs: build-without-emscripten
@@ -500,6 +501,7 @@ jobs:
       WATERSHED_URL: http://127.0.0.1:4173
       PERF_TRACE_MAPS: ${{ matrix.map }}
       PERF_TRACE_LIVE_MS: '0'
+      PERF_TRACE_REQUIRE_BASELINE: '1'
 
     steps:
       - name: Check out repository
@@ -529,6 +531,9 @@ jobs:
   campaign:
     name: Headless campaign
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # the baseline diff comment (#668 C)
     env:
       CI: true
       PUPPETEER_SKIP_DOWNLOAD: true
@@ -583,6 +588,38 @@ jobs:
                 cat campaign-reports/balance-rules.md
               fi
             } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # #668 C: the same diff on the pull request, one comment kept up to date. Nothing is
+      # posted while a PR moves no baseline; once a comment exists it follows the latest push.
+      # A fork's token cannot write, so fork PRs have the job summary only.
+      - name: Baseline diff on the pull request
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [ -f campaign-reports/baseline-diff.md ] || exit 0
+          marker='<!-- campaign-baseline-diff -->'
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)
+          if [ -z "$id" ] && grep -q '^No change' campaign-reports/baseline-diff.md && ! grep -q '^- ' campaign-reports/balance-rules.md; then exit 0; fi
+          {
+            echo "$marker"
+            echo "### Headless campaign against \`verification/campaign-baselines/\` at ${SHA:0:7}"
+            echo
+            head -c 60000 campaign-reports/baseline-diff.md
+            echo
+            echo '#### Balance rules'
+            echo
+            cat campaign-reports/balance-rules.md
+          } > comment.md
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md --silent
           fi
 
       - name: Upload balance reports
