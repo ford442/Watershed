@@ -12,6 +12,7 @@
  *   - otherwise paddle while under `targetSpeed`, and back-paddle well over it;
  *   - eddy-hop (`eddies`): slip past a rock, tuck in behind it, sit a moment, then peel out hard;
  *   - wedged: back off, then turn away;
+ *   - going round in a whirlpool: never mind the heading, both blades hard until clear of it;
  *   - gone over: wait for the roll window and snap; in the water, swim and climb aboard (raft.ts).
  *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
@@ -53,6 +54,10 @@ const ROOM = 1.2;
 const STUCK_DISTANCE = 1.5;
 const STUCK_FRAMES = 120;
 const BACK_FRAMES = 60;
+/** Carried round: this many frames faster than `ROUND_SPEED` m/s without getting this far (m) from where they began. */
+const ROUND_DISTANCE = 25;
+const ROUND_SPEED = 5;
+const ROUND_FRAMES = 480;
 const EDDY_BEHIND = 1.5;
 const EDDY_TIMEOUT = 240;
 const EDDY_HOLD = 40;
@@ -179,6 +184,9 @@ export function kayakPolicy(options: KayakPilotOptions = {}): PilotPolicy {
   let backing = 0;
   let markX = 0;
   let markZ = 0;
+  let round = 0;
+  let roundX = 0;
+  let roundZ = 0;
 
   return (view, out) => {
     out.moveX = 0;
@@ -212,6 +220,19 @@ export function kayakPolicy(options: KayakPilotOptions = {}): PilotPolicy {
     const lineX = beyond.x - view.x;
     const lineZ = beyond.z - view.z;
     const lineLength = Math.hypot(lineX, lineZ) || 1;
+    if (Math.hypot(view.x - roundX, view.z - roundZ) > ROUND_DISTANCE) {
+      roundX = view.x;
+      roundZ = view.z;
+      round = 0;
+    } else if (view.speed > ROUND_SPEED) {
+      round += 1;
+    }
+    if (round > ROUND_FRAMES) {
+      // The spin turns the nose faster than steering does; way on is what breaks out of it.
+      out.moveY = 1;
+      hop.reset();
+      return;
+    }
     const doing = eddies ? hop.step(view, target, lineX / lineLength, lineZ / lineLength) : 'cruise';
     if (doing === 'cruise') steerClear(view, target);
     const aim = yawToward(target.x - view.x, target.z - view.z);

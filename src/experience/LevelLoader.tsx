@@ -9,7 +9,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Html } from '@react-three/drei';
 import { useLevel, type NormalizedLevelState } from '../hooks/useLevel';
-import TrackManager from '../components/TrackManager';
+import TrackManager, { type TrackManagerProps } from '../components/TrackManager';
 import { ErrorDisplay, LoadingDisplay } from '../systems/map/LevelLoadStatus';
 import type { VehicleRigidBodyRef } from './types';
 
@@ -35,6 +35,8 @@ interface LevelLoaderProps {
   raftRef?: React.RefObject<VehicleRigidBodyRef | null>;
   /** Biome change callback */
   onBiomeChange?: (biome: string) => void;
+  /** The launch hour's 24 h forecast, as a campaign map's treadmill takes it (Verify river re-simulates with it). */
+  forecastSamples: NonNullable<TrackManagerProps['forecastSamples']>;
 }
 
 /**
@@ -53,6 +55,7 @@ const LevelLoader: React.FC<LevelLoaderProps> = ({
   children,
   raftRef,
   onBiomeChange,
+  forecastSamples,
 }) => {
   const {
     loadingState,
@@ -138,6 +141,7 @@ const LevelLoader: React.FC<LevelLoaderProps> = ({
           raftRef={raftRef}
           onBiomeChange={onBiomeChange}
           mapData={validationResult?.valid ? validationResult.data : null}
+          forecastSamples={forecastSamples}
         />
         {children}
       </>

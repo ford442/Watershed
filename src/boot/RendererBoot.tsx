@@ -2,7 +2,7 @@
  * RendererBoot.tsx — the game Canvas, built from the negotiated boot
  * (`useRendererBoot`), and the two renderer notices drawn over it (#521 C1).
  */
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { Canvas } from '@react-three/fiber';
 import BootHealthSentinel from '../rendering/BootHealthSentinel';
 import { canvasDprRange, shadowModeToCanvasProp } from '../rendering/deriveRendererContextOptions';
@@ -12,6 +12,7 @@ import { recordBootFailure } from '../rendering/bootCrashGuard';
 import RendererQualitySync from '../rendering/RendererQualitySync';
 import { lazyComponent } from '../utils/lazyComponent';
 import { isScriptedInputMode } from '../input/scriptedRun';
+import { leagueClockHoldsFrames, subscribeLeagueClock } from '../input/fixedClock';
 import type { RendererBootState } from './useRendererBoot';
 
 // Only a degraded session shows it, so it is not in every player's entry (#658: the store split's room).
@@ -28,6 +29,8 @@ interface RendererBootProps {
 
 export function RendererBoot({ boot, onCreated, idle = false, children }: RendererBootProps) {
   const { contextOptions, rendererPreference } = boot;
+  // A league run is stepped by its own clock (experience/league/), from the mount to the finish.
+  const leagueHoldsFrames = useSyncExternalStore(subscribeLeagueClock, leagueClockHoldsFrames);
   return (
     <Canvas
       key={boot.canvasKey}
@@ -57,7 +60,7 @@ export function RendererBoot({ boot, onCreated, idle = false, children }: Render
       }}
       camera={{ position: [0, 10, -10], fov: 75 }}
       shadows={shadowModeToCanvasProp(contextOptions.shadowMode)}
-      frameloop={idle || isScriptedInputMode() ? 'never' : 'always'}
+      frameloop={idle || isScriptedInputMode() || leagueHoldsFrames ? 'never' : 'always'}
       onCreated={({ gl }) => {
         onCreated?.();
         boot.attachRenderer(gl);

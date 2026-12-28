@@ -18,14 +18,14 @@ import { parseInputScript } from '../../../input/sources/ScriptedSource';
 import { InputButton } from '../../../input/InputFrame';
 import { currentRunRecordFile } from '../../../experience/runRecordFile';
 import { simFingerprint } from '../../../experience/simTunables';
-import { encodeRunSteps } from '../../../systems/runRecord/runRecordCodec';
-import { RUN_STEP_FIELDS, RunStepField } from '../../../systems/runRecord/runStepLog';
+import { RunStepField } from '../../../systems/runRecord/runStepLog';
 import { exportWsRunToJson, parseWsRun, type WsRunFile } from '../../../systems/runRecord/wsrunFile';
+import { assistBits, NO_ASSISTS } from '../../../systems/settings/access';
+import { getLiveAssists, setLiveAssists } from '../../../systems/settings/accessRuntime';
 import { createHeadlessRun, type HeadlessRun, type HeadlessRunOptions } from '../createHeadlessRun';
-import { createNamedPilot } from '../pilots/registry';
-import { runUntil } from '../pilots/runUntil';
 import { respawnHeadless } from '../respawnHeadless';
 import { readHeadless, scriptedHeadlessInput, stepHeadless, type HeadlessInput } from '../stepHeadless';
+import { recordPilotFinish, tamperStep } from './pilotRecord';
 import { verifyRunText } from './verifyRun';
 
 const fixture = (name: string): string =>
@@ -80,36 +80,6 @@ function parsed(text: string): Extract<ReturnType<typeof parseWsRun>, { ok: true
   return result;
 }
 
-/** `text` with step `frame`'s row rewritten by `edit` (the log re-encoded, the claim untouched). */
-function tamper(text: string, frame: number, edit: (row: Float64Array) => void): string {
-  const { file, steps } = parsed(text);
-  const values: number[] = [];
-  const counts: number[] = [];
-  const push = (row: Float64Array, n: number) => {
-    if (n <= 0) return;
-    values.push(...row);
-    counts.push(n);
-  };
-  let at = 0;
-  for (let r = 0; r < steps.rows; r += 1) {
-    const row = steps.values.slice(r * RUN_STEP_FIELDS, (r + 1) * RUN_STEP_FIELDS);
-    const n = steps.counts[r]!;
-    if (frame >= at && frame < at + n) {
-      // Split the row holding `frame`, so that one step alone changes.
-      const changed = row.slice();
-      edit(changed);
-      push(row, frame - at);
-      push(changed, 1);
-      push(row, at + n - frame - 1);
-    } else {
-      push(row, n);
-    }
-    at += n;
-  }
-  const log = { values: Float64Array.from(values), counts: Uint32Array.from(counts), rows: counts.length, frames: steps.frames };
-  return exportWsRunToJson({ ...file, inputs: encodeRunSteps(log) });
-}
-
 describe('.wsrun: record, re-simulate, compare', () => {
   // One recording of the meander, shared by the cases that only edit it.
   let meander = '';
@@ -137,7 +107,7 @@ describe('.wsrun: record, re-simulate, compare', () => {
 
   it("fails verification when one step's input is changed", async () => {
     // One frame of jump at 5 s: the runner leaves the water for a moment, and the river sees it.
-    const jumped = tamper(meander, 300, (row) => {
+    const jumped = tamperStep(meander, 300, (row) => {
       row[RunStepField.BUTTONS] = row[RunStepField.BUTTONS]! | InputButton.JUMP;
     });
     const result = await verifyRunText(jumped);
@@ -145,7 +115,7 @@ describe('.wsrun: record, re-simulate, compare', () => {
     expect(result.reasons.some((r) => r.startsWith('finalChecksum'))).toBe(true);
 
     // A camera a hair off for one step — a different heading the runner moves along.
-    const nudged = tamper(meander, 700, (row) => {
+    const nudged = tamperStep(meander, 700, (row) => {
       const half = 0.01;
       const [x, y, z, w] = [row[RunStepField.QX]!, row[RunStepField.QY]!, row[RunStepField.QZ]!, row[RunStepField.QW]!];
       // q · (rotation about Y by 2·half): still a unit quaternion, so the codec accepts it.
@@ -160,7 +130,7 @@ describe('.wsrun: record, re-simulate, compare', () => {
   });
 
   it('refuses an input no device produces, without running it', async () => {
-    const paddled = tamper(meander, 100, (row) => {
+    const paddled = tamperStep(meander, 100, (row) => {
       row[RunStepField.MOVE_Y] = 4;
     });
     const result = await verifyRunText(paddled);
@@ -181,10 +151,25 @@ describe('.wsrun: record, re-simulate, compare', () => {
     expect(await refusal((f) => ({ ...f, build: { ...f.build, sim: 'deadbeef' } }))).toMatch(/sim constants/);
     expect(await refusal((f) => ({ ...f, setup: { ...f.setup, mapRevision: 'deadbeef' } }))).toMatch(/revision/);
     expect(await refusal((f) => ({ ...f, setup: { ...f.setup, mapId: 'atlantis' } }))).toMatch(/unknown map/);
-    expect(await refusal((f) => ({ ...f, setup: { ...f.setup, assists: 2 } }))).toMatch(/assisted/);
+    expect(await refusal((f) => ({ ...f, setup: { ...f.setup, assists: 64 } }))).toMatch(/bits this build does not know/);
     expect(await refusal((f) => ({ ...f, setup: { ...f.setup, river: '1a2b3c4d' } }))).toMatch(/player river/);
     expect(await refusal((f) => ({ ...f, version: 99 }))).toMatch(/version_mismatch/);
     expect(await refusal((f) => ({ ...f, claim: { ...f.claim, steps: 1499 } }))).toMatch(/1499 steps/);
+  });
+
+  it('replays an assisted run under its assists, and puts the ones in force back', async () => {
+    setLiveAssists({ ...NO_ASSISTS, autoJump: true, nonLethal: true });
+    let text: string;
+    try {
+      text = await record(1200, meanderScript(), 1);
+    } finally {
+      setLiveAssists(NO_ASSISTS);
+    }
+    expect(parsed(text).file.setup.assists).toBe(assistBits({ ...NO_ASSISTS, autoJump: true, nonLethal: true }));
+    const result = await verifyRunText(text);
+    expect(result.reasons).toEqual([]);
+    expect(result.verdict).toBe('verified');
+    expect(getLiveAssists()).toEqual(NO_ASSISTS);
   });
 
   it("replays the wipeout screen's respawn at the step it ran", async () => {
@@ -202,22 +187,16 @@ describe('.wsrun: record, re-simulate, compare', () => {
   });
 
   it('verifies a run to the finish: the same finish step and time', async () => {
-    // The racer down the lumber flume at 06:00: the campaign's quickest finish (BALANCE.md).
-    const run = await recordingRun({ mapId: 'lumber', launchHour: 6, conditions: { temperature: 0, snowpackIndex: 0.3 } });
-    const pilot = createNamedPilot('racer', run);
-    const result = runUntil(run, pilot, { maxFrames: 9000, commitEvery: 60 });
-    expect(result.stop).toBe('finished');
-    const finishedAt = run.finish!.stepIndex;
-    const text = finishRecording(run, 60);
+    // The racer down the lumber flume at 06:00: the campaign's quickest finish (BALANCE.md). It
+    // read the run to decide; the record replays its decisions open-loop.
+    const text = await recordPilotFinish({ mapId: 'lumber', launchHour: 6, conditions: { temperature: 0, snowpackIndex: 0.3 }, commitEvery: 60 });
     const { claim } = parsed(text).file;
-    // The recorder's finish is the treadmill's (no respawn: the step counts agree).
-    expect(claim.finishStep).toBe(finishedAt);
-    expect(claim.timeMs).toBe(Math.round((finishedAt * 1000) / 60));
-    // The pilot read the run to decide; the record replays its decisions open-loop.
+    expect(claim.finishStep).toBeGreaterThan(0);
+    expect(claim.timeMs).toBe(Math.round((claim.finishStep! * 1000) / 60));
     const verdict = await verifyRunText(text);
     expect(verdict.reasons).toEqual([]);
     expect(verdict.verdict).toBe('verified');
-    expect(verdict.verified?.finishStep).toBe(finishedAt);
+    expect(verdict.verified?.finishStep).toBe(claim.finishStep);
     expect(verdict.verified?.timeMs).toBe(claim.timeMs);
   });
 });

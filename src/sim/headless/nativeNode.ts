@@ -24,29 +24,31 @@ export function nativeDir(): string {
   return resolve(repoRoot, process.env['WATERSHED_NATIVE_DIR'] ?? 'public');
 }
 
+/** The pair in `dir`, instantiated afresh. */
+export async function loadNativeFrom(dir: string): Promise<WatershedNativeModule> {
+  const wasmPath = resolve(dir, 'watershed_native.wasm');
+  // The loader narrates every step on the console; a campaign run is not the place for it.
+  const info = console.info;
+  console.info = () => undefined;
+  try {
+    return await loadWatershedNative(
+      {
+        glue: pathToFileURL(resolve(dir, 'watershed_native.js')).href,
+        wasm: pathToFileURL(wasmPath).href,
+      },
+      30_000,
+      { wasmBytes: new Uint8Array(readFileSync(wasmPath)) },
+    );
+  } finally {
+    console.info = info;
+  }
+}
+
 // run-state: session — the shipped WASM, loaded once per process (each run makes its own grids)
 let loading: Promise<WatershedNativeModule> | null = null;
 
 /** One module per process: a run's grids all live in it, and a campaign makes many runs. */
 export function loadHeadlessNative(): Promise<WatershedNativeModule> {
-  loading ??= (async () => {
-    const dir = nativeDir();
-    const wasmPath = resolve(dir, 'watershed_native.wasm');
-    // The loader narrates every step on the console; a campaign run is not the place for it.
-    const info = console.info;
-    console.info = () => undefined;
-    try {
-      return await loadWatershedNative(
-        {
-          glue: pathToFileURL(resolve(dir, 'watershed_native.js')).href,
-          wasm: pathToFileURL(wasmPath).href,
-        },
-        30_000,
-        { wasmBytes: new Uint8Array(readFileSync(wasmPath)) },
-      );
-    } finally {
-      console.info = info;
-    }
-  })();
+  loading ??= loadNativeFrom(nativeDir());
   return loading;
 }

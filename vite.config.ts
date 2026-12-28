@@ -2,10 +2,12 @@ import { execSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa';
-import { PRECACHE_GLOBS, precacheTransform } from './scripts/precache-plan.mjs';
+import { PRECACHE_GLOBS, PRECACHE_LEAGUE_OPT_IN, PRECACHE_OPT_IN, precacheTransform } from './scripts/precache-plan.mjs';
+import { rapierWasmPlugin } from './scripts/rapierWasmPlugin';
+import { leagueBaseUrl } from './scripts/league-url.mjs';
 
 function readWasmArtifactStamp(): string {
   const stampFile = path.resolve('src/systems/water/wasmArtifactStamp.ts');
@@ -127,70 +129,6 @@ function sourcemapsOutOfBuildPlugin(): Plugin {
   };
 }
 
-/** Rapier's wasm as one hashed asset (#485 B, #657 D).
- *
- *  `@dimforge/rapier3d-deterministic` is written for a bundler with the wasm/ESM integration:
- *  its `rapier_wasm3d.js` does `import * as wasm from './rapier_wasm3d_bg.wasm'`, which neither
- *  Vite nor Node does. This drops that import and serves `virtual:rapier-wasm` in its place,
- *  whose `initRapierWasm()` instantiates the package's own file and hands the exports to the
- *  glue (`__wbg_set_wasm`); `src/physics/rapierModule.ts` awaits it before anyone calls Rapier.
- *  In a page or a worker the file is a `?url` asset — both bundles emit the same content-hashed
- *  name, so build/assets holds one copy. In Node (vitest, `pnpm campaign`) it is read from disk.
- *
- *  The one rewritten module must have exactly the shape expected here, or the build fails: a
- *  Rapier bump that moves it is an error, never a second or an inlined copy. */
-const RAPIER_PACKAGE = path.resolve('node_modules/@dimforge/rapier3d-deterministic');
-const RAPIER_WASM_MODULE = /[\\/]@dimforge[\\/]rapier3d-deterministic[\\/]rapier_wasm3d\.js$/;
-const RAPIER_WASM_INIT = 'virtual:rapier-wasm';
-
-function rapierWasmPlugin(): Plugin {
-  const glue = JSON.stringify(path.join(RAPIER_PACKAGE, 'rapier_wasm3d_bg.js'));
-  const wasm = path.join(RAPIER_PACKAGE, 'rapier_wasm3d_bg.wasm');
-  // vite-node transforms in "web" mode too, so `options.ssr` cannot tell; scripts/campaign.mjs says so itself.
-  const node = Boolean(process.env.VITEST || process.env.WATERSHED_NODE_RUN);
-  return {
-    name: 'watershed-rapier-wasm',
-    enforce: 'pre',
-    resolveId(id) {
-      if (id === RAPIER_WASM_INIT) return `\0${RAPIER_WASM_INIT}`;
-      // Its package.json names only a `module` entry, which Vite's Node resolution does not read.
-      return id === '@dimforge/rapier3d-deterministic' ? path.join(RAPIER_PACKAGE, 'rapier.js') : null;
-    },
-    load(id) {
-      if (id !== `\0${RAPIER_WASM_INIT}`) return null;
-      const init = (instance: string) =>
-        `import * as glue from ${glue};\nconst imports = { './rapier_wasm3d_bg.js': glue };\n` +
-        `export async function initRapierWasm() {\n${instance}\n  glue.__wbg_set_wasm(instance.exports);\n}\n`;
-      if (node) {
-        return `import { readFileSync } from 'node:fs';\n${init(
-          `  const { instance } = await WebAssembly.instantiate(readFileSync(${JSON.stringify(wasm)}), imports);`,
-        )}`;
-      }
-      // A server that mislabels .wasm refuses the streaming path: instantiate from the bytes then.
-      return `import url from ${JSON.stringify(`${wasm}?url`)};\n${init(
-        `  const response = await fetch(url);
-  if (!response.ok) throw new Error('rapier wasm: HTTP ' + response.status);
-  const { instance } = await WebAssembly.instantiateStreaming(response.clone(), imports).catch(async () =>
-    WebAssembly.instantiate(await response.arrayBuffer(), imports));`,
-      )}`;
-    },
-    transform(code, id) {
-      if (!RAPIER_WASM_MODULE.test(id.split('?')[0])) return null;
-      const statements = code.split(';').map((part) => part.trim()).filter(Boolean);
-      const expected = [
-        'import * as wasm from "./rapier_wasm3d_bg.wasm"',
-        'export * from "./rapier_wasm3d_bg.js"',
-        'import { __wbg_set_wasm } from "./rapier_wasm3d_bg.js"',
-        '__wbg_set_wasm(wasm)',
-      ];
-      if (statements.join('\n') !== expected.join('\n')) {
-        this.error(`watershed-rapier-wasm: ${id} is not the module this plugin was written for — re-audit it.`);
-      }
-      return { code: 'export * from "./rapier_wasm3d_bg.js";\n', map: null };
-    },
-  };
-}
-
 /** `<link rel="preload" as="fetch" crossorigin>` for the Rapier wasm, so the
  *  download starts with the HTML instead of after the entry chunk has run. The
  *  loader's `fetch(url)` is a same-origin CORS-mode request, which is what
@@ -289,6 +227,38 @@ const WEB_MANIFEST: Partial<ManifestOptions> = {
   ],
 };
 
+/** `import.meta.env.VITE_LEAGUE_URL` as a checked string literal, `''` when unset (#660 C), so a
+ *  build without a league drops its code (src/config/league.ts). The page and the service
+ *  worker are two builds and take the same plugin. */
+let builtLeagueUrl = '';
+function leagueUrlPlugin(): Plugin {
+  return {
+    name: 'watershed-league-url',
+    config(config, { mode }) {
+      builtLeagueUrl = leagueBaseUrl(loadEnv(mode, config.envDir || config.root || process.cwd()).VITE_LEAGUE_URL);
+      return { define: { 'import.meta.env.VITE_LEAGUE_URL': JSON.stringify(builtLeagueUrl) } };
+    },
+    // A locale is one object, so Rollup cannot drop the part nothing reads (English rides its chunk).
+    load(id) {
+      const locale = builtLeagueUrl === '' && !process.env.VITEST ? /\/i18n\/locales\/(es|fr)\.league\.ts$/.exec(id)?.[1] : undefined;
+      return locale && `export const ${locale}League = {};`;
+    },
+  };
+}
+
+/** A worker renders nothing, but modules the Verify river worker steps with keep their hooks beside
+ *  them (zustand's `create`, RunStoreBridge, usePlacementData), and those import React. Only a
+ *  component's render would call one, so in a worker's bundle React is an empty object. */
+function noReactInWorkers(): Plugin {
+  const EMPTY = '\0watershed:no-react';
+  return {
+    name: 'watershed-no-react-in-workers',
+    enforce: 'pre',
+    resolveId: (id) => (id === 'react' ? EMPTY : undefined),
+    load: (id) => (id === EMPTY ? { code: 'export default {};', syntheticNamedExports: true } : undefined),
+  };
+}
+
 /** The service worker and the manifest (#597 E.2). `injectManifest`: our own worker,
  *  src/platform/sw.ts, built to build/sw.js with the precache list scripts/precache-plan.mjs
  *  computes (what a default player can reach: the boot path and its lazy chunks, not the
@@ -311,8 +281,13 @@ function pwaPlugins(): Plugin[] {
       globPatterns: PRECACHE_GLOBS,
       // vendor-three (1.2 MB) and Rapier's wasm (1.6 MB) are boot assets.
       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-      manifestTransforms: [precacheTransform(path.resolve('build'))],
+      manifestTransforms: [
+        precacheTransform(path.resolve('build'), () =>
+          builtLeagueUrl === '' ? PRECACHE_OPT_IN : [...PRECACHE_OPT_IN, ...PRECACHE_LEAGUE_OPT_IN],
+        ),
+      ],
       rollupFormat: 'iife',
+      buildPlugins: { vite: [leagueUrlPlugin()] },
       sourcemap: false,
     },
     devOptions: { enabled: false },
@@ -340,6 +315,7 @@ export default defineConfig({
   plugins: [
     react(),
     buildIdentityPlugin(BUILD_IDENTITY),
+    leagueUrlPlugin(),
     sourcemapsOutOfBuildPlugin(),
     devIsolationOptInPlugin(),
     rapierWasmPlugin(),
@@ -372,7 +348,7 @@ export default defineConfig({
   // default) cannot code-split, es matches what the browser is told to load.
   worker: {
     format: 'es',
-    plugins: () => [rapierWasmPlugin()],
+    plugins: () => [rapierWasmPlugin(), noReactInWorkers()],
   },
   build: {
     outDir: 'build',

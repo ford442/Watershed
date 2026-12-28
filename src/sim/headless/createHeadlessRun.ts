@@ -58,6 +58,7 @@ import type { LevelPhysicsWorld } from '../../physics/levelWorld/LevelPhysicsWor
 import { loadRapier, type Rapier, type RapierPhysicsWorld, type RapierRigidBody } from '../../physics/rapierModule';
 import { createPhysicsEventsSimSystem, createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
 import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/runnerPhysicsState';
+import { createVortexSimSystem } from '../../systems/water/vortexSimSystem';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
 import { computeShelfTrigger, type ShelfTrigger } from '../../vehicles/utils/shelfLaunch';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
@@ -321,7 +322,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       if (Object.keys(points).length > 0) store.getState().setSpawnPoints(points);
     }),
     events.on('watershed-run-reset', () => sim.reset()),
-    // RaftVehicle's mount: the waterfall shelf's trigger from segment 14's spawn point.
+    // RunnerVehicle's and RaftVehicle's mounts: the waterfall shelf's trigger from segment 14's spawn point.
     events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
       if (segmentIndex === 14) shelfTriggerRef.current = computeShelfTrigger(spawnPoint);
     }),
@@ -354,6 +355,13 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       rapier: rapier as unknown as RapierNamespace,
       getBody: () => (VEHICLES[vehicle].tuned ? (body as unknown as TunedBody) : null),
       floats: () => VEHICLES[vehicle].floats,
+    }),
+  );
+  // TrackManager's `useVortexSim`: an authored whirlpool's pull, over the same treadmill.
+  sim.register(
+    createVortexSimSystem({
+      getBody: () => body as unknown as RapierBody,
+      getSegments: () => chunk.getActiveSegments(),
     }),
   );
   sim.ctx.water.stageAt = sampleSweStage;

@@ -7,11 +7,13 @@ import React, {
 } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { TREADMILL_FRAME_PRIORITY } from '../constants/framePriority';
 import TrackSegment from './TrackSegment';
 import { SPARE_SLOT_SEGMENT_ID } from './TrackSegment/spareSlot';
 import { InstancePoolHost } from '../rendering/instancing/InstancePools';
 import { useNightMode } from '../hooks/useNightMode';
 import { useVehicleTunerSim } from '../hooks/useVehicleTunerSim';
+import { useVortexSim } from '../hooks/useVortexSim';
 import {
   ProceduralMapManager,
   type MapManager,
@@ -36,7 +38,6 @@ import type { SegmentEnvelope } from '../systems/map/segmentFrames';
 
 import { useGameStore } from '../systems/GameState';
 import { samplesToForecastByIndex } from '../systems/map/flowForecast';
-import VortexForceSystem from '../systems/water/VortexForceSystem';
 import type { NormalizedSegment } from '../systems/reach/ReachNormalizer';
 import type { BiomeId } from '../configs/biomes';
 import { gameEvents } from '../systems/events/GameEvents';
@@ -124,6 +125,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
   useVehicleTunerSim(raftRef);
 
   const chunkManagerRef = useRef<ChunkManager | null>(null);
+  useVortexSim(raftRef, chunkManagerRef);
   /** Re-read the pool after the ChunkManager changed it (append, reset, treadmill step). */
   const refreshPool = () => setPool(snapshotPool(chunkManagerRef.current));
   const pendingSynthesizesRef = useRef<number[]>([]);
@@ -417,9 +419,9 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
     if (result.poolChanged) {
       refreshPool();
     }
-  });
+  }, TREADMILL_FRAME_PRIORITY);
 
-  const { renderedSlots, activeSegments } = pool;
+  const { renderedSlots } = pool;
 
   return (
     <group name="track-manager">
@@ -448,8 +450,6 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
           />
         ))}
       </InstancePoolHost>
-
-      {raftRef && <VortexForceSystem targetRef={raftRef} segments={activeSegments} />}
     </group>
   );
 });

@@ -33,6 +33,13 @@
  * it — app code, the sim, a component — may import it; only tests, itself and the
  * entries in HEADLESS_IMPORTERS (each with its reason).
  *
+ * The league service (#660 B), server/, is outside src/ and runs the harness as it is. Of src/ it
+ * may import src/sim/headless/ and src/systems/runRecord/ only (SERVER_ALLOW aside), so what a
+ * verification means is decided in the harness and never re-made on the server. Its HTTP process
+ * (server/src/) runs on Node's type stripping and holds no sim: what it loads of src/ at run time
+ * is the leaf modules in SERVER_RUNTIME; the harness runs in the bundled worker. Nothing in src/
+ * may import server/.
+ *
  * Headless sim (#556 A, #577 A.1). The gameplay step must run in Node with no React app
  * (the headless campaign), so the modules SimCore steps — everything under
  * sim/, every `*SimSystem.ts`, the vehicle steps (`vehicles/<v>/hooks/*Step.ts`),
@@ -98,6 +105,7 @@ const SIM_CLOSURE_ENTRIES = [
   'src/vehicles/RaftVehicle/raftSimSystem.ts',
   'src/vehicles/RaftVehicle/raftCameraSync.ts',
   'src/systems/vehicle/vehicleTunerSimSystem.ts',
+  'src/systems/water/vortexSimSystem.ts',
   'src/systems/weather/weatherSimSystem.ts',
   'src/systems/sky/skySimSystem.ts',
   'src/systems/map/chunkBiomeSystem.ts',
@@ -256,6 +264,55 @@ for (const file of walk(srcDir)) {
   }
 }
 
+// The league service: what server/ may reach, and that nothing in src/ reaches it.
+const SERVER_DIR = join(root, 'server');
+const SERVER_REACH = [HEADLESS_DIR, 'src/systems/runRecord/'];
+/** Other src/ modules the service may import, each with its reason. */
+const SERVER_ALLOW = new Set([
+  // Generated from run.schema.json: a function with no imports, the league's one payload validator.
+  'src/formats/run.validate.ts',
+]);
+/** What the HTTP process loads of src/ at run time: leaves whose own imports are types. */
+const SERVER_RUNTIME = new Set(['src/formats/run.validate.ts', 'src/systems/runRecord/leagueContract.ts']);
+const serverFiles = ['src', 'verifier', 'scripts']
+  .map((dir) => join(SERVER_DIR, dir))
+  .filter((dir) => existsSync(dir))
+  .flatMap((dir) => walk(dir));
+for (const file of serverFiles) {
+  const rel = relOf(file);
+  const text = readFileSync(file, 'utf8');
+  for (const m of text.matchAll(IMPORT_RE)) {
+    const spec = m[1] ?? m[2];
+    if (!spec.startsWith('.')) continue;
+    const target = relOf(resolveRelative(file, spec));
+    if (!target.startsWith('src/') || SERVER_ALLOW.has(target) || SERVER_REACH.some((ok) => target.startsWith(ok))) continue;
+    violations.push(`${rel}: '${spec}' (server/ reaches src/sim/headless/ and src/systems/runRecord/ only)`);
+  }
+  if (!rel.startsWith('server/src/')) continue;
+  for (const m of text.matchAll(RUNTIME_IMPORT_RE)) {
+    const spec = m[1] ?? m[2];
+    if (!spec.startsWith('.')) continue;
+    const target = relOf(resolveRelative(file, spec));
+    if (target.startsWith('src/') && !SERVER_RUNTIME.has(target)) {
+      violations.push(`${rel}: '${spec}' (the league's HTTP process loads no sim code: import the type, or run it in the verifier worker)`);
+    }
+  }
+}
+for (const rel of SERVER_RUNTIME) {
+  const file = join(root, rel);
+  for (const m of readFileSync(file, 'utf8').matchAll(RUNTIME_IMPORT_RE)) {
+    violations.push(`${rel}: '${m[1] ?? m[2]}' (Node runs this file as it is for the league service: it may import types only)`);
+  }
+}
+for (const file of walk(srcDir)) {
+  for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+    const spec = m[1] ?? m[2];
+    if (spec.startsWith('.') && relOf(resolveRelative(file, spec)).startsWith('server/')) {
+      violations.push(`${relOf(file)}: '${spec}' (src/ never imports the league service; shared shapes live in runRecord/leagueContract.ts)`);
+    }
+  }
+}
+
 // Headless sim, direct imports.
 const simDirect = [];
 for (const file of walk(srcDir)) {
@@ -377,5 +434,6 @@ if (pilotLeaks.length > 0) {
 if (failed) process.exit(1);
 console.log(
   `[dependency-direction] ok — ${RULES.length} layer rules, no upward imports; ` +
+    `league service: ${serverFiles.length} files within its reach; ` +
     `headless sim: ${seen.size} modules from ${SIM_CLOSURE_ENTRIES.length} entries, none React / store / audio.`,
 );

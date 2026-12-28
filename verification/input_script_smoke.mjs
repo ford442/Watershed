@@ -229,7 +229,8 @@ function verifyRecord(i, r) {
   const failures = [];
   if (!r.runRecord) return [`run ${i}: the page kept no run record (getRunRecord returned null)`];
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const file = path.join(OUT_DIR, `run${i}.wsrun`);
+  // Named by its script: the league job verifies every one of them on x86 and ARM (#660 D).
+  const file = path.join(OUT_DIR, `${path.basename(SCRIPT_PATH, '.json')}-run${i}.wsrun`);
   fs.writeFileSync(file, r.runRecord);
   const started = Date.now();
   let out;

@@ -1,0 +1,10 @@
+{
+  "//": "The league service (#660), typechecked by `pnpm typecheck:test`. Node runs these files as they are (type stripping), so imports name their .ts files.",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client", "vitest/globals"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "verifier", "test", "../src/*.d.ts"],
+  "exclude": ["node_modules", "builds"]
+}

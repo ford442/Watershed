@@ -1,0 +1,4 @@
+# The game is the workspace root; server/ is the Ghost League's verification service (#660),
+# built and deployed apart from it (docs/reference/LEAGUE_SERVICE.md).
+packages:
+  - server

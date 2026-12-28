@@ -345,6 +345,15 @@ jobs:
         run: pnpm test:input-smoke:gamepad
         timeout-minutes: 15
 
+      # What this browser recorded, for the league service to re-simulate on x86 and ARM (#660 D).
+      - name: Upload the recorded runs
+        uses: actions/upload-artifact@v7
+        with:
+          name: recorded-runs
+          path: verification/output/input-smoke/*.wsrun
+          if-no-files-found: error
+          retention-days: 14
+
       # #464 A: record that run as a .wsghost, then `?replay=` it twice in
       # fresh browsers; gates on identical split times and identical SWE
       # state checksums at every split.
@@ -656,6 +665,149 @@ jobs:
           uname -m
           pnpm campaign --verify verification/fixtures/runs/lumber_trestle.wsrun
         timeout-minutes: 5
+
+  # #660 D.1: the Ghost League's service, whole: this checkout's verifier bundle in worker
+  # threads, HTTP, a real Postgres. Every run the browser recorded in `determinism` and the
+  # campaign's committed fixture verify to their own finish and SWE checksum; each with one
+  # step changed is rejected; a new build re-checks the open boards and closes the season when
+  # a result moved. On x86 and on ARM, because the player's machine is either and the
+  # service's is one. The CPU a minute of run costs is in the job summary.
+  league:
+    name: League service (${{ matrix.os }})
+    needs: determinism
+    # Another determinism step's failure says nothing about these runs, which are uploaded early.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    services: &league-postgres
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      CI: true
+      PUPPETEER_SKIP_DOWNLOAD: true
+      LEAGUE_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download the runs the browser recorded
+        uses: actions/download-artifact@v8
+        with:
+          name: recorded-runs
+          path: recorded-runs
+
+      - name: Submit them, and tampered copies, to the service
+        run: pnpm test:league
+        timeout-minutes: 15
+        env:
+          LEAGUE_BROWSER_RUNS: ${{ github.workspace }}/recorded-runs
+          LEAGUE_TIMINGS: ${{ github.workspace }}/league-timings.json
+
+      - name: Verification time
+        if: always()
+        run: |
+          test -f league-timings.json || exit 0
+          node -e '
+            const t = JSON.parse(require("fs").readFileSync("league-timings.json", "utf8"));
+            console.log(`### League verification CPU per minute of run (${t.arch})\n\np95 **${t.p95Ms} ms**, median ${t.medianMs} ms, over ${t.runs} runs`);
+          ' | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # #660 C / D: a page built with a league, played by a headless browser in real time against the
+  # real service: join, race a player river, finish offline, be sent, re-simulated and ranked, leave.
+  # Then axe-core over the league's screens, which no other build has.
+  league-smoke:
+    name: League smoke (browser)
+    needs: build-without-emscripten
+    runs-on: ubuntu-24.04
+    services: *league-postgres
+    env:
+      CI: true
+      VITE_LEAGUE_URL: http://127.0.0.1:8787
+      LEAGUE_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+      WATERSHED_URL: http://127.0.0.1:4173
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Browser suite setup
+        uses: ./.github/actions/browser-suite
+        with:
+          preview: 'false'
+
+      - name: Build the page with a league, and its verifier
+        run: |
+          pnpm build
+          node scripts/check-build-manifest.mjs
+          pnpm league:build
+
+      - name: Play a league run
+        run: pnpm test:league-smoke
+        timeout-minutes: 15
+
+      - name: Accessibility audit of the league's screens
+        if: success() || failure()
+        run: |
+          pnpm exec vite preview --host 127.0.0.1 --port 4173 &
+          for i in $(seq 1 60); do curl -sf "$WATERSHED_URL" >/dev/null && break; sleep 1; done
+          A11Y_ONLY=league pnpm test:a11y
+        timeout-minutes: 10
+
+      - name: Upload the smoke's record, screenshots and service log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: league-smoke-output
+          path: |
+            verification/output/league-smoke/
+            verification/output/a11y/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # #660 D.3: the image the service is deployed as starts on an empty database and answers.
+  league-image:
+    name: League service image
+    runs-on: ubuntu-24.04
+    services: *league-postgres
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build -f server/Dockerfile -t watershed-league .
+        timeout-minutes: 15
+
+      - name: Start it, ask for its health, stop it
+        run: |
+          docker run -d --name league --network host \
+            -e DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres \
+            -e LEAGUE_ORIGINS=https://example.com watershed-league
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/healthz && break; sleep 1; done
+          curl -sf http://127.0.0.1:8787/healthz | node -e '
+            const h = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            if (!h.ok || h.season !== 1 || h.builds.length !== 1) throw new Error(JSON.stringify(h));'
+          docker stop --time 20 league
+          docker logs league | tail -20
+          test "$(docker inspect league --format '{{.State.ExitCode}}')" = 0
 
   build-with-emscripten:
     name: Build with Emscripten

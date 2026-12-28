@@ -23,7 +23,7 @@ interface PauseMenuProps {
   /** Open the full Options panel (audio, controls/rebinding, graphics). */
   onOpenOptions: () => void;
   /** Open Photo mode (E.1): a free camera over the paused run. */
-  onOpenPhoto?: () => void;
+  onOpenPhoto?: (() => void) | undefined;
   /** Warm Photo mode's chunk while the menu is up. */
   onPreloadPhoto?: () => void;
 }

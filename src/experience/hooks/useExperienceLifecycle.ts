@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useCameraShake } from '../../hooks/useCameraShake';
+import { LIFECYCLE_FRAME_PRIORITY } from '../../constants/framePriority';
 import { useSegmentAudio } from '../../hooks/useSegmentAudio';
 import { useCanyonAcoustics } from '../../hooks/useCanyonAcoustics';
 import { initAudio, getAudioManager } from '../../systems/audio/AudioSystem';
@@ -54,7 +54,6 @@ export function useExperienceLifecycle({
 }: UseExperienceLifecycleOptions) {
   const debug = useStageActions(controller);
   const { camera } = useThree();
-  const cameraShake = useCameraShake();
 
   const currentSegmentIndex = useGameStore((s) => s.currentSegmentIndex);
   const isWipeout = useGameStore((s) => s.isWipeout);
@@ -293,8 +292,6 @@ export function useExperienceLifecycle({
   useFrame((_, delta) => {
     if (!debug.isStageEnabled('stateManagement')) return;
     try {
-      cameraShake.update(delta);
-
       if (delta > 0.025) {
         slowFrameCount.current += 1;
         if (slowFrameCount.current > 60 && !warnedSlowFrames.current) {
@@ -347,5 +344,5 @@ export function useExperienceLifecycle({
     } catch (error) {
       debug.setStageFailure('stateManagement', error);
     }
-  });
+  }, LIFECYCLE_FRAME_PRIORITY);
 }

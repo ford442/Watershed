@@ -48,6 +48,10 @@ COOP/COEP differ from the live directory URL's. `pnpm dev` is isolated only on r
 (`?isolated=1`, for a local SharedArrayBuffer experiment; the wasm threads variant was retired in #533).
 Avoid ports on the Fetch spec's blocked list (e.g. 4190); `fetch` and Chrome refuse them.
 
+With `VITE_LEAGUE_URL` set as it was for the build, the league's `/healthz` is asked as the page would
+(#660 D, [`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md)): up, allows the site's origin, has a build with the page's
+WASM and sim stamps. Unset, nothing is checked.
+
 Unit tests: `npx vitest run verification/verify_deploy.test.mjs` (decoder, document, header and
 `.htaccess` checks; fixture `verification/fixtures/live-dir-2026-10-04.html` is the 729 bytes the
 live directory URL served) and `python3 -m unittest verification.test_deploy -v` (`deploy.py`
@@ -186,6 +190,25 @@ pnpm test:wasm:parity   # native vs TS fixtures; needs pnpm build:wasm (CI Emscr
 Host C++ (`watershed_host_smoke`) covers buoyancy, one `calculateWaterForce` fixture, and a 32×24 SWE step (CFL clamp + damping). The **Build without Emscripten** CI job runs `pnpm test:native` and `node emscripten/smoke_test.mjs` against the **committed** `public/watershed_native.{js,wasm}` pair (`createWatershedNative()` must not throw). The **Build with Emscripten** job smokes that committed pair first, rebuilds with pinned emcc 4.0.23, `git diff --exit-code`s the artifacts, then runs `pnpm test:wasm:parity`.
 
 176 tests across 17 suites (components, systems, rendering, validators). See **2026-06 Live Test Gate** below for the full verification matrix.
+
+### The league (`pnpm test:league`, `pnpm test:league-smoke`, #660)
+
+Both need a Postgres that may create and drop databases; nothing else is touched:
+
+```bash
+LEAGUE_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres pnpm test:league
+```
+
+`test:league` builds the verifier bundle and runs the `league` vitest project (`server/test/`): the API, limits and
+erasure, seasons, and whole verifications. `LEAGUE_BROWSER_RUNS=<dir>` adds every `.wsrun` in a directory (CI: what the
+input smokes recorded). It is not part of `pnpm test`. `test:league-smoke` plays a run in Chromium in real time against
+the real service, and needs a page built for it:
+
+```bash
+VITE_LEAGUE_URL=http://127.0.0.1:8787 pnpm build && pnpm league:build
+```
+
+What each proves: [`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md), *Gates*.
 
 ### Headless campaign (`pnpm test:campaign`, #556 B)
 

@@ -42,6 +42,7 @@ import {
   useBiomeTimeOfDay,
   type BiomeSetters,
 } from './BiomeSystem';
+import { useGameStore } from '../GameState';
 
 /** TrackSegmentMeshes' biome read. */
 function SegmentMeshesProbe() {
@@ -149,5 +150,21 @@ describe('scene components read the biome through selectors only', () => {
     const hooks = [...source.matchAll(/\buseBiome\w*\b/g)].map((m) => m[0]);
     expect(hooks.length).toBeGreaterThan(0);
     for (const hook of hooks) expect(allowed).toContain(hook);
+  });
+});
+
+describe('the start biome', () => {
+  it("a child's snap on mount is what the game store keeps: a player's river plays on its own current (#660)", () => {
+    function RiverStart() {
+      const { snapBiome } = useBiomeSetters();
+      React.useEffect(() => snapBiome('lumberFlume'), [snapBiome]);
+      return null;
+    }
+    render(
+      <BiomeProvider initialBiome="canyonSummer">
+        <RiverStart />
+      </BiomeProvider>,
+    );
+    expect(useGameStore.getState().currentBiome).toBe('lumberFlume');
   });
 });

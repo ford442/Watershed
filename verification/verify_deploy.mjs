@@ -27,12 +27,18 @@
  * one would be cached under the new revision until the next deploy); both revalidate.
  * The render check then registers sw.js in headless Chrome: it must install (every
  * precached URL answered), and its scope must be the directory URL.
+ *
+ * The Ghost League (#660 D): a build made with VITE_LEAGUE_URL needs its service, which is deployed
+ * apart from it (docs/reference/LEAGUE_SERVICE.md). `/healthz` must answer ok to this page's origin,
+ * with a build that can verify what this page plays. VITE_LEAGUE_URL is read as the build read it
+ * (the environment, then .env files); unset, there is nothing to check.
  */
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leagueBaseUrl } from '../scripts/league-url.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -390,6 +396,38 @@ export function checkWebManifest(manifest, { manifestUrl, dirUrl, hasFile }) {
 /** The URLs build/sw.js precaches (workbox's injected `{"revision":…,"url":"…"}` list). */
 export function parsePrecacheUrls(swText) {
   return [...swText.matchAll(/"url":"([^"]+)"/g)].map((m) => m[1]);
+}
+
+/**
+ * What the league's `/healthz` said to a page at `origin`, whose build is `here` ({ wasm, sim }).
+ * `reply` is { status, allowOrigin, health }: the HTTP status, the CORS header, the parsed body.
+ */
+export function checkLeagueHealth({ status, allowOrigin, health }, { origin, here }) {
+  const failures = [];
+  if (status !== 200 || health?.ok !== true) {
+    failures.push(`league: /healthz HTTP ${status}, state ${JSON.stringify(health?.state ?? null)}`);
+  }
+  if (allowOrigin !== origin) {
+    failures.push(`league: a page at ${origin} may not call it (LEAGUE_ORIGINS; Access-Control-Allow-Origin is ${JSON.stringify(allowOrigin)})`);
+  }
+  const builds = Array.isArray(health?.builds) ? health.builds : [];
+  if (!builds.some((b) => b.wasm === here.wasm && b.sim === here.sim)) {
+    failures.push(
+      `league: no build verifies this page's runs (wasm ${here.wasm}, sim ${here.sim}; it has ` +
+        `${builds.map((b) => `${b.key}: ${b.wasm} / ${b.sim}`).join(', ') || 'none'}): deploy the service of this commit`,
+    );
+  }
+  return failures;
+}
+
+/** `/healthz` as a page at `origin` would read it. */
+async function fetchLeagueHealth(base, origin) {
+  const res = await fetch(`${base}/healthz`, { headers: { origin }, signal: AbortSignal.timeout(20_000) });
+  return {
+    status: res.status,
+    allowOrigin: res.headers.get('access-control-allow-origin'),
+    health: await res.json().catch(() => null),
+  };
 }
 
 function resolveChrome(puppeteer) {
@@ -921,6 +959,26 @@ async function main() {
     }
   } else {
     fail(failures, 'directory URL names no module entry script');
+  }
+
+  const { loadEnv } = await import('vite'); // here, not above: the unit tests import this file under jsdom
+  const leagueUrl = leagueBaseUrl(loadEnv('production', REPO_ROOT).VITE_LEAGUE_URL);
+  const nativeWasm = path.join(args.buildDir, 'watershed_native.wasm');
+  if (leagueUrl && fs.existsSync(nativeWasm)) {
+    const { origin } = new URL(args.url);
+    const fingerprint = fs.readFileSync(path.join(REPO_ROOT, 'src/experience/simFingerprint.generated.ts'), 'utf8');
+    const here = {
+      wasm: sha256(fs.readFileSync(nativeWasm)).slice(0, 16),
+      sim: /SIM_FINGERPRINT = '([0-9a-f]+)'/.exec(fingerprint)?.[1],
+    };
+    try {
+      const reply = await fetchLeagueHealth(leagueUrl, origin);
+      const leagueFailures = checkLeagueHealth(reply, { origin, here });
+      for (const f of leagueFailures) fail(failures, f);
+      if (!leagueFailures.length) ok(`league: ${leagueUrl} is ${reply.health.state}, season ${reply.health.season}, and verifies this build's runs`);
+    } catch (err) {
+      fail(failures, `league: ${leagueUrl}/healthz did not answer: ${err instanceof Error ? err.message : err}`);
+    }
   }
 
   if (args.skipRender) {

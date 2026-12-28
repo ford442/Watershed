@@ -23,7 +23,7 @@
  * Order bands (leave gaps; a new system picks the band, not a number in use):
  *   10 weather · 20 sky clock · 30 chunk/biome · 35 gameplay profile (#521 B) ·
  *   40 survival · 45 hazards (#522) · 90 scoring / splits / ghost ·
- *   95 the vehicle step (#556 A; registered by the vehicle's host).
+ *   95 the vehicle step (#556 A; registered by the vehicle's host) · 96 its tuner · 97 whirlpools.
  */
 
 import { createRng, type Rng } from '../../math/random';

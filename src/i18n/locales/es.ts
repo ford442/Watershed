@@ -10,6 +10,7 @@
 import type { LocaleCatalog } from '../i18n';
 import { esJourney } from './es.journey';
 import { esHistory } from './es.history';
+import { esLeague } from './es.league';
 import { esPhoto } from './es.photo';
 import { esWorkshop } from './es.workshop';
 import { esRaftHud } from './es.raftHud';
@@ -225,7 +226,6 @@ export const es = {
   "menu.ready": "Listo — pulsa INICIAR o Intro",
   "menu.selectMap.aria": "Elegir mapa",
   "menu.softLockHint": "El bloqueo suave marca el orden de la campaña — todos los mapas siguen siendo jugables.",
-  "menu.start.aria": "Empezar partida - Haz clic o pulsa Intro",
   "menu.start.journey": "INICIAR TRAVESÍA",
   "menu.start.keyHint": "INTRO",
   "menu.start.preparing": "PREPARANDO…",
@@ -537,6 +537,7 @@ export const es = {
   "results.stonesBalance": "Saldo de la Travesía: {count}",
   ...esJourney,
   ...esHistory,
+  ...esLeague,
   ...esPhoto,
   ...esUserRivers,
   ...esWorkshop,

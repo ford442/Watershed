@@ -28,7 +28,7 @@ import { sweStepInterval, type SWEBudget } from './sweQuality';
 import { SWE_REST_INFLOW, advanceSweWindow, type SweWindow } from './sweScroll';
 import { getRoutingReach } from '../map/routingReach';
 import { getRegisteredBathymetrySource, sampleWaterSheetY } from './bathymetrySampler';
-import { readVoiceListener, takeVoiceSplash } from '../audio/riverVoice/voiceListener';
+import { getVoiceStepTap, readVoiceListener, takeVoiceSplash } from '../audio/riverVoice/voiceListener';
 import type { SimVoiceListener } from '../../sim/simWorkerProtocol';
 import { setSweChecksumGrid } from './sweChecksum';
 import { setSweStageWindow } from './sweStageProbe';
@@ -354,7 +354,8 @@ export function sweHostFrame(
       }
       state.simTime += clockDt;
 
-      applyDisturbances(grid, originX, originZ, consumeSWEDisturbances(), budget);
+      const voice = remote || !state.page ? null : getVoiceStepTap<SweSim, SweStepInput, SimVoiceListener>();
+      applyDisturbances(grid, originX, originZ, consumeSWEDisturbances(), budget, voice?.splash);
 
       // Authored hydro events run after the step, through the same backend.
       const hydroEvents = runHydroEvents(getRunMap().levelData.hydroEvents);
@@ -423,6 +424,10 @@ export function sweHostFrame(
         const traced = traceStart();
         grid.step(stepInput);
         traceEnd(SWE_STEP_SPAN, traced);
+        if (voice) {
+          const chain = router && playerChainIndex(router.reach);
+          voice.stepped(grid, stepInput, voiceListenerForStep(), chain === null || !router ? null : router.dischargeInto(chain));
+        }
       }
       // The river works its bed (#487 E). On this thread the field just
       // stepped; a worker's lands a message later, below.

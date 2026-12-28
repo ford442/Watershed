@@ -37,6 +37,27 @@ describe('browser gates remain independent of unit tests (#592)', () => {
   });
 });
 
+describe('the league service is checked with what a browser recorded, on both architectures (#660 D)', () => {
+  it('re-simulates the runs `determinism` uploads, on x86 and ARM, against a Postgres', () => {
+    expect(jobs.get('determinism')).toMatch(/name: recorded-runs\n\s+path: verification\/output\/input-smoke\/\*\.wsrun\n\s+if-no-files-found: error/);
+    const body = jobs.get('league') ?? '';
+    expect(body).toMatch(/^ {4}needs: determinism$/m);
+    expect(body).toContain('os: [ubuntu-24.04, ubuntu-24.04-arm]');
+    expect(body).toMatch(/download-artifact@v\d+\n\s+with:\n\s+name: recorded-runs\n\s+path: recorded-runs/);
+    expect(body).toContain('LEAGUE_BROWSER_RUNS: ${{ github.workspace }}/recorded-runs');
+    expect(body).toContain('run: pnpm test:league');
+    expect(body).toContain('image: postgres:');
+  });
+
+  it('plays a league run in a page that has one; the page everyone gets has none', () => {
+    const smoke = jobs.get('league-smoke') ?? '';
+    expect(smoke).toContain('VITE_LEAGUE_URL: http://127.0.0.1:8787');
+    expect(smoke).toContain('run: pnpm test:league-smoke');
+    expect(smoke).toContain('A11Y_ONLY=league pnpm test:a11y');
+    expect(jobs.get('build-without-emscripten')).not.toContain('VITE_LEAGUE_URL');
+  });
+});
+
 describe('the spawn profile is report only and cannot turn a check red (#639 B.3)', () => {
   it('is not a step of the gated perf trace', () => {
     expect(jobs.get('perf-trace')).not.toContain('profile:spawn');
