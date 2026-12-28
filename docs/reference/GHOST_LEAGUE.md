@@ -1,6 +1,7 @@
 # Ghost League — splits, results, rival (#375 Phase A–C)
 
-Offline-only, no accounts, no server. Builds on the Phase A+B ghost system from
+The local half: no accounts, no server, works offline. The online boards (#660) are
+[`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md); a rival raced from a board goes through this same path. Builds on the Phase A+B ghost system from
 #357 (`src/systems/ghost/`): local PB ghost, `.wsghost` export/import, HUD
 time-delta.
 
@@ -82,7 +83,8 @@ against the active map) or a same-origin `?ghost=<url>` query param
 
 - Relative or same-origin URLs only (cross-origin is ignored).
 - HTTP 404, network failure, or invalid JSON is **silent** — the game starts without a rival.
-- There is no accounts backend and no anti-cheat.
+- A `.wsghost` proves nothing about its time. The boards rank `.wsrun` records, which are
+  re-simulated ([`RUN_RECORD.md`](./RUN_RECORD.md)).
 
 `GhostReplayer.tsx` renders the PB ghost (cyan, `#7ec8ff`) plus the rival
 ghost (amber, `#f5a623`) when one is loaded — capped at these two bodies.

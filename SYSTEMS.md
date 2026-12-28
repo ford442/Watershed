@@ -697,7 +697,8 @@ host); the camera follow and FOV kick are the host's per-frame `syncRunnerCamera
 
 **Known Pain:** the sample is taken before the vehicle's own step, so a system sees the body as the
 last step left it (what the vehicle reads at the top of its step). TrackManager's treadmill and
-the water forces (WaterForceSystem) are still priority-0 `useFrame`s (#577); an authored whirlpool's
+the water forces (WaterForceSystem) are still `useFrame`s (#577), in a named order after SimCore
+(`src/constants/framePriority.ts`, #660); an authored whirlpool's
 pull is a system (`vortex`, 97: `systems/water/vortexSimSystem.ts`), so a headless run feels it too. On a display faster than 60 Hz the world, and the
 bodies drawn from it, move at the sim rate.
 
@@ -712,7 +713,7 @@ field on the shipped `watershed_native` pair (`nativeNode.ts`: `fs` bytes as `wa
 loader, the glue's `ENVIRONMENT` untouched) with its router (`headlessWater.ts`). No three scene, no
 React; `three` is used only for math and the camera object the runner steers by.
 `stepHeadless(run, frames, input?, { commitEvery? })` is `stepScripted`'s frame without R3F — hub tick
-(−100), SimCore (−90), then the priority-0 work in the order the page mounts it: the runner's camera
+(−100), SimCore (−90), then the page's named order (`src/constants/framePriority.ts`): the vehicle's camera
 follow, the water (`sweHostFrame` + `applyWaterForces` = WaterForceSystem's body; SplashSystem's
 disturbance gates), the treadmill's
 `ChunkManager.update`, the lifecycle's HUD mirror and out-of-bounds check — on R3F's clock (timestamp
