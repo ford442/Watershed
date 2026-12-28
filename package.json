@@ -54,6 +54,7 @@
     "test:a11y": "node verification/a11y_audit.mjs",
     "test:offline-smoke": "node verification/offline_smoke.mjs",
     "test:perf-trace": "node verification/perf_trace_smoke.mjs",
+    "test:sim-thread": "node verification/sim_thread_latency.mjs",
     "test:wasm": "WATERSHED_WASM_INTEGRATION=1 vitest run src/systems/water/WatershedWasm.integration.test.ts src/systems/water/sweScroll.integration.test.ts src/systems/water/hydroContrast.test.ts src/rendering/gpuChores/watershedHost.integration.test.ts src/sim/simWorker.integration.test.ts src/terrain/__tests__/terrainParity.test.ts src/systems/water/nativeDigest.integration.test.ts src/systems/water/sweBedGuard.test.ts src/systems/audio/riverVoice/riverVoiceDigest.integration.test.ts src/systems/audio/riverVoice/riverVoiceProcessor.integration.test.ts",
     "gen:abi": "node scripts/gen-abi.mjs",
     "build:wasm": "cd emscripten && bash build.sh",

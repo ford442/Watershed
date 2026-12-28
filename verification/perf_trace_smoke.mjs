@@ -357,7 +357,7 @@ async function waitForMenu(page) {
   );
 }
 
-async function clickStart(page) {
+export async function clickStart(page) {
   await waitForMenu(page);
   await page.evaluate(() => document.querySelector('.start-menu-start-btn').click());
 }

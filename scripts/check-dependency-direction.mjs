@@ -233,6 +233,14 @@ const HEADLESS_IMPORTERS = new Map([
     'src/workshop/verify/verifyRiver.worker.ts',
     "Verify river (#611 B): the novice pilot over the Workshop's draft in a worker, on the WASM the worker loads itself",
   ],
+  [
+    'src/sim/thread/simThreadHost.ts',
+    'the one-sim-thread spike (#661 A, `?simThread=1`): the whole run on the sim worker, on the WASM that worker holds',
+  ],
+  [
+    'src/sim/thread/simThreadProtocol.ts',
+    "type only: the page sends the sim thread the headless entry's own options",
+  ],
 ]);
 
 // The Node-only campaign harness is imported by tests alone (any layer, every edge kind).

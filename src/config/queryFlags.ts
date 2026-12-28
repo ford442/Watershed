@@ -37,6 +37,11 @@ export interface QueryFlags {
   /** `?simWorker=0|1`. */
   readonly simWorker: string | null;
   /**
+   * `?simThread=1` — the runner's whole run on the sim worker, drawn here from its poses (#661 A,
+   * a spike). `interpolate` / `latest` / `extrapolate` pick how a frame draws them; null is off.
+   */
+  readonly simThread: string | null;
+  /**
    * The visual water field (#595 C): on unless `?waterField=0|false`. Off is
    * the replay smoke's control run — gameplay must not notice the difference.
    */
@@ -136,6 +141,7 @@ export function parseQueryFlags(search: string): QueryFlags {
     input: p.get('input'),
     replay: p.get('replay'),
     simWorker: p.get('simWorker'),
+    simThread: p.get('simThread') === '0' ? null : p.get('simThread'),
     waterField: !['0', 'false'].includes(p.get('waterField') ?? ''),
     noPointerLock: presence(p, 'no-pointer-lock'),
     screenshot: screenshot || p.has('director'),

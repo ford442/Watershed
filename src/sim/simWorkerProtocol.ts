@@ -201,7 +201,12 @@ export type SimWorkerCommand =
    * handled by simWorker.ts before the core — even while the module boots, so
    * a `?trace=1` page aligns the worker's clock from the start.
    */
-  | { type: 'TRACE_CONNECT'; port: MessagePort };
+  | { type: 'TRACE_CONNECT'; port: MessagePort }
+  /**
+   * `?simThread=1` (#661 A): load the sim-thread host from `hostUrl` and give it `port`, where the
+   * page talks to it (sim/thread/). Also handled by simWorker.ts; the core never sees it.
+   */
+  | { type: 'SIM_THREAD_CONNECT'; port: MessagePort; hostUrl: string };
 
 export interface SimTileResult {
   seq: number;

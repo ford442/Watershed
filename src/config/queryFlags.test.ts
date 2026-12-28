@@ -32,6 +32,15 @@ describe('queryFlags (#521 E)', () => {
     expect(parseQueryFlags('?renderScaleSweep=0').renderScaleSweep).toBe(false);
   });
 
+  it('keeps ?simThread= off unless it names something (#661 A)', () => {
+    expect(['', '?simThread=0', '?simThread=1', '?simThread=latest'].map((s) => parseQueryFlags(s).simThread)).toEqual([
+      null,
+      null,
+      '1',
+      'latest',
+    ]);
+  });
+
   it('returns a frozen object', () => {
     const flags = parseQueryFlags('?map=delta&vehicle=raft');
     expect(Object.isFrozen(flags)).toBe(true);
