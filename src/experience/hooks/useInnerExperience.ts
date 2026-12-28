@@ -11,6 +11,7 @@ import { gameEvents } from '../../systems/events/GameEvents';
 import { getVehicleChoice, getVehicleOverride, subscribeVehicleChoice } from '../../utils/runContext';
 import { queryFlags } from '../../config/queryFlags';
 import { isVehicleKind, type VehicleKind } from '../../vehicles/vehicleKind';
+import { satisfiesForcedVehicle } from '../../vehicles/registry';
 
 function readVehicleTypeFromUrl(): VehicleKind | null {
   const raw = queryFlags().vehicle;
@@ -46,6 +47,10 @@ export function useInnerExperience({
   debug: DebugStageController;
 }) {
   const [vehicleType, setVehicleTypeLocal] = useState<VehicleKind>(() => resolveInitialVehicle(mapId));
+  const vehicleTypeRef = useRef(vehicleType);
+  useEffect(() => {
+    vehicleTypeRef.current = vehicleType;
+  }, [vehicleType]);
   const [noPointerLock] = useState(() => queryFlags().noPointerLock);
   // ?wasmWaterTest=1 is a dev harness; production ignores it (#465 C5).
   const [wasmWaterTest] = useState(() => import.meta.env.DEV && queryFlags().wasmWaterTest);
@@ -106,7 +111,8 @@ export function useInnerExperience({
     if (urlVehicleOverrideRef.current) return;
 
     return gameEvents.on('segment-enter', ({ forceVehicle }) => {
-      if (forceVehicle) setVehicleType(forceVehicle);
+      // A segment that wants a boat takes whichever boat the player is in.
+      if (forceVehicle && !satisfiesForcedVehicle(vehicleTypeRef.current, forceVehicle)) setVehicleType(forceVehicle);
     });
   }, [setVehicleType]);
 

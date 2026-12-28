@@ -73,3 +73,24 @@ export function setVoiceListener(
 export function setVoiceListenerActive(active: boolean): void {
   pose.active = active;
 }
+
+// run-state: session — splash energy for the voice alone, gathered until the next STEP takes it
+const splash = { left: 0, right: 0 };
+
+/**
+ * A splash the river voice should hear that the field did not take (#659 D: a kayak's blade
+ * entry or hull slap). The same energy scale as the field's own splashes (|η| · dx², m³); it
+ * never reaches the solver, so it cannot move the water a run replays.
+ */
+export function addVoiceSplash(side: 'left' | 'right', energy: number): void {
+  if (!pose.active || !(energy > 0)) return;
+  splash[side] = Math.min(1, splash[side] + energy);
+}
+
+/** The energy gathered since the last call; the STEP that carries it clears it. */
+export function takeVoiceSplash(): { left: number; right: number } {
+  const taken = { left: splash.left, right: splash.right };
+  splash.left = 0;
+  splash.right = 0;
+  return taken;
+}

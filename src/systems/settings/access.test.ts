@@ -85,7 +85,7 @@ describe('assists bitfield (#558 D.2)', () => {
     expect(sanitizeAssistBits('3')).toBe(0);
     expect(sanitizeAssistBits(-1)).toBe(0);
     expect(sanitizeAssistBits(1.5)).toBe(0);
-    expect(sanitizeAssistBits(0xff)).toBe(0xf);
+    expect(sanitizeAssistBits(0xff)).toBe(0x1f);
   });
 
   it('run bits are sticky until the next run starts', () => {

@@ -27,6 +27,8 @@ export const GHOST_MAX_SAMPLES = 3000; // ~5 minutes at 10 Hz
 
 const ghostRec = defineRunState('ghost-recorder', () => ({
   buffer: new Float32Array(GHOST_MAX_SAMPLES * GHOST_FLOATS_PER_SAMPLE),
+  /** The edge channel (codec v7), one per sample; all zero for a vehicle with no edge. */
+  edges: new Float32Array(GHOST_MAX_SAMPLES),
   writeIndex: 0,
   sampleAccum: 0,
   recording: false,
@@ -82,7 +84,7 @@ export function getGhostElapsedMs(): number {
 export function getCurrentGhostPayload(): string | null {
   const rec = ghostRec();
   if (rec.writeIndex <= 0) return null;
-  return encodeGhostToBase64(encodeGhostBuffer(rec.buffer, rec.writeIndex));
+  return encodeGhostToBase64(encodeGhostBuffer(rec.buffer, rec.writeIndex, rec.edges));
 }
 
 function writeSample(sample: GhostSample): void {
@@ -97,6 +99,7 @@ function writeSample(sample: GhostSample): void {
   rec.buffer[offset + 4] = sample.qy;
   rec.buffer[offset + 5] = sample.qz;
   rec.buffer[offset + 6] = sample.qw;
+  rec.edges[rec.writeIndex] = sample.edge ?? 0;
   // First sample of a frame takes the window; any catch-up samples after it
   // in the same frame get an empty one.
   inputHub.consumeGhostLatch(latched);
@@ -138,7 +141,7 @@ export function persistGhostRecording(
   const rec = ghostRec();
   if (rec.writeIndex <= 0) return false;
 
-  const encoded = encodeGhostBuffer(rec.buffer, rec.writeIndex);
+  const encoded = encodeGhostBuffer(rec.buffer, rec.writeIndex, rec.edges);
   const payload = encodeGhostToBase64(encoded);
 
   if (runTimeMs !== undefined) {

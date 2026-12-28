@@ -20,6 +20,8 @@ import type { PackId } from './packManifest';
  *  are written by scripts/author/biome-packs.mjs (#597 C.1). */
 const PROP_PACKS = {
   'raft.hull.default': 'core',
+  'kayak.hull.default': 'core',
+  'kayak.paddle.default': 'core',
   'glacial.serac': 'glacial',
   'glacial.ice-shelf': 'glacial',
   'glacial.ice-chunk': 'glacial',

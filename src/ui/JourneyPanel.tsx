@@ -10,7 +10,7 @@ import { registerEnglish, type PlainKey } from '../i18n/i18n';
 import { journey } from '../i18n/en/lazy/journey';
 import { useT } from '../i18n/useT';
 import { mapLabel } from '../i18n/mapLabel';
-import { isMapRegistryId } from '../maps/registry';
+import { isMapRegistryId, type MapRegistryId } from '../maps/registry';
 import { buyUnlock, equipCosmetic, getLedger, subscribeLedger } from '../systems/journey/journeyStore';
 import { STONE_RULES } from '../systems/journey/stones';
 import { UNLOCKS, isCosmeticSlot, type UnlockDef, type UnlockKind } from '../systems/journey/unlocks';
@@ -100,6 +100,7 @@ export function JourneyPanel({ onClose }: { onClose: () => void }) {
               const owned = ledger.unlocked.includes(item.id);
               const equipped = isCosmeticSlot(item.kind) && ledger.equipped[item.kind] === item.id;
               const short = item.cost - ledger.balance;
+              const locked = !owned && item.requiresFinish !== undefined && !ledger.finishedMaps.includes(item.requiresFinish);
               const chip = swatch(item);
               const slug = item.id.replace('.', '-');
               const descId = `journey-desc-${slug}`;
@@ -115,6 +116,7 @@ export function JourneyPanel({ onClose }: { onClose: () => void }) {
                     <span className="journey-item-desc" id={descId}>
                       {t(`journey.item.${item.id}.desc` as PlainKey)}
                       {!owned && short > 0 && <> · {t('journey.short', { count: short })}</>}
+                      {locked && <> · {t('journey.locked', { map: mapLabel(item.requiresFinish as MapRegistryId) })}</>}
                     </span>
                   </div>
                   <div className="journey-item-action">
@@ -122,7 +124,7 @@ export function JourneyPanel({ onClose }: { onClose: () => void }) {
                       <button
                         type="button"
                         className="journey-btn journey-btn--buy"
-                        disabled={short > 0}
+                        disabled={short > 0 || locked}
                         id={buyId}
                         // Its own visible text first, then the item: "Unlock · 15 stones Moss hull" (WCAG 2.5.3).
                         aria-labelledby={`${buyId} ${nameId}`}

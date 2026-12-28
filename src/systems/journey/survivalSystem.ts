@@ -36,7 +36,7 @@ export function createSurvivalSimSystem(): SimSystem {
       stepRunSurvival({
         dt,
         climate: getActiveGameplayProfile(),
-        inWater: v.isRaft ? getPublishedRaftInWater() : v.y < WATER_LEVEL + RUNNER_IN_WATER_MARGIN,
+        inWater: v.floats ? getPublishedRaftInWater() : v.y < WATER_LEVEL + RUNNER_IN_WATER_MARGIN,
         windSpeed: Math.sqrt(v.vx * v.vx + v.vz * v.vz),
       });
     },

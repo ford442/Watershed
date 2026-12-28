@@ -18,6 +18,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { inputHub } from '../input/InputHub';
+import { VEHICLES } from '../vehicles/registry';
 import { TouchSource, type TouchTuning } from '../input/sources/TouchSource';
 import { readViewport, stickRadiusPx } from '../input/handheld';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
@@ -38,7 +39,7 @@ export const TouchControls: React.FC = () => {
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const leftHanded = useSettingsStore((s) => s.leftHanded);
-  const isRaft = useGameStore((s) => s.vehicleType === 'raft');
+  const vehicle = useGameStore((s) => VEHICLES[s.vehicleType]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -105,7 +106,7 @@ export const TouchControls: React.FC = () => {
       </button>
 
       <div className="touch-actions">
-        {isRaft && (
+        {vehicle.paddles && (
           <>
             <button type="button" className="touch-btn touch-btn--paddle touch-btn--paddle-l" data-touch="paddleL" aria-label={t('touch.paddleLeft')}>
               {t('touch.paddleLeftShort')}
@@ -115,7 +116,7 @@ export const TouchControls: React.FC = () => {
             </button>
           </>
         )}
-        {!isRaft && (
+        {(!vehicle.paddles || vehicle.rolls) && (
           <button type="button" className="touch-btn touch-btn--jump" data-touch="jump" aria-label={t('touch.jump')}>
             {t('touch.jumpButton')}
           </button>

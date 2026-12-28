@@ -16,6 +16,7 @@ import { getAudioManager } from '../systems/audio/AudioSystem';
 import type { VehicleRigidBodyRef } from '../experience/types';
 import { usePhysics } from '../physics/PhysicsStage';
 import type { RapierNamespace, RapierWorldQueries } from '../physics/rapierTypes';
+import { VEHICLES } from '../vehicles/registry';
 
 export function useVehicleTunerSim(targetRef: RefObject<VehicleRigidBodyRef | null> | undefined): void {
   const { world, rapier } = usePhysics();
@@ -26,8 +27,11 @@ export function useVehicleTunerSim(targetRef: RefObject<VehicleRigidBodyRef | nu
         world: world as unknown as RapierWorldQueries,
         rapier: rapier as unknown as Pick<RapierNamespace, 'Ray'>,
         // The mounted vehicle is a Rapier body; the tuner reads parts VehicleRigidBodyRef leaves out.
-        getBody: () => (targetRef.current as unknown as TunedBody | null) ?? null,
-        isRaft: () => useGameStore.getState().vehicleType === 'raft',
+        getBody: () =>
+          VEHICLES[useGameStore.getState().vehicleType].tuned
+            ? ((targetRef.current as unknown as TunedBody | null) ?? null)
+            : null,
+        floats: () => VEHICLES[useGameStore.getState().vehicleType].floats,
       }),
     );
     const offCue = gameEvents.on('vehicle-surge', ({ kind }) => {

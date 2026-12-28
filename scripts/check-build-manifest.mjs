@@ -75,6 +75,8 @@ const EXPECTED_PASSENGERS = [
   'rivals/lumber-runner.wsghost.z',
   'rivals/meander-runner.wsghost.z',
   'packs/core/manifest.json',
+  'packs/core/kayak.hull.default.glb',
+  'packs/core/kayak.paddle.default.glb',
   'packs/core/raft.hull.default.glb',
   'packs/canyon/canyon.arch-fragment.glb',
   'packs/canyon/canyon.boulder.glb',

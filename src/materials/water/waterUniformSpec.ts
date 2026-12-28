@@ -52,6 +52,10 @@ export const WATER_UNIFORM_NAMES = [
   'fieldCellSize',
   'fieldGridSize',
   'fieldEnabled',
+  'readWater',
+  'readWaterTongue',
+  'readWaterLine',
+  'readWaterEddy',
 ] as const;
 
 export type WaterUniformName = (typeof WATER_UNIFORM_NAMES)[number];
@@ -129,6 +133,11 @@ export function createWaterUniformValues(init: WaterUniformInit): Record<WaterUn
     sweMeanDepth: SWE_MEAN_DEPTH,
     sweDisplacementScale: init.sweDisplacementScale ?? 0.22,
     sweEnabled: 0,
+    // "Read the water" (#659 C.3): off, its tints set with it from the access palette.
+    readWater: 0,
+    readWaterTongue: new THREE.Color(),
+    readWaterLine: new THREE.Color(),
+    readWaterEddy: new THREE.Color(),
     reflectionTexture: init.reflectionFallback ?? null,
     reflectionStrength: 0,
     reflectionScale: 1,

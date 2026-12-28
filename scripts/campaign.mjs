@@ -25,9 +25,9 @@
  *
  * Options:
  *   --map <ids|all>         maps (default all)
- *   --pilot <names|all>     cautious, centreline, racer, novice (default cautious,racer,novice); on the raft
- *                           the same names are paddlers (src/sim/headless/pilots/raft.ts)
- *   --vehicle <v|all>       runner, raft, or all (default: each map's own — the raft on the delta,
+ *   --pilot <names|all>     cautious, centreline, racer, novice (default cautious,racer,novice); on a boat
+ *                           the same names are paddlers (src/sim/headless/pilots/raft.ts, kayak.ts)
+ *   --vehicle <v|all>       runner, raft, kayak, or all (default: each map's own — the raft on the delta,
  *                           the runner elsewhere; all = every vehicle the baselines cover on the map)
  *   --hour <n>              launch hour (default 18); --sweep hour=A..B runs each hour in A..B
  *   --seeds <n>             seed indices 0..n-1 per cell for a seeded pilot (the novice's noise; default 1);
@@ -190,7 +190,8 @@ function vehiclesFor(job, map, flag) {
   if (flag === undefined) return [job.defaultHeadlessVehicle(map)];
   if (flag === 'all') return job.campaignVehicles(map);
   const list = flag.split(',');
-  for (const v of list) if (v !== 'runner' && v !== 'raft') throw new Error(`unknown vehicle '${v}' (runner, raft, all)`);
+  const kinds = job.vehicleKinds();
+  for (const v of list) if (!kinds.includes(v)) throw new Error(`unknown vehicle '${v}' (${kinds.join(', ')}, all)`);
   return list;
 }
 

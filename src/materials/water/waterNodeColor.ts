@@ -32,6 +32,7 @@ import { waterFbm2 as fbm2, waterFbm3 as fbm3 } from '../tsl/waterNoise';
 import type { Vec2Node } from '../tsl/nodeTypes';
 import { nd, type WaterUniformNodes } from './waterNodeUniforms';
 import { buildSweWindowMask, type SurfaceVaryings } from './waterNodeSurface';
+import { readWaterOverlay } from './readWaterNode';
 
 export function buildColorNode(
   u: WaterUniformNodes,
@@ -377,6 +378,8 @@ export function buildColorNode(
   );
 
   col = col.mul(float(1).sub(timeOfDay.mul(0.4)));
+  // The "read the water" assist, over the dimmed water so night does not hide it.
+  col = readWaterOverlay(u, col, { worldXZ, sweUv, sweFlow, mask: sweMask });
 
   const alpha = clamp(
     float(0.7)

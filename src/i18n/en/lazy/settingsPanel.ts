@@ -125,6 +125,7 @@ export const settingsPanel = {
   'settings.assist.gameSpeed': "Game speed",
   'settings.assist.nonLethal': "Non-lethal survival",
   'settings.assist.guideRibbon': "Centreline guide",
+  'settings.assist.readWater': "Read the water (tongue, eddy lines, eddies)",
   'settings.assist.autoJump': "Auto-jump at gaps",
   'settings.assist.note': "Assisted runs are marked “Assisted” and kept out of ghost and Daily River comparisons.",
   'settings.hold.section': "Hold or toggle",

@@ -13,6 +13,8 @@
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import { mapRegistryIds } from '../../../maps/registry';
+import { VEHICLES } from '../../../vehicles/registry';
+import { VEHICLE_KINDS, type VehicleKind } from '../../../vehicles/vehicleKind';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { loadHeadlessNative } from '../nativeNode';
 import { isPilotName, isSeededPilot, PILOT_NAMES } from '../pilots/registry';
@@ -58,13 +60,14 @@ export function checkOverrides(overrides: Record<string, number>): Record<string
 
 export const campaignMaps = mapRegistryIds;
 export const campaignPilots = (): string[] => [...PILOT_NAMES];
+export const vehicleKinds = (): string[] => [...VEHICLE_KINDS];
 export { isPilotName, isSeededPilot, balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };
 export type { Baseline, RunReport, RunSpec, RunVerification };
 
 /** One row of the summary: a (map, vehicle, pilot, hour) cell over its seeds. */
 export interface SummaryRow {
   map: string;
-  vehicle: string;
+  vehicle: VehicleKind;
   pilot: string;
   hour: number;
   runs: number;
@@ -73,7 +76,7 @@ export interface SummaryRow {
   medianTimeSec: number | null;
   bestTimeSec: number | null;
   deaths: number;
-  /** Raft capsizes and portages taken over the cell's runs (#624 C); 0 on the runner. */
+  /** Boat capsizes and portages taken over the cell's runs (#624 C); 0 on the runner. */
   capsizes: number;
   portages: number;
   /** "segment×count" for the deadliest segments, most first. */
@@ -156,8 +159,8 @@ export function summaryTable(rows: SummaryRow[]): string {
     clock(r.medianTimeSec),
     clock(r.bestTimeSec),
     String(r.deaths),
-    r.vehicle === 'raft' ? String(r.capsizes) : '—',
-    r.vehicle === 'raft' ? String(r.portages) : '—',
+    VEHICLES[r.vehicle].swims ? String(r.capsizes) : '—',
+    VEHICLES[r.vehicle].swims ? String(r.portages) : '—',
     r.deadliest || '—',
     `${r.simPerWall}`,
   ]);

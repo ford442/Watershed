@@ -2,7 +2,7 @@
  * unlocks.ts — what River Stones buy (#611 A).
  *
  * Cosmetic or access only, never a stat: a raft hull finish, a pair of paddles,
- * a sky grade for one time of day, a Workshop prop pack, the raft on every map.
+ * a sky grade for one time of day, a Workshop prop pack, the raft on every map, the kayak.
  * None of them is read by the sim (the dependency-direction check keeps
  * cosmeticsRuntime out of the headless closure), so no balance baseline moves
  * when a player unlocks one. The look data lives in cosmetics.ts.
@@ -33,6 +33,7 @@ export const UNLOCK_IDS = [
   'props.wetland',
   'props.nightLife',
   'access.raftEverywhere',
+  'access.kayak',
 ] as const;
 
 export type UnlockId = (typeof UNLOCK_IDS)[number];
@@ -42,9 +43,12 @@ export interface UnlockDef {
   readonly kind: UnlockKind;
   /** River Stones; 0 = owned from the start. */
   readonly cost: number;
+  /** A campaign map that must have been finished before it can be bought. */
+  readonly requiresFinish?: string;
 }
 
-const def = (id: UnlockId, kind: UnlockKind, cost: number): UnlockDef => ({ id, kind, cost });
+const def = (id: UnlockId, kind: UnlockKind, cost: number, requiresFinish?: string): UnlockDef =>
+  requiresFinish ? { id, kind, cost, requiresFinish } : { id, kind, cost };
 
 /** The catalog, in the Journey screen's order. */
 export const UNLOCKS: ReadonlyArray<UnlockDef> = Object.freeze([
@@ -65,6 +69,7 @@ export const UNLOCKS: ReadonlyArray<UnlockDef> = Object.freeze([
   def('props.wetland', 'propPack', 12),
   def('props.nightLife', 'propPack', 16),
   def('access.raftEverywhere', 'access', 35),
+  def('access.kayak', 'access', 30, 'meander'),
 ]);
 
 const BY_ID: ReadonlyMap<string, UnlockDef> = new Map(UNLOCKS.map((u) => [u.id, u]));

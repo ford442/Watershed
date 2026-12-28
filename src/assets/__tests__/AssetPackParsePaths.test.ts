@@ -95,6 +95,9 @@ function corePackWith(opts: { hull?: ArrayBuffer; textures?: boolean }): typeof 
     const url = String(input);
     if (url.endsWith('manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
     if (url.includes(`${HULL}.glb`)) return new Response(hull.slice(0), { status: 200 });
+    // The pack's other assets (the kayak's) are served as committed.
+    const other = Object.keys(manifest.assets).find((id) => url.includes(`${id}.glb`));
+    if (other) return new Response(committedBytes('core', `${other}.glb`), { status: 200 });
     return new Response('not found', { status: 404 });
   }) as typeof fetch;
 }
@@ -118,6 +121,9 @@ function triangles(levels: readonly THREE.Object3D[]): number[] {
   });
 }
 
+/** One parse per asset of the pack. */
+const PACK_ASSETS = Object.keys((readCommittedManifest('core') as { assets: object }).assets).length;
+
 async function expectHullLoaded(pack: { assets: ReadonlyMap<string, { entry: { lods: readonly { triangles: number }[] }; levels: readonly THREE.Object3D[] }> }) {
   const hull = pack.assets.get(HULL)!;
   expect(triangles(hull.levels)).toEqual(hull.entry.lods.map((l) => l.triangles));
@@ -128,7 +134,7 @@ describe('loadPack parse paths', () => {
     const { parses } = await liveWorker('answer');
     const { loadPack } = await import('../AssetPack');
     await expectHullLoaded(await loadPack('core', { base: '/', fetchImpl: diskFetch() }));
-    expect(parses).toHaveLength(1);
+    expect(parses).toHaveLength(PACK_ASSETS);
     expect(hoisted.gltfImports).toBe(0);
   });
 
@@ -157,7 +163,8 @@ describe('loadPack parse paths', () => {
       // Not handed to GLTFLoader: it cannot read a broken file either.
       expect(hoisted.gltfImports).toBe(0);
       expect(String((error as Error | undefined)?.message)).toMatch(/^glb parse: /);
-      expect(parses).toHaveLength(1);
+      // Every asset is parsed; only the hull's fails.
+      expect(parses).toHaveLength(PACK_ASSETS);
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(/worker parse of raft\.hull\.default failed/));
     });
   }
@@ -167,7 +174,8 @@ describe('loadPack parse paths', () => {
     const { loadPack } = await import('../AssetPack');
     // No renderer: KTX2 support detection cannot run, so this load fails after choosing GLTFLoader.
     await expect(loadPack('core', { base: '/', fetchImpl: corePackWith({ textures: true }) })).rejects.toThrow(/needs the renderer/);
-    expect(parses).toHaveLength(0);
+    // The textured hull skips the worker; the pack's other assets still go to it.
+    expect(parses).toHaveLength(PACK_ASSETS - 1);
     expect(hoisted.gltfImports).toBe(1);
   });
 });

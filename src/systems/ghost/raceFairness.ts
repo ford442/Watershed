@@ -15,6 +15,7 @@ import { getActiveMapId, getActiveRunKey } from '../../utils/runContext';
 import { getActiveConditions, getActiveLaunchHour } from '../journey/runSession';
 import { runConditionsFairnessKey } from '../journey/runSessionTypes';
 import { useGameStore } from '../GameState';
+import { VEHICLES } from '../../vehicles/registry';
 import { getQualityPresetNow } from '../session/sessionStore';
 import { getBundledRival } from './bundledRival';
 import { parseHydroEvents, type HydroEvent } from '../water/hydroEvents';
@@ -66,8 +67,11 @@ export function currentRunFairness(mapId: MapRegistryId = getActiveMapId()): Gho
     qualityPreset: getQualityPresetNow(),
     conditionsKey: key,
     assists: getRunAssistBits(),
+    boat: currentBoat(),
   });
 }
+
+const currentBoat = () => VEHICLES[useGameStore.getState().vehicleType].ghostClass;
 
 /**
  * Append one part of the river's identity to the conditions key: a player
@@ -105,8 +109,8 @@ export function judgeStoredPB(mapId: MapRegistryId = getActiveMapId()): GhostFai
   if (!pb.ghostData) return null;
   return judgeGhostFairness(
     currentRunFairness(mapId),
-    // The PB lives under this run's key, which carries the assists tag: same assists.
-    { launchHour: pb.launchHour, hydroEventHash: pb.hydroEventHash, assists: getRunAssistBits() },
+    // The PB lives under this run's key, which carries the assists and class tags: same both.
+    { launchHour: pb.launchHour, hydroEventHash: pb.hydroEventHash, assists: getRunAssistBits(), boat: currentBoat() },
     'PB',
   );
 }

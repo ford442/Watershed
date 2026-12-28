@@ -17,9 +17,9 @@ export function defaultHeadlessVehicle(mapId: MapRegistryId): VehicleKind {
   return allowed && allowed.length === 1 ? allowed[0] : 'runner';
 }
 
-/** The vehicles the campaign's baselines cover on `mapId`: the runner everywhere, and the raft where it is the map's own. */
+/** The vehicles the campaign's baselines cover on `mapId`: the runner and the kayak everywhere, and the raft where it is the map's own. */
 export function campaignVehicles(mapId: MapRegistryId): VehicleKind[] {
   const def = getMapDefinition(mapId);
   const own = def.preferredVehicle;
-  return own && own !== 'runner' ? ['runner', own] : ['runner'];
+  return own && own !== 'runner' ? ['runner', own, 'kayak'] : ['runner', 'kayak'];
 }

@@ -61,11 +61,11 @@ export interface VehicleTunerBinding {
   /** The mounted vehicle's body, or null (the step is skipped). */
   getBody(): TunedBody | null;
   /**
-   * True while the mounted vehicle is the raft (read every step; default false). The raft is in
+   * True while the mounted vehicle is a boat (read every step; default false). The raft is in
    * the water when it is near the staged surface over it (`vehicleWaterDatum`), and damps at
    * `raftLinearDampingWater` there.
    */
-  isRaft?(): boolean;
+  floats?(): boolean;
 }
 
 /** What the tuner carries from step to step (exposed for tests). */
@@ -151,7 +151,7 @@ export function createVehicleTunerSimSystem(binding: VehicleTunerBinding): SimSy
       // The runner's test is the old absolute one (WATER_LEVEL 0.5 sits above every descending
       // river, so it reads "in water" everywhere — what every runner baseline is recorded with).
       // The raft reads the staged surface it floats on (#617 A): at 2.2 it could not drift.
-      const raft = binding.isRaft?.() === true;
+      const raft = binding.floats?.() === true;
       const surface = raft ? getVehicleWaterLevel() : WATER_LEVEL;
       const inWater = surface !== null && pos.y < surface + VEHICLE_TUNING.waterLevelThreshold;
       const waterLinear = raft ? VEHICLE_TUNING.raftLinearDampingWater : VEHICLE_TUNING.linearDampingWater;

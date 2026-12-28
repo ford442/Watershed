@@ -34,6 +34,7 @@ import type { VehicleRigidBodyRef } from '../types';
 import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
 import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
 import { debugTapsEnabled, setDebugTap } from '../../debug/debugTaps';
+import { VEHICLES } from '../../vehicles/registry';
 
 /** The vehicle's runner envelope, rewritten each frame (no per-frame object, #521 D). */
 const lifecycleEnvelope: SegmentEnvelope = { yMin: 0, yMax: 0, segmentIndex: null, authored: false };
@@ -335,8 +336,7 @@ export function useExperienceLifecycle({
           // Segment-relative envelope (authored safeZone, else POSITION_SANE
           // margins) for the segment actually under the vehicle; a raft's is
           // depth under the surface it floats on instead.
-          const envelope =
-            useGameStore.getState().vehicleType === 'raft'
+          const envelope = VEHICLES[useGameStore.getState().vehicleType].floats
               ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel())
               : resolveActiveEnvelopeInto(lifecycleEnvelope, pos);
           if (pos.y < envelope.yMin || pos.y > envelope.yMax) {

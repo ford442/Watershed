@@ -5,7 +5,7 @@
     "identity": "headless",
     "abi": 20,
     "wasm": "05bbf51d848b4f12",
-    "sim": "36c67f89"
+    "sim": "88bd46ad"
   },
   "setup": {
     "mapId": "lumber",

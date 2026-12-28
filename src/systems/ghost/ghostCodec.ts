@@ -31,6 +31,10 @@
  *       `vehicle` stays the vehicle the run started on. The input track's button bits widen to
  *       STROKE and CLIMB (InputFrame). The payload layout is unchanged (still 4), so v1–v5 files
  *       import as they did, with no vehicle events.
+ *   7 — #659 C.2: an edge-angle channel for a vehicle that has one (the kayak). A track that
+ *       carries any non-zero edge is written with payload layout 7 (stride 16: the 15 floats,
+ *       then the edge in radians, right positive, absolute). Every other track is written as
+ *       before, layout 4, byte for byte; v1–v6 files import as they did, with edge 0.
  */
 
 import {
@@ -42,18 +46,23 @@ import {
   type InputFrame,
 } from '../../input/InputFrame';
 
-export const GHOST_CODEC_VERSION = 6 as const;
+export const GHOST_CODEC_VERSION = 7 as const;
 /**
  * Version the sample payload's header carries: the layout of the floats, which
  * a file-level addition (v5's `hazards[]`) does not change. Bump it only with
  * the stride or the encoding.
  */
 export const GHOST_PAYLOAD_LAYOUT = 4 as const;
+/** The layout of a payload with an edge channel (v7). */
+export const GHOST_EDGE_PAYLOAD_LAYOUT = 7 as const;
 /** Pose floats per sample (position + quaternion), delta-encoded. */
 export const GHOST_POSE_FLOATS = 7;
 /** Input floats per sample (InputFrame layout), absolute. */
 export const GHOST_INPUT_FLOATS = INPUT_FRAME_FLOATS;
+/** Stride of a decoded sample, and of a layout 4 payload. */
 export const GHOST_FLOATS_PER_SAMPLE = GHOST_POSE_FLOATS + GHOST_INPUT_FLOATS;
+/** Stride of a layout 7 payload: the sample, then its edge angle. */
+export const GHOST_EDGE_FLOATS_PER_SAMPLE = GHOST_FLOATS_PER_SAMPLE + 1;
 export const GHOST_BYTES_PER_SAMPLE = GHOST_FLOATS_PER_SAMPLE * 4;
 /** Stride of a headerless v1–v3 payload. */
 export const GHOST_V3_FLOATS_PER_SAMPLE = GHOST_POSE_FLOATS;
@@ -73,6 +82,8 @@ export interface GhostSample {
   qw: number;
   /** Input latched over this sample's window. Absent → neutral input. */
   input?: Readonly<InputFrame>;
+  /** Edge angle (rad, right positive). Absent → level. */
+  edge?: number;
 }
 
 /** One authored-checkpoint split recorded during a timed run. */
@@ -89,8 +100,10 @@ export interface DecodedGhost {
   /** Absolute samples, GHOST_FLOATS_PER_SAMPLE floats each. */
   samples: Float32Array;
   sampleCount: number;
-  /** Payload layout it was written with: 3 covers every headerless v1–v3 payload, 4 the v4+ header. */
-  codecVersion: 3 | 4;
+  /** Edge angle per sample (rad); zeros for a track with no edge channel. */
+  edge: Float32Array;
+  /** Payload layout it was written with: 3 covers every headerless v1–v3 payload, 4 and 7 the headed ones. */
+  codecVersion: 3 | 4 | 7;
 }
 
 function isFiniteSample(sample: GhostSample): boolean {
@@ -105,24 +118,27 @@ function isFiniteSample(sample: GhostSample): boolean {
   );
 }
 
-function writeHeader(out: Float32Array): void {
+function writeHeader(out: Float32Array, layout: 4 | 7): void {
   out[0] = GHOST_V4_MAGIC;
-  out[1] = GHOST_PAYLOAD_LAYOUT;
+  out[1] = layout;
 }
 
-/** Pack absolute samples into a v4 payload (pose delta-encoded, input absolute). */
+/** Pack absolute samples into a headed payload (pose delta-encoded, input and edge absolute). */
 export function encodeGhostSamples(samples: GhostSample[]): Float32Array {
   if (samples.length === 0) return new Float32Array(0);
 
-  const out = new Float32Array(GHOST_V4_HEADER_FLOATS + samples.length * GHOST_FLOATS_PER_SAMPLE);
-  writeHeader(out);
+  const edged = samples.some((s) => (s.edge ?? 0) !== 0);
+  const stride = edged ? GHOST_EDGE_FLOATS_PER_SAMPLE : GHOST_FLOATS_PER_SAMPLE;
+  const out = new Float32Array(GHOST_V4_HEADER_FLOATS + samples.length * stride);
+  writeHeader(out, edged ? GHOST_EDGE_PAYLOAD_LAYOUT : GHOST_PAYLOAD_LAYOUT);
   let prev = samples[0]!;
 
   for (let i = 0; i < samples.length; i += 1) {
     const sample = samples[i]!;
     if (!isFiniteSample(sample)) continue;
 
-    const offset = GHOST_V4_HEADER_FLOATS + i * GHOST_FLOATS_PER_SAMPLE;
+    const offset = GHOST_V4_HEADER_FLOATS + i * stride;
+    if (edged) out[offset + GHOST_FLOATS_PER_SAMPLE] = sample.edge ?? 0;
     if (i === 0) {
       out[offset] = sample.px;
       out[offset + 1] = sample.py;
@@ -151,18 +167,20 @@ export function encodeGhostSamples(samples: GhostSample[]): Float32Array {
 
 /**
  * Pack the recorder's ring buffer (sampleCount × 15 absolute floats: pose then
- * input) into a v4 payload. Non-finite poses are skipped (left zero), as in
- * encodeGhostSamples.
+ * input, and its edge track when the vehicle has one) into a headed payload.
+ * Non-finite poses are skipped (left zero), as in encodeGhostSamples.
  */
-export function encodeGhostBuffer(buffer: Float32Array, sampleCount: number): Float32Array {
+export function encodeGhostBuffer(buffer: Float32Array, sampleCount: number, edges?: Float32Array): Float32Array {
   if (sampleCount <= 0) return new Float32Array(0);
   // The recorder's ring is GHOST_MAX_SAMPLES long and writeIndex stops there.
   if (buffer.length < sampleCount * GHOST_FLOATS_PER_SAMPLE) {
     throw new RangeError('encodeGhostBuffer: short buffer');
   }
 
-  const out = new Float32Array(GHOST_V4_HEADER_FLOATS + sampleCount * GHOST_FLOATS_PER_SAMPLE);
-  writeHeader(out);
+  const edged = !!edges && edges.subarray(0, sampleCount).some((e) => e !== 0);
+  const stride = edged ? GHOST_EDGE_FLOATS_PER_SAMPLE : GHOST_FLOATS_PER_SAMPLE;
+  const out = new Float32Array(GHOST_V4_HEADER_FLOATS + sampleCount * stride);
+  writeHeader(out, edged ? GHOST_EDGE_PAYLOAD_LAYOUT : GHOST_PAYLOAD_LAYOUT);
   let prevOffset = -1;
   for (let i = 0; i < sampleCount; i += 1) {
     const src = i * GHOST_FLOATS_PER_SAMPLE;
@@ -172,7 +190,8 @@ export function encodeGhostBuffer(buffer: Float32Array, sampleCount: number): Fl
     }
     if (!finite) continue;
 
-    const dst = GHOST_V4_HEADER_FLOATS + src;
+    const dst = GHOST_V4_HEADER_FLOATS + i * stride;
+    if (edged) out[dst + GHOST_FLOATS_PER_SAMPLE] = edges[i]!;
     for (let j = 0; j < GHOST_POSE_FLOATS; j += 1) {
       out[dst + j] = i === 0 ? buffer[src + j]! : buffer[src + j]! - buffer[prevOffset + j]!;
     }
@@ -187,26 +206,31 @@ export function encodeGhostBuffer(buffer: Float32Array, sampleCount: number): Fl
   return out;
 }
 
-function hasV4Header(encoded: Float32Array): boolean {
-  return (
-    encoded.length >= GHOST_V4_HEADER_FLOATS &&
-    encoded[0] === GHOST_V4_MAGIC &&
-    encoded[1] === GHOST_PAYLOAD_LAYOUT
-  );
+/** The headed layout, or 3 for a headerless v1–v3 payload. */
+function payloadLayout(encoded: Float32Array): 3 | 4 | 7 {
+  if (encoded.length < GHOST_V4_HEADER_FLOATS || encoded[0] !== GHOST_V4_MAGIC) return 3;
+  if (encoded[1] === GHOST_PAYLOAD_LAYOUT) return GHOST_PAYLOAD_LAYOUT;
+  if (encoded[1] === GHOST_EDGE_PAYLOAD_LAYOUT) return GHOST_EDGE_PAYLOAD_LAYOUT;
+  return 3;
 }
 
-/** Decode a v4 payload, or a headerless v1–v3 one (input slots zero-filled). */
+/** Decode a headed payload, or a headerless v1–v3 one (input slots zero-filled). */
 export function decodeGhost(encoded: Float32Array): DecodedGhost | null {
-  if (encoded.length === 0) return { samples: new Float32Array(0), sampleCount: 0, codecVersion: GHOST_PAYLOAD_LAYOUT };
+  if (encoded.length === 0) {
+    return { samples: new Float32Array(0), edge: new Float32Array(0), sampleCount: 0, codecVersion: GHOST_PAYLOAD_LAYOUT };
+  }
 
-  const v4 = hasV4Header(encoded);
-  const base = v4 ? GHOST_V4_HEADER_FLOATS : 0;
-  const stride = v4 ? GHOST_FLOATS_PER_SAMPLE : GHOST_V3_FLOATS_PER_SAMPLE;
+  const layout = payloadLayout(encoded);
+  const headed = layout !== 3;
+  const base = headed ? GHOST_V4_HEADER_FLOATS : 0;
+  const stride =
+    layout === 7 ? GHOST_EDGE_FLOATS_PER_SAMPLE : headed ? GHOST_FLOATS_PER_SAMPLE : GHOST_V3_FLOATS_PER_SAMPLE;
   const body = encoded.length - base;
   if (body % stride !== 0) return null;
 
   const sampleCount = body / stride;
   const samples = new Float32Array(sampleCount * GHOST_FLOATS_PER_SAMPLE);
+  const edge = new Float32Array(sampleCount);
 
   // body is a whole number of strides, so src + j < encoded.length throughout.
   for (let i = 0; i < sampleCount; i += 1) {
@@ -215,14 +239,15 @@ export function decodeGhost(encoded: Float32Array): DecodedGhost | null {
     for (let j = 0; j < GHOST_POSE_FLOATS; j += 1) {
       samples[dst + j] = i === 0 ? encoded[src + j]! : samples[dst + j - GHOST_FLOATS_PER_SAMPLE]! + encoded[src + j]!;
     }
-    if (v4) {
+    if (layout === 7) edge[i] = encoded[src + GHOST_FLOATS_PER_SAMPLE]!;
+    if (headed) {
       for (let j = GHOST_POSE_FLOATS; j < GHOST_FLOATS_PER_SAMPLE; j += 1) {
         samples[dst + j] = encoded[src + j]!;
       }
     }
   }
 
-  return { samples, sampleCount, codecVersion: v4 ? 4 : 3 };
+  return { samples, edge, sampleCount, codecVersion: layout };
 }
 
 /** Read sample `index`'s input track into `into` (neutral for a v3 ghost). */

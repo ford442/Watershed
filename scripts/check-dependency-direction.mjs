@@ -77,6 +77,8 @@ const LAYER_ALLOW = new Set([
   // The one `VehicleKind` declaration (#656 D.2): a leaf with no imports of its own, so
   // importing it reaches no vehicle code.
   'src/vehicles/vehicleKind.ts',
+  // The vehicle table (#659 A): data only, its two imports are types.
+  'src/vehicles/registry.ts',
 ]);
 
 /** Files the headless-sim rule covers (repo-relative). */

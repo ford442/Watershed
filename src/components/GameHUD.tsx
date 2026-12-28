@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePlayerBiome, useGameStore } from '../systems/GameState';
 import MovementReadout from './MovementReadout';
+import { VEHICLES } from '../vehicles/registry';
 import { useHazardsUp } from '../hooks/useHazardsUp';
 import { whenIdle } from '../utils/whenIdle';
 import type { BiomeId } from '../configs/biomes';
@@ -16,6 +17,7 @@ import {
   JourneyCompleteOverlay,
   RaftModeHud,
   RunResultsChunk,
+  WaterReadingHud,
 } from './hud/lazyPanels';
 import {
   HudText,
@@ -89,6 +91,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const isJourneyComplete = useGameStore((s) => s.isJourneyComplete);
   const vehicleType = useGameStore((s) => s.vehicleType);
   const captionsOn = useSettingsStore((st) => st.captions && st._hasHydrated);
+  const readWaterOn = useSettingsStore((st) => st.readWater && st._hasHydrated);
   const hazardsUp = useHazardsUp();
   // Sticky per run: turning an assist on mid-run marks the run there and then.
   const assisted = useSyncExternalStore(subscribeAccess, getRunAssistBits, getRunAssistBits) !== 0;
@@ -220,10 +223,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       <NativeStatusRow native={native} />
 
-      {vehicleType === 'runner' && <SurvivalBars />}
-      {vehicleType === 'raft' && (
+      {VEHICLES[vehicleType].hud === 'survival' && <SurvivalBars />}
+      {VEHICLES[vehicleType].swims && (
         <React.Suspense fallback={null}>
           <RaftModeHud />
+        </React.Suspense>
+      )}
+
+      {readWaterOn && (
+        <React.Suspense fallback={null}>
+          <WaterReadingHud />
         </React.Suspense>
       )}
 

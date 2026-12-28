@@ -11,6 +11,8 @@ import { getActiveUserRiver, userRiverRunKeyId } from '../systems/map/userRiverS
 import { queryFlags } from '../config/queryFlags';
 import { getRunAssistBits } from '../systems/settings/accessRuntime';
 import { assistRunKeyTag } from '../systems/settings/access';
+import { useGameStore } from '../systems/GameState';
+import { VEHICLES } from '../vehicles/registry';
 import { defineRunState } from '../sim/core/runScope';
 import type { VehicleKind } from '../vehicles/vehicleKind';
 
@@ -95,10 +97,16 @@ export function dailyRunKey(mapId: MapRegistryId, dateKey: string): string {
  * Persistence key for the active map + seed (`meander:12345`), the day's key
  * on a Daily River run, or the river's (`river-<hash>:12345`) on a player river.
  * An assisted run (#558 D.2) keys apart (`meander~a3:12345`): its bests, splits
- * and PB ghost never meet an unassisted run's, nor the Daily River card's.
+ * and PB ghost never meet an unassisted run's, nor the Daily River card's. So does
+ * a vehicle with its own ghost class (`meander~kayak:12345`, #659 A.2). Pass the
+ * vehicle when the run is not built yet and the store still holds the last one's.
  */
-export function getActiveRunKey(mapId: MapRegistryId = getActiveMapId()): string {
-  const tag = assistRunKeyTag(getRunAssistBits());
+export function getActiveRunKey(
+  mapId: MapRegistryId = getActiveMapId(),
+  vehicle: VehicleKind = useGameStore.getState().vehicleType,
+): string {
+  const { ghostClass } = VEHICLES[vehicle];
+  const tag = assistRunKeyTag(getRunAssistBits()) + (ghostClass ? `~${ghostClass}` : '');
   // A player's river keeps its own bests, keyed by its content hash.
   const river = getActiveUserRiver();
   if (river) return buildRunKey(`${userRiverRunKeyId(river)}${tag}`, getProceduralBaseSeed());

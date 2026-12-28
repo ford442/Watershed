@@ -62,6 +62,12 @@ export interface SwimmerSimBinding {
   setRaftPose?(body: RapierBody, pos: Vec3Like, rot: QuatLike): void;
   /** The live segment frame (default: segmentFrames.getSegmentFrame). */
   frameOf?(index: number): SegmentFrame | null;
+  /**
+   * A vehicle that decides for itself when the player is thrown out (the kayak's missed roll,
+   * #659 B): true once, on the step it happens. With this set, the hull's tilt and hazard kicks
+   * do not capsize it here — the vehicle reads those itself.
+   */
+  takeOverboard?(): boolean;
 }
 
 export interface SwimmerSimSystem extends SimSystem {
@@ -356,9 +362,16 @@ export function createSwimmerSimSystem(binding: SwimmerSimBinding): SwimmerSimSy
       spans ??= portageSpans(getRunMap().levelData);
 
       inputs.dt = dt;
-      inputs.rollRad = hullTilt(raft.rotation());
-      observeHazards(p, v.y);
-      prevRaftVy = v.y;
+      if (binding.takeOverboard) {
+        inputs.rollRad = 0;
+        inputs.hazardKick = 0;
+        inputs.hazardGrace = false;
+        inputs.overboard = binding.takeOverboard();
+      } else {
+        inputs.rollRad = hullTilt(raft.rotation());
+        observeHazards(p, v.y);
+        prevRaftVy = v.y;
+      }
       if (swimmer) {
         const s = swimmer.translation();
         const sv = swimmer.linvel();

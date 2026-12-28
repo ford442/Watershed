@@ -8,10 +8,12 @@
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import type { HeadlessRun } from '../createHeadlessRun';
+import { assertNever } from '../../../utils/assertNever';
 import { cautiousPilot } from './cautious';
 import { centrelinePilot } from './centreline';
+import { kayakCautiousPolicy, kayakNovicePolicy, kayakPolicy, kayakRacerPolicy } from './kayak';
 import { novicePilot } from './novice';
-import type { Pilot } from './pilot';
+import { createPilot, type Pilot, type PilotPolicy } from './pilot';
 import { racerPilot } from './racer';
 import { raftCautiousPolicy, raftNovicePolicy, raftPilot, raftPolicy, raftRacerPolicy } from './raft';
 
@@ -31,22 +33,49 @@ export function isPilotName(name: string): name is PilotName {
 
 /**
  * A fresh pilot of `name` over `run`; `seed` varies the pilot's own noise. The name is a style,
- * the vehicle the run's: on a raft run `cautious` / `racer` / `novice` are the paddlers of
- * pilots/raft.ts and `centreline` the plain one (no hazard hold).
+ * the vehicle the run's: on a boat run `cautious` / `racer` / `novice` are the paddlers of
+ * pilots/raft.ts or pilots/kayak.ts and `centreline` the plain one (no hazard hold).
  */
 export function createNamedPilot(name: PilotName, run: HeadlessRun, seed = 0): Pilot {
-  if (run.vehicle === 'raft') {
-    switch (name) {
-      case 'cautious':
-        return raftPilot(run, name, raftCautiousPolicy());
-      case 'centreline':
-        return raftPilot(run, name, raftPolicy({ margin: null }));
-      case 'racer':
-        return raftPilot(run, name, raftRacerPolicy());
-      case 'novice':
-        return raftPilot(run, name, raftNovicePolicy({ seed: seed + 1 }));
-    }
+  switch (run.vehicle) {
+    case 'raft':
+      return raftPilot(run, name, raftStyle(name, seed));
+    case 'kayak':
+      return createPilot(run, name, kayakStyle(name, seed));
+    case 'runner':
+      return runnerPilot(name, run, seed);
+    default:
+      return assertNever(run.vehicle, 'vehicle kind');
   }
+}
+
+function raftStyle(name: PilotName, seed: number): PilotPolicy {
+  switch (name) {
+    case 'cautious':
+      return raftCautiousPolicy();
+    case 'centreline':
+      return raftPolicy({ margin: null });
+    case 'racer':
+      return raftRacerPolicy();
+    case 'novice':
+      return raftNovicePolicy({ seed: seed + 1 });
+  }
+}
+
+function kayakStyle(name: PilotName, seed: number): PilotPolicy {
+  switch (name) {
+    case 'cautious':
+      return kayakCautiousPolicy();
+    case 'centreline':
+      return kayakPolicy({ margin: null });
+    case 'racer':
+      return kayakRacerPolicy();
+    case 'novice':
+      return kayakNovicePolicy({ seed: seed + 1 });
+  }
+}
+
+function runnerPilot(name: PilotName, run: HeadlessRun, seed: number): Pilot {
   switch (name) {
     case 'cautious':
       return cautiousPilot(run);

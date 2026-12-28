@@ -61,7 +61,7 @@ describe('hazard log (#522 A)', () => {
     const result = importGhostFromJson(json, 'lumber');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.file.codecVersion).toBe(6);
+    expect(result.file.codecVersion).toBe(7);
     expect(result.file.hazards).toEqual([
       { hazardId: 'jam', event: 'armed', tMs: 0 },
       { hazardId: 'jam', event: 'telegraph', tMs: 0 },

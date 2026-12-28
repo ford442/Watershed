@@ -37,12 +37,12 @@ function runHydroEvents(): readonly HydroEvent[] {
 function sampleVehicle(
   probe: SimVehicleProbe,
   body: VehicleRigidBodyRef | null,
-  isRaft: boolean,
+  floats: boolean,
   cameraQuaternion: { x: number; y: number; z: number; w: number },
 ): void {
   probe.valid = false;
   probe.posOk = false;
-  probe.isRaft = isRaft;
+  probe.floats = floats;
   if (!body) return;
   const vel = body.linvel?.();
   const pos = body.translation?.();
@@ -58,7 +58,7 @@ function sampleVehicle(
     probe.z = pos.z;
   }
   // The ghost's pose orientation: the raft's hull, else the first-person camera.
-  const q = isRaft && body.rotation ? body.rotation() : cameraQuaternion;
+  const q = floats && body.rotation ? body.rotation() : cameraQuaternion;
   probe.qx = q.x;
   probe.qy = q.y;
   probe.qz = q.z;
@@ -74,7 +74,7 @@ export interface SimSampleInputs {
   input: Readonly<InputFrame>;
   isPaused: boolean;
   currentSegmentIndex: number;
-  isRaft: boolean;
+  floats: boolean;
   camera: SimSampleCamera;
   body: VehicleRigidBodyRef | null;
 }
@@ -102,7 +102,7 @@ export function sampleSimContext(ctx: SimContext, s: SimSampleInputs): void {
     Math.abs(z) <= POSITION_SANE.xzMax;
   ctx.segment = findSegmentFrameAt(getSegmentFrames(), s.camera.position);
 
-  sampleVehicle(ctx.vehicle, s.body, s.isRaft, s.camera.quaternion);
+  sampleVehicle(ctx.vehicle, s.body, s.floats, s.camera.quaternion);
   ctx.water.launchHour = getActiveLaunchHour();
   ctx.water.hydroEvents = runHydroEvents();
 }

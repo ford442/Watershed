@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { readVoiceListener, setVoiceListener, setVoiceListenerActive } from './voiceListener';
+import { addVoiceSplash, readVoiceListener, setVoiceListener, setVoiceListenerActive, takeVoiceSplash } from './voiceListener';
 
 /** The pose RiverVoiceAudio writes for `camera`. */
 function fromCamera(camera: THREE.Camera) {
@@ -44,5 +44,21 @@ describe('voiceListener heading', () => {
     expect(readVoiceListener()).toMatchObject({ x: 1, fx: 0, fz: -1 });
     setVoiceListener(2, 2, 2, 0, 0, 0, 0, 0, Number.NaN, 0);
     expect(readVoiceListener()).toMatchObject({ x: 2, fx: 0, fz: -1, vx: 0 });
+  });
+});
+
+describe('voice-only splashes (#659 D)', () => {
+  it('gathers energy by side until taken, and only while a voice listens', () => {
+    setVoiceListenerActive(false);
+    addVoiceSplash('left', 0.2);
+    setVoiceListenerActive(true);
+    addVoiceSplash('left', 0.1);
+    addVoiceSplash('left', 0.2);
+    addVoiceSplash('right', 0.4);
+    const taken = takeVoiceSplash();
+    expect(taken.left).toBeCloseTo(0.3, 6);
+    expect(taken.right).toBeCloseTo(0.4, 6);
+    expect(takeVoiceSplash()).toEqual({ left: 0, right: 0 });
+    setVoiceListenerActive(false);
   });
 });

@@ -28,6 +28,7 @@ import type { InputScript, InputScriptRow } from './sources/ScriptedSource';
 import { storeGet } from '../systems/persistence/store';
 import { DIRECTOR_SAVED_GHOST } from './scriptedRun';
 import type { VehicleKind } from '../vehicles/vehicleKind';
+import { VEHICLES } from '../vehicles/registry';
 
 export interface ReplayPlan {
   file: WsGhostFile;
@@ -94,7 +95,7 @@ export function replayPlanFromFile(file: WsGhostFile): ReplayPlan | null {
     seed: file.seed,
     vehicle,
     conditions,
-    script: ghostToInputScript(ghost, vehicle === 'runner'),
+    script: ghostToInputScript(ghost, VEHICLES[vehicle].ghostPose === 'camera'),
   };
 }
 

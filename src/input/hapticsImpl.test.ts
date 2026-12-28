@@ -18,7 +18,7 @@ describe('haptic envelope table', () => {
   const kinds = Object.keys(HAPTIC_ENVELOPES) as HapticKind[];
 
   it('has exactly the four authored envelopes', () => {
-    expect(kinds.sort()).toEqual(['flow', 'impact', 'warn', 'wipeout']);
+    expect(kinds.sort()).toEqual(['eddy', 'flow', 'impact', 'warn', 'wipeout']);
   });
 
   it('keeps every step inside the actuator range and in time order', () => {

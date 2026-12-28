@@ -49,6 +49,7 @@ export function setLiveAssists(next: Readonly<AssistSettings>): void {
   live.nonLethal = next.nonLethal;
   live.guideRibbon = next.guideRibbon;
   live.autoJump = next.autoJump;
+  live.readWater = next.readWater;
   ra.runBits |= assistBits(live);
   notify();
 }

@@ -78,6 +78,9 @@ export const frJourney = {
   "journey.item.props.wetland.desc": "Atelier des rivières : roseaux, nénuphars, libellules et poissons.",
   "journey.item.props.nightLife": "Vie nocturne",
   "journey.item.props.nightLife.desc": "Atelier des rivières : lucioles, brume et champignons pour une rivière de nuit.",
+  "journey.item.access.kayak": "Le kayak",
+  "journey.item.access.kayak.desc": "Bas et rapide, pagayé de chaque côté : prenez les contre-courants, gîtez dans les virages, esquimautez pour vous redresser.",
+  "journey.locked": "Terminez d’abord {map}",
   "journey.item.access.raftEverywhere": "Radeau sur toutes les cartes",
   "journey.item.access.raftEverywhere.desc": "Choisissez le radeau sur les cartes qui n’offrent que le coureur.",
 } as const;

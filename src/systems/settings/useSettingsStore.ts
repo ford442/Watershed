@@ -129,6 +129,8 @@ export interface SettingsState {
   nonLethal: boolean;
   /** A ribbon along the centreline ahead. */
   guideRibbon: boolean;
+  /** The "read the water" overlay: tongue, eddy lines and eddies tinted and named. */
+  readWater: boolean;
   /** Jump on its own at an authored gap. */
   autoJump: boolean;
   sprintMode: HoldMode;
@@ -172,6 +174,7 @@ export interface SettingsActions {
   setGameSpeed: (value: number) => void;
   setNonLethal: (value: boolean) => void;
   setGuideRibbon: (value: boolean) => void;
+  setReadWater: (value: boolean) => void;
   setAutoJump: (value: boolean) => void;
   setHoldMode: (input: 'sprint' | 'brake' | 'paddle', value: HoldMode) => void;
   resetToDefaults: () => void;
@@ -216,6 +219,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   gameSpeed: 1,
   nonLethal: false,
   guideRibbon: false,
+  readWater: false,
   autoJump: false,
   sprintMode: 'hold',
   brakeMode: 'hold',
@@ -334,6 +338,7 @@ export function migrateSettings(
     gameSpeed: num(p.gameSpeed, GAME_SPEED_MIN, GAME_SPEED_MAX, base.gameSpeed),
     nonLethal: bool(p.nonLethal, base.nonLethal),
     guideRibbon: bool(p.guideRibbon, base.guideRibbon),
+    readWater: bool(p.readWater, base.readWater),
     autoJump: bool(p.autoJump, base.autoJump),
     sprintMode: holdMode(p.sprintMode, base.sprintMode),
     brakeMode: holdMode(p.brakeMode, base.brakeMode),
@@ -425,6 +430,7 @@ export const useSettingsStore = create<SettingsStore>()(
       setGameSpeed: (value) => set({ gameSpeed: clampSetting(value, GAME_SPEED_MIN, GAME_SPEED_MAX) }),
       setNonLethal: (value) => set({ nonLethal: value }),
       setGuideRibbon: (value) => set({ guideRibbon: value }),
+      setReadWater: (value) => set({ readWater: value }),
       setAutoJump: (value) => set({ autoJump: value }),
       setHoldMode: (input, value) =>
         set(

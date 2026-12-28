@@ -6,6 +6,7 @@ import WaterForceSystem from '../systems/water/WaterForceSystem';
 import { useLOD } from '../systems/lod/LODManager';
 import type { VehicleRigidBodyRef } from './types';
 import type { VehicleKind } from '../vehicles/vehicleKind';
+import { VEHICLES } from '../vehicles/registry';
 
 interface WaterReflectionLayerProps {
   enabled: boolean;
@@ -80,7 +81,7 @@ export function WaterPhysicsEffects({
         playerRef={vehicleRef}
         waterLevel={WATER_LEVEL}
         waterWidth={12}
-        isRaft={vehicleType === 'raft'}
+        isRaft={VEHICLES[vehicleType].floats}
         maxVelocity={15}
       />
     </>

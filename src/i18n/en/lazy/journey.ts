@@ -50,6 +50,7 @@ export const journey = {
   'journey.equipped': 'Equipped',
   'journey.owned': 'Unlocked',
   'journey.bought': 'Unlocked {name}.',
+  'journey.locked': 'Finish {map} first',
 
   'journey.item.raftSkin.classic': 'Classic hull',
   'journey.item.raftSkin.classic.desc': 'The raft as it came: lashed logs, dark deck.',
@@ -85,4 +86,6 @@ export const journey = {
   'journey.item.props.nightLife.desc': 'River Workshop: fireflies, mist and mushrooms for a night river.',
   'journey.item.access.raftEverywhere': 'Raft on every map',
   'journey.item.access.raftEverywhere.desc': 'Pick the raft on maps that only offer the runner.',
+  'journey.item.access.kayak': 'The kayak',
+  'journey.item.access.kayak.desc': 'Low and fast, paddled side to side: catch eddies, edge into turns, roll back up.',
 } as const;

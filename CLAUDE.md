@@ -98,8 +98,10 @@ src/
 │
 ├── vehicles/
 │   ├── vehicleKind.ts           # `VehicleKind`, declared once (#656); switch on it with assertNever — ESLint bans kind-to-kind ternaries
+│   ├── registry.ts              # ★ What each vehicle is, as data (#659 A): floats / paddles / swims / HUD / ghost pose / run-key class / unlock
 │   ├── RunnerVehicle/           # ★ Default first-person runner
-│   └── RaftVehicle/             # Third-person raft mode
+│   ├── RaftVehicle/             # Third-person raft mode
+│   └── KayakVehicle/            # Third-person kayak (#659): keel samples on the SWE field, paddle strokes, edge, roll
 │
 ├── systems/                     # Core game systems (see SYSTEMS.md)
 │   ├── map/MapSystem.ts         # ★ JSON maps, chunk config, procedural fallback
@@ -215,7 +217,9 @@ absolute world Y: OOB bounds, `safeZone` and survival waypoints are segment-rela
 
 ### Vehicle Swap
 
-In `Experience.tsx` / `InnerExperience.tsx`, switch `vehicleType` via props or UI.
+The Start menu (or `?vehicle=runner|raft|kayak`) picks the vehicle. The kayak is a Journey unlock: finish `meander_to_waterfall`.
+
+A vehicle is a `VehicleKind`, a row in `vehicles/registry.ts`, a mount (`experience/VehicleMount.tsx`), a headless rig (`sim/headless/vehicleRigs.ts`) and its own folder. Read the registry; do not ask "is it the raft?".
 
 ### Water Shader (`FlowingWater.tsx`)
 
@@ -243,12 +247,13 @@ Built by `createWaterMaterial` (`src/materials/water/`) as the TSL node material
 | F3 | Movement readout: position, speed, live key/mouse input (`?debug=1` opens it at boot). Shift+F3 / its button records a 10 s trace on `?debug=1` / `?trace=1` |
 | Gamepad (standard mapping) | Left stick move · right stick look · A jump · RB sprint · LB brake · X dodge · B swim stroke · LT/RT raft paddles (analog) · Start pause. Menus: d-pad/stick + A/B/Start. Rebind in Options → General |
 | Touch (`(pointer: coarse)` or `?input=touch`) | Left half floating stick · right half look-drag · JUMP · pause · raft: L/R paddle buttons. Left-handed layout in Options → Comfort & Devices |
+| Kayak (#659) | Q / E (triggers, touch paddle buttons) stroke left / right, W / S both blades, A / D edge; Jump (W / Space, pad A, touch JUMP) snaps the roll when the HUD says so. A missed roll swims, as the raft does |
 | Raft overboard (#624) | After a capsize: V / pad B / a paddle (Q, E, triggers, touch paddle buttons) is a swim stroke; Jump (W / Space, pad A, touch JUMP) near the raft climbs aboard (hold, or toggle with the paddle setting), and takes a portage when one is offered |
 | `F` `G` `P` `O` `N` | Developer toggles (collider draw, wireframes, snapshots, night) — **`?debug=1` only**; production never binds them |
 
 **Comfort & Devices** (Options page, `useSettingsStore` v2): FOV 70–110, sprint FOV kick, camera shake %, vignette, speed blur / chromatic, reduced motion (`system` follows `prefers-reduced-motion`, which turns shake, FOV kick and speed effects off), left-handed touch, vibration + strength, gamepad dead zone + response curve. Consumers read the live, cached `getComfort()` (`systems/settings/comfortRuntime.ts`) — no re-render, no per-frame allocation.
 
-**Accessibility & Assist** (Options pages, settings store v4, #558 — [`docs/reference/ACCESS.md`](./docs/reference/ACCESS.md)): UI scale 75–200 % (`--ui-scale`; UI CSS is rem, `scripts/px-to-rem.mjs --check`), colour-vision palettes, captions; assists (game speed, non-lethal survival, centreline guide, auto-jump) and hold / toggle. Every coloured HUD state also has a glyph and a word. Assisted runs key apart (`meander~a3:seed`), carry `assists` in the `.wsghost` and never race unassisted ghosts. The sim reads assists from the store-free `systems/settings/accessRuntime.ts`.
+**Accessibility & Assist** (Options pages, settings store v4, #558 — [`docs/reference/ACCESS.md`](./docs/reference/ACCESS.md)): UI scale 75–200 % (`--ui-scale`; UI CSS is rem, `scripts/px-to-rem.mjs --check`), colour-vision palettes, captions; assists (game speed, non-lethal survival, centreline guide, auto-jump, read the water) and hold / toggle. Every coloured HUD state also has a glyph and a word. Assisted runs key apart (`meander~a3:seed`), carry `assists` in the `.wsghost` and never race unassisted ghosts. The sim reads assists from the store-free `systems/settings/accessRuntime.ts`.
 
 ---
 
@@ -432,6 +437,8 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/components/EnhancedSky.tsx` | Sky, fog biome transitions via the biome store (`useBiomeStore` / `useBiomeId`) |
 | `src/vehicles/RunnerVehicle/` | Movement, camera, jump (default vehicle) |
 | `src/vehicles/RaftVehicle/` | Raft buoyancy / paddle |
+| `src/vehicles/KayakVehicle/` | `kayakSimSystem.ts` (the step), `kayakWater.ts` (forces on the keel points), `kayakRoll.ts` (capsize / roll machine), `kayakUnstick.ts`, `kayakBoulders.ts` (mid-channel rocks, stamped into the SWE bed by `systems/water/sweObstacles.ts`), `kayakTuning.ts` |
+| `src/systems/water/readWater.ts` | "Read the water" (#659 C.3): tongue / eddy line / eddy from the surface field; the HUD chip names it, `materials/water/readWaterNode.ts` tints it |
 | `src/components/PostProcessingPipeline.tsx` | Live post-processing stack (the node `RenderPipeline`; `nodePostPipeline.ts`, `aaTierFor` → none / smaa / msaa4) |
 | `src/systems/map/MapSystem.ts` | Chunk interfaces, JSON maps, spawn calc |
 | `src/maps/registry.ts` | Active map switch point |

@@ -179,6 +179,11 @@ export interface VehicleModeInputs {
   portageAccept: boolean;
   /** What the offered carry costs (s). */
   portageSeconds: number;
+  /**
+   * The vehicle has gone over by its own rules (the kayak's missed roll, #659 B.3), cue and
+   * grace included: the player is out.
+   */
+  overboard: boolean;
 }
 
 export function createVehicleModeInputs(): VehicleModeInputs {
@@ -192,6 +197,7 @@ export function createVehicleModeInputs(): VehicleModeInputs {
     portageReady: false,
     portageAccept: false,
     portageSeconds: 0,
+    overboard: false,
   };
 }
 
@@ -239,6 +245,10 @@ function stepRaft(s: VehicleModeState, i: Readonly<VehicleModeInputs>, dt: numbe
   const reboarded = s.graceLeft > 0;
   if (reboarded) s.graceLeft = Math.max(0, s.graceLeft - dt);
 
+  if (i.overboard) {
+    enter(s, 'capsizing', 'roll', out);
+    return;
+  }
   if (!i.hazardGrace) {
     if (!reboarded && s.rollTime >= t.CAPSIZE_HOLD_SEC && s.cueTime >= t.CUE_LEAD_SEC) {
       enter(s, 'capsizing', 'roll', out);
