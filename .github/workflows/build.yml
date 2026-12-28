@@ -602,6 +602,9 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           [ -f campaign-reports/baseline-diff.md ] || exit 0
+          # An older push's run finishing last must not overwrite the newer head's report.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          if [ "$head" != "$SHA" ]; then echo "The PR head is now ${head:0:7}; not posting ${SHA:0:7}'s report"; exit 0; fi
           marker='<!-- campaign-baseline-diff -->'
           id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n 1)

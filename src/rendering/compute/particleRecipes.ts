@@ -101,6 +101,8 @@ export interface SplashGpu {
   /** `spawnMist`. */
   emitMist(position: Vec, count: number, seed: number): void;
   step(renderer: ComputeCapableRenderer, dt: number, waterLevel: number, mist: boolean): void;
+  /** Every particle gone, the compiled kernels and materials kept. */
+  reset(): void;
   dispose(): void;
 }
 
@@ -205,6 +207,10 @@ export function createSplashGpu(capacity: number, foamColor: THREE.ColorRepresen
       splash.field.step(renderer, { dt, waterY: waterLevel });
       mist.mesh.visible = withMist;
       if (withMist) mist.field.step(renderer, { dt, waterY: waterLevel });
+    },
+    reset() {
+      splash.field.reset();
+      mist.field.reset();
     },
     dispose() {
       splash.dispose();
@@ -333,6 +339,8 @@ export interface FieldSprayGpu {
   emit(area: FieldSprayArea, count: number, seed: number): void;
   /** Step with the field's current texture as the gate (null: every candidate dies). */
   step(renderer: ComputeCapableRenderer, dt: number, gate: ParticleGateTexture | null): void;
+  /** Every particle gone, the compiled kernel and material kept. */
+  reset(): void;
   dispose(): void;
 }
 
@@ -386,6 +394,9 @@ export function createFieldSprayGpu(capacity: number): FieldSprayGpu {
     },
     step(renderer, dt, gate) {
       layer.field.step(renderer, { dt, gate });
+    },
+    reset() {
+      layer.field.reset();
     },
     dispose() {
       layer.dispose();

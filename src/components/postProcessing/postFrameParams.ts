@@ -61,6 +61,14 @@ export function aaSceneSamples(aa: PostAaTier): number {
  */
 export const AA_TIER_HOLD_FRAMES = 90;
 
+// run-state: session — a harness's override, for the page's life
+let holdOverride: number | null = null;
+
+/** Harness only: how many frames every latch holds (null restores its own), so a preset walk can change tiers. */
+export function setAaTierHold(frames: number | null): void {
+  holdOverride = frames;
+}
+
 /** Debounces the requested AA tier into the one the driver actually uses. */
 export interface AaTierLatch {
   /** Feed this frame's requested tier; returns the committed one. */
@@ -94,7 +102,7 @@ export function createAaTierLatch(holdFrames: number = AA_TIER_HOLD_FRAMES): AaT
         streak = 0;
       }
       streak += 1;
-      if (streak >= holdFrames) {
+      if (streak >= (holdOverride ?? holdFrames)) {
         committed = requested;
         pending = null;
         streak = 0;

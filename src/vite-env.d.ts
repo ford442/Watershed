@@ -22,6 +22,8 @@ interface Window {
     advanceTreadmill: () => boolean;
     /** Write the settings quality preset, as the adaptive ladder does (verification/quality_drop_trace.mjs). */
     setQuality: (quality: 'low' | 'medium' | 'high' | 'ultra') => void;
+    /** Frames a changed anti-aliasing tier is held for before it commits; null = the game's own hold. */
+    setAaTierHold: (frames: number | null) => void;
     /** Set the adaptive render scale for render-scale verification. */
     setRenderScale: (scale: number) => void;
     /** Read the actual stored scale during a scripted sweep. */

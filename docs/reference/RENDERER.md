@@ -163,7 +163,7 @@ A preset change used to throw away the previous preset's graphs and GPU resource
 |---|---|---|
 | Post structure (bloom, AA tier, AO, god rays) | bloom, SMAA, render-to-texture, GTAO and output programs: `NodePostPipeline` rebuilt one graph in place | One graph and `RenderPipeline` per structure, built once; the one left behind parks its targets at `PARKED_SIZE` (32²) |
 | Scene-pass sample count (0 ↔ 4) | the whole pipeline (`nodeDriver.ts`) | One `NodePostPipeline` per sample count |
-| Splash particle budget | the splash and mist kernels and materials | One field per `maxInstances` (`useKeyedResources`) |
+| Splash particle budget | the splash and mist kernels and materials | One field per `maxInstances` (`useKeyedResources`); emptied (`reset`) when it comes back, so nothing hangs mid-air from before |
 | Waterfall density | the spray kernel and material: an effect disposed it while it was still drawn | One field per size; a density change only rescales the droplets |
 | Visual water field size / driver | the field's kernel, the spray field | One per `size:driver` and per spray capacity; a field coming back starts from cleared history |
 

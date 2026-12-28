@@ -148,6 +148,8 @@ const HEAP_GROWTH = Number(process.env.PERF_TRACE_HEAP_GROWTH ?? '0.25');
 const RESOURCE_GROWTH = Number(process.env.PERF_TRACE_RESOURCE_GROWTH ?? '0.10');
 /** #620 C.1: walked twice after the appends; the second walk must compile nothing. */
 const PRESET_CYCLE = ['medium', 'low', 'ultra', 'high'];
+/** The anti-aliasing tier each preset must have committed when its programs are counted (postFrameParams `aaTierFor`). */
+const PRESET_AA = { low: 'none', medium: 'smaa', high: 'smaa', ultra: 'msaa4' };
 /**
  * Frames drawn at each preset, one at a time. Two, because three finishes some node materials on a
  * graph's second frame (BloomNode's high-pass and composite). No more, so the camera barely moves
@@ -417,6 +419,9 @@ async function sampleMemory(page, cdp, label) {
 async function presetCycle(page) {
   const labels = () => page.evaluate(() => window.__watershed?.rendererPrograms ?? null);
   const walks = [];
+  const wrongTier = [];
+  // The game holds a changed AA tier for 90 frames; two drawn frames per preset would never switch it (#668 B).
+  await page.evaluate(() => window.__watershedScreenshot.setAaTierHold(1));
   for (let walk = 0; walk < 2; walk += 1) {
     let before = await labels();
     const added = [];
@@ -426,6 +431,8 @@ async function presetCycle(page) {
       for (let draw = 0; draw < PRESET_DRAWS; draw += 1) {
         await page.evaluate(() => window.__watershedScreenshot.stepScripted(1));
       }
+      const tier = await page.evaluate(() => window.__watershed?.postAaTier ?? null);
+      if (tier !== PRESET_AA[preset]) wrongTier.push(`${preset} drew with ${tier}, not ${PRESET_AA[preset]}`);
       const after = await labels();
       if (before === null || after === null) {
         walks.push(null);
@@ -442,7 +449,9 @@ async function presetCycle(page) {
     }
     if (walks.length === walk) walks.push(added);
   }
+  await page.evaluate(() => window.__watershedScreenshot.setAaTierHold(null));
   return {
+    wrongTier,
     cycle: PRESET_CYCLE,
     firstWalk: walks[0]?.length ?? null,
     secondWalk: walks[1]?.length ?? null,
@@ -687,6 +696,7 @@ function memoryGates(map, runs) {
     else if (presets.secondWalk > presetMax) {
       failures.push(`${map}: a second walk through the presets compiled ${presets.secondWalk} programs (max ${presetMax})`);
     }
+    for (const wrong of new Set(presets.wrongTier)) failures.push(`${map}: preset walk: ${wrong}`);
   }
   return { summary, failures };
 }

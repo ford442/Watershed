@@ -51,6 +51,8 @@ export interface TrackManagerRef {
   synthesizeSegmentEnter: (index: number) => void;
   isInitialized: () => boolean;
   getLastEnteredSegment: () => number;
+  /** The segment that finished the map the treadmill is in; null before one has been built. */
+  getCompletionSegment: () => number | null;
   /**
    * Generate the next segment now, ignoring the camera (spawn profiler / screenshot
    * harness only — headless the player cannot drive the treadmill).
@@ -149,6 +151,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
     },
     isInitialized: () => chunkManagerRef.current?.isInitialized() ?? false,
     getLastEnteredSegment: () => chunkManagerRef.current?.getLastEnteredSegment?.() ?? -1,
+    getCompletionSegment: () => (journeyHandledRef.current.size ? Math.max(...journeyHandledRef.current) : null),
     appendSegmentForHarness: () => chunkManagerRef.current?.appendForHarness() ?? false,
     handoffToMap: ({ nextMapId, plan }) => {
       const cm = chunkManagerRef.current;

@@ -157,6 +157,14 @@ describe('Level Validator', () => {
       expect(result.errors.some(e => e.error.includes("doesn't match"))).toBe(true);
     });
 
+    it('should fail with a fractional segment index', () => {
+      const level = createValidLevel();
+      level.segments.push({ index: -0.5, difficulty: 0.3, decorations: { trees: 0 } });
+      const result = validateLevel(level);
+      expect(result.valid).toBe(false);
+      expect(result.errors.some(e => e.error.includes('must be an integer'))).toBe(true);
+    });
+
     it('should fail with duplicate segment indices', () => {
       const level = {
         ...createValidLevel(),

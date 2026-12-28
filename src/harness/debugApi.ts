@@ -31,6 +31,8 @@ export interface WatershedDebugApi {
   readonly slipperiness: number;
   /** The last completed frame's `renderer.info` over every pass (rendering/frameRenderInfo.ts), copied. */
   readonly renderInfo: FrameRenderInfo;
+  /** The committed anti-aliasing tier (`none` / `smaa` / `msaa4`). */
+  readonly postAaTier: string | undefined;
   /** The live renderer: class, graphics API and why (rendering/rendererState.ts), copied. */
   readonly renderer: RendererDiagnostics;
   /** What the scene renderer holds now: programs, textures, geometries (#620 A.2); null before its Canvas mounts. */
@@ -64,6 +66,7 @@ export function createDebugApi(): WatershedDebugApi {
     get waterForce() { return getDebugTap('waterForce'); },
     get physicsWorker() { return getDebugTap('physicsWorker'); },
     get simThread() { return getDebugTap('simThread'); },
+    get postAaTier() { return getDebugTap('postAaTier'); },
     get cameraDiag() { return getDebugTap('cameraDiag'); },
     get wasmWaterTest() { return getDebugTap('wasmWaterTest'); },
     get shaderWarmup() { return getDebugTap('shaderWarmup'); },

@@ -121,6 +121,14 @@ function validateSemantics(levelData: LevelData, errors: ValidationError[], warn
     // Validate segment indices
     const indices = new Set<number>();
     for (const seg of segments) {
+      // The treadmill walks segment ids one at a time: a fraction is a segment it never builds.
+      if (!Number.isInteger(seg.index)) {
+        errors.push({
+          field: `segments[${seg.index}].index`,
+          error: `Segment index must be an integer (got ${seg.index})`,
+          suggestion: 'Number the segments 0, 1, 2, …; negative whole numbers are pre-roll',
+        });
+      }
       if (indices.has(seg.index)) {
         errors.push({
           field: `segments[${seg.index}].index`,

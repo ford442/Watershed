@@ -119,6 +119,10 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
   useEffect(() => {
     splashGpu?.setFoamColor(foamColor);
   }, [splashGpu, foamColor]);
+  // A kept field was not stepped while another preset's drew: it comes back empty, not frozen mid-air.
+  useEffect(() => {
+    splashGpu?.reset();
+  }, [splashGpu]);
 
   useEffect(() => {
     splashPoolRef.current = new ParticlePool(createSplashParticle, 300, 1000);

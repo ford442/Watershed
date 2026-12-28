@@ -436,8 +436,10 @@ export function useExperienceWorld({
     const decision = getJourneyCompletionDecision(activeDefaultMapId);
     if (decision.kind !== 'continue') return;
 
-    // Prefer seamless handoff (no Canvas / TrackManager remount).
+    // Prefer seamless handoff (no Canvas / TrackManager remount). The next map starts after the
+    // segment that finished this one — built well ahead of the player, so not theirs.
     const segmentIndex =
+      trackManagerRef.current?.getCompletionSegment?.() ??
       useGameStore.getState().currentSegmentIndex ??
       DEFAULT_MAPS[activeDefaultMapId]?.startIndex ??
       0;
@@ -445,7 +447,7 @@ export function useExperienceWorld({
     if (!ok) {
       resetDefaultMapRun(decision.nextMapId);
     }
-  }, [activeDefaultMapId, performSeamlessMapHandoffCb, resetDefaultMapRun]);
+  }, [activeDefaultMapId, performSeamlessMapHandoffCb, resetDefaultMapRun, trackManagerRef]);
 
   const handleDefaultJourneyAction = useCallback(() => {
     const decision = getJourneyCompletionDecision(activeDefaultMapId);
