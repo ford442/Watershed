@@ -12,7 +12,7 @@ import { useGameStore } from '../../systems/GameState';
 interface MistSources {
   readonly flowSpeed: number;
   readonly isSlotCanyon: boolean;
-  readonly playerVelocityRef?: RefObject<number>;
+  readonly playerVelocityRef?: RefObject<number> | undefined;
 }
 const mistSources = new WeakMap<THREE.Material, MistSources>();
 

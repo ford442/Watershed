@@ -54,7 +54,7 @@ export interface RunState<T extends object> {
 interface SlotDef {
   readonly name: string;
   readonly create: (run: Run) => object;
-  readonly dispose?: (value: never, run: Run) => void;
+  readonly dispose?: ((value: never, run: Run) => void) | undefined;
 }
 
 // run-state: session — the slot registry is module definitions, the same for every run.

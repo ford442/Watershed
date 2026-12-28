@@ -4,8 +4,7 @@
  * The visual is the authored `raft.hull.default` from the `core` pack (a lashed-log raft,
  * assets/src/core/), or, until that pack lands or if it never does, the primitive boxes the
  * raft has always drawn. The colliders are neither: they are declared here, explicitly,
- * as the two cuboids @react-three/rapier used to derive from those primitive boxes
- * (`colliders="cuboid"` makes one collider per child mesh, sized by its bounding box). So the
+ * as the two cuboids that bound those primitive boxes, one per box. So the
  * main-thread body has the same shapes, order and offsets whichever visual is mounted, and
  * the worker body keeps its own half-extents (`RaftVehicle` → startRaftWorkerSession).
  */

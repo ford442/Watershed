@@ -11,6 +11,7 @@
  * teleported back to its last safe spot there, unseen); see verification/campaign-baselines/.
  */
 import { describe, expect, it } from 'vitest';
+import { breathe } from '../../testing/breathe';
 import { runReport, type RunReport, type RunSpec } from './report/runReport';
 import type { VehicleEvent } from '../../systems/vehicle/vehicleModeTypes';
 
@@ -27,6 +28,7 @@ const DELTA: RunSpec = { map: 'delta', pilot: 'cautious', vehicle: 'raft', launc
 describe('the raft capsizes, the player swims and climbs back aboard (#624)', () => {
   it('capsizes, swims, reboards and finishes, identically twice', async () => {
     const first = await runReport({ ...DELTA, exportGhost: true });
+    await breathe();
     const again = await runReport({ ...DELTA, exportGhost: true });
     expect(pure(again)).toEqual(pure(first));
     expect(vehicleEventsOf(again)).toEqual(vehicleEventsOf(first));
@@ -61,6 +63,7 @@ describe('the raft capsizes, the player swims and climbs back aboard (#624)', ()
     expect(lethal.deaths).toHaveLength(1);
     expect(lethal.finished).toBe(false);
 
+    await breathe();
     const assisted = await runReport({ ...DELTA, overrides: deadly, assists: { nonLethal: true } });
     expect(assisted.vehicleModes.capsizes).toBeGreaterThan(0);
     expect(assisted.vehicleModes.reboards).toBe(assisted.vehicleModes.capsizes);

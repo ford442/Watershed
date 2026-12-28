@@ -1,3 +1,5 @@
+import type { LevelPhysicsPlan } from '../../physics/levelWorld/planFormat';
+import type { SegmentPhysicsInput } from '../../physics/levelWorld/planInput';
 import type { MutableRefObject, RefObject } from 'react';
 import type * as THREE from 'three';
 import type { BiomeId } from '../../configs/biomes';
@@ -111,8 +113,8 @@ export interface TrackSegmentGeometries {
   /** The segment's packed placements (`terrain/placement.ts`); null until built. */
   placements: ArrayBuffer | null;
   canyonGeometry: THREE.BufferGeometry | null;
-  /** Low-poly U-profile for Rapier trimesh; visual mesh stays collider-free. */
-  collisionGeometry: THREE.BufferGeometry | null;
+  /** The segment's bodies (physics/levelWorld): published for the level world, drawn by LevelBodies. */
+  physicsPlan: LevelPhysicsPlan | null;
   wallShellGeometry: THREE.BufferGeometry | null;
   waterGeometry: THREE.BufferGeometry | null;
   waterfallPos: THREE.Vector3 | null;
@@ -124,10 +126,10 @@ export interface TrackSegmentGeometries {
  * Density fields may also arrive via segment spread; placement prefers config then profile.
  */
 export interface TrackSegmentConfig {
-  decorations?: Record<string, number | DecorationPlacement[]>;
+  decorations?: Record<string, number | DecorationPlacement[]> | undefined;
   launchShelf?: {
     rockRef: { localX: number; localZ: number; scale: number };
-  };
+  } | undefined;
   /** Skip floor trimesh collider (air corridor / broken trestle gap). */
   openFloor?: boolean;
   /** Forecast-driven washed-out bridge / catwalk gap. */
@@ -143,11 +145,11 @@ export interface TrackSegmentConfig {
     pullStrength: number;
     spinStrength: number;
     downwardForce: number;
-  };
-  lodQuality?: 'low' | 'medium' | 'high' | 'ultra' | string;
-  particleCount?: number;
-  rockDensity?: 'low' | 'medium' | 'high';
-  treeDensity?: number;
+  } | undefined;
+  lodQuality?: 'low' | 'medium' | 'high' | 'ultra' | string | undefined;
+  particleCount?: number | undefined;
+  rockDensity?: 'low' | 'medium' | 'high' | undefined;
+  treeDensity?: number | undefined;
 }
 
 export interface UseGeometriesParams {
@@ -160,6 +162,8 @@ export interface UseGeometriesParams {
   isSlotCanyon: boolean;
   /** What placement reads beyond the geometry; the placements ride with the meshes (#487 D). */
   placementInput?: SegmentPlacementInput | null;
+  /** What the physics plan reads beyond the geometry (#657); null builds none. */
+  physicsInput?: SegmentPhysicsInput | null;
   canyonWidth: number;
   waterWidth: number;
   biome: BiomeId | string;
@@ -177,9 +181,9 @@ export type SegmentState = FlowForecastState | string;
 export interface TrackSegmentProps {
   segmentId?: number;
   type?: SegmentKind | string;
-  segmentPath?: THREE.CatmullRomCurve3 | null;
+  segmentPath?: THREE.CatmullRomCurve3 | null | undefined;
   width?: number;
-  waterWidth?: number;
+  waterWidth?: number | undefined;
   active?: boolean;
   rockMaterial?: THREE.Material | null;
   /** The canyon floor's segment-relative variant of the rock surface; falls back to `rockMaterial`. */
@@ -198,12 +202,11 @@ export interface TrackSegmentProps {
   raftRef?: RefObject<{
     translation: () => { x: number; y: number; z: number };
     linvel?: () => { x: number; y: number; z: number };
-  } | null> | null;
+  } | null> | null | undefined;
   isNight?: boolean;
   flowMap?: THREE.Texture | null;
-  verticalBias?: number;
+  verticalBias?: number | undefined;
   weatherWetnessRef?: MutableRefObject<number> | null;
-  usePooledStaticObstacles?: boolean;
   /** Spread from SegmentData: appended ahead by the treadmill, so its meshes may build on the sim worker (#487 B). */
   buildAhead?: boolean;
   /** Spread from SegmentData — accepted but not required by the component API. */
@@ -213,9 +216,9 @@ export interface TrackSegmentProps {
   points?: THREE.Vector3[];
   cameraShake?: number;
   wallProfile?: TrackBiomeProfile;
-  forwardMomentum?: number;
-  meanderStrength?: number;
-  gravityMultiplier?: number;
+  forwardMomentum?: number | undefined;
+  meanderStrength?: number | undefined;
+  gravityMultiplier?: number | undefined;
   spawns?: unknown;
   id?: number;
 }
@@ -229,15 +232,15 @@ export interface TrackSegmentMeshesProps {
   waterWidth: number;
   active: boolean;
   rockMaterial: THREE.Material;
-  floorMaterial?: THREE.Material | null;
+  floorMaterial?: THREE.Material | null | undefined;
   biome: BiomeId | string;
-  waterMaterial?: THREE.Material | null;
+  waterMaterial?: THREE.Material | null | undefined;
   flowSpeed: number;
   config?: TrackSegmentConfig;
   showDebug?: boolean;
   placementData: PlacementData;
   canyonGeometry: THREE.BufferGeometry;
-  collisionGeometry: THREE.BufferGeometry;
+  physicsPlan: LevelPhysicsPlan | null;
   wallShellGeometry: THREE.BufferGeometry;
   waterGeometry: THREE.BufferGeometry;
   waterfallPos: THREE.Vector3 | null;
@@ -247,12 +250,11 @@ export interface TrackSegmentMeshesProps {
   segmentState: SegmentState;
   /** Authored surface slipperiness 0–1 (+ forecast slipperinessAdd). Drives Rapier contact friction. */
   slipperiness?: number;
-  particleCount?: number;
-  particleDensity?: number;
-  raftRef?: TrackSegmentProps['raftRef'];
+  particleCount?: number | undefined;
+  particleDensity?: number | undefined;
+  raftRef?: TrackSegmentProps['raftRef'] | undefined;
   isNight?: boolean;
-  flowMap?: THREE.Texture | null;
+  flowMap?: THREE.Texture | null | undefined;
   verticalBias?: number;
-  weatherWetnessRef?: MutableRefObject<number> | null;
-  usePooledStaticObstacles?: boolean;
+  weatherWetnessRef?: MutableRefObject<number> | null | undefined;
 }

@@ -57,6 +57,14 @@ export const LATE_INDEX = 20;
 
 /** First 12 segments of the map's treadmill and one at index ≥ 20. */
 export function walkMap(mapId: MapRegistryId): BuiltSegment[] {
+  const seen = walkSegments(mapId, (ids) => ids.size >= 12 && [...ids.keys()].some((k) => k >= LATE_INDEX));
+  const ids = [...seen.keys()].sort((a, b) => a - b);
+  const pick = [...ids.slice(0, 12), ids.find((id) => id >= LATE_INDEX)].filter((id): id is number => id !== undefined);
+  return pick.map((id) => contextFor(mapId, seen.get(id)!));
+}
+
+/** The treadmill's segments of a map, by id, walked until `done`. */
+export function walkSegments(mapId: MapRegistryId, done: (seen: ReadonlyMap<number, SegmentData>) => boolean): Map<number, SegmentData> {
   const def = getMapDefinition(mapId);
   const manager = new ProceduralMapManager(def.levelData, def.fallbackProgression, {}, def.continuation ?? null);
   const chunks = new ChunkManager({ mapManager: manager, startIndex: def.startIndex, proceduralBaseSeed: DEFAULT_MAP_CONFIG.seed });
@@ -65,7 +73,7 @@ export function walkMap(mapId: MapRegistryId): BuiltSegment[] {
   const record = () => chunks.getActiveSegments().forEach((s) => seen.has(s.id) || seen.set(s.id, s));
   record();
   let cursor = def.startIndex;
-  for (let step = 0; step < 200 && !(seen.size >= 12 && [...seen.keys()].some((k) => k >= LATE_INDEX)); step += 1) {
+  for (let step = 0; step < 200 && !done(seen); step += 1) {
     const active = chunks.getActiveSegments();
     const segment = active.find((s) => s.id === cursor) ?? active.at(-1)!;
     chunks.update(segment.segmentPath.getPoint(0.5).z);
@@ -73,8 +81,6 @@ export function walkMap(mapId: MapRegistryId): BuiltSegment[] {
     cursor += 1;
   }
   chunks.dispose();
-  const ids = [...seen.keys()].sort((a, b) => a - b);
-  const pick = [...ids.slice(0, 12), ids.find((id) => id >= LATE_INDEX)].filter((id): id is number => id !== undefined);
-  return pick.map((id) => contextFor(mapId, seen.get(id)!));
+  return seen;
 }
 

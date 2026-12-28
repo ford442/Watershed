@@ -20,6 +20,8 @@
  *   pnpm campaign --sim-fingerprint --write  # refresh the gameplay tables' fingerprint a page's .wsrun
  *                                        # claims (src/experience/simFingerprint.generated.ts; --baselines
  *                                        # --write refreshes it too)
+ *   pnpm campaign --record-route --write # re-record verification/fixtures/runs/lumber_trestle.wsrun, the run
+ *                                        # the cross-arch CI job verifies (--baselines --write does it too)
  *
  * Options:
  *   --map <ids|all>         maps (default all)
@@ -53,12 +55,15 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const JOB_MODULE = 'src/sim/headless/campaign/campaignJob.ts';
 const BASELINE_DIR = join(root, 'verification/campaign-baselines');
 const SIM_FINGERPRINT_FILE = join(root, 'src/experience/simFingerprint.generated.ts');
+const ROUTE_SCRIPT = join(root, 'verification/fixtures/input/lumber_trestle_run.json');
+const ROUTE_FILE = join(root, 'verification/fixtures/runs/lumber_trestle.wsrun');
 
 /** vite-node over the repo's vite config: `import('<ts>')` in plain Node. */
 async function loadTs(path) {
   const { createServer } = await import('vite');
   const { ViteNodeServer } = await import('vite-node/server');
   const { ViteNodeRunner } = await import('vite-node/client');
+  process.env.WATERSHED_NODE_RUN = '1'; // vite.config.ts's rapierWasmPlugin: read the wasm from disk
   const server = await createServer({
     root,
     configFile: join(root, 'vite.config.ts'),
@@ -69,7 +74,10 @@ async function loadTs(path) {
   });
   await server.pluginContainer.buildStart({});
   // As vitest.config.ts: the emscripten glue loads as Node loads it (its own `new URL(…, import.meta.url)`).
-  const node = new ViteNodeServer(server, { deps: { external: [/watershed_native\.js$/, /node_modules/] } });
+  // Rapier's package is bundler-only ESM: it goes through the config's rapierWasmPlugin.
+  const node = new ViteNodeServer(server, {
+    deps: { inline: [/rapier3d-deterministic/], external: [/watershed_native\.js$/, /node_modules/] },
+  });
   const runner = new ViteNodeRunner({
     root: server.config.root,
     base: server.config.base,
@@ -120,6 +128,7 @@ function parseArgs(argv) {
       case '--baselines': opts.baselines = true; break;
       case '--write': opts.write = true; break;
       case '--verify': opts.verify = resolve(next()); break;
+      case '--record-route': opts.recordRoute = true; break;
       case '--sim-fingerprint': opts.simFingerprint = true; break;
       case '--sweep': {
         const m = /^hour=(\d+)\.\.(\d+)$/.exec(next());
@@ -229,6 +238,14 @@ function writeSimFingerprint(job) {
   console.error(`[campaign] SIM_FINGERPRINT ${value}${text === before ? ' (unchanged)' : ' (written)'}`);
 }
 
+/** The collision route's record (#657 D.3): the committed run every CPU must re-simulate to the bit. */
+async function writeRoute(job) {
+  const text = await job.recordRouteJob(JSON.parse(readFileSync(ROUTE_SCRIPT, 'utf8')));
+  mkdirSync(dirname(ROUTE_FILE), { recursive: true });
+  writeFileSync(ROUTE_FILE, text.endsWith('\n') ? text : `${text}\n`);
+  console.error(`[campaign] wrote ${ROUTE_FILE}`);
+}
+
 /** `--verify`: one record, re-simulated on this thread; exit 1 unless the claim is reproduced. */
 async function verify(job, opts) {
   if (!existsSync(opts.verify)) throw new Error(`no such run record: ${opts.verify}`);
@@ -256,8 +273,16 @@ async function main() {
       else console.log(job.simFingerprint());
       return;
     }
-    // A gameplay PR re-records the baselines; the page's claimed fingerprint goes with them.
-    if (opts.baselines && opts.write) writeSimFingerprint(job);
+    if (opts.recordRoute) {
+      if (opts.write) await writeRoute(job);
+      else console.log(await job.recordRouteJob(JSON.parse(readFileSync(ROUTE_SCRIPT, 'utf8'))));
+      return;
+    }
+    // A gameplay PR re-records the baselines; the page's claimed fingerprint and the cross-arch route go with them.
+    if (opts.baselines && opts.write) {
+      writeSimFingerprint(job);
+      await writeRoute(job);
+    }
     let specs;
     let baselines = null;
     if (opts.baselines) {

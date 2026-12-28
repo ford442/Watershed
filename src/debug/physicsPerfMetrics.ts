@@ -3,7 +3,7 @@
  *
  * Mirrors the perfMetrics.ts pattern: a module-level store (not Zustand,
  * to avoid re-renders on every physics step) written by PhysicsPerfMonitor
- * (inside <Physics>, via useBeforePhysicsStep/useAfterPhysicsStep) and read
+ * (from the `world.step` trace span) and read
  * by the DOM-level DebugPanel.
  */
 

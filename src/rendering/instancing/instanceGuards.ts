@@ -23,8 +23,8 @@ export function instancedMeshCapacity(args: unknown): number {
  */
 export function isProvablyEmptyLayer(layer: {
   childCount: number;
-  range?: number;
-  limit?: number;
+  range?: number | undefined;
+  limit?: number | undefined;
 }): boolean {
   return layer.childCount === 0 || layer.range === 0 || layer.limit === 0;
 }

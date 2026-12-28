@@ -138,8 +138,8 @@ export interface AssetInstance {
 }
 
 export interface InstantiateOptions {
-  castShadow?: boolean;
-  receiveShadow?: boolean;
+  castShadow?: boolean | undefined;
+  receiveShadow?: boolean | undefined;
 }
 
 /**

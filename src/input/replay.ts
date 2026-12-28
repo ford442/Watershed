@@ -27,13 +27,14 @@ import { createInputFrame, INPUT_FIXED_DT_MS } from './InputFrame';
 import type { InputScript, InputScriptRow } from './sources/ScriptedSource';
 import { storeGet } from '../systems/persistence/store';
 import { DIRECTOR_SAVED_GHOST } from './scriptedRun';
+import type { VehicleKind } from '../vehicles/vehicleKind';
 
 export interface ReplayPlan {
   file: WsGhostFile;
   mapId: MapRegistryId;
   launchHour: number | undefined;
   seed: number | undefined;
-  vehicle: 'runner' | 'raft';
+  vehicle: VehicleKind;
   conditions: RunConditions | undefined;
   script: InputScript;
 }

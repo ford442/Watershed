@@ -4,6 +4,7 @@ import { PLAYER_SPAWN } from '../../constants/game';
 import { useBiomeSetters } from '../../systems/biome/BiomeSystem';
 import { normalizeBiomeId, type BiomeId } from '../../configs/biomes';
 import { getLiveChunkManager } from '../../systems/map/ChunkManager';
+import { respawnPoint } from '../../systems/map/respawnPoint';
 import { commitJourneyScore, resetScoreSystemState } from '../../systems/score/ScoreSystem';
 import { isScriptedInputMode } from '../../input/scriptedRun';
 import { flushErosion, setErosionStore } from '../../systems/water/erosionField';
@@ -42,10 +43,10 @@ interface UseExperienceWorldOptions {
   trackManagerRef: RefObject<TrackManagerRef | null>;
   awardedWaterfallSegmentsRef: RefObject<Set<number>>;
   /** Controlled map id from App / StartMenu (URL parity). */
-  mapId?: MapRegistryId;
-  onMapChange?: (mapId: MapRegistryId) => void;
-  onReturnToMenu?: () => void;
-  launchHour?: number;
+  mapId?: MapRegistryId | undefined;
+  onMapChange?: ((mapId: MapRegistryId) => void) | undefined;
+  onReturnToMenu?: (() => void) | undefined;
+  launchHour?: number | undefined;
 }
 
 /**
@@ -298,7 +299,7 @@ export function useExperienceWorld({
     try {
       setIsWipeout(false);
       if (vehicleRef.current) {
-        const spawn = spawnPoints[respawnSegmentIndex];
+        const spawn = respawnPoint(spawnPoints, respawnSegmentIndex);
         const fallback = {
           x: PLAYER_SPAWN.position[0],
           y: PLAYER_SPAWN.position[1],

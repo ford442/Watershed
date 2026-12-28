@@ -41,6 +41,8 @@ import { contextFromSpec } from '../terrain/segmentMeshBuild';
 import { buildSegmentMeshBuffers, segmentMeshTransferables } from '../terrain/segmentMeshAssemble';
 import { buildSegmentPlacements } from '../terrain/placement';
 import { placementTransferables } from '../terrain/placement/format';
+import { buildSegmentPhysicsPlan } from '../physics/levelWorld/planBuilder';
+import { planTransferables } from '../physics/levelWorld/planFormat';
 import { computeVoiceFrame, createVoiceFrame } from './riverVoiceFrame';
 import { GlbUnsupportedError, parseGlb, parsedGlbTransferables } from '../assets/glbParse';
 import { loadMeshoptDecoder } from '../assets/meshoptDecoder';
@@ -287,9 +289,17 @@ export function createSimWorkerCore(
           placements = null;
         }
       }
+      let physicsPlan: ArrayBuffer | null = null;
+      if (ctx.physics && (placements || !ctx.placement)) {
+        try {
+          physicsPlan = buildSegmentPhysicsPlan(ctx, ctx.physics, meshes.collision, placements);
+        } catch {
+          physicsPlan = null;
+        }
+      }
       post(
-        { type: 'TILE', seq: command.seq, meshes, placements, buildMicros: Math.round((now() - t0) * 1000) },
-        [...segmentMeshTransferables(meshes), ...placementTransferables(placements)],
+        { type: 'TILE', seq: command.seq, meshes, placements, physicsPlan, buildMicros: Math.round((now() - t0) * 1000) },
+        [...segmentMeshTransferables(meshes), ...placementTransferables(placements), ...planTransferables(physicsPlan)],
       );
     } catch (error) {
       // Not fatal: the main thread builds this segment itself.
@@ -298,6 +308,7 @@ export function createSimWorkerCore(
         seq: command.seq,
         meshes: null,
         placements: null,
+        physicsPlan: null,
         error: error instanceof Error ? error.message : String(error),
         buildMicros: Math.round((now() - t0) * 1000),
       });

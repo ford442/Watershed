@@ -1,3 +1,7 @@
+> **Historical sketch.** `@react-three/rapier` left the project in #657: bodies are built on the one Rapier world
+> (`src/physics/PhysicsStage.tsx`, `src/physics/levelWorld/`), not with `<RigidBody>`. The live raft is
+> `src/vehicles/RaftVehicle/`; see [`SYSTEMS.md`](../../../SYSTEMS.md), *Level Physics*.
+
 // RaftVehicle Integration Guide
 // Boss Fight: Wire up useWaterFlowField to make the raft feel the current
 

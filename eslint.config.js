@@ -64,6 +64,16 @@ const STORAGE_OWNER = {
   message: 'Save through src/systems/persistence/store.ts (storeGet / storeSet / storeRemove with a STORE_KEYS key), not localStorage.',
 };
 OWNED_GLOBALS.push(STORAGE_OWNER);
+
+/**
+ * `v === 'raft' ? 'raft' : 'runner'` silently turns a third vehicle into a runner
+ * (#656 D.2). `VehicleKind` is already the value: pass it on, parse it with
+ * `isVehicleKind`, or switch on it with `assertNever`.
+ */
+OWNED_GLOBALS.push({
+  selector: "ConditionalExpression[test.right.value=/^(runner|raft)$/][consequent.value=/^(runner|raft)$/]",
+  message: 'Do not map one vehicle kind onto another with a ternary: use the value, isVehicleKind, or an exhaustive switch (src/vehicles/vehicleKind.ts).',
+});
 const OWNED_GLOBALS_BUT_STORAGE = OWNED_GLOBALS.filter((rule) => rule !== STORAGE_OWNER);
 
 /**

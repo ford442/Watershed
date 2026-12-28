@@ -98,6 +98,34 @@ function heldBy(hazards: readonly LiveHazard[], x: number, z: number, margin: nu
   return false;
 }
 
+/** How far ahead (m) a paddler steers clear of a floating log, and how much room it leaves. */
+const DEBRIS_LOOK = 10;
+const DEBRIS_ROOM = 2.5;
+
+/** Move `target` sideways, clear of the nearest floating object on the way to it. */
+function steerClear(view: PilotView, target: { x: number; z: number }): void {
+  const dx = target.x - view.x;
+  const dz = target.z - view.z;
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-6) return;
+  const fx = dx / length;
+  const fz = dz / length;
+  let nearest = Math.min(DEBRIS_LOOK, length);
+  let across: number | null = null;
+  for (const { x, z } of view.afloat) {
+    const ahead = (x - view.x) * fx + (z - view.z) * fz;
+    const side = (z - view.z) * fx - (x - view.x) * fz;
+    if (ahead <= 0 || ahead >= nearest || Math.abs(side) >= DEBRIS_ROOM) continue;
+    nearest = ahead;
+    across = side;
+  }
+  if (across === null) return;
+  // Past it on the side with less to go.
+  const shift = across - (across > 0 ? DEBRIS_ROOM : -DEBRIS_ROOM);
+  target.x -= fz * shift;
+  target.z += fx * shift;
+}
+
 export function raftPolicy(options: RaftPilotOptions = {}): PilotPolicy {
   const lookahead = options.lookahead ?? 14;
   const targetSpeed = options.targetSpeed ?? 4;
@@ -136,6 +164,7 @@ export function raftPolicy(options: RaftPilotOptions = {}): PilotPolicy {
     const fix = tracker.locate(view);
     if (!fix) return;
     tracker.ahead(fix, lookahead, target);
+    steerClear(view, target);
     const aim = yawToward(target.x - view.x, target.z - view.z);
     out.yaw = aim;
 

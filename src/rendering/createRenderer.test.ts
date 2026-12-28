@@ -37,6 +37,8 @@ function removeNavigatorGpu() {
   Reflect.deleteProperty(navigator, 'gpu');
 }
 
+const HIGH = deriveRendererContextOptions('high');
+
 afterEach(() => {
   resetSessionRendererApi();
   removeNavigatorGpu();
@@ -492,6 +494,21 @@ describe('createGameRenderer', () => {
     renderer.dispose();
   });
 
+  it("asks for backbuffer MSAA on a tool Canvas, the only AA it gets", async () => {
+    const canvas = document.createElement('canvas');
+    const { calls, spy } = recordContextRequests(canvas);
+
+    const renderer = await createGameRenderer(
+      { canvas },
+      { preference: 'webgl', contextOptions: HIGH, surface: 'tool' }
+    );
+
+    expect((calls[0]!.options as Record<string, unknown>)['antialias']).toBe(true);
+
+    spy.mockRestore();
+    renderer.dispose();
+  });
+
   it('does not let the contract clobber the caller preserveDrawingBuffer', async () => {
     const canvas = document.createElement('canvas');
     const { calls, spy } = recordContextRequests(canvas);
@@ -524,7 +541,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
   it('builds the node renderer on its WebGL2 backend for ?renderer=webgl', async () => {
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgl' }
+      { preference: 'webgl', contextOptions: HIGH }
     );
 
     expect(brandOf(renderer).isWebGPURenderer).toBe(true);
@@ -535,7 +552,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
 
   it('picks native WebGPU on auto when the adapter probe passes', async () => {
     installNavigatorGpu();
-    const renderer = await createGameRenderer({ canvas: document.createElement('canvas') }, { preference: 'auto' });
+    const renderer = await createGameRenderer({ canvas: document.createElement('canvas') }, { preference: 'auto', contextOptions: HIGH });
 
     expect(brandOf(renderer).backend?.isWebGPUBackend).toBe(true);
     expect(getRendererDiagnostics().rendererApiReason).toBe('auto-webgpu');
@@ -552,7 +569,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
     arrange();
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'auto', ...extra }
+      { preference: 'auto', contextOptions: HIGH, ...extra }
     );
 
     expect(brandOf(renderer).isWebGPURenderer).toBe(true);
@@ -565,7 +582,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
     installNavigatorGpu();
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgpu' }
+      { preference: 'webgpu', contextOptions: HIGH }
     );
 
     expect(brandOf(renderer).isWebGPURenderer).toBe(true);
@@ -578,7 +595,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
     removeNavigatorGpu();
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgpu' }
+      { preference: 'webgpu', contextOptions: HIGH }
     );
 
     expect(brandOf(renderer).isWebGPURenderer).toBe(true);
@@ -601,7 +618,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
     try {
       const renderer = await createGameRenderer(
         { canvas: document.createElement('canvas') },
-        { preference: 'webgpu' }
+        { preference: 'webgpu', contextOptions: HIGH }
       );
       expect((renderer as GameRenderer & { reversedDepthBuffer?: boolean }).reversedDepthBuffer).toBe(false);
       expect(setReversedDepth).toHaveBeenCalledWith(false);
@@ -614,7 +631,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
   it('builds one program per material for every InstancedMesh on the node renderer (#576 A.1)', async () => {
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgl' }
+      { preference: 'webgl', contextOptions: HIGH }
     );
     // sharedInstancePrograms.ts: no instance-matrix uniform block fits, so the
     // matrices are instanced attributes and the source is shared across meshes.
@@ -625,7 +642,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
   it('pairs the TSL water material with the node renderer', async () => {
     const renderer = await createGameRenderer(
       { canvas: document.createElement('canvas') },
-      { preference: 'webgl' }
+      { preference: 'webgl', contextOptions: HIGH }
     );
 
     // createGameRenderer has awaited the node modules, so the host is synchronous.
@@ -735,7 +752,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
       await expect(
         createGameRenderer(
           { canvas: document.createElement('canvas') },
-          { preference: 'webgpu' }
+          { preference: 'webgpu', contextOptions: HIGH }
         )
       ).rejects.toBeInstanceOf(RendererUnavailableError);
       expect(initSpy).toHaveBeenCalledTimes(2);
@@ -751,7 +768,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
 
       const game = await createGameRenderer(
         { canvas: document.createElement('canvas') },
-        { preference: 'webgl' }
+        { preference: 'webgl', contextOptions: HIGH }
       );
 
       expect(getRendererDiagnostics().rendererApiReason).toBe('query-webgl');
@@ -765,7 +782,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
       const device = await import('./gpuChores/device');
       const game = await createGameRenderer(
         { canvas: document.createElement('canvas') },
-        { preference: 'webgl' }
+        { preference: 'webgl', contextOptions: HIGH }
       );
       const before = { ...getRendererDiagnostics() };
       const register = vi.spyOn(device, 'registerSessionGpuDevice');
@@ -773,7 +790,7 @@ describe('createGameRenderer renderer ladder (#609)', () => {
       // `auto` with no navigator.gpu would record a different reason (`auto-no-gpu`).
       const tool = await createGameRenderer(
         { canvas: document.createElement('canvas') },
-        { preference: 'auto', surface: 'tool' }
+        { preference: 'auto', contextOptions: HIGH, surface: 'tool' }
       );
 
       expect(brandOf(tool).isWebGPURenderer).toBe(true);
@@ -910,15 +927,9 @@ describe('nativeWebGPURendererParameters', () => {
     expect(params.antialias).toBe(false);
   });
 
-  it('takes antialias from the post AA tier, not the envelope', () => {
-    // Even an envelope that asks for backbuffer MSAA (the editor's) does not
-    // multisample the node output target: it only receives the final quad.
-    const params = nativeWebGPURendererParameters(
-      {},
-      toContextAttributes(
-        deriveRendererContextOptions('ultra', { envelope: { ...HARDWARE_ENVELOPE, antialias: true } })
-      )
-    );
-    expect(params.antialias).toBe(false);
+  it('multisamples the output target for a tool surface only (no post chain there)', () => {
+    const creation = toContextAttributes(deriveRendererContextOptions('ultra'));
+    expect(nativeWebGPURendererParameters({}, creation).antialias).toBe(false);
+    expect(nativeWebGPURendererParameters({}, creation, 'tool').antialias).toBe(true);
   });
 });

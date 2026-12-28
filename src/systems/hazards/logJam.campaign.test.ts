@@ -4,7 +4,7 @@
  * The lumber flume's log jam (`lumber-log-jam`, lumber_flume.json) run headless through
  * SimCore, Rapier, the shipped WASM and its router, on the evening launches it is live at:
  *
- *  - a pilot that ignores the telegraph (the plain centreline pilot) runs the Timber Chute
+ *  - a pilot that ignores the telegraph (`racer.ts`, which runs through hazards) takes the Timber Chute
  *    while the jam lets go, is struck by a log — overlapping it, not merely near the jam —
  *    and the hit lands on the survival layer: soaked, and chilled by the authored amount;
  *  - a pilot that heeds it (`cautious.ts`) sees the same telegraph → active → spent, is never
@@ -22,6 +22,7 @@ import lumber from '../../maps/lumber_flume.json';
 import { createHeadlessRun, type HeadlessRun } from '../../sim/headless/createHeadlessRun';
 import { centrelinePilot } from '../../sim/headless/pilots/centreline';
 import { cautiousPilot } from '../../sim/headless/pilots/cautious';
+import { racerPilot } from '../../sim/headless/pilots/racer';
 import { runUntil } from '../../sim/headless/pilots/runUntil';
 import type { Pilot } from '../../sim/headless/pilots/pilot';
 import { gameEvents } from '../events/GameEvents';
@@ -112,7 +113,7 @@ describe('lumber flume log jam on an evening launch (headless)', () => {
   });
 
   it('strikes a pilot that ignores the telegraph, by a log that overlaps them', async () => {
-    const { events, result, atHit, coreBeforeActive } = await drive(18, centrelinePilot);
+    const { events, result, atHit, coreBeforeActive } = await drive(18, (run) => racerPilot(run));
     expect(result.wipeout).toBeNull();
     expect(result.stop).toBe('until');
     const id = JAM.id;
@@ -141,10 +142,10 @@ describe('lumber flume log jam on an evening launch (headless)', () => {
   });
 
   it('logs the same transitions, lays the jam out alike and records the same SWE checksums on two runs stepped alike', async () => {
-    const a = await drive(18, centrelinePilot);
+    const a = await drive(18, (run) => racerPilot(run));
     live?.dispose();
     live = null;
-    const b = await drive(18, centrelinePilot);
+    const b = await drive(18, (run) => racerPilot(run));
     expect(a.log.length).toBe(5);
     expect(a.layout.length).toBe(JAM.debris!.count * DEBRIS_STRIDE);
     expect(b.layout).toEqual(a.layout);

@@ -13,7 +13,7 @@ import { useMenuFocus } from '../hooks/useMenuFocus';
 
 export interface MenuFocusScopeProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Gamepad Start. */
-  onStart?: () => void;
+  onStart?: (() => void) | undefined;
   /** Gamepad B. */
   onBack?: () => void;
 }

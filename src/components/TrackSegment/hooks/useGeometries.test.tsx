@@ -77,11 +77,11 @@ describe('useGeometries worker build (#487 B)', () => {
     }));
     const { result } = renderStable({ buildAhead: true });
     expect(result.current.canyonGeometry).toBeNull();
-    expect(result.current.collisionGeometry).toBeNull();
+    expect(result.current.physicsPlan).toBeNull();
     expect(proxy.requestTile).toHaveBeenCalledTimes(1);
 
     const meshes = buildSegmentMeshBuffers(contextFromSpec(proxy.requestTile.mock.calls[0][0]));
-    await act(async () => answer({ seq: 1, meshes, placements: null, buildMicros: 1 }));
+    await act(async () => answer({ seq: 1, meshes, placements: null, physicsPlan: null, buildMicros: 1 }));
     expect(result.current.source).toBe('worker');
     expect(result.current.canyonGeometry!.attributes['position'].array).toBe(meshes.canyon!.attributes['position'].array);
     expect(result.current.waterGeometry).not.toBeNull();
@@ -90,7 +90,7 @@ describe('useGeometries worker build (#487 B)', () => {
   it('falls back to the main thread when the worker answers without meshes', async () => {
     live = proxy;
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    proxy.requestTile.mockResolvedValue({ seq: 1, meshes: null, placements: null, error: 'boom', buildMicros: 0 });
+    proxy.requestTile.mockResolvedValue({ seq: 1, meshes: null, placements: null, physicsPlan: null, error: 'boom', buildMicros: 0 });
     const { result } = renderStable({ buildAhead: true });
     await waitFor(() => expect(result.current.canyonGeometry).not.toBeNull());
     expect(result.current.source).toBe('main');
@@ -133,7 +133,7 @@ describe('useGeometries placements ride along (#487 D)', () => {
     expect(spec.placement?.mapId).toBe('meander');
     const ctx = contextFromSpec(spec);
     const placements = buildSegmentPlacements(ctx, spec.placement!);
-    await act(async () => answer({ seq: 1, meshes: buildSegmentMeshBuffers(ctx), placements, buildMicros: 1 }));
+    await act(async () => answer({ seq: 1, meshes: buildSegmentMeshBuffers(ctx), placements, physicsPlan: null, buildMicros: 1 }));
     expect(result.current.placements).toBe(placements);
   });
 
@@ -143,6 +143,7 @@ describe('useGeometries placements ride along (#487 D)', () => {
       seq: 1,
       meshes: buildSegmentMeshBuffers(contextFromSpec(spec)),
       placements: null,
+      physicsPlan: null,
       buildMicros: 1,
     }));
     const { result } = renderStable({ buildAhead: true, placementInput: input() });
@@ -165,12 +166,12 @@ describe('useGeometries placements ride along (#487 D)', () => {
 
     // Segment 7's tile lands after the slot became segment 17: ignored.
     const stale = buildSegmentPlacements(contextFromSpec(spec7), spec7.placement!);
-    await act(async () => answers[0]({ seq: 1, meshes: buildSegmentMeshBuffers(contextFromSpec(spec7)), placements: stale, buildMicros: 1 }));
+    await act(async () => answers[0]({ seq: 1, meshes: buildSegmentMeshBuffers(contextFromSpec(spec7)), placements: stale, physicsPlan: null, buildMicros: 1 }));
     expect(result.current.placements).toBeNull();
     expect(result.current.canyonGeometry).toBeNull();
 
     const fresh = buildSegmentPlacements(contextFromSpec(spec17), spec17.placement!);
-    await act(async () => answers[1]({ seq: 2, meshes: buildSegmentMeshBuffers(contextFromSpec(spec17)), placements: fresh, buildMicros: 1 }));
+    await act(async () => answers[1]({ seq: 2, meshes: buildSegmentMeshBuffers(contextFromSpec(spec17)), placements: fresh, physicsPlan: null, buildMicros: 1 }));
     expect(result.current.placements).toBe(fresh);
     expect(Buffer.from(fresh).equals(Buffer.from(stale))).toBe(false);
   });

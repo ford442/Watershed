@@ -1,8 +1,7 @@
 /**
  * rockGeometry.ts — procedural rock geometries (displaced icosahedra, layered
- * columns) and the lazily built library, split from Rock.tsx.
+ * columns): the scatter rocks' and the breakable pillars'.
  */
-import { useMemo } from 'react';
 import * as THREE from 'three';
 
 const displaceGeometry = (geometry: THREE.BufferGeometry, seed: number, amount = 0.18, yScale = 1) => {
@@ -76,13 +75,3 @@ export const ROCK_GEOMETRY_BUILDERS = {
 } satisfies Record<string, () => THREE.BufferGeometry>;
 
 export type RockGeometryKey = keyof typeof ROCK_GEOMETRY_BUILDERS;
-
-/** Every variant's geometry, built only when `needed` (collidable or crumbling rocks: the scatter layer uses the pools). */
-export function useGeometryLibrary(needed: boolean) {
-  return useMemo(() => {
-    const library = {} as Record<RockGeometryKey, THREE.BufferGeometry>;
-    if (!needed) return library;
-    for (const key of Object.keys(ROCK_GEOMETRY_BUILDERS) as RockGeometryKey[]) library[key] = ROCK_GEOMETRY_BUILDERS[key]();
-    return library;
-  }, [needed]);
-}

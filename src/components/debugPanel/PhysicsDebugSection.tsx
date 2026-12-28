@@ -12,9 +12,9 @@ export function PhysicsDebugSection({
   onToggleWireframeDebug,
 }: {
   physicsDebug: boolean;
-  onTogglePhysicsDebug?: (val: boolean) => void;
+  onTogglePhysicsDebug?: ((val: boolean) => void) | undefined;
   wireframeDebug: boolean;
-  onToggleWireframeDebug?: (val: boolean) => void;
+  onToggleWireframeDebug?: ((val: boolean) => void) | undefined;
 }) {
   return (
     <>

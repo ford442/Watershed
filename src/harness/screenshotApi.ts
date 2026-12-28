@@ -19,6 +19,7 @@ import { getRecordedHazardLog } from '../systems/hazards/hazardLog';
 import { getRecordedVehicleEvents } from '../vehicles/vehicleModeRun';
 import { isHazardRuntimeSettled } from '../systems/hazards/hazardSimSystem';
 import { currentRunFairness } from '../systems/ghost/raceFairness';
+import { gameEvents } from '../systems/events/GameEvents';
 import { inputHub } from '../input/InputHub';
 import { getScriptedSimTimeSec, isScriptedRunLive, stepScripted } from '../input/scriptedRun';
 import { getSweReadiness, isSweSettled, isWaterForceSystemActive } from '../systems/water/WaterForceRegistry';
@@ -43,7 +44,6 @@ export interface ScreenshotApiContext {
   setRespawnSegmentIndex: GameStore['setRespawnSegmentIndex'];
 }
 
-/** Publish the API on `window`; returns the uninstall. */
 /**
  * The `.wsrun` writer (#642 A): its own chunk, off the precache. Fetched as this chunk loads, with
  * the world, before the run's first step: the recorder starts the run's record as it installs
@@ -59,6 +59,17 @@ runRecordHarness.load().then(
   (error: unknown) => console.warn('[screenshotApi] run record chunk failed to load', error),
 );
 
+/** What broke this run (`trestleBreak`), for a smoke to assert a scripted collision really happened. */
+// run-state: session — the page holds one run; cleared with it
+const planksBroken: Array<{ segmentIndex: number; plankIndex: number; tMs: number }> = [];
+gameEvents.on('trestleBreak', ({ segmentIndex, plankIndex }) => {
+  planksBroken.push({ segmentIndex, plankIndex, tMs: getGhostElapsedMs() });
+});
+gameEvents.on('watershed-run-reset', () => {
+  planksBroken.length = 0;
+});
+
+/** Publish the API on `window`; returns the uninstall. */
 export function installScreenshotApi({
   vehicleRef,
   trackManagerRef,
@@ -159,6 +170,7 @@ export function installScreenshotApi({
       return recorder.runRecordText(commitEvery, t ? { x: t.x, y: t.y, z: t.z } : null);
     },
     getHazardLog: () => getRecordedHazardLog(),
+    getPlanksBroken: () => [...planksBroken],
     getVehicleEvents: () => getRecordedVehicleEvents(),
     getScriptedTelemetry: () => {
       const body = vehicleRef.current;

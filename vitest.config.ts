@@ -29,6 +29,8 @@ export default mergeConfig(
           // web transform rewrites its `new URL('./', import.meta.url)` to an
           // http:// URL, which the Debug glue (built for node too) rejects.
           external: [/watershed_native\.js$/],
+          // Bundler-only ESM: vite.config.ts's rapierWasmPlugin gives it its wasm (#657 D).
+          inline: [/rapier3d-deterministic/],
         },
       },
       alias: {

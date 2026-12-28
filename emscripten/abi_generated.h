@@ -4,7 +4,7 @@
 #define WATERSHED_ABI_GENERATED_H
 
 /** ws_getVersion(); the loader requires exactly this number (wasmAbi.generated.ts WASM_ABI_VERSION). */
-inline constexpr int WATERSHED_ABI_VERSION = 19;
+inline constexpr int WATERSHED_ABI_VERSION = 20;
 
 /** The call did what it says. */
 inline constexpr int WS_OK = 1;
@@ -20,8 +20,6 @@ inline constexpr int WATER_FORCE_INPUT_STRIDE = 8;
 inline constexpr int WATER_FORCE_OUTPUT_STRIDE = 8;
 /** Largest batch computeWaterForcesBatch accepts (#502). */
 inline constexpr int WATER_FORCE_MAX_SAMPLES = 65536;
-/** Planes of an allocateParticleSoA block: px py pz vx vy vz life maxLife scale. */
-inline constexpr int PARTICLE_SOA_PLANES = 9;
 /** Reservoirs per routed segment: storage holds nSeg * ROUTING_SUBREACHES floats. */
 inline constexpr int ROUTING_SUBREACHES = 4;
 /** Largest tide amplitude (m) routingDownstreamStage honours; level.schema.json's maximum (ABI 19). */
@@ -155,31 +153,6 @@ WS_EXPORT int ws_blurSeparableF32(uintptr_t src, uintptr_t dst, int width, int h
 /** The SWE flow texture's bytes: RGBA f32 (u, w, depth, div) per cell into outRgba (4 * width * height floats). */
 WS_EXPORT int ws_packSurfaceField(uintptr_t hPtr, uintptr_t uPtr, uintptr_t wPtr, uintptr_t bPtr, int width, int height, float H, float dx, uintptr_t outRgba) noexcept {
     return packSurfaceField(hPtr, uPtr, wPtr, bPtr, width, height, H, dx, outRgba);
-}
-
-/** PARTICLE_SOA_PLANES * capacity zeroed floats; 0 for a capacity outside [1, PARTICLE_MAX_CAPACITY]. */
-WS_EXPORT uintptr_t ws_allocateParticleSoA(int capacity) noexcept {
-    return allocateParticleSoA(capacity);
-}
-
-/** Free a pointer from allocateParticleSoA. */
-WS_EXPORT void ws_freeParticleSoA(uintptr_t ptr) noexcept {
-    freeParticleSoA(ptr);
-}
-
-/** Fill [0, active) with a waterfall chute; writes the advanced xorshift seed to seedOut (ABI 18). */
-WS_EXPORT int ws_initWaterfallParticles(uintptr_t base, int capacity, int active, float width, float height, float depthZ, float fanSpreadRad, uint32_t seed, uintptr_t seedOut) noexcept {
-    return initWaterfallParticles(base, capacity, active, width, height, depthZ, fanSpreadRad, seed, seedOut);
-}
-
-/** Age / Euler / chute recycle for [0, active); writes the advanced seed to seedOut (ABI 18). */
-WS_EXPORT int ws_stepWaterfallParticles(uintptr_t base, int capacity, int active, float dt, float width, float height, float depthZ, uint32_t seed, uintptr_t seedOut) noexcept {
-    return stepWaterfallParticles(base, capacity, active, dt, width, height, depthZ, seed, seedOut);
-}
-
-/** Euler + gravity + damp + age for dense slots [0, count). */
-WS_EXPORT int ws_stepSplashParticles(uintptr_t base, int capacity, int count, float dt, float gravityY, float damp) noexcept {
-    return stepSplashParticles(base, capacity, count, dt, gravityY, damp);
 }
 
 #endif  // WATERSHED_ABI_EXPORTS

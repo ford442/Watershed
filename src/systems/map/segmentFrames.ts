@@ -59,8 +59,8 @@ export interface SegmentFrame extends ZSpan {
 
 /** The take-off t of a segment's authored gap, or null (see SegmentFrame.gapT). */
 export function authoredGapT(config: {
-  openFloor?: boolean;
-  launchShelf?: { rockRef: { localZ: number } };
+  openFloor?: boolean | undefined;
+  launchShelf?: { rockRef: { localZ: number } } | undefined;
 } | null | undefined): number | null {
   if (!config) return null;
   // The shelf rock sits at t = 0.5 + localZ / 100 (shelfLaunch.ts).
@@ -176,7 +176,7 @@ export interface SegmentEnvelope extends VerticalBounds {
   /** True when the segment authors a `safeZone` (not the global fallback). */
   authored: boolean;
   /** Authored respawn segment for an OOB on this segment. */
-  respawnAt?: number;
+  respawnAt?: number | undefined;
 }
 
 /**

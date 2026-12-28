@@ -19,6 +19,7 @@ import {
 import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
 import { gameEvents } from '../events/GameEvents';
 import { defineRunState } from '../../sim/core/runScope';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 export type ContactSurface = 'terrain' | 'water' | 'airborne';
 
@@ -137,7 +138,7 @@ export function tickLaunchScoring(input: {
   bodyHandle: number;
   position: Vec3;
   contactSurface: ContactSurface;
-  vehicle: 'runner' | 'raft';
+  vehicle: VehicleKind;
 }): void {
   const ls = launchState();
   if (!ls.launch || ls.launch.bodyHandle !== input.bodyHandle) return;

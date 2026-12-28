@@ -52,8 +52,7 @@ window.addEventListener('unhandledrejection', (event) => {
   console.error('[Promise]', event.promise);
 });
 
-// @react-three/rapier's Physics component initialises Rapier via its own
-// suspend() call, so no separate pre-init is needed here.
+// Rapier needs no pre-init here: <PhysicsStage> suspends on loadRapier().
 function mount(): void {
   const rootElement = document.getElementById('root');
   if (!rootElement) {

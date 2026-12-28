@@ -22,6 +22,12 @@ export function createRaftCameraState(): RaftCameraState {
   return { fov: 75 };
 }
 
+/**
+ * Past this the raft was sent somewhere (a restart, a teleport), not carried there: cut to it
+ * instead of gliding for seconds. Longer than a segment, so a respawn inside one still eases.
+ */
+const CUT_DISTANCE = 150;
+
 // run-state: scratch — written before every read, inside one call
 const target = new THREE.Vector3();
 
@@ -44,7 +50,7 @@ export function syncRaftCamera(
     pos.y + CAMERA.BASE_OFFSET_Y,
     pos.z + CAMERA.BASE_OFFSET_Z - vel.z * CAMERA.VELOCITY_LAG,
   );
-  camera.position.lerp(target, CAMERA.LERP_SPEED);
+  camera.position.lerp(target, camera.position.distanceTo(target) > CUT_DISTANCE ? 1 : CAMERA.LERP_SPEED);
   camera.lookAt(pos.x, pos.y, pos.z);
 
   // Base FOV and kick strength are the player's comfort settings (#486 D); the

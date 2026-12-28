@@ -78,7 +78,7 @@ export interface RendererBootState extends GraphicsBoot {
 }
 
 export function useRendererBoot(graphicsBoot?: GraphicsBoot): RendererBootState {
-  // Before <Canvas>, before <Physics>, before anything mounts.
+  // Before <Canvas>, before <PhysicsStage>, before anything mounts.
   const [{ capability: graphicsCapability, previousFailure }] = useState<GraphicsBoot>(
     () => graphicsBoot ?? resolveGraphicsBoot()
   );

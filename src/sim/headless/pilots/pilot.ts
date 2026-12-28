@@ -91,6 +91,8 @@ export interface PilotView {
   readonly flow: PilotFlow;
   /** The HUD's hazards: phase, countdown, anchor, reach (`getLiveHazards()`). */
   hazards: readonly LiveHazard[];
+  /** What floats near a raft: the live debris in the window (`LevelPhysicsWorld.eachDebris`). Raft runs only. */
+  readonly afloat: Array<{ x: number; z: number }>;
   /** The raft's mode line (#624 C). */
   readonly raftMode: PilotRaftMode;
 }
@@ -108,8 +110,8 @@ export interface PilotCommand {
   /** Camera pitch, radians. */
   pitch: number;
   /** Raft paddles (Q / E, LT / RT), 0..1; optional — a runner policy leaves them unset (0). */
-  paddleL?: number;
-  paddleR?: number;
+  paddleL?: number | undefined;
+  paddleR?: number | undefined;
 }
 
 export type PilotPolicy = (view: PilotView, out: PilotCommand) => void;
@@ -158,6 +160,7 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
     frames: [],
     flow: { wet: false, speed: 0, dirX: 0, dirZ: 0, depth: 0 },
     hazards: [],
+    afloat: [],
     raftMode: { mode: 'raft', capsizeWarning: false, portageSeconds: null, inWater: false, toRaftX: 0, toRaftZ: 0, nearRaft: false },
   };
   const command: PilotCommand = { moveX: 0, moveY: 0, buttons: 0, yaw: 0, pitch: 0 };
@@ -197,6 +200,10 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
       flow.dirZ = sample?.dirZ ?? 0;
       flow.depth = sample?.depth ?? 0;
       view.hazards = getLiveHazards();
+      if (run.vehicle === 'raft') {
+        view.afloat.length = 0;
+        run.level.eachDebris(({ x, z }) => view.afloat.push({ x, z }));
+      }
       policy(view, command);
       out.moveX = command.moveX;
       out.moveY = command.moveY;

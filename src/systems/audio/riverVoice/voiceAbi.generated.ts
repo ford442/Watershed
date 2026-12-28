@@ -69,15 +69,13 @@ export interface RiverVoiceExports {
 export type VoiceAbiFunctionName = keyof RiverVoiceExports;
 
 /** The heap an out-pointer reader reads; `at` is the out block as a float index (ptr >>> 2). */
-export type OutReader = (heap: { HEAPF32: Float32Array; HEAP32: Int32Array }, at: number) => unknown;
+export type OutReader = (heap: { HEAPF32: Float32Array }, at: number) => unknown;
 
 export interface WasmAbiEntry {
   /** Parameter count of `wv_<name>`, the trailing out-pointer included. */
   readonly arity: number;
   /** Floats written through the trailing out-pointer, and how to read them back. */
   readonly out?: { readonly floats: number; readonly read: OutReader };
-  /** A Status export whose TS face returns the out value: the argument index returned when refused. */
-  readonly fold?: number;
 }
 
 /** Every export of the module, keyed by its TS name; the C symbol is `wv_<name>`. */

@@ -12,6 +12,7 @@
  */
 import { PLAYER_SPAWN } from '../../constants/game';
 import { runGameStore } from '../../systems/GameState';
+import { respawnPoint } from '../../systems/map/respawnPoint';
 import { resetScoreSystemState } from '../../systems/score/ScoreSystem';
 import type { HeadlessRun } from './createHeadlessRun';
 import { readHeadless } from './stepHeadless';
@@ -23,7 +24,7 @@ export function respawnHeadless(run: HeadlessRun): number {
     const state = store.getState();
     state.setIsWipeout(false);
     const segment = state.respawnSegmentIndex;
-    const spawn = state.spawnPoints[segment];
+    const spawn = respawnPoint(state.spawnPoints, segment);
     const target = spawn ?? { x: PLAYER_SPAWN.position[0], y: PLAYER_SPAWN.position[1], z: PLAYER_SPAWN.position[2] };
     run.body.setTranslation({ x: target.x, y: target.y, z: target.z }, true);
     run.body.setLinvel({ x: 0, y: 0, z: 0 }, true);

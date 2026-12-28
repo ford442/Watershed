@@ -13,7 +13,6 @@ set(COMPUTE_SOURCES
     forces.cpp
     swe.cpp
     chores.cpp
-    particles.cpp
     routing.cpp
 )
 
@@ -122,12 +121,11 @@ if(EMSCRIPTEN)
 
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         # -msimd128: the SWE stepper (lift, CFL max, 4-wide HLL + hydrostatic
-        # reconstruction, gather — #467), particle Euler, chores autovec.
+        # reconstruction, gather — #467), chores autovec.
         set(EM_COMPILE_FLAGS
             -O0
             -g3
-            # SIMD: the SWE stepper (incl. the HLL faces), Euler in
-            # particles.cpp, optional chores.
+            # SIMD: the SWE stepper (incl. the HLL faces), optional chores.
             -msimd128
             -mbulk-memory
         )
@@ -163,7 +161,7 @@ if(EMSCRIPTEN)
         # stays: emscripten's libm never sets errno, and without it clang
         # keeps a libcall around sqrt; the result is the same correctly
         # rounded sqrt either way.
-        # -flto: five small TUs; lets calculateWaterForce etc. inline across
+        # -flto: four small TUs; lets calculateWaterForce etc. inline across
         # forces.cpp / bindings.cpp. Also passed at link (below).
         set(EM_COMPILE_FLAGS
             -O3
@@ -171,8 +169,7 @@ if(EMSCRIPTEN)
             -fno-math-errno
             -flto
             -funroll-loops
-            # SIMD: the SWE stepper (incl. the HLL faces, #467), Euler in
-            # particles.cpp, optional chores.
+            # SIMD: the SWE stepper (incl. the HLL faces, #467), optional chores.
             -msimd128
             -mbulk-memory
         )
@@ -192,7 +189,7 @@ if(EMSCRIPTEN)
     # Fixed 16 MB heap, no growth. The live data is ~1 MB at most: the
     # largest SWE budget (128x80 cells x 4 planes, 160 KiB) plus its solver
     # and scroll scratch (~0.5 MB, sized up front by
-    # reserveShallowWaterScratch), particle SoAs (36 B per particle), the
+    # reserveShallowWaterScratch), the
     # routing chain and chore scratch; plus 64 KiB of stack and the static
     # data.
     # 16 MB is >10x that. Growth was the only reason every TS heap view had
@@ -329,7 +326,7 @@ else()
     # checks for that trust:
     #   WATERSHED_SANITIZE=ON  host smoke under ASan + UBSan (pnpm test:native:sanitize)
     #   WATERSHED_FUZZ=ON      libFuzzer targets over every entry-point family —
-    #                          swe, chores, forces (+ particles), routing
+    #                          swe, chores, forces, routing
     #                          (clang; pnpm test:native:fuzz). Implies the sanitizers.
     option(WATERSHED_SANITIZE "Host build with -fsanitize=address,undefined" OFF)
     option(WATERSHED_FUZZ "Build the libFuzzer targets (clang only)" OFF)

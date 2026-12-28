@@ -39,6 +39,7 @@ import {
   type Vec3,
 } from './meshMath';
 import { clamp } from '../math/scalar';
+import type { SegmentPhysicsInput } from '../physics/levelWorld/planInput';
 import type { SegmentPlacementInput } from './placement/inputs';
 
 /** What the builders need of a path — THREE.CatmullRomCurve3 and meshMath's CatmullRomPath both are one. */
@@ -72,6 +73,8 @@ export interface GeometryBuildContext {
    * builds the segment's placements with its meshes; the meshes ignore it.
    */
   placement?: SegmentPlacementInput | null;
+  /** What the physics plan reads beyond the geometry (#657 A); built with the placements, ignored by the meshes. */
+  physics?: SegmentPhysicsInput | null;
 }
 
 /** One mesh's arrays: what a BufferGeometry holds. */
@@ -477,6 +480,8 @@ export interface SegmentMeshSpec {
   tubeProfile: TubeProfile | null;
   /** Placement input (map id, layout flags, authored overrides); absent or null = no placements wanted. */
   placement?: SegmentPlacementInput | null;
+  /** Physics plan input; absent or null = no plan wanted. */
+  physics?: SegmentPhysicsInput | null;
 }
 
 export function segmentPathSpec(curve: SegmentPath): SegmentPathSpec {
@@ -510,6 +515,7 @@ export function segmentMeshSpec(ctx: GeometryBuildContext): SegmentMeshSpec {
     biomeProfile: { id: ctx.biomeProfile.id, wallHeight: ctx.biomeProfile.wallHeight },
     tubeProfile: ctx.tubeProfile ? { ...ctx.tubeProfile } : null,
     placement: ctx.placement ?? null,
+    physics: ctx.physics ?? null,
   };
 }
 
@@ -526,5 +532,6 @@ export function contextFromSpec(spec: SegmentMeshSpec): GeometryBuildContext {
     biomeProfile: spec.biomeProfile,
     tubeProfile: spec.tubeProfile,
     placement: spec.placement ?? null,
+    physics: spec.physics ?? null,
   };
 }

@@ -64,7 +64,8 @@ describe('waypoint geometry', () => {
   });
 
   it('defaults the radius when the author omits one', () => {
-    const slot: CacheSlotDefinition = { ...SPATIAL_CACHE, radius: undefined };
+    const slot: CacheSlotDefinition = { ...SPATIAL_CACHE };
+    delete slot.radius;
     const justInside = { x: 18 + DEFAULT_WAYPOINT_RADIUS - 0.5, y: 0, z: -235 };
     const justOutside = { x: 18 + DEFAULT_WAYPOINT_RADIUS + 0.5, y: 0, z: -235 };
     expect(isWithinWaypoint(slot, justInside)).toBe(true);
@@ -115,7 +116,9 @@ describe('spatial cache loop', () => {
   });
 
   it('still auto-retrieves a segment-scoped (non-spatial) cache', () => {
-    const legacy = { cacheSlots: [{ ...SPATIAL_CACHE, position: undefined }] };
+    const slot: CacheSlotDefinition = { ...SPATIAL_CACHE };
+    delete slot.position;
+    const legacy = { cacheSlots: [slot] };
     let state = placeCache(createPortageCacheRunState(legacy), 'ridge', 1);
     state = reducePortageCacheState(state, {
       type: 'ENTER_SEGMENT',
@@ -165,7 +168,9 @@ describe('spatial portage requirement', () => {
   });
 
   it('keeps the legacy pass-by-surviving rule for segment-scoped routes', () => {
-    const legacy = { portageRoutes: [{ ...SPATIAL_ROUTE, position: undefined }] };
+    const route = { ...SPATIAL_ROUTE };
+    delete (route as Partial<typeof route>).position;
+    const legacy = { portageRoutes: [route] };
     let state = reducePortageCacheState(createPortageCacheRunState(legacy), {
       type: 'ENTER_SEGMENT',
       segmentIndex: 11,

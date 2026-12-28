@@ -33,8 +33,8 @@ export interface EditorSegmentConfig {
   /** Resolved biome (biomeOverride ?? world biome) */
   biome: string;
   /** Per-segment biome override; undefined = inherit world biome */
-  biomeOverride?: string;
-  name?: string;
+  biomeOverride?: string | undefined;
+  name?: string | undefined;
   startPoint: [number, number, number];
   endPoint: [number, number, number];
   /** Two intermediate control points for the segment curve */
@@ -52,37 +52,37 @@ export interface EditorSegmentConfig {
   difficulty: number;
   /** Approximate arc length in world units */
   length: number;
-  physics?: LevelSegment['physics'];
-  safeZone?: LevelSegment['safeZone'];
-  effects?: LevelSegment['effects'];
+  physics?: LevelSegment['physics'] | undefined;
+  safeZone?: LevelSegment['safeZone'] | undefined;
+  effects?: LevelSegment['effects'] | undefined;
   /** Optional SWE source term authored on this segment. */
-  hydroKind?: HydroEventKind | '';
-  hydroHours?: string;
-  hydroRadius?: number;
-  hydroStrength?: number;
+  hydroKind?: HydroEventKind | '' | undefined;
+  hydroHours?: string | undefined;
+  hydroRadius?: number | undefined;
+  hydroStrength?: number | undefined;
   /**
    * The segment's set-piece hazard (#610), one per segment like the hydro
    * event: the first `hazards[]` entry anchored here. Unset fields fall back to
    * the runtime's defaults; fields the inspector does not show (centreT,
    * debris, arm distance, a release's ramp, …) ride along untouched.
    */
-  hazardKind?: HazardKind | '';
-  hazardHours?: string;
-  hazardTrigger?: HazardTrigger['type'];
+  hazardKind?: HazardKind | '' | undefined;
+  hazardHours?: string | undefined;
+  hazardTrigger?: HazardTrigger['type'] | undefined;
   /** proximity / stage / load: metres; ignored by delay. */
-  hazardTriggerDistance?: number;
+  hazardTriggerDistance?: number | undefined;
   /** delay: seconds after arming; load: seconds of strain. */
-  hazardTriggerSeconds?: number;
+  hazardTriggerSeconds?: number | undefined;
   /** stage: the SWE stage (m) that fires it. */
-  hazardTriggerAbove?: number;
-  hazardTelegraph?: number;
-  hazardActive?: number;
-  hazardRadius?: number;
+  hazardTriggerAbove?: number | undefined;
+  hazardTelegraph?: number | undefined;
+  hazardActive?: number | undefined;
+  hazardRadius?: number | undefined;
   /** m³/s the active hazard releases; 0 / unset = none. */
-  hazardReleaseDischarge?: number;
-  hazardReleaseStage?: number;
-  hazardWetness?: number;
-  hazardChill?: number;
+  hazardReleaseDischarge?: number | undefined;
+  hazardReleaseStage?: number | undefined;
+  hazardWetness?: number | undefined;
+  hazardChill?: number | undefined;
 }
 
 type Vec3 = [number, number, number];

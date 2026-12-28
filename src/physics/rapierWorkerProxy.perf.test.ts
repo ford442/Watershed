@@ -18,7 +18,6 @@ describe('RapierWorkerProxy latency', () => {
         linearDamping: 2,
         angularDamping: 2.5,
       },
-      staticColliders: [],
     });
     for (let i = 0; i < 20; i += 1) {
       await proxy.applyImpulse([0, 0, -1]);

@@ -1,5 +1,5 @@
 /**
- * simdf32.h — portable 4-wide float SIMD for SWE / particle inner loops.
+ * simdf32.h — portable 4-wide float SIMD for SWE inner loops.
  *
  * wasm_simd128 on Emscripten (-msimd128), SSE2 on x86_64 host, NEON on ARM.
  * Scalar 4-wide fallback otherwise. Algorithm identity is the contract: every

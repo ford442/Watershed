@@ -9,7 +9,7 @@
  *   (box cubes in the foam colour), as they shared one InstancedMesh; the raft's
  *   mist crown is a second field (planes, half fade);
  * - `createWaterfallSpray` — a waterfall's chute, filled once, recycled at the
- *   bottom (`particles.cpp`'s chute);
+ *   bottom;
  * - `createWeatherGpu` — WeatherSystem's rain and snow columns, their splashes
  *   and the field's rain rings (`weatherRecipes.ts`, #595 C B.2);
  * - `createFieldSprayGpu` — wall spray and mist where the visual water field's
@@ -226,7 +226,7 @@ export interface WaterfallSpray {
   readonly mesh: THREE.Mesh;
   /**
    * Step `count` droplets. The first step fills every slot; after it, slots
-   * past `count` hold still (as the native SoA's past `active` do) and take up
+   * past `count` hold still and take up
    * where they were when the count grows back. `drift` (field-local x / z, m/s)
    * carries the whole sheet: the river's velocity at the lip.
    */
@@ -258,7 +258,7 @@ export function createWaterfallSpray(capacity: number, chute: WaterfallChuteShap
     sizeOverLife: 'constant',
   });
   const { width, height, depth, fanSpreadRad } = chute;
-  // initWaterfallParticles: x / z across the footprint, y up the drop, falling
+  // The chute: x / z across the footprint, y up the drop, falling
   // at 12–30 m/s (0.2–0.5 m per 60 Hz frame); a fan throws them out in x and z.
   layer.field.emit(
     {

@@ -10,8 +10,7 @@
  *   WATERSHED_URL=http://127.0.0.1:4173 node verification/browser_pins_trace.mjs
  *
  * Per pinned map (the fixture's keys; the delta with `&vehicle=runner`): `stepScripted(60)` until
- * the segment-3 split or 40 s, then the splits, their SWE checksums and the runner's pose. Each
- * pin keeps its `exact` flag; a non-exact pin keeps only x of the pose (the test's 10 cm check).
+ * the segment-3 split or 40 s, then the splits, their SWE checksums and the runner's pose.
  *
  * Env: WATERSHED_URL (default http://127.0.0.1:4173) · PUPPETEER_EXECUTABLE_PATH
  */
@@ -108,13 +107,12 @@ async function record(map) {
   }
 }
 
-for (const [map, pin] of Object.entries(pins.pins)) {
+for (const map of Object.keys(pins.pins)) {
   const read = await record(map);
   pins.pins[map] = {
-    exact: pin.exact,
     splits: read.splits,
     checksums: read.checksums,
-    pos: pin.exact ? read.pos : [read.pos[0], null, null],
+    pos: read.pos,
   };
   console.log(`[browser-pins] ${map}: splits ${read.splits.map(([s, t]) => `${s}@${t}`).join(' ')}, checksums ${read.checksums.join(' ')}`);
 }

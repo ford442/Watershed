@@ -1,6 +1,5 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { WATER_LEVEL } from '../constants/game';
 import type { NativeWaterForceConfig, NativeWaterForceResult } from '../systems/water/wasmAbi';
@@ -8,7 +7,8 @@ import { createWaterForceBatch, type NativeWaterForceBatch } from '../systems/wa
 import { getWasm } from '../systems/water/wasmLoader';
 import { calculateWaterForceFallback } from '../systems/water/waterForceFallback';
 import { setDebugTap } from '../debug/debugTaps';
-import type { RapierRigidBody } from '@react-three/rapier';
+import { usePhysics } from '../physics/PhysicsStage';
+import type { RapierRigidBody } from '../physics/rapierModule';
 import type { VehicleRigidBodyRef } from '../experience/types';
 
 const TEST_CONFIG: NativeWaterForceConfig = {
@@ -24,6 +24,16 @@ const TEST_CONFIG: NativeWaterForceConfig = {
   turbulenceFrequency: 2.4,
 };
 
+type Triple = [number, number, number];
+
+/** The flume: two walls and a rock, each `[collider half-extents, position]`. */
+const FLUME: ReadonlyArray<readonly [Triple, Triple]> = [
+  [[0.25, 1.2, 34], [-4.8, WATER_LEVEL + 0.6, -18]],
+  [[0.25, 1.2, 34], [4.8, WATER_LEVEL + 0.6, -18]],
+  [[0.9, 0.45, 0.9], [1.8, WATER_LEVEL + 0.15, -18]],
+];
+const RAFT_HALF_EXTENTS: Triple = [1.0, 0.175, 1.5];
+
 /** Chase-camera target, rewritten each frame (#521 F). */
 const _cameraTarget = new THREE.Vector3();
 
@@ -35,6 +45,25 @@ const WasmWaterForceTest = forwardRef<VehicleRigidBodyRef>((_props, forwardedRef
   const lastForceRef = useRef<NativeWaterForceResult | null>(null);
   const loggedRef = useRef(false);
   const { camera } = useThree();
+  const { rapier, world } = usePhysics();
+  const raftRef = useRef<THREE.Group>(null);
+
+  useLayoutEffect(() => {
+    const bodies = FLUME.map(([half, at]) => {
+      const wall = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(...at));
+      world.createCollider(rapier.ColliderDesc.cuboid(...half), wall);
+      return wall;
+    });
+    const raft = world.createRigidBody(
+      rapier.RigidBodyDesc.dynamic().setTranslation(0, WATER_LEVEL + 0.05, -2).setLinearDamping(0.35).setAngularDamping(2.2),
+    );
+    world.createCollider(rapier.ColliderDesc.cuboid(...RAFT_HALF_EXTENTS), raft);
+    bodyRef.current = raft;
+    return () => {
+      bodyRef.current = null;
+      for (const body of [...bodies, raft]) world.removeRigidBody(body);
+    };
+  }, [rapier, world]);
 
   // Read once the body mounts (VehicleMount only reads the handle from frames after that).
   useImperativeHandle(forwardedRef, () => bodyRef.current!);
@@ -66,6 +95,8 @@ const WasmWaterForceTest = forwardRef<VehicleRigidBodyRef>((_props, forwardedRef
 
     const pos = body.translation();
     const vel = body.linvel();
+    raftRef.current?.position.copy(pos);
+    raftRef.current?.quaternion.copy(body.rotation() as THREE.Quaternion);
     const config = {
       ...TEST_CONFIG,
       timeSeconds: state.clock.elapsedTime,
@@ -115,38 +146,18 @@ const WasmWaterForceTest = forwardRef<VehicleRigidBodyRef>((_props, forwardedRef
         <meshStandardMaterial color="#1b83a6" roughness={0.28} metalness={0.05} transparent opacity={0.72} />
       </mesh>
 
-      <RigidBody type="fixed" position={[-4.8, WATER_LEVEL + 0.6, -18]}>
-        <CuboidCollider args={[0.25, 1.2, 34]} />
-        <mesh receiveShadow>
+      {FLUME.slice(0, 2).map(([, at], i) => (
+        <mesh key={i} position={at} receiveShadow>
           <boxGeometry args={[0.5, 2.4, 68]} />
           <meshStandardMaterial color="#8b5a3c" roughness={0.85} />
         </mesh>
-      </RigidBody>
+      ))}
+      <mesh position={FLUME[2]![1]} castShadow receiveShadow>
+        <dodecahedronGeometry args={[1.1, 0]} />
+        <meshStandardMaterial color="#5f6468" roughness={0.92} />
+      </mesh>
 
-      <RigidBody type="fixed" position={[4.8, WATER_LEVEL + 0.6, -18]}>
-        <CuboidCollider args={[0.25, 1.2, 34]} />
-        <mesh receiveShadow>
-          <boxGeometry args={[0.5, 2.4, 68]} />
-          <meshStandardMaterial color="#8b5a3c" roughness={0.85} />
-        </mesh>
-      </RigidBody>
-
-      <RigidBody type="fixed" position={[1.8, WATER_LEVEL + 0.15, -18]}>
-        <CuboidCollider args={[0.9, 0.45, 0.9]} />
-        <mesh castShadow receiveShadow>
-          <dodecahedronGeometry args={[1.1, 0]} />
-          <meshStandardMaterial color="#5f6468" roughness={0.92} />
-        </mesh>
-      </RigidBody>
-
-      <RigidBody
-        ref={bodyRef}
-        type="dynamic"
-        mass={TEST_CONFIG.raftMass}
-        linearDamping={0.35}
-        angularDamping={2.2}
-        position={[0, WATER_LEVEL + 0.05, -2]}
-      >
+      <group ref={raftRef}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[2.0, 0.35, 3.0]} />
           <meshStandardMaterial color="#7a4a2a" roughness={0.7} />
@@ -155,7 +166,7 @@ const WasmWaterForceTest = forwardRef<VehicleRigidBodyRef>((_props, forwardedRef
           <boxGeometry args={[1.55, 0.08, 2.35]} />
           <meshStandardMaterial color="#4a2c18" roughness={0.8} />
         </mesh>
-      </RigidBody>
+      </group>
     </group>
   );
 });

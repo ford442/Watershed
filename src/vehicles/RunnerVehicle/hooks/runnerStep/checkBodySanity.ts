@@ -5,6 +5,7 @@
  */
 import { PLAYER_SPAWN } from '../../../../constants/game';
 import { bodyUserData as userDataOf } from '../../../../physics/rapierTypes';
+import { respawnPoint } from '../../../../systems/map/respawnPoint';
 import {
   getEffectivePositionBoundsInto,
   resolveActiveEnvelopeInto,
@@ -77,7 +78,7 @@ export function checkBodySanity(f: StepFrame): boolean {
     if (verticalOob && envelope) {
       triggerOutOfBoundsWipeout(args.game.state(), envelope);
       const game = args.game.state();
-      const target = game.spawnPoints[envelope.respawnAt ?? game.respawnSegmentIndex];
+      const target = respawnPoint(game.spawnPoints, envelope.respawnAt ?? game.respawnSegmentIndex);
       if (target) f.userData['__holdTarget'] = { x: target.x, y: target.y, z: target.z };
     }
     holdAtSpawn(f, envelope);

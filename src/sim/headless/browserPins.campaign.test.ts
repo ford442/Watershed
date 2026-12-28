@@ -4,16 +4,8 @@
  * The meander has a frame-by-frame pin (headless.campaign.test.ts). Here the same scripted input
  * (verification/fixtures/input/meander_run.json) runs on the other maps the page was recorded on,
  * and the run must read the page's own numbers (verification/fixtures/headless/browser_pins.json):
- *
- *   - delta (the runner): splits, SWE checksums and the final pose, all `===`;
- *   - hydro: splits and SWE checksums `===`; the pose within 10 cm (the dam's set-piece colliders
- *     settle the runner apart, with the same water: a centimetre when the script crossed into
- *     segment 1 standing on the pond safety floor, 9 cm since that absolute-y floor went (#617 A)
- *     and the script spends its 40 s in segment 0).
- *
- * Glacial and lumber are not pinned: their SWE water parts from the page's (glacial's checksum at
- * segment 2, lumber's stage at frame 450, as the first water front reaches the runner). BALANCE.md,
- * "What it does not cover yet".
+ * splits, SWE checksums and the final pose, all `===`. Until #657 the level was built twice, by the
+ * page and by the harness: hydro's pose was only within 10 cm, and glacial and lumber were unpinned.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,10 +20,9 @@ const fixture = (name: string): string =>
   fileURLToPath(new URL(`../../../verification/fixtures/${name}`, import.meta.url));
 
 interface Pin {
-  exact: boolean;
   splits: Array<[number, number]>;
   checksums: string[];
-  pos: [number, number | null, number | null];
+  pos: [number, number, number];
 }
 
 const pins = (JSON.parse(readFileSync(fixture('headless/browser_pins.json'), 'utf8')) as { pins: Record<string, Pin> }).pins;
@@ -56,8 +47,7 @@ describe('browser pins', () => {
       expect(getRecordedSplits().map((split) => [split.segmentIndex, split.tMs])).toEqual(pin.splits);
       expect(getRecordedSplitChecksums()).toEqual(pin.checksums);
       const p = live.body.translation();
-      if (pin.exact) expect([p.x, p.y, p.z]).toEqual(pin.pos);
-      else expect(Math.abs(p.x - pin.pos[0])).toBeLessThan(0.1);
+      expect([p.x, p.y, p.z]).toEqual(pin.pos);
     });
   }
 });

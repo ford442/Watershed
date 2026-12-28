@@ -20,6 +20,7 @@ import { balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseli
 import { runReport, type RunReport, type RunSpec } from '../report/runReport';
 import { applyTunables, readTunable } from '../report/tunables';
 import { campaignVehicles, defaultHeadlessVehicle } from '../vehicle';
+import { recordRoute } from '../verify/recordRoute';
 import { verifyRunText, type RunVerification } from '../verify/verifyRun';
 import { simFingerprint } from '../../../experience/simTunables';
 
@@ -39,6 +40,12 @@ export { simFingerprint };
 export async function verifyJob(text: string): Promise<RunVerification> {
   native ??= await loadHeadlessNative();
   return verifyRunText(text, { native });
+}
+
+/** `pnpm campaign --record-route`: the lumber collision route's `.wsrun` (verify/recordRoute.ts). */
+export async function recordRouteJob(script: unknown): Promise<string> {
+  native ??= await loadHeadlessNative();
+  return (await recordRoute(script, native)).text;
 }
 
 /** Throws on a `--set` key that names no numeric tunable (checked before any worker starts). */

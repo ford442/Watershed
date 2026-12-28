@@ -2,7 +2,7 @@
  * Boot-time graphics negotiation, at the App level.
  *
  * These are the acceptance tests for the thing the whole design exists for: the
- * Canvas mounts once, a quality change never remounts it (so `<Physics>` and the
+ * Canvas mounts once, a quality change never remounts it (so `<PhysicsStage>` and the
  * Rapier WASM world survive), and a machine with no WebGL2 gets a static screen
  * instead of an infinite loader.
  */

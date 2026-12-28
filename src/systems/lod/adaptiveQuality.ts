@@ -44,7 +44,7 @@ export interface AdaptiveQualityStepInput {
    * a valve that is currently wide open — and does defer the preset, because a
    * wide-open valve is precisely the one with room to close.
    */
-  renderScale?: number;
+  renderScale?: number | undefined;
 }
 
 export interface AdaptiveQualityStepResult {

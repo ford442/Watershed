@@ -12,21 +12,24 @@ import { loadNodeMaterials } from '../materials/nodeMaterials';
 import { loadNodePost } from '../components/postProcessing/nodePostLoader';
 import { bridgeCoreNodeClasses, type NodeClassExports } from './nodeLibraryBridge';
 import { extractRendererGpuDevice, registerSessionGpuDevice } from './gpuChores/device';
-import { GL_CONTEXT_NAME, webGLContextAttributesFor } from './contextAttributes';
+import {
+  GL_CONTEXT_NAME,
+  nodeRendererAntialias,
+  webGLContextAttributesFor,
+  type RendererSurface,
+} from './contextAttributes';
 import { isNativeWebGpuBackend, setWebGlBackendReversedDepth } from './threeInternals';
 
 export interface GameRendererOptions {
   preference: RendererPreference;
-  antialias?: boolean;
-  powerPreference?: WebGLPowerPreference;
-  /** Quality-derived tone mapping, color space, and shadow configuration. */
-  contextOptions?: RendererContextOptions;
+  /** Quality-derived tone mapping, color space and shadows, plus the boot envelope. */
+  contextOptions: RendererContextOptions;
   /**
    * `game` (default) is the run's Canvas. `tool` is an authoring Canvas (the
    * Workshop) mounted over a running game: it leaves the game's renderer
    * diagnostics and the session's shared GPU device as they are.
    */
-  surface?: 'game' | 'tool';
+  surface?: RendererSurface;
   /** How the previous boot of this tab failed (`bootCrashGuard`): `auto` keeps WebGL2 after one. */
   previousBootFailure?: BootFailureReason | null;
   /** Capture run (`?screenshot=1`): `auto` keeps the WebGL2 backend the baselines were taken on. */
@@ -72,20 +75,10 @@ export async function createGameRenderer(
   canvasProps: THREE.WebGLRendererParameters,
   options: GameRendererOptions
 ): Promise<GameRenderer> {
-  const {
-    preference,
-    antialias = true,
-    powerPreference = 'high-performance',
-    contextOptions,
-    surface = 'game',
-  } = options;
+  const { preference, contextOptions, surface = 'game' } = options;
 
-  // Quality-derived context attributes (alpha/depth/stencil/caveat/…) when the
-  // caller passed a contract; otherwise just the two legacy knobs. These are
-  // creation-time only — see `applyRendererQualityUpdate` for what changes live.
-  const contextAttributes = contextOptions
-    ? toContextAttributes(contextOptions)
-    : { antialias, powerPreference };
+  // Creation-time only — see `applyRendererQualityUpdate` for what changes live.
+  const contextAttributes = toContextAttributes(contextOptions, surface);
 
   const webglParameters: THREE.WebGLRendererParameters = {
     ...canvasProps,
@@ -96,7 +89,7 @@ export async function createGameRenderer(
     preference,
     previousFailure: options.previousBootFailure ?? null,
     captureMode: options.captureMode ?? false,
-    ...(contextAttributes.powerPreference && contextAttributes.powerPreference !== 'default'
+    ...(contextAttributes.powerPreference !== 'default'
       ? { powerPreference: contextAttributes.powerPreference }
       : {}),
   });
@@ -104,7 +97,7 @@ export async function createGameRenderer(
 
   if (decision.api === 'webgpu') {
     const nativeRenderer = await createNodeRenderer({
-      parameters: nativeWebGPURendererParameters(canvasProps, contextAttributes),
+      parameters: nativeWebGPURendererParameters(canvasProps, contextAttributes, surface),
       contextOptions,
       clearOpaque: true,
       surface,
@@ -174,19 +167,18 @@ export interface NodeRendererParameters extends Omit<THREE.WebGLRendererParamete
 
 /** What the native WebGPU path passes — and nothing else. */
 export interface NativeWebGPURendererParameters {
-  canvas?: THREE.WebGLRendererParameters['canvas'];
+  canvas?: THREE.WebGLRendererParameters['canvas'] | undefined;
   /** WebGPUBackend maps this straight to the canvas `alphaMode`. */
   alpha: true;
   /**
    * Renderer MSAA (`samples`) on its own frame-buffer target — not a canvas
-   * flag. Derived from the post AA tier, never from the WebGL envelope: see
-   * `nodeRendererAntialias`.
+   * flag. See `nodeRendererAntialias`.
    */
   antialias: boolean;
   /** No pass in the node post pipeline uses stencil. */
   stencil: false;
   /** Forwarded by three to `requestAdapter` only. Absent means the UA default. */
-  powerPreference?: GPUPowerPreference;
+  powerPreference?: GPUPowerPreference | undefined;
   forceWebGL: false;
   /**
    * GPU frame time for the render-scale valve (#466 Phase B). Native WebGPU
@@ -209,9 +201,9 @@ export interface NativeWebGPURendererParameters {
  *   transparent material is authored against (`SHARED_CONTEXT_ATTRIBUTES.
  *   premultipliedAlpha`). `alpha: false` would configure `'opaque'`. The opaque
  *   look comes from the clear alpha instead (`setClearAlpha(1)` after init).
- * - `antialias` from the post AA tier (`nodeRendererAntialias`), not the
- *   envelope: on WebGPU it multisamples the renderer's own output target, which
- *   only ever receives the node RenderPipeline's final fullscreen quad.
+ * - `antialias` from `nodeRendererAntialias`: on WebGPU it multisamples the
+ *   renderer's own output target, which in the game only ever receives the node
+ *   RenderPipeline's final fullscreen quad.
  * - `powerPreference` from the envelope; WebGPU has no `'default'`, so that maps
  *   to "unspecified".
  * - No `failIfMajorPerformanceCaveat`: not a WebGPU concept. A missing adapter
@@ -221,7 +213,8 @@ export interface NativeWebGPURendererParameters {
  */
 export function nativeWebGPURendererParameters(
   canvasProps: Pick<THREE.WebGLRendererParameters, 'canvas'>,
-  creation: { powerPreference?: WebGLPowerPreference }
+  creation: { powerPreference?: WebGLPowerPreference },
+  surface: RendererSurface = 'game'
 ): NativeWebGPURendererParameters {
   const powerPreference =
     creation.powerPreference && creation.powerPreference !== 'default'
@@ -230,27 +223,13 @@ export function nativeWebGPURendererParameters(
   return {
     ...(canvasProps.canvas ? { canvas: canvasProps.canvas } : {}),
     alpha: true,
-    antialias: nodeRendererAntialias(),
+    antialias: nodeRendererAntialias(surface),
     stencil: false,
     ...(powerPreference ? { powerPreference } : {}),
     forceWebGL: false,
     trackTimestamp: true,
     reversedDepthBuffer: reversedDepthFor('webgpu'),
   };
-}
-
-/**
- * Whether the node renderer's own output target should be multisampled.
- *
- * The node post chain renders the scene into its own PassNode target and edge
- * AA is the chain's own: SMAA for `smaa`, and for `msaa4` the scene pass's
- * `samples: 4` (`aaSceneSamples`), on native WebGPU and its WebGL2 backend
- * alike. Every AA tier therefore leaves the output target single-sampled —
- * MSAA there would only resolve a fullscreen quad. A function rather than a literal so a future tier that does draw
- * geometry into the output target has one place to say so.
- */
-function nodeRendererAntialias(): boolean {
-  return false;
 }
 
 function createCanvasElement(): HTMLCanvasElement {
@@ -269,7 +248,7 @@ interface NodeRendererModule extends NodeClassExports {
 
 interface NodeRendererRequest {
   parameters: NodeRendererParameters | NativeWebGPURendererParameters;
-  contextOptions?: RendererContextOptions;
+  contextOptions: RendererContextOptions;
   /**
    * Native path: `alpha: true` makes the renderer's default clear alpha 0, which
    * on a premultiplied canvas lets the page show through. Clear opaque instead,
@@ -277,7 +256,7 @@ interface NodeRendererRequest {
    */
   clearOpaque: boolean;
   /** `tool` canvases leave the game's diagnostics and shared GPU device alone. */
-  surface: 'game' | 'tool';
+  surface: RendererSurface;
 }
 
 /**
@@ -318,9 +297,7 @@ async function createNodeRenderer(
     // its own (instance matrices as attributes, not a per-mesh uniform block).
     shareInstancePrograms(renderer);
 
-    if (request.contextOptions) {
-      applyRendererContextOptions(renderer, request.contextOptions);
-    }
+    applyRendererContextOptions(renderer, request.contextOptions);
     if (request.surface === 'game') {
       registerSessionGpuDevice(extractRendererGpuDevice(renderer));
     }

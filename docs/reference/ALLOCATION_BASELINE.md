@@ -163,7 +163,7 @@ vars, which has nothing to do with allocation.
 | 4 | `src/components/TrackSegment/PondFog.tsx` |
 | 3 | `src/components/EnhancedSky.tsx` |
 | 3 | `src/components/PostProcessingPipeline.tsx` |
-| ≤2 each | `useWaterFlowField.ts`, `CollisionParticles.tsx`, `FloatingObjectManager.tsx`, `IceSpray.tsx`, `ReactiveAudio.tsx`, `WasmWaterForceTest.tsx`, `SceneLighting.tsx`, `useRiverAudio.ts`, `LODManager.tsx` |
+| ≤2 each | `useWaterFlowField.ts`, `CollisionParticles.tsx`, `IceSpray.tsx`, `ReactiveAudio.tsx`, `WasmWaterForceTest.tsx`, `SceneLighting.tsx`, `useRiverAudio.ts`, `LODManager.tsx` |
 
 ---
 

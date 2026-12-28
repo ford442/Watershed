@@ -1,10 +1,12 @@
-import React, { useRef, useEffect, forwardRef } from 'react';
-import { useThree } from '@react-three/fiber';
-import { CoefficientCombineRule, CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
+import React, { useRef, useEffect, useLayoutEffect, forwardRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { usePhysics } from '../physics/PhysicsStage';
+import type { LevelPhysicsWorld } from '../physics/levelWorld/LevelPhysicsWorld';
+import type { RapierRigidBody } from '../physics/rapierModule';
 import type { RapierBody } from '../physics/rapierTypes';
 import * as THREE from 'three';
 import { ParticlePoolMesh } from '../components/CollisionParticles';
-import { PLAYER_SPAWN, RAFT } from '../constants/game';
+import { PLAYER_SPAWN } from '../constants/game';
 import { createRapierWorkerProxy } from '../physics/createRapierWorkerProxy';
 import { buildRaftWorkerWaterForceConfig } from '../physics/physicsWorkerConfig';
 import { computeHullMirrorForce } from '../physics/hullMirrorForce';
@@ -32,9 +34,10 @@ import { gameEvents } from '../systems/events/GameEvents';
 import { setDebugTap } from '../debug/debugTaps';
 import { useAssetInstance } from '../assets/useAssetInstance';
 import { requestAsset } from '../assets/AssetRegistry';
-import { buildRaftHullPrimitive, RAFT_HULL_COLLIDERS } from './RaftVehicle/raftHull';
+import { createRaftBody } from './RaftVehicle/raftBody';
+import { raftHandle } from './RaftVehicle/raftHandle';
+import { buildRaftHullPrimitive } from './RaftVehicle/raftHull';
 import { RaftPaddles, useRaftHullDryColor } from './RaftVehicle/RaftCosmetics';
-import { RAFT_COLLISION_GROUPS } from './swimmer/swimmerBody';
 import { SwimmerFigure } from './swimmer/SwimmerFigure';
 import type { QuatLike, Vec3Like } from '../physics/rapierTypes';
 
@@ -52,7 +55,7 @@ function syncBodyFromWorkerState(body: RapierBody | null, workerState: WorkerRaf
 }
 
 /** Put the worker's raft at a pose (#624 A); the body mirrors the answer. */
-function setRaftWorkerPose(refs: RaftWorkerStepRefs, pos: Vec3Like, rot: QuatLike): void {
+function setRaftWorkerPose(refs: Pick<RaftWorkerStepRefs, 'bodyRef' | 'workerProxyRef' | 'workerReadyRef'>, pos: Vec3Like, rot: QuatLike): void {
   const proxy = refs.workerProxyRef.current;
   if (!proxy || !refs.workerReadyRef.current) return;
   proxy.setPose([pos.x, pos.y, pos.z], [rot.x, rot.y, rot.z, rot.w]).then((state) => {
@@ -69,6 +72,7 @@ interface RaftWorkerStepRefs {
   workerReadyRef: { current: boolean };
   workerStepPendingRef: { current: boolean };
   getR3fState: () => { clock: { elapsedTime: number } };
+  level: LevelPhysicsWorld;
 }
 
 /**
@@ -98,7 +102,7 @@ function stepRaftWorker(refs: RaftWorkerStepRefs, body: RapierBody, delta: numbe
     ),
   };
 
-  proxy.step(delta, { impulses, waterForce }).then(({ state: workerState, waterForce: diagnostics }) => {
+  proxy.step(delta, { impulses, waterForce, debris: refs.level.debrisStates() }).then(({ state: workerState, waterForce: diagnostics }) => {
     if (workerState) syncBodyFromWorkerState(refs.bodyRef.current, workerState);
     if (diagnostics) {
       setPhysicsWorkerDiagnostics(diagnostics);
@@ -127,6 +131,7 @@ function stepRaftWorker(refs: RaftWorkerStepRefs, body: RapierBody, delta: numbe
 /** What the mount effect wires: the body, the worker refs, and the shelf / biome listeners' targets. */
 interface RaftSessionMount {
   bodyRef: { current: RapierBody | null };
+  level: LevelPhysicsWorld;
   useWorkerPhysics: boolean;
   workerProxyRef: { current: RapierWorkerProxy | null };
   workerReadyRef: { current: boolean };
@@ -137,20 +142,18 @@ interface RaftSessionMount {
 }
 
 /**
- * Mount: place the raft at spawn, start the worker session (when enabled) and
+ * Mount: start the worker session (when enabled) and
  * the biome / shelf listeners. Returns the unmount cleanup.
  */
 function mountRaftSession(m: RaftSessionMount): () => void {
   let workerSession: RaftWorkerSession<RapierWorkerProxy> | null = null;
   if (m.bodyRef.current) {
-    const [sx, sy, sz] = PLAYER_SPAWN.position;
-    m.bodyRef.current.setTranslation({ x: sx, y: sy, z: sz }, true);
     // The main-thread body owns the raft until the worker session is ready:
     // the worker world is the streamed level, so it waits for the track (#465 C2).
-    m.bodyRef.current.applyImpulse({ x: 0, y: 2, z: 0 }, true);
     if (m.useWorkerPhysics) {
       workerSession = startRaftWorkerSession({
         createProxy: createRapierWorkerProxy,
+        level: m.level,
         raft: {
           halfExtents: [WATER_PHYSICS.RAFT_WIDTH * 0.5, WATER_PHYSICS.RAFT_HEIGHT * 0.5, WATER_PHYSICS.RAFT_LENGTH * 0.5],
           mass: WATER_PHYSICS.RAFT_BODY_MASS,
@@ -162,11 +165,14 @@ function mountRaftSession(m: RaftSessionMount): () => void {
           return t ? [t.x, t.y, t.z] : [...PLAYER_SPAWN.position];
         },
         linkSim: linkPhysicsToSim,
-        onReady: (proxy, workerState) => {
+        onReady: (proxy) => {
           m.workerProxyRef.current = proxy;
           m.workerReadyRef.current = true;
           setPhysicsWorkerActive(true);
-          syncBodyFromWorkerState(m.bodyRef.current, workerState);
+          // The page's raft kept moving while the worker started (or was teleported,
+          // respawned): the worker takes over from where it is now, not from INIT's pose.
+          const body = m.bodyRef.current;
+          if (body) setRaftWorkerPose(m, body.translation(), body.rotation());
         },
         onFallback: (error) => {
           console.warn('[RaftVehicle] Rapier worker init failed; using main-thread physics', error);
@@ -225,6 +231,26 @@ export function prefetchRaftHull(): void {
 
 const RaftVehicle = forwardRef((props, forwardedRef) => {
   const bodyRef = useRef<RapierRigidBody>(null);
+  const { world, rapier, level } = usePhysics();
+  // Before every effect that reads the ref: the body is this mount's, made at spawn.
+  useLayoutEffect(() => {
+    const body = createRaftBody(rapier, world);
+    bodyRef.current = body;
+    const release = level.trackPlayer(body);
+    return () => {
+      release();
+      bodyRef.current = null;
+      world.removeRigidBody(body);
+    };
+  }, [rapier, world, level]);
+  const visualRef = useRef<THREE.Group>(null);
+  // The hull onto its body, right after SimCore (−90) stepped it.
+  useFrame(() => {
+    const body = bodyRef.current;
+    if (!body || !visualRef.current) return;
+    visualRef.current.position.copy(body.translation());
+    visualRef.current.quaternion.copy(body.rotation() as THREE.Quaternion);
+  }, -89);
   // Authored hull from the `core` pack once it lands; the primitive boxes until then (#536 A.3).
   const hull = useAssetInstance('raft.hull.default', buildRaftHullPrimitive, { castShadow: true, receiveShadow: true });
   const hullTintRef = useRef<{ material: THREE.MeshStandardMaterial; dryColor: THREE.Color } | null>(null);
@@ -253,27 +279,27 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
   const shelfLaunchFiredRef = useRef(false);
   const shelfTriggerRef = useRef<ReturnType<typeof computeShelfTrigger>>(null);
 
-  React.useImperativeHandle(forwardedRef, () => bodyRef.current as RapierRigidBody);
-
   // The Rapier worker's half of the step (#577 A.1): one link per worker decision,
   // so the SimCore system is registered once per session, not per render.
   const worker = React.useMemo<RaftWorkerLink | null>(() => {
     if (!useWorkerPhysics) return null;
-    const refs: RaftWorkerStepRefs = { bodyRef, workerProxyRef, workerReadyRef, workerStepPendingRef, getR3fState };
+    const refs: RaftWorkerStepRefs = { bodyRef, workerProxyRef, workerReadyRef, workerStepPendingRef, getR3fState, level };
     return {
       ownsBody: () => workerProxyRef.current !== null && workerReadyRef.current,
       step: (body, delta, impulses) => stepRaftWorker(refs, body, delta, impulses),
       setPose: (pos, rot) => setRaftWorkerPose(refs, pos, rot),
     };
-  }, [useWorkerPhysics, getR3fState]);
+  }, [useWorkerPhysics, getR3fState, level]);
+
+  React.useImperativeHandle(forwardedRef, () => raftHandle(bodyRef.current as RapierRigidBody, worker));
 
   const tippingState = mount.physics.tippingState;
   useEffect(() => mountRaftSession({
-    bodyRef, useWorkerPhysics, workerProxyRef, workerReadyRef, workerStepPendingRef,
+    bodyRef, level, useWorkerPhysics, workerProxyRef, workerReadyRef, workerStepPendingRef,
     tippingState, shelfSpawnPointRef, shelfTriggerRef,
     // tippingState is the mount's step state: stable for the mount, so the
     // session still restarts only on a worker decision change.
-  }), [useWorkerPhysics, tippingState]);
+  }), [useWorkerPhysics, tippingState, level]);
 
   const swimmer = useRaftControls({
     bodyRef,
@@ -287,28 +313,9 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
 
   return (
     <group>
-      <RigidBody
-        ref={bodyRef}
-        type="dynamic"
-        restitution={RAFT.HULL_RESTITUTION}
-        linearDamping={WATER_PHYSICS.LINEAR_DAMPING}
-        angularDamping={WATER_PHYSICS.ANGULAR_DAMPING}
-        position={PLAYER_SPAWN.position}
-        userData={{ isPlayer: true }}
-        colliders={false}
-      >
-        {/* The visual never feeds physics: colliders are explicit (raftHull.ts), so the
-            auto-collider pass is off and swapping primitive → authored moves nothing. */}
-        {RAFT_HULL_COLLIDERS.map((c, i) => (
-          <CuboidCollider
-            key={i}
-            args={[...c.halfExtents]}
-            position={[...c.position]}
-            friction={RAFT.HULL_FRICTION}
-            frictionCombineRule={CoefficientCombineRule.Min}
-            collisionGroups={RAFT_COLLISION_GROUPS}
-          />
-        ))}
+      {/* The visual never feeds physics: the colliders are raftBody.ts's, so swapping
+          primitive → authored moves nothing. */}
+      <group ref={visualRef} position={PLAYER_SPAWN.position}>
         <primitive object={hull.object} />
         <RaftPaddles />
 
@@ -321,7 +328,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
           distance={3}
           decay={2}
         />
-      </RigidBody>
+      </group>
 
       {/* Stepped and drawn in useFrame: physics spawns, nothing re-renders (#503 B). */}
       <ParticlePoolMesh pool={foamParticles} opacity={0.85} />

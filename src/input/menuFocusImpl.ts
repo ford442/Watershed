@@ -36,9 +36,9 @@ export interface MenuFocusOptions {
   /** Turn the hook off (the Options panel passes `!capturing` so a rebind keypress is not navigation). */
   enabled?: boolean;
   /** B on a gamepad (the keyboard's Escape is owned by each menu). */
-  onBack?: () => void;
+  onBack?: (() => void) | undefined;
   /** Start on a gamepad. */
-  onStart?: () => void;
+  onStart?: (() => void) | undefined;
   /** Poll a gamepad. Default true. */
   gamepad?: boolean;
 }

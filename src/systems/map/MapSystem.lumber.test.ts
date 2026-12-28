@@ -49,7 +49,7 @@ describe('JSONMapManager — lumber_flume', () => {
     const cfg = manager.getChunkConfig(LUMBER_FLUME_GAP_SEGMENT_INDEX);
     expect(cfg.hasBridge).toBe(true);
 
-    // The authored bridge is what BreakableTrestle keys off; without it the
+    // The authored bridge is what the physics plan's deck keys off; without it the
     // gap is a bare hole at every hour and the launch has no run-up.
     const events = parseHydroEvents(lumberData.hydroEvents);
     const span = (hour: number) =>

@@ -4,6 +4,7 @@
  * plus the two helpers more than one stage calls.
  */
 import type { PlayerControls } from '../../../../input/playerControls';
+import { respawnPoint } from '../../../../systems/map/respawnPoint';
 import { RUNNER_CONTACT_FRICTION } from '../../../../systems/vehicle/VehicleSystem';
 import { BANK_CONFIG } from '../../constants';
 import type { RunnerPhysicsStepArgs } from '../RunnerPhysicsStep';
@@ -64,10 +65,10 @@ export function holdAtSpawn(f: StepFrame, envelope: RunnerStepScratch['envelope'
   // lands again; without the latch the terrain-warm hold would yank it to the
   // world-origin spawn in the meantime.
   const latched = f.userData['__holdTarget'] as Vec3 | undefined;
-  const respawnPoint =
+  const point =
     latched ??
-    (envelope?.respawnAt !== undefined ? f.args.game.state().spawnPoints[envelope.respawnAt] : undefined);
-  holdBodyAtSpawn(f.args.body, respawnPoint);
+    (envelope?.respawnAt !== undefined ? respawnPoint(f.args.game.state().spawnPoints, envelope.respawnAt) : undefined);
+  holdBodyAtSpawn(f.args.body, point);
 }
 
 /** Bank-assist bonus 0..1 for a bank steeper than the assist threshold. */

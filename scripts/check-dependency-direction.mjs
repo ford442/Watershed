@@ -23,7 +23,7 @@
  * Every edge counts — static, dynamic `import()`, `export … from` and
  * `import type` (a type import still couples the layers' contracts). Tests,
  * __tests__/ and __mocks__/ are exempt: a test may reach anywhere to stage a
- * scene. Exceptions go in RULES[].allow with a reason, not around the script.
+ * scene. Exceptions go in LAYER_ALLOW with a reason, not around the script.
  *
  * The Node campaign harness (#556 B), src/sim/headless/, is a composition root like
  * experience/: it builds a run out of the sim, the vehicle step, the treadmill and
@@ -72,6 +72,13 @@ const RULES = [
   { from: 'constants', onlyWithin: ['constants', 'configs'] },
 ];
 
+/** Targets any layer may import (repo-relative), each with its reason. */
+const LAYER_ALLOW = new Set([
+  // The one `VehicleKind` declaration (#656 D.2): a leaf with no imports of its own, so
+  // importing it reaches no vehicle code.
+  'src/vehicles/vehicleKind.ts',
+]);
+
 /** Files the headless-sim rule covers (repo-relative). */
 const HEADLESS_DIR = 'src/sim/headless/';
 const isSimFile = (rel) =>
@@ -95,7 +102,6 @@ const SIM_CLOSURE_ENTRIES = [
   'src/systems/gameplay/gameplaySimSystem.ts',
   'src/systems/journey/survivalSystem.ts',
   'src/systems/hazards/hazardSimSystem.ts',
-  'src/components/Obstacles/pillarSimSystem.ts',
 ];
 
 /** Closure edges allowed for now: `from → to` (repo-relative), each with its reason. */
@@ -189,6 +195,7 @@ for (const file of walk(srcDir)) {
     if (!target) continue;
     const targetLayer = layerOf(target);
     if (targetLayer === null) continue;
+    if (LAYER_ALLOW.has(relative(root, target).split('\\').join('/'))) continue;
     for (const rule of rules) {
       const bad = rule.banned
         ? rule.banned.includes(targetLayer)

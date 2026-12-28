@@ -13,6 +13,9 @@
  *     src/systems/audio/riverVoice/voiceAbi.generated.ts
  *     WASM.md                                 its table between the gen-abi:voice markers
  *
+ * Every live Markdown file (the root's and docs/, not docs/archive/) that states
+ * a module's version as `WASM_ABI_VERSION` (**N**) gets N stamped from the .def.
+ *
  *   node scripts/gen-abi.mjs          # (re)write every file (pnpm gen:abi)
  *   node scripts/gen-abi.mjs --check  # exit 1 on drift, or when an implementation
  *                                     # header's prototype disagrees with its .def
@@ -21,7 +24,7 @@
  * (emscripten/CMakeLists.txt, target abi_check), so a parameter swap in a
  * .def, in a header, or in a generated file fails the native build.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -82,14 +85,12 @@ export const MODULES = {
 /** The native module's outputs (kept for callers that predate MODULES). */
 export const OUTPUTS = MODULES.native.outputs;
 
-/** Argument kinds: C type, TS type (wasmUnits.ts), and whether TS sees the argument at all. */
+/** Argument kinds: C type and TS type (wasmUnits.ts). */
 const KINDS = {
   PtrF32: { c: 'uintptr_t', ts: 'Ptr<F32>' },
   PtrU32: { c: 'uintptr_t', ts: 'Ptr<U32>' },
   PtrU8: { c: 'uintptr_t', ts: 'Ptr<U8>' },
-  PtrSoA: { c: 'uintptr_t', ts: 'Ptr<ParticleSoA>' },
   PtrVoice: { c: 'uintptr_t', ts: 'Ptr<RiverVoice>' },
-  OutU32: { c: 'uintptr_t', ts: null },
   Cells: { c: 'int', ts: 'Cells' },
   Count: { c: 'int', ts: 'number' },
   Index: { c: 'int', ts: 'number' },
@@ -104,7 +105,6 @@ const KINDS = {
   CubicMetres: { c: 'float', ts: 'CubicMetres' },
   SquareMetres: { c: 'float', ts: 'SquareMetres' },
   PerSecond: { c: 'float', ts: 'PerSecond' },
-  Radians: { c: 'float', ts: 'Radians' },
 };
 /** Returns: C type of the export, C type of the implementation, TS type. */
 const RETURNS = {
@@ -114,7 +114,6 @@ const RETURNS = {
   Seconds: { c: 'float', ts: 'Seconds' },
   Metres: { c: 'float', ts: 'Metres' },
   PtrF32: { c: 'uintptr_t', ts: 'Ptr<F32>' },
-  PtrSoA: { c: 'uintptr_t', ts: 'Ptr<ParticleSoA>' },
   PtrVoice: { c: 'uintptr_t', ts: 'Ptr<RiverVoice>' },
 };
 /** The wasmUnits.ts names a set of TS types mention ('Ptr<F32>' -> Ptr, F32). */
@@ -175,13 +174,6 @@ export function parseDef(text, defName = 'abi.def') {
     if (fn.outStruct && !model.structs.some((s) => s.name === fn.outStruct)) {
       throw new Error(`${defName}: ${fn.name} returns Out(${fn.outStruct}), which has no WS_STRUCT`);
     }
-    const outs = fn.args.filter((a) => a.kind === 'OutU32');
-    if (outs.length > 1 || (outs.length === 1 && (fn.returns !== 'Status' || fn.args.at(-1) !== outs[0]))) {
-      throw new Error(`${defName}: ${fn.name}: one OutU32, last, on a Status export`);
-    }
-    if (outs.length === 1 && !fn.args.some((a) => `${a.name}Out` === outs[0].name)) {
-      throw new Error(`${defName}: ${fn.name}: ${outs[0].name} needs an argument ${outs[0].name.slice(0, -3)} to fall back to`);
-    }
   }
   return model;
 }
@@ -208,7 +200,7 @@ export function emitHeader(model, mod = MODULES.native) {
     `#endif  // ${mod.cGuard}`,
     '',
     `// The exports. Compiled into ${mod.bindingsTu} only: it includes the implementation headers,`,
-    `// defines WS_EXPORT${model.fns.some((fn) => fn.outStruct || folds(fn)) ? ' and writeOut' : ''}, then ${mod.cExports}, and includes this file again.`,
+    `// defines WS_EXPORT${model.fns.some((fn) => fn.outStruct) ? ' and writeOut' : ''}, then ${mod.cExports}, and includes this file again.`,
     `#if defined(${mod.cExports}) && !defined(${mod.cExports}_DONE)`,
     `#define ${mod.cExports}_DONE`,
   ];
@@ -239,19 +231,13 @@ export function emitHeader(model, mod = MODULES.native) {
 const tsDoc = (lines, indent = '') => (lines.length === 0 ? [] : lines.length === 1
   ? [`${indent}/** ${lines[0]} */`]
   : [`${indent}/**`, ...lines.map((l) => `${indent} * ${l}`.trimEnd()), `${indent} */`]);
-const tsArgs = (fn) => fn.args.filter((a) => KINDS[a.kind].ts !== null);
-const folds = (fn) => fn.args.some((a) => a.kind === 'OutU32');
-function tsReturn(fn) {
-  if (fn.outStruct) return fn.outStruct;
-  if (folds(fn)) return 'number';
-  return RETURNS[fn.returns].ts;
-}
+const tsReturn = (fn) => fn.outStruct ?? RETURNS[fn.returns].ts;
 
 export function emitTs(model, mod = MODULES.native) {
   const out = [
     `// ${generatedLine(mod)}`,
     `// ${mod.handWritten}`,
-    `import type { ${brandsIn(model.fns.flatMap((fn) => [...tsArgs(fn).map((a) => KINDS[a.kind].ts), tsReturn(fn)]))
+    `import type { ${brandsIn(model.fns.flatMap((fn) => [...fn.args.map((a) => KINDS[a.kind].ts), tsReturn(fn)]))
       .filter((b) => !model.structs.some((st) => st.name === b)).join(', ')} } from '${mod.unitsImport}';`,
     '',
     `/** ${mod.prefix}_getVersion() of the binary this table describes; the loader requires exactly this. */`,
@@ -268,32 +254,28 @@ export function emitTs(model, mod = MODULES.native) {
     `export interface ${mod.tsExports} {`);
   for (const fn of model.fns) {
     const docs = [...fn.doc];
-    const args = tsArgs(fn);
+    const { args } = fn;
     const params = args.filter((a) => a.doc).map((a) => `@param ${a.name} ${a.doc}`);
     if (params.length) docs.push('', ...params);
-    if (folds(fn)) docs.push('', `@returns the out value, or \`${fn.args.find((a) => `${a.name}Out` === fn.args.at(-1).name).name}\` when refused (warned once in dev)`);
     out.push(...tsDoc(docs, '  '), `  ${fn.name}(${args.map((a) => `${a.name}: ${KINDS[a.kind].ts}`).join(', ')}): ${tsReturn(fn)};`);
   }
   out.push('}', '',
     `export type ${mod.tsFnName} = keyof ${mod.tsExports};`,
     '',
     '/** The heap an out-pointer reader reads; `at` is the out block as a float index (ptr >>> 2). */',
-    'export type OutReader = (heap: { HEAPF32: Float32Array; HEAP32: Int32Array }, at: number) => unknown;',
+    'export type OutReader = (heap: { HEAPF32: Float32Array }, at: number) => unknown;',
     '',
     'export interface WasmAbiEntry {',
     `  /** Parameter count of \`${mod.prefix}_<name>\`, the trailing out-pointer included. */`,
     '  readonly arity: number;',
     '  /** Floats written through the trailing out-pointer, and how to read them back. */',
     '  readonly out?: { readonly floats: number; readonly read: OutReader };',
-    '  /** A Status export whose TS face returns the out value: the argument index returned when refused. */',
-    '  readonly fold?: number;',
     '}',
   );
   for (const s of model.structs) {
     out.push('', `const read${s.name}: OutReader = (heap, at) => ({`,
       ...s.fields.map((f, i) => `  ${f.name}: heap.HEAPF32[at${i ? ` + ${i}` : ''}],`), `}) satisfies ${s.name};`);
   }
-  if (model.fns.some(folds)) out.push('', 'const readU32: OutReader = (heap, at) => heap.HEAP32[at] >>> 0;');
   out.push('', `/** Every export of the module, keyed by its TS name; the C symbol is \`${mod.prefix}_<name>\`. */`, `export const ${mod.tsTable} = {`);
   for (const fn of model.fns) {
     const arity = fn.args.length + (fn.outStruct ? 1 : 0);
@@ -301,10 +283,6 @@ export function emitTs(model, mod = MODULES.native) {
     if (fn.outStruct) {
       const s = model.structs.find((x) => x.name === fn.outStruct);
       parts.push(`out: { floats: ${s.fields.length}, read: read${s.name} }`);
-    }
-    if (folds(fn)) {
-      const fallback = fn.args.at(-1).name.slice(0, -3);
-      parts.push('out: { floats: 1, read: readU32 }', `fold: ${tsArgs(fn).findIndex((a) => a.name === fallback)}`);
     }
     out.push(`  ${fn.name}: { ${parts.join(', ')} },`);
   }
@@ -328,6 +306,22 @@ export function emitMd(model, current, mod = MODULES.native) {
   const b = current.indexOf(mod.mdEnd);
   if (a < 0 || b < a) throw new Error(`WASM.md: no ${mod.mdBegin.slice(5, 23)} markers (restore them around the export table)`);
   return current.slice(0, a) + mdTable(model, mod) + current.slice(b + mod.mdEnd.length);
+}
+
+/** The root's Markdown and docs/ (the archive records what was true then). */
+export function versionedDocs() {
+  const md = (dir, recurse) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => {
+    const path = dir ? `${dir}/${e.name}` : e.name;
+    if (e.isDirectory()) return recurse && path !== 'docs/archive' ? md(path, true) : [];
+    return e.name.endsWith('.md') ? [path] : [];
+  });
+  return [...md('', false), ...md('docs', true)];
+}
+
+/** `text` with each "`WASM_ABI_VERSION` (**N**)" statement set to the .def's N. */
+export function stampVersion(text, version, mod = MODULES.native) {
+  const stated = new RegExp(String.raw`(\b${mod.tsVersion}\b\`[^.\n]*?\*\*)\d+(?=\*\*)`, 'g');
+  return text.replace(stated, `$1${version}`);
 }
 
 /**
@@ -374,6 +368,12 @@ export function checkAbi(mods = Object.values(MODULES)) {
       try { current = readFileSync(mod.outputs[key], 'utf8'); } catch { /* missing = stale */ }
       if (current !== text) problems.push(`${mod.outputs[key].slice(root.length + 1)} is stale (${mod.defName}): run pnpm gen:abi`);
     }
+    for (const doc of versionedDocs()) {
+      const current = readFileSync(join(root, doc), 'utf8');
+      if (stampVersion(current, model.version, mod) !== current) {
+        problems.push(`${doc} states an old ${mod.tsVersion} (${mod.defName} is at ${model.version}): run pnpm gen:abi`);
+      }
+    }
   }
   return problems;
 }
@@ -393,6 +393,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       writeFileSync(mod.outputs.header, emitHeader(model, mod));
       writeFileSync(mod.outputs.ts, emitTs(model, mod));
       writeFileSync(mod.outputs.md, emitMd(model, readFileSync(mod.outputs.md, 'utf8'), mod));
+      for (const doc of versionedDocs()) {
+        const current = readFileSync(join(root, doc), 'utf8');
+        const stamped = stampVersion(current, model.version, mod);
+        if (stamped !== current) writeFileSync(join(root, doc), stamped);
+      }
       const problems = checkImplementations(model);
       if (problems.length) {
         failed = true;

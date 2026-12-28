@@ -24,7 +24,7 @@ import { runGameStore, type QualityPreset } from '../../../systems/GameState';
 import type { RunConditions } from '../../../systems/journey/runSessionTypes';
 import { telemetryNowMs } from '../../../utils/wallClock';
 import { createHeadlessRun, type HeadlessRun } from '../createHeadlessRun';
-import { defaultHeadlessVehicle, type HeadlessVehicle } from '../vehicle';
+import { defaultHeadlessVehicle } from '../vehicle';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { createNamedPilot, type PilotName } from '../pilots/registry';
 import { runUntil, type WipeoutCause } from '../pilots/runUntil';
@@ -34,6 +34,7 @@ import { NO_ASSISTS, type AssistSettings } from '../../../systems/settings/acces
 import { pilotGhostJson } from './pilotGhost';
 import type { UserRiver } from '../../../systems/map/userRiverSession';
 import { applyTunables } from './tunables';
+import type { VehicleKind } from '../../../vehicles/vehicleKind';
 
 /** Bump when a field changes meaning; baselines carry it. */
 export const RUN_REPORT_SCHEMA = 1;
@@ -47,7 +48,7 @@ export interface RunSpec {
   map: MapRegistryId;
   pilot: PilotName;
   /** The vehicle (default: the map's own, `defaultHeadlessVehicle` — the raft on the delta, else the runner). */
-  vehicle?: HeadlessVehicle;
+  vehicle?: VehicleKind;
   /** The pilot's own seed index (a novice's noise); default 0. */
   seedIndex?: number;
   /** Launch hour; default 18 (a clear evening, the pilots' day). */
@@ -56,8 +57,6 @@ export interface RunSpec {
   /** The map's procedural seed (`?seed=`); default the page's. */
   proceduralSeed?: number;
   quality?: QualityPreset;
-  /** Mount the static obstacle colliders (default true: the page has them). */
-  obstacleColliders?: boolean;
   /** `--set` overrides, applied for this run only. */
   overrides?: Record<string, number>;
   /** Deaths before the pilot gives up (default 5). */
@@ -77,14 +76,13 @@ export interface RunSpec {
   river?: UserRiver;
 }
 
-type SpecDefaults = Required<Pick<RunSpec, 'seedIndex' | 'launchHour' | 'conditions' | 'quality' | 'obstacleColliders' | 'maxDeaths' | 'maxFrames' | 'stallSec'>>;
+type SpecDefaults = Required<Pick<RunSpec, 'seedIndex' | 'launchHour' | 'conditions' | 'quality' | 'maxDeaths' | 'maxFrames' | 'stallSec'>>;
 
 export const REPORT_DEFAULTS: Readonly<SpecDefaults> = Object.freeze({
   seedIndex: 0,
   launchHour: 18,
   conditions: Object.freeze({ temperature: 0, snowpackIndex: 0.3 }),
   quality: 'medium',
-  obstacleColliders: true,
   maxDeaths: 5,
   maxFrames: 60_000,
   stallSec: 90,
@@ -125,7 +123,7 @@ export interface ReportVehicleModes {
 export interface RunReport {
   schema: number;
   map: MapRegistryId;
-  vehicle: HeadlessVehicle;
+  vehicle: VehicleKind;
   pilot: PilotName;
   seedIndex: number;
   launchHour: number;
@@ -180,7 +178,7 @@ const round = (value: number, digits = 3): number => {
 };
 
 /** `spec` with every default filled in: what a baseline stores, so a default changing later cannot change what it pins. */
-export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost'> & SpecDefaults & { vehicle: HeadlessVehicle } {
+export function resolveRunSpec(spec: RunSpec): Omit<RunSpec, 'exportGhost'> & SpecDefaults & { vehicle: VehicleKind } {
   const { exportGhost: _ghost, map, pilot, vehicle, ...rest } = spec;
   return {
     map,
@@ -209,7 +207,6 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
       conditions: cfg.conditions,
       seed: spec.proceduralSeed,
       quality: cfg.quality,
-      obstacleColliders: cfg.obstacleColliders,
       vehicle: cfg.vehicle,
       native,
       ...(spec.river ? { river: spec.river } : {}),

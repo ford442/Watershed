@@ -107,8 +107,8 @@ journey, a clock that is not the fixed step.
 
 ## The sim fingerprint
 
-`simFingerprint()` (`experience/simTunables.ts`) is FNV over the canonical JSON of the step lengths
-and every table a balance run can `--set`: `PHYSICS`, `MOVEMENT`, `RAFT`, `GENERATION`,
+`simFingerprint()` (`experience/simTunables.ts`) is FNV over the canonical JSON of the step lengths,
+the level plan's version (`PLAN_VERSION`), the Rapier build (`RAPIER_BUILD`; #657) and every table a balance run can `--set`: `PHYSICS`, `MOVEMENT`, `RAFT`, `GENERATION`,
 `FLOATING_OBJECT`, `VEHICLE_TUNING`, `WATER_PHYSICS`, `tide`, `vehicleMode`, `SWIM`. A record made
 under other numbers (another build's tuning, a `--set` override) is refused by name rather than
 verified into an unexplained mismatch. The fingerprint covers tables, not code. Phase B keys its
@@ -123,6 +123,7 @@ with the baselines:
 ```bash
 pnpm campaign --baselines --write        # re-records the baselines and rewrites SIM_FINGERPRINT
 pnpm campaign --sim-fingerprint --write  # only the fingerprint
+pnpm campaign --record-route --write     # only the committed collision route (the cross-arch CI job's record)
 ```
 
 ## Gates
@@ -134,10 +135,14 @@ pnpm campaign --sim-fingerprint --write  # only the fingerprint
   set, river, version or step count is refused unrun. A wipeout-screen respawn replays at its
   step, and without the mark the run is a mismatch. The racer's lumber finish verifies to the same
   finish step and time.
+- The **Cross-arch verify** CI job (#657 D.3): `verification/fixtures/runs/lumber_trestle.wsrun` verified on x64 and on
+  arm64. Rapier's `-deterministic` build and the WASM SWE give the same bits on both, so a record made on a
+  player's machine can be checked on another.
 - `verification/input_script_smoke.mjs` (`pnpm test:input-smoke`, `:gamepad`; the determinism CI
   job). Each browser run's record goes through `pnpm campaign --verify --json` and must be
   `verified` and equal the page's own `getSplits`, `getSplitChecksums` and final SWE checksum
-  (`INPUT_SMOKE_VERIFY=0` skips). The records land in `verification/output/input-smoke/`.
+  (`INPUT_SMOKE_VERIFY=0` skips). `:lumber` is the collision route (#657 E): the page's run has to
+  hit floating logs and break a trestle plank, and still verify. The records land in `verification/output/input-smoke/`.
 - Unit: the codec round trip bit for bit (−0, subnormals), sizes, damage and range refusals
   (`runRecordCodec.test.ts`); parsing and the exact compare (`wsrunFile.test.ts`); the recorder's
   session, respawn marks and finish latch (`RunRecorder.test.ts`); the fingerprint

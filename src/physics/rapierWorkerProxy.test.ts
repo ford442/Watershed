@@ -15,12 +15,6 @@ describe('RapierWorkerProxy', () => {
         linearDamping: 2,
         angularDamping: 2.5,
       },
-      staticColliders: [
-        {
-          position: [0, -4.5, -10],
-          halfExtents: [20, 0.25, 40],
-        },
-      ],
     });
     expect(initial.position).toEqual([0, -4, -10]);
 
@@ -51,24 +45,21 @@ describe('RapierWorkerProxy', () => {
     // Latency is measured (the < 2 ms budget lives in rapierWorkerProxy.perf.test.ts).
     expect(proxy.averageLatencyMs).toBeGreaterThanOrEqual(0);
 
-    const handle = await proxy.addStaticCollider({
-      position: [0, -5, 0],
-      halfExtents: [2, 0.2, 2],
-    });
-    expect(handle).toBe(42);
-
     proxy.dispose();
   });
 
-  it('transfers trimesh/hull buffers instead of copying them (#465 C2)', async () => {
+  it('transfers level and debris buffers instead of copying them (#465 C2, #657)', async () => {
     const worker = new LoopbackRapierWorker();
     const proxy = new RapierWorkerProxy(worker);
-    const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]);
-    const indices = new Uint32Array([0, 1, 2]);
-    await proxy.addStaticCollider({ kind: 'trimesh', vertices, indices, friction: 0.8 });
-    expect(worker.transfers.at(-1)).toEqual([vertices.buffer, indices.buffer]);
+    const plan = new ArrayBuffer(64);
+    await proxy.applyLevelChange({ type: 'add', plan, floor: null }, [plan]);
+    expect(worker.transfers.at(-1)).toEqual([plan]);
 
-    await proxy.addStaticCollider({ position: [0, 0, 0], halfExtents: [1, 1, 1] });
+    const debris = new Float32Array(15);
+    await proxy.step(1 / 60, { debris });
+    expect(worker.transfers.at(-1)).toEqual([debris.buffer]);
+
+    await proxy.applyLevelChange({ type: 'remove', segmentId: 0 }, []);
     expect(worker.transfers.at(-1)).toBeUndefined();
     proxy.dispose();
   });

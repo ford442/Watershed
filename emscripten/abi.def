@@ -26,25 +26,22 @@
  *   WS_STRUCT(Name, "doc")  WS_FIELD(Kind, name, "doc")...  WS_END()
  *   WS_FN(Return, name, header.h)  WS_DOC("doc")...  WS_ARG(Kind, name, "doc")...  WS_END()
  *
- * Kinds (C type -> TS type): PtrF32 / PtrU32 / PtrU8 / PtrSoA -> uintptr_t ->
- * Ptr<F32 | U32 | U8 | ParticleSoA>; OutU32 -> uintptr_t, a trailing out-pointer
- * the TS binding owns (hidden from TS); Cells -> int -> Cells; Count / Index ->
+ * Kinds (C type -> TS type): PtrF32 / PtrU32 / PtrU8 -> uintptr_t ->
+ * Ptr<F32 | U32 | U8>; Cells -> int -> Cells; Count / Index ->
  * int -> number; U32 -> uint32_t -> number; Seconds, Metres, MetresPerSecond,
  * MetresPerSecondSquared, CubicMetresPerSecond, Kilograms, CubicMetres,
- * SquareMetres, PerSecond, Radians -> float -> that brand; F32 -> float -> number.
+ * SquareMetres, PerSecond -> float -> that brand; F32 -> float -> number.
  *
  * Returns: Void; I32; Status (int: WS_OK / WS_REJECTED / WS_PARTIAL /
- * WS_BAD_ARG); Seconds; PtrF32; PtrSoA; Out(Struct) — the implementation
- * returns Struct, the export writes it through a trailing out-pointer and the
- * TS binding reads it back. A Status export with an OutU32 argument `xOut`
- * returns the out value in TS, or argument `x` when the call is refused
- * (warned once in dev).
+ * WS_BAD_ARG); Seconds; PtrF32; Out(Struct) — the implementation returns
+ * Struct, the export writes it through a trailing out-pointer and the TS
+ * binding reads it back.
  *
  * Changing anything here is an ABI change: bump WS_ABI_VERSION and add a row
  * to the version history in WASM.md.
  */
 
-WS_ABI_VERSION(19)
+WS_ABI_VERSION(20)
 
 /* ---- Statuses (common.h documents each) -------------------------------- */
 WS_CONST(int, WS_OK, 1, "The call did what it says.")
@@ -56,7 +53,6 @@ WS_CONST(int, WS_BAD_ARG, 3, "Finite arguments past a documented maximum: nothin
 WS_CONST(int, WATER_FORCE_INPUT_STRIDE, 8, "Floats per computeWaterForcesBatch input row: posX posY posZ velX velY velZ flowDirX flowDirZ.")
 WS_CONST(int, WATER_FORCE_OUTPUT_STRIDE, 8, "Floats per output row: forceX forceY forceZ buoyancy drag flow turbulence submergedRatio.")
 WS_CONST(int, WATER_FORCE_MAX_SAMPLES, 65536, "Largest batch computeWaterForcesBatch accepts (#502).")
-WS_CONST(int, PARTICLE_SOA_PLANES, 9, "Planes of an allocateParticleSoA block: px py pz vx vy vz life maxLife scale.")
 WS_CONST(int, ROUTING_SUBREACHES, 4, "Reservoirs per routed segment: storage holds nSeg * ROUTING_SUBREACHES floats.")
 WS_CONST(float, ROUTING_TIDE_MAX_AMPLITUDE, 3, "Largest tide amplitude (m) routingDownstreamStage honours; level.schema.json's maximum (ABI 19).")
 WS_CONST(float, ROUTING_TIDE_MIN_PERIOD_HOURS, 1, "Shortest tidal period (h); a shorter one is no tide (ABI 19).")
@@ -311,51 +307,4 @@ WS_FN(Status, packSurfaceField, chores.h)
     WS_ARG(Metres, H, "")
     WS_ARG(Metres, dx, "")
     WS_ARG(PtrF32, outRgba, "")
-WS_END()
-
-/* ---- Particle SoA (particles.h) ------------------------------------------ */
-WS_FN(PtrSoA, allocateParticleSoA, particles.h)
-    WS_DOC("PARTICLE_SOA_PLANES * capacity zeroed floats; 0 for a capacity outside [1, PARTICLE_MAX_CAPACITY].")
-    WS_ARG(Count, capacity, "")
-WS_END()
-
-WS_FN(Void, freeParticleSoA, particles.h)
-    WS_DOC("Free a pointer from allocateParticleSoA.")
-    WS_ARG(PtrSoA, ptr, "")
-WS_END()
-
-WS_FN(Status, initWaterfallParticles, particles.h)
-    WS_DOC("Fill [0, active) with a waterfall chute; writes the advanced xorshift seed to seedOut (ABI 18).")
-    WS_ARG(PtrSoA, base, "")
-    WS_ARG(Count, capacity, "")
-    WS_ARG(Count, active, "")
-    WS_ARG(Metres, width, "")
-    WS_ARG(Metres, height, "")
-    WS_ARG(Metres, depthZ, "")
-    WS_ARG(Radians, fanSpreadRad, "")
-    WS_ARG(U32, seed, "")
-    WS_ARG(OutU32, seedOut, "1 uint32; untouched when refused")
-WS_END()
-
-WS_FN(Status, stepWaterfallParticles, particles.h)
-    WS_DOC("Age / Euler / chute recycle for [0, active); writes the advanced seed to seedOut (ABI 18).")
-    WS_ARG(PtrSoA, base, "")
-    WS_ARG(Count, capacity, "")
-    WS_ARG(Count, active, "")
-    WS_ARG(Seconds, dt, "")
-    WS_ARG(Metres, width, "")
-    WS_ARG(Metres, height, "")
-    WS_ARG(Metres, depthZ, "")
-    WS_ARG(U32, seed, "")
-    WS_ARG(OutU32, seedOut, "1 uint32; untouched when refused")
-WS_END()
-
-WS_FN(Status, stepSplashParticles, particles.h)
-    WS_DOC("Euler + gravity + damp + age for dense slots [0, count).")
-    WS_ARG(PtrSoA, base, "")
-    WS_ARG(Count, capacity, "")
-    WS_ARG(Count, count, "")
-    WS_ARG(Seconds, dt, "")
-    WS_ARG(MetresPerSecondSquared, gravityY, "")
-    WS_ARG(F32, damp, "per-call velocity factor")
 WS_END()

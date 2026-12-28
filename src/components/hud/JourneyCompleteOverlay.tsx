@@ -11,11 +11,11 @@ interface JourneyCompleteOverlayProps {
   isNewHighScore: boolean;
   isFinalMap: boolean;
   ghostBestScore: number;
-  mapLabel?: string;
-  continueLabel?: string;
-  onLoopMap?: () => void;
-  onContinueJourney?: () => void;
-  onReturnToMenu?: () => void;
+  mapLabel?: string | undefined;
+  continueLabel?: string | undefined;
+  onLoopMap?: (() => void) | undefined;
+  onContinueJourney?: (() => void) | undefined;
+  onReturnToMenu?: (() => void) | undefined;
 }
 
 export function JourneyCompleteOverlay({

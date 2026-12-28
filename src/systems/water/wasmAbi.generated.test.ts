@@ -10,13 +10,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkAbi, checkImplementations, parseDef } from '../../../scripts/gen-abi.mjs';
+import { checkAbi, checkImplementations, parseDef, stampVersion, versionedDocs } from '../../../scripts/gen-abi.mjs';
 import { WASM_ABI, WASM_ABI_VERSION } from './wasmAbi';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
 const def = readFileSync(resolve(root, 'emscripten/abi.def'), 'utf8');
-const wasmMd = readFileSync(resolve(root, 'WASM.md'), 'utf8');
+const read = (file: string) => readFileSync(resolve(root, file), 'utf8');
 
 describe('watershed_native ABI: abi.def is the one source (#575)', () => {
   it('gen-abi --check: the headers and every generated file agree with abi.def', () => {
@@ -39,10 +39,18 @@ describe('watershed_native ABI: abi.def is the one source (#575)', () => {
     expect(problems.join('\n')).toMatch(/routing\.h: routeReach\(.*float dt, float inflowQ/);
   });
 
-  it('WASM.md states one required version, and it is this one', () => {
-    const stated = [...wasmMd.matchAll(/`WASM_ABI_VERSION`[^.\n]*?\*\*(\d+)\*\*/g)].map((m) => Number(m[1]));
-    expect(stated.length).toBeGreaterThan(0);
-    expect(new Set(stated)).toEqual(new Set([WASM_ABI_VERSION]));
-    expect(wasmMd).not.toMatch(/MIN_WASM_ABI_VERSION`?\s*(?:is|=|\()\s*\*?\*?\d/);
+  it('every live Markdown file that states the required version states this one', () => {
+    const stating = versionedDocs().flatMap((doc) => {
+      const stated = [...read(doc).matchAll(/`WASM_ABI_VERSION`[^.\n]*?\*\*(\d+)\*\*/g)];
+      for (const m of stated) expect(Number(m[1]), doc).toBe(WASM_ABI_VERSION);
+      return stated.length ? [doc] : [];
+    });
+    expect(stating).toEqual(expect.arrayContaining(['SYSTEMS.md', 'WASM.md']));
+    for (const doc of stating) expect(read(doc), doc).not.toMatch(/MIN_WASM_ABI_VERSION`?\s*(?:is|=|\()\s*\*?\*?\d/);
+  });
+
+  it('gen:abi restamps a stale sentence and leaves history alone', () => {
+    const stale = 'requires `WASM_ABI_VERSION` (**17**) exactly. getVersion() was **7** then.';
+    expect(stampVersion(stale, 20)).toBe('requires `WASM_ABI_VERSION` (**20**) exactly. getVersion() was **7** then.');
   });
 });

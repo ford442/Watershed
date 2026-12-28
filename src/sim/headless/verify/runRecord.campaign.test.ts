@@ -51,7 +51,7 @@ afterEach(() => {
 
 /** A fresh recording run, as the page builds one (its obstacle colliders included). */
 async function recordingRun(options: Partial<HeadlessRunOptions> = {}): Promise<HeadlessRun> {
-  live = await createHeadlessRun({ mapId: 'meander', quality: 'medium', obstacleColliders: true, ...options, recordRun: true });
+  live = await createHeadlessRun({ mapId: 'meander', quality: 'medium', ...options, recordRun: true });
   return live;
 }
 

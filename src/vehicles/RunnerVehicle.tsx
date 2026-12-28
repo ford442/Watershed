@@ -1,10 +1,11 @@
-import React, { useRef, useEffect, useMemo, useState, forwardRef, useImperativeHandle } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useState, forwardRef, useImperativeHandle } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { RigidBody, CapsuleCollider, useRapier, type RapierRigidBody } from '@react-three/rapier';
+import { usePhysics } from '../physics/PhysicsStage';
+import type { RapierRigidBody } from '../physics/rapierModule';
+import { createRunnerBody } from './RunnerVehicle/runnerBody';
 import * as THREE from 'three';
 import { COLLISION_PARTICLE_CAPACITY, ParticlePoolMesh } from '../components/CollisionParticles';
 import { ParticlePool } from '../components/particlePool';
-import { PLAYER_SPAWN } from '../constants/game';
 import { createRunnerPhysicsState } from './RunnerVehicle/hooks/runnerPhysicsState';
 import { subscribeRunnerCues } from './RunnerVehicle/runnerCues';
 import { createRunnerSimSystem } from './RunnerVehicle/runnerSimSystem';
@@ -41,12 +42,20 @@ const fovArgs = {} as Parameters<typeof updateRunnerFovKick>[0];
 const RunnerVehicle = forwardRef((props, forwardedRef) => {
   const bodyRef = useRef<RapierRigidBody>(null);
   const { camera } = useThree();
-  const { world, rapier } = useRapier();
-  // Stable per mount: @react-three/rapier re-applies `userData` (replacing the
-  // object) whenever its identity changes, and the physics step keeps its boot
-  // latches (__terrainReady, __holdTarget, …) on it. A fresh literal per render
-  // wiped them, so any re-render while airborne snapped the runner to spawn.
-  const playerUserData = useMemo(() => ({ isPlayer: true }), []);
+  const { world, rapier, level } = usePhysics();
+  // One body per mount, made at spawn before any effect or ref handle below reads it. Its
+  // `userData` object lives as long: the physics step keeps its boot latches (__terrainReady,
+  // __holdTarget, …) there.
+  useLayoutEffect(() => {
+    const body = createRunnerBody(rapier, world);
+    bodyRef.current = body;
+    const release = level.trackPlayer(body);
+    return () => {
+      release();
+      bodyRef.current = null;
+      world.removeRigidBody(body);
+    };
+  }, [rapier, world, level]);
 
   const [state] = useState(createRunnerPhysicsState);
   const { collisionState } = state;
@@ -62,11 +71,6 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
   useImperativeHandle(forwardedRef, () => bodyRef.current as RapierRigidBody);
 
   useEffect(() => {
-    if (bodyRef.current) {
-      const [x, y, z] = PLAYER_SPAWN.position;
-      bodyRef.current.setTranslation({ x, y, z }, true);
-    }
-
     // Footstep timbre follows the biome (audio).
     const offBiomeChange = gameEvents.on('biome-change', ({ biome }) => {
       collisionState.current.currentBiome = biome;
@@ -123,21 +127,6 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
 
   return (
     <>
-      <RigidBody
-        ref={bodyRef}
-        type="dynamic"
-        colliders={false}
-        position={PLAYER_SPAWN.position}
-        mass={75}
-        friction={0.04}
-        restitution={0.15}
-        linearDamping={0.35}
-        angularDamping={0.9}
-        userData={playerUserData}
-      >
-        <CapsuleCollider args={[0.4, 0.5]} />
-      </RigidBody>
-
       {isNoPointerLock && <HeadlessPlayerMarker bodyRef={bodyRef} />}
       
       {/* Collision particle effects (stepped and drawn in useFrame, not by re-render) */}

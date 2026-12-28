@@ -7,7 +7,7 @@
  *
  * DESIGN:
  * - Simple Set<number> of body handles
- * - FloatingObjectManager registers/unregisters handles on mount/unmount
+ * - LevelPhysicsWorld registers a debris body as its segment goes live, and drops it after
  * - RunnerVehicle checks registry during ground raycast
  */
 

@@ -1,5 +1,10 @@
 # Board audit — closed ≠ landed (#608)
 
+> **Superseded on 2026-12-27 (#656 A).** This is the 2026-12-09 snapshot, kept as the record of that
+> walk. Many of its MISSING and NONE rows have landed since. The rows marked NONE were checked again
+> at `9a65354`; what is still open is in the remainder table of [`BOARD.md`](./BOARD.md), which is
+> the live list. Do not take an open item from this file.
+
 On 2026-12-09 every issue closed since 2026-11-19 was walked item by item against `main`
 (`bafe5ed`, before the #608 splits; the splits move code but add no features). Each checklist
 bullet is **LANDED**, **PARTIAL**, **MISSING** or **UNVERIFIABLE** (CI, GPU, Lighthouse and timing

@@ -142,7 +142,7 @@ describe('import plan and merge', () => {
       ['save', 'add'], ['settings', 'keep'], ['history', 'add'], ['userLevels', 'add'], ['journey', 'keep'],
     ]);
     expect(merge.noop).toBe(false);
-    expect(planProfileImport(local, { settings: incoming.settings }, 'merge').noop).toBe(true);
+    expect(planProfileImport(local, { settings: incoming.settings! }, 'merge').noop).toBe(true);
   });
 
   it('merge keeps the faster best with its ghost, and unions progress, runs and rivers', () => {
@@ -165,7 +165,7 @@ describe('import plan and merge', () => {
 
   it('replace swaps every section the file has, leaves the rest and keeps the eroded bed', () => {
     const withBed = { ...local, save: { ...local.save!, erosion: { 'm:0': { n: 1, q: 'A', t: 1 } } } };
-    const out = resultOfImport(withBed, { save: profile().save, settings: profile().settings }, 'replace');
+    const out = resultOfImport(withBed, { save: profile().save!, settings: profile().settings! }, 'replace');
     expect(out.save?.runs[KEY]?.ghostData).toBe('GHOST-A');
     expect(out.save?.runs['other']).toBeUndefined();
     expect(out.save?.erosion).toEqual({ 'm:0': { n: 1, q: 'A', t: 1 } });

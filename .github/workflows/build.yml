@@ -584,6 +584,42 @@ jobs:
           path: campaign-reports/
           if-no-files-found: ignore
 
+  # #657 D.3: one recorded run, two CPUs. The lumber collision route (floating logs, a broken
+  # trestle plank) is re-simulated from its step log on x64 and arm64; both must reach the
+  # committed splits, SWE checksums and final pose bit for bit, which is what makes a `.wsrun`
+  # checkable on a machine other than the player's (docs/reference/RUN_RECORD.md).
+  campaign-cross-arch:
+    name: Cross-arch verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    env:
+      CI: true
+      PUPPETEER_SKIP_DOWNLOAD: true
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Re-simulate the recorded run
+        run: |
+          uname -m
+          pnpm campaign --verify verification/fixtures/runs/lumber_trestle.wsrun
+        timeout-minutes: 5
+
   build-with-emscripten:
     name: Build with Emscripten
     runs-on: ubuntu-latest

@@ -6,10 +6,11 @@
  */
 
 import * as THREE from 'three';
-import type { RapierRigidBody } from '@react-three/rapier';
+import type { RapierRigidBody } from '../../physics/rapierModule';
 import type { BiomeId } from '../../configs/biomes';
 import type { GameplayProfileOverride } from '../gameplay/gameplayProfile';
 import type { HazardConfig } from '../hazards/hazardTypes';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 // =============================================================================
 // JSON LEVEL FORMAT INTERFACES
@@ -129,7 +130,7 @@ export interface LevelSegment {
    * Force a vehicle swap when the player enters this segment
    * (e.g. raft at delta entry).
    */
-  forceVehicle?: 'runner' | 'raft';
+  forceVehicle?: VehicleKind;
   slipperiness?: number;
   /** Gameplay overrides for this segment (see `SegmentProgressionConfig.gameplay`). */
   gameplay?: GameplayProfileOverride;
@@ -248,12 +249,12 @@ export interface BaseMapChunk {
   spawns: SpawnData[];
   /** Authored decoration / launch-shelf / gap config passed through to TrackSegment */
   config?: {
-    decorations?: Record<string, number | DecorationPlacement[]>;
-    launchShelf?: LaunchShelfConfig;
-    openFloor?: boolean;
-    hasBridge?: boolean;
-    vortex?: VortexConfig;
-  };
+    decorations?: Record<string, number | DecorationPlacement[]> | undefined;
+    launchShelf?: LaunchShelfConfig | undefined;
+    openFloor?: boolean | undefined;
+    hasBridge?: boolean | undefined;
+    vortex?: VortexConfig | undefined;
+  } | undefined;
   /** Reference to physics collider */
   collider?: RapierRigidBody;
   /** Is this chunk currently visible/active */
@@ -329,30 +330,30 @@ export interface SegmentProgressionConfig {
   flowSpeed: number;
   treeDensity: number;
   rockDensity: 'low' | 'medium' | 'high';
-  forwardMomentum?: number;
-  particleCount?: number;
-  cameraShake?: number;
+  forwardMomentum?: number | undefined;
+  particleCount?: number | undefined;
+  cameraShake?: number | undefined;
   /** Per-segment gravity scale applied to the Rapier world (1.0 = normal). */
-  gravityMultiplier?: number;
+  gravityMultiplier?: number | undefined;
   /** When true, entering this segment triggers the journey-complete sequence. */
-  journeyComplete?: boolean;
+  journeyComplete?: boolean | undefined;
   /** Force vehicle swap on segment entry (delta raft launch, etc.). */
-  forceVehicle?: 'runner' | 'raft';
+  forceVehicle?: VehicleKind | undefined;
   /** Authored decoration positions (array) or procedural density counts (number). */
-  decorations?: Record<string, number | DecorationPlacement[]>;
+  decorations?: Record<string, number | DecorationPlacement[]> | undefined;
   /** Optional launch-shelf gameplay trigger for waterfall set-pieces. */
-  launchShelf?: LaunchShelfConfig;
+  launchShelf?: LaunchShelfConfig | undefined;
   /**
    * When true, the segment is an air corridor — no floor trimesh collider.
    * Pair with a splash/pond landing segment for a playable gap jump.
    */
-  openFloor?: boolean;
+  openFloor?: boolean | undefined;
   /** Authored bridge/trestle — WashedOut forecast can force a gap. */
-  hasBridge?: boolean;
+  hasBridge?: boolean | undefined;
   /** Optional vortex drain field (Hydro-Dam chamber / throat). */
-  vortex?: VortexConfig;
+  vortex?: VortexConfig | undefined;
   /** Authored segment-relative OOB envelope; overrides the global `POSITION_SANE` margins. */
-  safeZone?: SafeZoneConfig;
+  safeZone?: SafeZoneConfig | undefined;
   /**
    * Surface slipperiness 0–1. 0 = normal grip, 1 = frictionless ice.
    *
@@ -361,13 +362,13 @@ export interface SegmentProgressionConfig {
    * slippery. Water-borne drag is the SWE field's (WaterForceSystem) and does not
    * read it — never add a second, fluid-side scaler.
    */
-  slipperiness?: number;
+  slipperiness?: number | undefined;
   /**
    * Per-segment gameplay overrides (flow cap, surface, cold, wind drying) laid
    * over the biome's `BIOME_GAMEPLAY_PROFILES` row by `resolveGameplayProfile`
    * (#521 B). The biome palette is visual only and never feeds these.
    */
-  gameplay?: GameplayProfileOverride;
+  gameplay?: GameplayProfileOverride | undefined;
 }
 
 /**

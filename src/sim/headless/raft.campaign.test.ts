@@ -43,6 +43,11 @@ afterEach(() => {
   live = null;
 });
 
+const readBaseline = (pilot: 'cautious' | 'racer' | 'novice'): Baseline =>
+  JSON.parse(
+    readFileSync(repo(`verification/campaign-baselines/${baselineName({ map: 'delta', vehicle: 'raft', pilot })}`), 'utf8'),
+  ) as Baseline;
+
 /** Everything but the wall clock. */
 const pure = ({ wallMs: _w, simPerWall: _s, ghost: _g, ...rest }: RunReport) => rest;
 
@@ -64,7 +69,7 @@ describe('the headless raft', () => {
 
   it('floats and drifts downstream on the current alone (#617 A.1)', async () => {
     // The page's conditions at its default hour: no input at all.
-    live = await createHeadlessRun({ mapId: 'delta', quality: 'medium', obstacleColliders: true });
+    live = await createHeadlessRun({ mapId: 'delta', quality: 'medium' });
     const raft = live.raft;
     expect(raft).not.toBeNull();
     const z0 = live.body.translation().z;
@@ -88,7 +93,7 @@ describe('the headless raft', () => {
   it('tracks the page\'s main-thread raft within a centimetre over the probe script', async () => {
     const probe = JSON.parse(readFileSync(repo('verification/fixtures/headless/delta_raft_probe.json'), 'utf8')) as RaftProbe;
     // The page's default launch hour, as the probe ran (no `launchHour`).
-    live = await createHeadlessRun({ mapId: 'delta', quality: 'medium', obstacleColliders: true });
+    live = await createHeadlessRun({ mapId: 'delta', quality: 'medium' });
     const input = scriptedHeadlessInput(parseInputScript(probe.script));
     const store = runGameStore(live.ctx.run).hook;
     let worst = 0;
@@ -101,16 +106,21 @@ describe('the headless raft', () => {
     expect(worst).toBeLessThan(0.01);
   });
 
-  it('reports deterministically, and the delta raft baselines read exactly', async () => {
-    for (const pilot of ['cautious', 'racer', 'novice'] as const) {
-      const baseline = JSON.parse(
-        readFileSync(repo(`verification/campaign-baselines/${baselineName({ map: 'delta', vehicle: 'raft', pilot })}`), 'utf8'),
-      ) as Baseline;
+  // One run of ten minutes per test: the cautious one is run twice, in two tests, and compared.
+  let first: RunReport | null = null;
+  for (const pilot of ['cautious', 'racer', 'novice'] as const) {
+    it(`reads the delta raft's ${pilot} baseline exactly`, async () => {
+      const baseline = readBaseline(pilot);
       expect(baseline.spec.vehicle).toBe('raft');
       const report = await runReport(baseline.spec);
       expect(report.vehicle).toBe('raft');
       expect(compareToBaseline(baseline, report)).toEqual([]);
-      if (pilot === 'cautious') expect(pure(await runReport(baseline.spec))).toEqual(pure(report));
-    }
+      if (pilot === 'cautious') first = report;
+    });
+  }
+
+  it('reports deterministically: a second cautious run is the first', async () => {
+    expect(first).not.toBeNull();
+    expect(pure(await runReport(readBaseline('cautious').spec))).toEqual(pure(first!));
   });
 });
