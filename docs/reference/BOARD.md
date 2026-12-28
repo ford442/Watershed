@@ -43,7 +43,7 @@ superseded.
 | From | Remainder | Now owned by |
 |---|---|---|
 | #577 · #596 | a bundled delta raft rival | #668 |
-| #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)) | #668 |
+| #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)); the waterfall's ≥ 55 FPS is reported by `test:perf-trace`, not gated (CI has no GPU) | #668 |
 | #597 | 24 h launch-hour timeline axis | #668 |
 | #659 | adding a vehicle still needs cases outside the registry and its own folder (`VehicleMount.tsx`, `useGamePhase.ts`, `waterForceBridge.ts`, `sim/headless/vehicleRigs.ts`) | #668 |
 
