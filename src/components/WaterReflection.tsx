@@ -27,6 +27,12 @@ import { WATER_LEVEL } from '../constants/game';
 import { frustumReachesBelow, updateMirrorCamera } from '../rendering/planarMirror';
 import { WATER_SURFACE_LAYER } from '../rendering/renderLayers';
 import { renderScaleViewport } from '../rendering/renderScaleViewport';
+import {
+  getScenePassOutputs,
+  nameSceneAttachments,
+  withSceneOutputs,
+  type ScenePassOutputs,
+} from '../rendering/scenePassOutputs';
 import { useRenderScale } from '../systems/session/sessionStore';
 import { queryParam } from '../config/queryFlags';
 
@@ -75,6 +81,25 @@ const _previousTargetViewport = new THREE.Vector4();
 const _previousTargetScissor = new THREE.Vector4();
 const _cameraWorld = new THREE.Vector3();
 
+/** The mirror's target at its ceiling size, with an attachment for every output the scene pass writes. */
+function createReflectionTarget(
+  gl: THREE.WebGLRenderer,
+  maxResolution: number,
+  outputs: ScenePassOutputs | null,
+): THREE.WebGLRenderTarget {
+  gl.getDrawingBufferSize(_bufferSize);
+  reflectionTargetSize(_bufferSize.x, _bufferSize.y, maxResolution, _targetSize);
+  const target = new THREE.WebGLRenderTarget(_targetSize.x, _targetSize.y, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+    depthBuffer: true,
+    count: outputs?.names.length ?? 1,
+  });
+  nameSceneAttachments(target, outputs);
+  return target;
+}
+
 /**
  * WaterReflection component - Manages reflection rendering
  */
@@ -97,25 +122,16 @@ export default function WaterReflection({
 
   // Create and size the render target at the stable drawing-buffer ceiling.
   useEffect(() => {
-    const rt = new THREE.WebGLRenderTarget(1, 1, {
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      format: THREE.RGBAFormat,
-      depthBuffer: true,
-    });
-    gl.getDrawingBufferSize(_bufferSize);
-    reflectionTargetSize(_bufferSize.x, _bufferSize.y, targetResolution.current, _targetSize);
-    rt.setSize(_targetSize.x, _targetSize.y);
-    renderTargetRef.current = rt;
+    renderTargetRef.current = createReflectionTarget(gl, targetResolution.current, getScenePassOutputs(gl));
     publishedStrength.current = 0;
 
     const store = useWaterReflectionStore.getState();
-    store.setTexture(rt.texture);
+    store.setTexture(renderTargetRef.current.texture);
     store.setStrength(0);
 
     return () => {
       useWaterReflectionStore.getState().clear();
-      rt.dispose();
+      renderTargetRef.current?.dispose();
       renderTargetRef.current = null;
     };
   }, [gl]);
@@ -149,8 +165,7 @@ export default function WaterReflection({
     // Skip frames for performance
     if (frameCount.current % updateInterval !== 0) return;
 
-    const renderTarget = renderTargetRef.current;
-    if (!renderTarget) return;
+    if (!renderTargetRef.current) return;
 
     const perspectiveCamera = camera as THREE.PerspectiveCamera;
     perspectiveCamera.updateMatrixWorld();
@@ -169,6 +184,15 @@ export default function WaterReflection({
 
     // Same layers as the main camera, minus water (no feedback loop).
     mirrorCamera.layers.mask = perspectiveCamera.layers.mask & ~WATER_LAYER_MASK;
+
+    // The scene pass started or stopped writing motion: at most once or twice a session.
+    const outputs = getScenePassOutputs(gl);
+    if (renderTargetRef.current.textures.length !== (outputs?.names.length ?? 1)) {
+      renderTargetRef.current.dispose();
+      renderTargetRef.current = createReflectionTarget(gl, targetResolution.current, outputs);
+      useWaterReflectionStore.getState().setTexture(renderTargetRef.current.texture);
+    }
+    const renderTarget = renderTargetRef.current;
 
     // Snapshot GL state
     const currentRenderTarget = gl.getRenderTarget();
@@ -207,7 +231,7 @@ export default function WaterReflection({
     renderTarget.scissorTest = true;
     gl.setRenderTarget(renderTarget);
     gl.clear();
-    gl.render(scene, mirrorCamera);
+    withSceneOutputs(gl, outputs, () => gl.render(scene, mirrorCamera));
 
     // Restore GL state
     shadowMap.autoUpdate = shadowAutoUpdate;

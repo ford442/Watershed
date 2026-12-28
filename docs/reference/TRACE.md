@@ -21,7 +21,7 @@ exporter are lazy chunks, and a worker loads its side only on `TRACE_CONNECT`.
 
 | Track | Spans |
 |-------|-------|
-| `main` | `frame` (R3F's global before / after effects), `instance-pools` (the decoration pools' per-frame flush), `input-hub`, `sim-core` → `sim-step` → `sim:<system id>` per SimSystem, `swe-step` (main-thread SWE only), `render` → `post:<pass>` per post pass, `shader-warm-frame` |
+| `main` | `frame` (R3F's global before / after effects), `instance-pools` (the decoration pools' per-frame flush), `input-hub`, `sim-core` → `sim-step` → `sim:<system id>` per SimSystem, `swe-step` (main-thread SWE only), `render` → `post:<pass>` per post pass (`post:temporal-resolve` is the resolve and its history copy, without the scene), `shader-warm-frame` |
 | `main: segments` | `segment-build`, `segment-mount` (the `spawnTiming.ts` measures; a mount straddles frames, so its own row). Inside a mount (#620 B.1): `mount-render` (its render + React's mutation phase, up to the subtree's first layout effect), `mount-commit` (layout effects, with `pool-register` per decoration block), `mount-gap` (commit → passive flush), `mount-effects` (passive effects: colliders, light borrows), and `mount-first-frame` (the first R3F frame after the commit: uploads and first-use programs) |
 | `main: warmup` | `shader-warmup` (the async compile) |
 | `main: assets` | `parse-glb` (a pack's GLTF decode; the sim worker's `PARSE_GLB` when #536 B moves it) |

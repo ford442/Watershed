@@ -160,7 +160,7 @@ async function clickStart(page) {
 }
 
 async function measure(run) {
-  const query = `map=meander&cleanTest=1&renderer=webgl&screenshot=1&warmup=1&input=script:${SCRIPT_PATH}`;
+  const query = `map=meander&cleanTest=1&renderer=webgl&screenshot=1&taa=1&warmup=1&input=script:${SCRIPT_PATH}`;
   const pageErrors = [];
   const browser = await puppeteer.launch({
     headless: 'new',

@@ -22,6 +22,8 @@ import { buildUniformNodes, type WaterNodeUniforms } from './waterNodeUniforms';
 import { buildFlowBias, buildSurfaceVaryings } from './waterNodeSurface';
 import { buildColorNode } from './waterNodeColor';
 import type { WaterUniformInit } from './waterUniformSpec';
+import { WATER_SHADER } from '../../constants/game';
+import { setMotionReactive } from '../tsl/motionReactive';
 
 export interface WaterNodeMaterial extends MeshBasicNodeMaterial {
   uniforms: WaterNodeUniforms;
@@ -54,6 +56,7 @@ export function createWaterNodeMaterial(init: WaterUniformInit): WaterNodeMateri
   ) as never;
 
   material.colorNode = buildColorNode(uniforms, surface, flowBias) as never;
+  setMotionReactive(material, WATER_SHADER.MOTION_REACTIVE);
   material.uniforms = uniforms;
   material.userData['materialBackend'] = 'tsl';
   material.userData['waterFlowMapVariant'] = init.flowMap != null;

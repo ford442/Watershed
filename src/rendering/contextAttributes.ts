@@ -43,8 +43,8 @@ export type RendererSurface = 'game' | 'tool';
  * answer, for the boot probe, the WebGL2 context and the node renderer alike.
  *
  * The game never does: its post chain renders the scene into its own PassNode
- * target and owns edge AA (SMAA for `smaa`, the scene pass's `samples: 4` for
- * `msaa4`, on native WebGPU and its WebGL2 backend), so MSAA on the output
+ * target and owns edge AA (history for `traa`, SMAA for `smaa`, the scene pass's
+ * `samples: 4` for `msaa4`, on native WebGPU and its WebGL2 backend), so MSAA on the output
  * target would only resolve a fullscreen quad. A tool surface has no post chain
  * and draws straight into that target, where this is the only AA it gets.
  */

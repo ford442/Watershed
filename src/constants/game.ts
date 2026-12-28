@@ -184,6 +184,8 @@ export const WATER_SHADER = {
     WAKE_WIDTH: 1.2,
     WAKE_LENGTH: 4.0,
     EDGE_FOAM_WIDTH: 0.32,
+    /** Temporal AA (#669 A): share of the look (foam, ripples, glints) that travels on the sheet, not with it. */
+    MOTION_REACTIVE: 0.5,
     /** Edge foam gain and its clumping (visual brief C.2): low-frequency noise gathers it into rafts. */
     EDGE_FOAM_DENSITY: 1.25,
     EDGE_FOAM_CLUMP_SCALE: 0.16,

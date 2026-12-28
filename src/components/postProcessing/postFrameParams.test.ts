@@ -35,6 +35,7 @@ function makeInput(overrides: Partial<PostFrameInput> = {}): PostFrameInput {
     enableGodRays: true,
     volumetricSamples: 48,
     effectPresence: qualityToEffects('high'),
+    temporal: false,
     isRunner: true,
     sprintStamina: 1,
     boostActive: 0,
@@ -54,10 +55,11 @@ function settle(input: PostFrameInput, frames = 600) {
 
 describe('aaTierFor', () => {
   it('maps post quality to an in-chain AA tier', () => {
-    expect(aaTierFor('low')).toBe('none');
-    expect(aaTierFor('medium')).toBe('smaa');
-    expect(aaTierFor('high')).toBe('smaa');
-    expect(aaTierFor('ultra')).toBe('msaa4');
+    expect(aaTierFor('low', false)).toBe('none');
+    expect(aaTierFor('medium', false)).toBe('smaa');
+    expect(aaTierFor('high', false)).toBe('smaa');
+    expect(aaTierFor('ultra', false)).toBe('msaa4');
+    expect(aaTierFor('high', true)).toBe('traa');
   });
 });
 
@@ -202,6 +204,7 @@ describe('comfort (#486 D)', () => {
     enableGodRays: true,
     volumetricSamples: 48,
     effectPresence: qualityToEffects('high'),
+    temporal: false,
     isRunner: true,
     sprintStamina: 1,
     boostActive: 0,

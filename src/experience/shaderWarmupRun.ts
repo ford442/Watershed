@@ -12,6 +12,8 @@
  *    none (EnhancedSky's `<fog>` attaches to its group; TrackManager sets the
  *    scene's linear `THREE.Fog` at Start), and fog is baked into every program
  *    that reads it, so warming against the menu scene compiled the wrong ones.
+ *    Skipped when the run draws with temporal AA (#669 A): its scene pass writes
+ *    motion too, `compileAsync` cannot build for that, and step 2 does.
  * 2. `renderShaderWarmup` — one frame drawn through a throwaway node
  *    `RenderPipeline` (`createNodeDriver`, #576 A.3) with the run's passes,
  *    called from a `useFrame` so R3F's own menu render overwrites the canvas
@@ -38,9 +40,11 @@ import { createNodeDriver, nodeStructureFor } from '../components/postProcessing
 import type { WebGPURenderer } from 'three/webgpu';
 import {
   DEFAULT_POST_TUNING,
+  aaTierFor,
   computePostFrameParams,
   createPostSmoothedState,
 } from '../components/postProcessing/postFrameParams';
+import { temporalAaAllowed } from '../components/postProcessing/temporal/temporalGate';
 import { effectsForLODQuality } from '../systems/settings/settingsDerive';
 import { shaderWarmupRecipes } from './shaderWarmupRecipes';
 
@@ -114,6 +118,7 @@ export async function runShaderWarmup(
     camera,
     recipes: [...shaderWarmupRecipes(), menuSceneRecipe(scene)],
     shadowModes: warmupShadowModes(quality),
+    compile: aaTierFor(quality, effectsForLODQuality(quality).temporalAA && temporalAaAllowed()) !== 'traa',
   });
   const frameHolds: (() => void)[] = [];
   const releaseFrame = () => {
@@ -158,6 +163,7 @@ export function renderShaderWarmup(
       enableGodRays: true,
       volumetricSamples: 16,
       effectPresence,
+      temporal: temporalAaAllowed(),
       isRunner: true,
       sprintStamina: 1,
       boostActive: 0,

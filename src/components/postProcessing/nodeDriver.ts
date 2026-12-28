@@ -10,6 +10,7 @@ import {
 } from './postFrameParams';
 import type { EffectPresence } from '../../systems/settings/settingsDerive';
 import { requireNodePost } from './nodePostLoader';
+import { getScenePassOutputs, setScenePassOutputs } from '../../rendering/scenePassOutputs';
 import { setDebugTap } from '../../debug/debugTaps';
 import type { NodePostPipeline, NodePostStructure } from './nodePostPipeline';
 
@@ -36,16 +37,23 @@ export interface InitialStructureInput {
   effectPresence: EffectPresence;
   quality: PostQualityLevel;
   enableGodRays: boolean;
+  /** `temporalAaAllowed()`: this page may accumulate frames. */
+  temporal: boolean;
 }
 
 /** The structure a driver is built with, before any frame's params exist. */
-export function initialNodeStructure({ effectPresence, quality, enableGodRays }: InitialStructureInput): NodePostStructure {
+export function initialNodeStructure({
+  effectPresence,
+  quality,
+  enableGodRays,
+  temporal,
+}: InitialStructureInput): NodePostStructure {
   return {
     bloom: effectPresence.bloom,
     ssao: effectPresence.ssao,
     godRays: godRaysAllowed({ effectPresence, quality, enableGodRays }),
     chromatic: effectPresence.chromaticAberration,
-    aa: aaTierFor(quality),
+    aa: aaTierFor(quality, effectPresence.temporalAA && temporal),
   };
 }
 
@@ -53,11 +61,13 @@ export function initialNodeStructure({ effectPresence, quality, enableGodRays }:
  * Three's node RenderPipeline (epic #434 B2). Needs `loadNodePost()` to have
  * resolved; exported for the shader warm-up's warm frame (#576 A.3).
  *
- * Structure changes swap graphs inside one pipeline. The one thing that cannot
- * change there is the scene target's sample count (`msaa4` vs the other tiers),
- * so the driver commits the AA tier through a hysteresis latch and switches
- * pipelines when the committed tier crosses it. Both are kept once built, the
- * inactive one with its targets parked, so crossing back compiles nothing.
+ * Structure changes swap graphs inside one pipeline. What cannot change there is
+ * the scene pass's own target: its sample count (`msaa4`) and whether it writes
+ * motion (`traa`). So the driver commits the AA tier through a hysteresis latch and
+ * switches pipelines when the committed tier needs another one. Each is kept once
+ * built, the inactive ones with their targets parked, so crossing back compiles
+ * nothing. A pipeline that writes motion serves `none` and `smaa` as well: once it
+ * exists, an adaptive drop from High swaps the graph and keeps every scene program.
  */
 export function createNodeDriver(
   gl: WebGPURenderer,
@@ -70,23 +80,30 @@ export function createNodeDriver(
   aaLatch.update(initial.aa);
   let renderScale = 1;
   let pipeline: NodePostPipeline = mod.createNodePostPipeline(gl, scene, camera, initial);
-  const bySamples = new Map<number, NodePostPipeline>([[pipeline.samples, pipeline]]);
+  const built: NodePostPipeline[] = [pipeline];
+  setScenePassOutputs(gl, pipeline.sceneOutputs);
+
+  const pipelineFor = (structure: NodePostStructure): NodePostPipeline => {
+    const samples = aaSceneSamples(structure.aa);
+    const fits = built.filter((each) => each.samples === samples && (each.temporal || structure.aa !== 'traa'));
+    const kept = fits.find((each) => each.temporal) ?? fits[0];
+    if (kept) return kept;
+    const made = mod.createNodePostPipeline(gl, scene, camera, structure);
+    built.push(made);
+    return made;
+  };
 
   return {
     apply(p) {
       const aa = aaLatch.update(p.aa);
       setDebugTap('postAaTier', aa);
       const structure = nodeStructureFor(p, aa);
-      const samples = aaSceneSamples(aa);
-      if (samples !== pipeline.samples) {
+      const next = pipelineFor(structure);
+      if (next !== pipeline) {
         pipeline.park();
-        let next = bySamples.get(samples);
-        if (!next) {
-          next = mod.createNodePostPipeline(gl, scene, camera, structure);
-          bySamples.set(samples, next);
-        }
         pipeline = next;
         pipeline.setRenderScale(renderScale);
+        setScenePassOutputs(gl, pipeline.sceneOutputs);
       }
       pipeline.setStructure(structure);
       pipeline.update(p);
@@ -99,8 +116,12 @@ export function createNodeDriver(
       pipeline.render();
     },
     dispose() {
-      for (const each of bySamples.values()) each.dispose();
-      bySamples.clear();
+      // The warm-up's throwaway driver goes after the run's own has published its outputs.
+      if (built.some((each) => each.sceneOutputs !== null && each.sceneOutputs === getScenePassOutputs(gl))) {
+        setScenePassOutputs(gl, null);
+      }
+      for (const each of built) each.dispose();
+      built.length = 0;
     },
   };
 }

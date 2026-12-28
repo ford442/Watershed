@@ -52,6 +52,8 @@ import * as THREE from 'three';
 import {
   BEHIND,
   CAPACITY_STEP,
+  INSTANCES_MOVED,
+  countInstanceMove,
   instancesBoundingSphere,
   markRange,
   poolGeometry,
@@ -187,7 +189,10 @@ export class InstancePool {
   ): void {
     const block = this.blocks.find((b) => b.token === token);
     if (!block) return;
-    block.matrices.set(matrices.subarray(0, block.count * 16));
+    const next = matrices.subarray(0, block.count * 16);
+    // Temporal AA (#669 A): only a layer that moved its instances counts, not a re-sort or a still body's commit.
+    if (block.visible && next.some((value, i) => value !== block.matrices[i])) countInstanceMove(this.mesh);
+    block.matrices.set(next);
     if (colors && block.colors) block.colors.set(colors.subarray(0, block.count * 3));
     if (attributes && block.attributes) {
       for (const [name, size] of this.attributeSizes) {
@@ -418,6 +423,7 @@ export class InstancePool {
     this.geometry = this.geometryFor(capacity);
     const mesh = new THREE.InstancedMesh(this.geometry, this.material, capacity);
     mesh.name = `pool:${this.key}`;
+    mesh.userData[INSTANCES_MOVED] = 0;
     mesh.castShadow = this.castShadow;
     mesh.receiveShadow = this.receiveShadow;
     mesh.renderOrder = this.renderOrder;

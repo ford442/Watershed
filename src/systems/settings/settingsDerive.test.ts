@@ -111,17 +111,18 @@ describe('qualityToEffects', () => {
       chromaticAberration: false,
       godRays: false,
       ssao: false,
+      temporalAA: false,
       bloom: true,
       vignette: true,
     });
   });
 
   it('med enables chromatic + god rays but not ssao', () => {
-    expect(qualityToEffects('med')).toMatchObject({ chromaticAberration: true, godRays: true, ssao: false });
+    expect(qualityToEffects('med')).toMatchObject({ chromaticAberration: true, godRays: true, ssao: false, temporalAA: false });
   });
 
   it('high enables everything', () => {
-    expect(qualityToEffects('high')).toMatchObject({ godRays: true, ssao: true });
+    expect(qualityToEffects('high')).toMatchObject({ godRays: true, ssao: true, temporalAA: true });
   });
 });
 

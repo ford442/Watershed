@@ -267,6 +267,8 @@ export interface EffectPresence {
   chromaticAberration: boolean;
   godRays: boolean;
   ssao: boolean;
+  /** Temporal AA and upscaling, where the page allows history (`temporalAaAllowed`). */
+  temporalAA: boolean;
 }
 
 /**
@@ -282,6 +284,7 @@ export function qualityToEffects(quality: SettingsQuality): EffectPresence {
         chromaticAberration: false,
         godRays: false,
         ssao: false,
+        temporalAA: false,
       };
     case 'med':
       return {
@@ -290,6 +293,7 @@ export function qualityToEffects(quality: SettingsQuality): EffectPresence {
         chromaticAberration: true,
         godRays: true,
         ssao: false,
+        temporalAA: false,
       };
     case 'high':
     default:
@@ -299,6 +303,7 @@ export function qualityToEffects(quality: SettingsQuality): EffectPresence {
         chromaticAberration: true,
         godRays: true,
         ssao: true,
+        temporalAA: true,
       };
   }
 }

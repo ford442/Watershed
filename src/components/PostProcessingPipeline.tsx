@@ -16,6 +16,7 @@ import {
 } from './postProcessing/postFrameParams';
 import { getComfort } from '../systems/settings/comfortRuntime';
 import { createNodeDriver, initialNodeStructure, type PostDriver } from './postProcessing/nodeDriver';
+import { temporalAaAllowed } from './postProcessing/temporal/temporalGate';
 import { gameEvents } from '../systems/events/GameEvents';
 import type { NodePostStructure } from './postProcessing/nodePostPipeline';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
@@ -107,7 +108,7 @@ export function PostProcessingPipeline({
   // Initial node-graph structure only; later changes rebuild in place via
   // the driver, so they must not recreate it.
   const initialStructure = useRef<NodePostStructure>(
-    initialNodeStructure({ effectPresence, quality, enableGodRays: config.enableGodRays }),
+    initialNodeStructure({ effectPresence, quality, enableGodRays: config.enableGodRays, temporal: temporalAaAllowed() }),
   );
 
   const driver = useMemo((): PostDriver => createNodeDriver(gl, scene, camera, initialStructure.current), [gl, scene, camera]);
@@ -143,6 +144,7 @@ export function PostProcessingPipeline({
         enableGodRays: config.enableGodRays,
         volumetricSamples: config.volumetricSamples,
         effectPresence,
+        temporal: temporalAaAllowed(),
         isRunner: gameState.vehicleType === 'runner',
         sprintStamina: gameState.sprintStamina,
         boostActive: boostRef.current.active,
