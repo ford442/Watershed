@@ -11,6 +11,9 @@
  * `import type` edges count: a types module the live code compiles against is
  * not dead.
  *
+ * The league service (server/, #660) is a second consumer: the modules under src/ it imports are
+ * roots too (its payload validator and the contract it shares with the page).
+ *
  * Not checked: *.test.*, *.d.ts, src/testing/**, src/sim/headless/** (the Node
  * campaign harness, #556 B: reached from *.campaign.test.ts only; the dependency
  * guard keeps app code from importing it), __mocks__/**, __tests__/**,
@@ -54,6 +57,25 @@ function verificationRoots() {
   return roots;
 }
 
+/** What server/ imports of src/ (scripts/check-dependency-direction.mjs says what it may). */
+function serverRoots() {
+  const roots = [];
+  const visit = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const file = join(dir, entry.name);
+      if (entry.isDirectory()) visit(file);
+      else if (entry.name.endsWith('.ts')) {
+        for (const match of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+          const target = resolveModule(file, match[1] ?? match[2] ?? match[3] ?? '');
+          if (target) roots.push(target);
+        }
+      }
+    }
+  };
+  for (const dir of ['server/src', 'server/verifier']) visit(join(root, dir));
+  return roots;
+}
+
 function reachable(entries) {
   const seen = new Set();
   const stack = [...entries];
@@ -86,7 +108,7 @@ function walk(dir, acc = []) {
   return acc;
 }
 
-const live = reachable([ENTRY, ...verificationRoots()]);
+const live = reachable([ENTRY, ...verificationRoots(), ...serverRoots()]);
 const errors = [];
 const allowed = new Map(Object.entries(allowlist.files ?? {}));
 

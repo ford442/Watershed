@@ -75,7 +75,6 @@ export const menu = {
   'menu.vehicle.onlyRaft': '{map} is a raft river.',
   'menu.vehicle.onlyRunner': '{map} is a runner river.',
   'menu.vehicle.onlyKayak': '{map} is a kayak river.',
-  'menu.start.aria': 'Start Game - Click or Press Enter',
   'menu.start.preparingAria': 'Preparing game assets',
   'menu.start.run': 'START RUN',
   'menu.start.journey': 'START JOURNEY',

@@ -20,6 +20,7 @@ import { getRecordedSplits } from '../../../systems/ghost/SplitRecorder';
 import { getRecordedHazardLog } from '../../../systems/hazards/hazardLog';
 import { getRecordedVehicleEvents } from '../../../vehicles/vehicleModeRun';
 import { getActiveConditions } from '../../../systems/journey/runSession';
+import { getRunAssistBits } from '../../../systems/settings/accessRuntime';
 import { getProceduralBaseSeed } from '../../../utils/runContext';
 import type { HeadlessRun } from '../createHeadlessRun';
 import { readHeadless } from '../stepHeadless';
@@ -44,6 +45,7 @@ export function pilotGhostJson(run: HeadlessRun, pilot: string): string | null {
         vehicle: run.vehicle,
         conditions: getActiveConditions(),
         hazards: getRecordedHazardLog(),
+        assists: getRunAssistBits(),
         vehicleEvents: getRecordedVehicleEvents(run.ctx.run),
       },
     );

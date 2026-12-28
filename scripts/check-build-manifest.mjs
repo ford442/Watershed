@@ -30,6 +30,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { loadEnv } from 'vite';
+import { leagueBaseUrl } from './league-url.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -527,6 +529,26 @@ for (const entry of manifest) {
     entry.hashed,
     `${opts.buildDir}/${entry.path} lives in assets/ but has no 8-char content hash`,
   );
+}
+
+/* --- 9a. No league URL, no league code (#660 C) --------------------------- */
+
+/** What only the league's own modules hold: its routes and its name. */
+const LEAGUE_MARKS = ['/v1/submissions', '/v1/devices', 'Ghost League'];
+const leagueFiles = buildFiles
+  .filter((rel) => /\.(js|css|html)$/.test(rel))
+  .filter((rel) => {
+    const text = fs.readFileSync(path.join(buildDir, rel), 'utf8');
+    return LEAGUE_MARKS.some((mark) => text.includes(mark));
+  });
+// Read as the build read it: the environment, then .env files.
+const leagueUrl = leagueBaseUrl(loadEnv('production', REPO_ROOT).VITE_LEAGUE_URL);
+if (leagueUrl) {
+  check(leagueFiles.length > 0, `VITE_LEAGUE_URL is ${leagueUrl}, and ${opts.buildDir}/ has no league code: it was built without it`);
+  notes.push(`league: ${leagueUrl}`);
+} else {
+  check(leagueFiles.length === 0, `league code in a build with no VITE_LEAGUE_URL (src/config/league.ts): ${leagueFiles.join(', ')}`);
+  if (!leagueFiles.length) notes.push('league: none in this build (VITE_LEAGUE_URL is unset)');
 }
 
 /* --- 9. --chunks: the entry chunk must not carry the node stack (#485 A) -- */

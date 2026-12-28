@@ -83,7 +83,14 @@ export function isScriptedRunLive(vehicleBody: unknown): boolean {
 
 type Stepper = (n: number) => number;
 let stepper: Stepper | null = null;
-let simTimeSec = 0;
+
+/** Sim seconds stepped so far: what a fixed-clock run's frames are stamped with. */
+export interface FixedStepClock {
+  simTimeSec: number;
+}
+
+/** The scripted page's clock. A league run brings its own (experience/league/leagueClock.ts). */
+const scriptedClock: FixedStepClock = { simTimeSec: 0 };
 
 /** Registered by <InputHubTick /> from inside the Canvas. */
 export function setScriptedStepper(next: Stepper | null): void {
@@ -99,8 +106,17 @@ export function stepScripted(n: number): number {
   return stepper(Math.max(0, Math.floor(n)));
 }
 
-/** The stepper body, given the live R3F root state. */
-export function stepRootFrames(getState: () => RootState, n: number): number {
+/**
+ * The stepper body, given the live R3F root state. `frame` wraps each frame's advance and says
+ * whether to go on: false stops there (the frame it ran has counted). Without one, `n` frames run
+ * back to back and React commits what they set once the caller's task ends.
+ */
+export function stepRootFrames(
+  getState: () => RootState,
+  n: number,
+  clock: FixedStepClock = scriptedClock,
+  frame?: (advance: () => void) => boolean,
+): number {
   const state = getState();
   if (state.frameloop !== 'never' || n <= 0) return 0;
   const gl = state.gl as unknown as { render: (...args: unknown[]) => unknown };
@@ -110,21 +126,27 @@ export function stepRootFrames(getState: () => RootState, n: number): number {
   const dtSec = INPUT_FIXED_DT_MS / 1000;
   const wasScripted = runSimCore().isScripted();
   runSimCore().setScripted(true);
+  const advance = () => {
+    clock.simTimeSec += dtSec;
+    state.advance(clock.simTimeSec + ACCUMULATOR_BIAS_SEC);
+  };
+  let stepped = 0;
   try {
-    for (let i = 0; i < n; i += 1) {
-      gl.render = i === n - 1 ? render : skipRender;
-      simTimeSec += dtSec;
-      state.advance(simTimeSec + ACCUMULATOR_BIAS_SEC);
+    while (stepped < n) {
+      gl.render = stepped === n - 1 ? render : skipRender;
+      stepped += 1;
+      if (!frame) advance();
+      else if (!frame(advance)) break;
     }
   } finally {
     runSimCore().setScripted(wasScripted);
     if (ownRender) gl.render = render;
     else delete (gl as Partial<typeof gl>).render;
   }
-  return n;
+  return stepped;
 }
 
 /** Sim seconds stepped so far on this page. */
 export function getScriptedSimTimeSec(): number {
-  return simTimeSec;
+  return scriptedClock.simTimeSec;
 }

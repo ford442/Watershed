@@ -340,7 +340,7 @@ export function applyHydroEventsToGrid(
 /**
  * Segment indices owning a live `vortex` event at `hour`.
  *
- * One field, one owner: `VortexForceSystem` must not add Rapier centripetal
+ * One field, one owner: the `vortex` system (vortexSimSystem.ts) must not add Rapier centripetal
  * impulses on a segment whose swirl is already in the SWE `u,w` the hull
  * samples, or the player is pulled twice (#397).
  */

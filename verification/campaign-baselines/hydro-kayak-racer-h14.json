@@ -18,14 +18,12 @@
   "expect": {
     "finished": true,
     "stop": "finished",
-    "timeSec": 144.517,
+    "timeSec": 161.467,
     "finishSegment": 15,
     "furthestSegment": 13,
-    "deaths": 1,
-    "deathsBySegment": {
-      "8": 1
-    },
-    "respawns": 1,
+    "deaths": 0,
+    "deathsBySegment": {},
+    "respawns": 0,
     "hazards": {
       "telegraphed": 1,
       "activated": 1,

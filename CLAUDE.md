@@ -24,6 +24,7 @@ pnpm build:assets  # assets/src/<pack>/*.glb → public/packs/<pack>/ (meshopt +
 pnpm build:icons   # assets/icons/icon.svg → public/icons/*.png (the install icons; committed)
 pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src/ builds to
 pnpm build:textures # rock / concrete PBR sets → public/textures/*.ktx2 — needs the pinned ktx (`bash scripts/ktx-pinned.sh`, textures/KTX_VERSION)
+pnpm league:build  # the Ghost League's verifier bundle → server/builds/; `pnpm league:start` runs the service (server/, #660; docs/reference/LEAGUE_SERVICE.md)
 pnpm check:textures # CI: re-encode in a temp dir; public/textures/ byte-identical and within textureMaxBytes
 ```
 
@@ -49,6 +50,10 @@ pnpm check:textures # CI: re-encode in a temp dir; public/textures/ byte-identic
 
 ## Directory Map
 
+`server/` is the Ghost League's verification service, a pnpm workspace package deployed apart from the site (#660,
+[`docs/reference/LEAGUE_SERVICE.md`](./docs/reference/LEAGUE_SERVICE.md)): it re-simulates submitted `.wsrun` files with `src/sim/headless/` bundled as it is.
+It may import only headless and `systems/runRecord/` modules (dependency guard); its relative imports carry `.ts` (Node runs it directly).
+
 Single canonical tree (matches `git ls-files src` layout; star-marked paths are primary touch points).
 
 ```
@@ -73,6 +78,7 @@ src/
 │   ├── SceneLighting.tsx
 │   ├── VehicleMount.tsx
 │   ├── WaterStack.tsx
+│   ├── league/                  # The league clock (#660 C, lazy): a player's run in real time on whole fixed steps, so its `.wsrun` verifies (RUN_RECORD.md)
 │   ├── constants.ts
 │   └── hooks/                     # useExperienceWorld, lifecycle, inner state
 │
@@ -115,7 +121,8 @@ src/
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
 │   ├── gameplay/                # ★ GameplayProfile per segment (flow cap, surface, cold, wind) — gameplay never reads a palette (#521 B)
 │   ├── journey/                 # River Stones + unlocks (#611 A): stones.ts (pure: run → stones), journeyLedger (STORE_KEYS.journey), cosmetics / skyVariants, cosmeticsRuntime; cosmetic or access only, never stats
-│   ├── runRecord/               # `.wsrun` (#642 A): runRecordTap (all the entry carries), RunRecorder (installed by headless runs and the ?screenshot=1 harness), the step log + codec, the file envelope — docs/reference/RUN_RECORD.md
+│   ├── league/                  # Ghost League client (#660 C): opt-in device key, submit queue, boards. Only in a build with VITE_LEAGUE_URL (`config/league.ts`: everything league hangs off that constant); screens in `ui/league/`
+│   ├── runRecord/               # `.wsrun` (#642 A): runRecordTap (all the entry carries), RunRecorder (installed by headless runs and the ?screenshot=1 harness), the step log + codec, the file envelope — docs/reference/RUN_RECORD.md; `leagueContract.ts` is what the client and server/ agree on
 │   ├── lod/LODManager.tsx       # LOD budgets + adaptive quality (render scale, then preset)
 │   ├── lumber/trestleSpan.ts    # Breakable trestle deck (forecast + hydroEvents)
 │   ├── water/SplashSystem.tsx   # Splash particles + SWE disturbance
@@ -347,6 +354,8 @@ pnpm test:perf                    # wall-time / heap budgets, retried (*.perf.te
 pnpm test:campaign                # headless runs in Node (SimCore + Rapier + the shipped WASM) pinned to the browser's splits / SWE checksums (*.campaign.test.ts)
 pnpm campaign --baselines         # every map × cautious / racer / novice vs verification/campaign-baselines/ (a gameplay PR re-records them with --write, which also refreshes SIM_FINGERPRINT and the cross-arch run record, `--record-route --write`)
 pnpm campaign --verify run.wsrun  # re-simulate a `.wsrun` (#642 A: per-step input log + claim) headless; exit 1 unless verified (docs/reference/RUN_RECORD.md)
+pnpm test:league                  # the league service against a real Postgres (`LEAGUE_TEST_DATABASE_URL`): records verified, tampered ones rejected, seasons, limits (#660)
+pnpm test:league-smoke            # a league run in Chromium in real time against that service: join, race, outage, ranked, leave (needs a build made with VITE_LEAGUE_URL)
 pnpm lint                         # ESLint — CI runs it with --max-warnings 0: no errors, no warnings
 pnpm typecheck                    # tsc + repo layout / tracked-junk guards + knip
 pnpm typecheck:test               # tsc over test files (tsconfig.test.json)
@@ -366,7 +375,7 @@ pnpm test:sim-thread              # today's page vs ?simThread=1 (#661 A): input
 
 **One timeline** (#559 D, [`docs/reference/TRACE.md`](./docs/reference/TRACE.md)): `?trace=1` records from boot, and on `?debug=1` F3 → **Record 10 s trace** (Shift+F3) downloads `watershed-<build>.trace.json` for ui.perfetto.dev. It covers main-thread frame phases, every SimSystem, the post passes, segment mounts, and the sim / Rapier workers aligned to one clock, plus GPU and heap counters. Instrument with `traceName` / `traceStart` / `traceEnd` from `src/debug/trace/traceProbe.ts`. Intern the name at module scope; when not recording, a probe is a null check.
 
-**Sim time.** Gameplay under `src/systems`, `src/vehicles`, `src/physics`, `src/sim` and `src/components/Obstacles` runs on the frame delta / R3F clock, never the wall clock — ESLint bans `setTimeout`, `setInterval`, `requestAnimationFrame`, `performance.now` and `Date.now` there (allowlist with reasons in `eslint.config.js`; metadata stamps and telemetry use `src/utils/wallClock.ts`). That is what keeps the input / replay smokes identical under load.
+**Sim time.** Gameplay under `src/systems`, `src/vehicles`, `src/physics`, `src/sim` and `src/components/Obstacles` runs on the frame delta / R3F clock, never the wall clock — ESLint bans `setTimeout`, `setInterval`, `requestAnimationFrame`, `performance.now` and `Date.now` there (allowlist with reasons in `eslint.config.js`; metadata stamps and telemetry use `src/utils/wallClock.ts`). That is what keeps the input / replay smokes identical under load. A per-frame hook that touches the sim takes a named priority from `src/constants/framePriority.ts` (#660): mount order differs between a map, a player river and a headless run.
 
 Manual checklist before every commit:
 - [ ] Player spawns without falling through geometry
@@ -390,6 +399,7 @@ pnpm verify:deploy            # after an upload: both live URLs decode as UTF-8 
 and no COOP/COEP (the web build is single-threaded). `sw.js` and `manifest.webmanifest` keep their names
 across deploys, so they revalidate like `index.html`. See [`docs/reference/DEPLOY_AUDIT.md`](./docs/reference/DEPLOY_AUDIT.md)
 and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
+The league service is its own deploy (`server/Dockerfile`), before the site's on a sim change.
 
 ---
 
@@ -449,6 +459,7 @@ and [`docs/reference/OFFLINE.md`](./docs/reference/OFFLINE.md).
 | `src/workshop/schemaForm/` | Inspector fields generated from `level.schema.json` (the precompiled validator exports its schema; `scripts/compile-validators.mjs`), errors mapped per field |
 | `src/workshop/verify/verifyRiver.worker.ts` | Verify river: `runReport` (novice) on the edited river in a lazy, non-precached worker — the one page module that imports `sim/headless/` |
 | `src/workshop/preview/previewSession.ts` | Live reach preview (#658 B): a scoped run (`withRun`) with SWE, router and hazards, no vehicle; an edit is debounced 250 ms, rebuilds only the tiles whose build key changed and warm-restarts the window. May not import `sim/headless/`. `PERF_TRACE_MAPS=workshop pnpm test:perf-trace` gates edit → flood line at 1 s |
+| `server/src/seasons/seasons.ts` / `server/src/verify/dispatcher.ts` | A sim change never re-ranks a board: a new build re-verifies the open boards' best runs and joins the season or closes it (#660 D) |
 | `src/systems/journey/stones.ts` / `unlocks.ts` | River Stones per run (splits, hazards survived, no assists, daily streak) and the unlock catalog; the Journey screen is `src/ui/JourneyPanel.tsx` |
 | `src/director/DirectorStage.tsx` / `exportRun.ts` | Director mode: the stage on the R3F frame loop (camera lent for the render, restored bit for bit — `cameraSwap.ts`), the offline 60 Hz export loop; `docs/reference/DIRECTOR.md` |
 | `src/systems/map/riverShare.ts` | `#river=` share link + `.wsriver` v2 (deflate) envelope; lazy (fflate); optional Verify stamp (kept only when its hash is the river's) and thumbnail |

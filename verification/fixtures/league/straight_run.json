@@ -1,0 +1,276 @@
+{
+  "metadata": {
+    "name": "Straight Run",
+    "author": "watershed",
+    "description": "A short, open river for the league smoke.",
+    "difficulty": "intermediate",
+    "estimatedDuration": 280,
+    "version": "1.0.0",
+    "tags": [
+      "lumber",
+      "flume",
+      "forest",
+      "gap"
+    ]
+  },
+  "world": {
+    "track": {
+      "waypoints": [
+        [
+          0,
+          1,
+          40
+        ],
+        [
+          0,
+          0,
+          10
+        ],
+        [
+          2,
+          -2,
+          -30
+        ],
+        [
+          4,
+          -5,
+          -90
+        ],
+        [
+          2,
+          -8,
+          -160
+        ],
+        [
+          -1,
+          -12,
+          -240
+        ],
+        [
+          1,
+          -16,
+          -330
+        ],
+        [
+          0,
+          -20,
+          -420
+        ]
+      ],
+      "segmentLength": 95,
+      "totalSegments": 8,
+      "width": 28,
+      "wallHeight": 12
+    },
+    "biome": {
+      "baseType": "lumberFlume",
+      "sky": {
+        "color": "#6ba88a",
+        "cloudDensity": 0.45,
+        "cloudColor": "#d0e8d8"
+      },
+      "fog": {
+        "color": "#a8c8b0",
+        "near": 28,
+        "far": 160,
+        "density": 0.024
+      },
+      "lighting": {
+        "sunIntensity": 1.05,
+        "sunAngle": 42,
+        "sunColor": "#ffe8c0",
+        "ambientIntensity": 0.38,
+        "hemiSkyColor": "#90c0a0",
+        "hemiGroundColor": "#2a4030"
+      },
+      "water": {
+        "tint": "#3a7a58",
+        "flowSpeed": 1.55,
+        "opacity": 0.82,
+        "surfaceRoughness": 0.28
+      }
+    }
+  },
+  "segments": [
+    {
+      "index": 0,
+      "name": "Reach 1",
+      "difficulty": 0.1,
+      "type": "normal",
+      "biomeOverride": "canyonSummer",
+      "width": 40,
+      "waterWidth": 34,
+      "meanderStrength": 0,
+      "treeDensity": 0,
+      "rockDensity": "low",
+      "verticalBias": -1,
+      "physics": {
+        "waterFlowIntensity": 1.6
+      },
+      "decorations": {
+        "rocks": 0,
+        "trees": 0
+      }
+    },
+    {
+      "index": 1,
+      "name": "Reach 2",
+      "difficulty": 0.1,
+      "type": "normal",
+      "biomeOverride": "canyonSummer",
+      "width": 40,
+      "waterWidth": 34,
+      "meanderStrength": 0,
+      "treeDensity": 0,
+      "rockDensity": "low",
+      "verticalBias": -1,
+      "physics": {
+        "waterFlowIntensity": 1.6
+      },
+      "decorations": {
+        "rocks": 0,
+        "trees": 0
+      }
+    },
+    {
+      "index": 2,
+      "name": "Reach 3",
+      "difficulty": 0.1,
+      "type": "normal",
+      "biomeOverride": "canyonSummer",
+      "width": 40,
+      "waterWidth": 34,
+      "meanderStrength": 0,
+      "treeDensity": 0,
+      "rockDensity": "low",
+      "verticalBias": -1,
+      "physics": {
+        "waterFlowIntensity": 1.6
+      },
+      "decorations": {
+        "rocks": 0,
+        "trees": 0
+      }
+    },
+    {
+      "index": 3,
+      "name": "Reach 4",
+      "difficulty": 0.1,
+      "type": "normal",
+      "biomeOverride": "canyonSummer",
+      "width": 40,
+      "waterWidth": 34,
+      "meanderStrength": 0,
+      "treeDensity": 0,
+      "rockDensity": "low",
+      "verticalBias": -1,
+      "physics": {
+        "waterFlowIntensity": 1.6
+      },
+      "decorations": {
+        "rocks": 0,
+        "trees": 0
+      }
+    },
+    {
+      "index": 4,
+      "name": "Reach 5",
+      "difficulty": 0.1,
+      "type": "normal",
+      "biomeOverride": "canyonSummer",
+      "width": 40,
+      "waterWidth": 34,
+      "meanderStrength": 0,
+      "treeDensity": 0,
+      "rockDensity": "low",
+      "verticalBias": -1,
+      "physics": {
+        "waterFlowIntensity": 1.6
+      },
+      "decorations": {
+        "rocks": 0,
+        "trees": 0
+      }
+    },
+    {
+      "index": 5,
+      "name": "Reach 6",
+      "difficulty": 0.1,
+      "type": "normal",
+      "biomeOverride": "canyonSummer",
+      "width": 40,
+      "waterWidth": 34,
+      "meanderStrength": 0,
+      "treeDensity": 0,
+      "rockDensity": "low",
+      "verticalBias": -1,
+      "physics": {
+        "waterFlowIntensity": 1.6
+      },
+      "decorations": {
+        "rocks": 0,
+        "trees": 0
+      }
+    },
+    {
+      "index": 6,
+      "name": "Reach 7",
+      "difficulty": 0.1,
+      "type": "normal",
+      "biomeOverride": "canyonSummer",
+      "width": 40,
+      "waterWidth": 34,
+      "meanderStrength": 0,
+      "treeDensity": 0,
+      "rockDensity": "low",
+      "verticalBias": -1,
+      "physics": {
+        "waterFlowIntensity": 1.6
+      },
+      "decorations": {
+        "rocks": 0,
+        "trees": 0
+      }
+    },
+    {
+      "index": 7,
+      "name": "Reach 8",
+      "difficulty": 0.1,
+      "type": "normal",
+      "biomeOverride": "canyonSummer",
+      "width": 40,
+      "waterWidth": 34,
+      "meanderStrength": 0,
+      "treeDensity": 0,
+      "rockDensity": "low",
+      "verticalBias": -1,
+      "physics": {
+        "waterFlowIntensity": 1.6
+      },
+      "decorations": {
+        "rocks": 0,
+        "trees": 0
+      },
+      "journeyComplete": true
+    }
+  ],
+  "spawns": {
+    "start": {
+      "position": [
+        0,
+        3,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

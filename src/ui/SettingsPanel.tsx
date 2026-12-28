@@ -12,7 +12,7 @@
  * is listening.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { Suspense, useRef, useState } from 'react';
 import { useMenuFocus } from '../hooks/useMenuFocus';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
 import { useT } from '../i18n/useT';
@@ -32,6 +32,7 @@ import { GamepadSection } from './settingsPanel/GamepadSection';
 import { AccessSection } from './settingsPanel/AccessSection';
 import { AssistSection } from './settingsPanel/AssistSection';
 import { HoldSection } from './settingsPanel/HoldSection';
+import { leagueChunks } from './league/leagueChunks';
 
 // This chunk's English rides with it, not the entry (#566).
 registerEnglish(settingsPanel);
@@ -97,6 +98,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
           <GraphicsSection />
           <PhysicsSection />
           <DataSection />
+          {leagueChunks && (
+            <Suspense fallback={null}>
+              <leagueChunks.Options.Component />
+            </Suspense>
+          )}
         </>
       )}
 

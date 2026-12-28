@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { WATER_FRAME_PRIORITY } from '../../constants/framePriority';
 import { WATER_LEVEL } from '../../constants/game';
 import type { WatershedNativeModule } from './wasmAbi';
 import { getWasm } from './wasmLoader';
@@ -62,6 +63,7 @@ import { applyWaterForces, type ForceTarget } from './waterForceBridge';
 import type { VehicleRigidBodyRef } from '../../experience/types';
 import { setDebugTap } from '../../debug/debugTaps';
 import { getLiveAssists } from '../settings/accessRuntime';
+import { runSimCore } from '../../sim/core/SimCore';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 interface WaterForceSystemProps {
@@ -343,8 +345,9 @@ export function WaterForceSystem({
     const bodies = collectWaterForceBodies();
     if (bodies.length === 0) return;
 
-    // Game speed (#558 D.1): the water field slows with SimCore.
-    const dt = Math.min(delta, 0.05) * getLiveAssists().gameSpeed;
+    // Game speed (#558 D.1): the water field slows with SimCore. On the fixed clock a frame is
+    // one step whatever the speed (the league clock takes fewer of them), so the field takes one too.
+    const dt = Math.min(delta, 0.05) * (runSimCore().isScripted() ? 1 : getLiveAssists().gameSpeed);
     const timeSeconds = state.clock.elapsedTime;
     const workerOwnsVehicleForces = isPhysicsWorkerActive();
     // Snow thickens the water the hull is in (#464): a lower flow cap on every
@@ -406,7 +409,7 @@ export function WaterForceSystem({
         workerDiagnostics: workerOwnsVehicleForces ? getPhysicsWorkerDiagnostics() : undefined,
       });
     }
-  });
+  }, WATER_FRAME_PRIORITY);
 
   return null;
 }

@@ -11,6 +11,7 @@ import { usePhysics } from '../../physics/PhysicsStage';
 import { getComfort } from '../../systems/settings/comfortRuntime';
 import { createSwimmerSimSystem, type SwimmerSimSystem } from '../swimmer/swimmerSimSystem';
 import { swimmerWorldBinding } from '../swimmer/swimmerBody';
+import { VEHICLE_FOLLOW_PRIORITY } from '../../constants/framePriority';
 import { createKayakSimSystem, type KayakRapierBody, type KayakSimSystem } from './kayakSimSystem';
 import { createKayakCameraState, syncKayakCamera } from './kayakCameraSync';
 import { kayakBoulderSolid } from './kayakBody';
@@ -50,7 +51,7 @@ export function useKayakControls(
     if (!body) return;
     const swimming = systems.swimmer.swimmer();
     syncKayakCamera(camera, swimming ?? body, cameraState, swimming ? null : kayakRunState(), getComfort());
-  });
+  }, VEHICLE_FOLLOW_PRIORITY);
 
   return systems;
 }

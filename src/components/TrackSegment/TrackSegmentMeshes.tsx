@@ -98,7 +98,7 @@ export function TrackSegmentMeshes({
     /**
      * The run's authored hydro events + launch hour. Fixed for the run, so it
      * is resolved once per mount rather than per frame (same contract as
-     * VortexForceSystem's `liveHydroVortices`).
+     * vortexSimSystem.ts's SWE-owned segments).
      */
     const runHydro = useMemo(getRunHydro, []);
 

@@ -7,7 +7,7 @@
  * Loaded lazily by the StartMenu: it carries the level validator
  * (userRiverImport.ts), which must stay out of the entry chunk.
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import {
   RIVER_FILE_ACCEPT,
   importRiverFile,
@@ -21,6 +21,10 @@ import {
 import type { UserRiver } from '../systems/map/userRiverSession';
 import type { LevelData } from '../systems/map/MapSystem.types';
 import { riverShareFragment } from '../systems/map/riverShare';
+import type { VehicleKind } from '../vehicles/vehicleKind';
+import { leagueChunks } from '../ui/league/leagueChunks';
+import { raceRiver } from '../ui/league/leagueStarts';
+import type { StartRun } from '../ui/useGamePhase';
 import { RiverPreviewCard } from './RiverPreviewCard';
 import { useT } from '../i18n/useT';
 import { registerEnglish } from '../i18n/i18n';
@@ -34,6 +38,8 @@ interface UserRiverPanelProps {
   onPlay: (river: UserRiver) => void;
   /** Open a river in the River Workshop (absent: no Edit buttons). */
   onOpenInWorkshop?: ((level: LevelData) => void) | undefined;
+  /** How a league run on a saved river starts (#660 C), in a build that has a league. */
+  race?: { onStart: StartRun; launchHour: number; vehicle: VehicleKind | null };
 }
 
 type SharedState = { shared: SharedRiver; error?: undefined } | { shared?: undefined; error: string } | null;
@@ -62,7 +68,7 @@ function errorMessage(err: unknown): string {
   return text.replace(/^\[MAP_REGISTRY\]\s*/, '');
 }
 
-export default function UserRiverPanel({ bootReady, onPlay, onOpenInWorkshop }: UserRiverPanelProps) {
+export default function UserRiverPanel({ bootReady, onPlay, onOpenInWorkshop, race }: UserRiverPanelProps) {
   const t = useT();
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +203,16 @@ export default function UserRiverPanel({ bootReady, onPlay, onOpenInWorkshop }: 
             >
               {t('menu.rivers.edit')}
             </button>
+          )}
+          {leagueChunks && race && (
+            <Suspense fallback={null}>
+              <leagueChunks.RaceButton.Component
+                className="start-menu-mode-option"
+                disabled={!bootReady}
+                river={river.label}
+                onRace={() => raceRiver(race.onStart, river, race.launchHour, race.vehicle)}
+              />
+            </Suspense>
           )}
         </div>
       ))}

@@ -16,6 +16,7 @@ import { getComfort } from '../../../systems/settings/comfortRuntime';
 import { usePhysics } from '../../../physics/PhysicsStage';
 import type { RapierBody } from '../../../physics/rapierTypes';
 import type { ShelfTrigger } from '../../utils/shelfLaunch';
+import { VEHICLE_FOLLOW_PRIORITY } from '../../../constants/framePriority';
 import { createRaftSimSystem, type RaftWorkerLink } from '../raftSimSystem';
 import { createSwimmerSimSystem, poseRaftBody, type SwimmerSimSystem } from '../../swimmer/swimmerSimSystem';
 import { swimmerWorldBinding } from '../../swimmer/swimmerBody';
@@ -97,7 +98,7 @@ export function useRaftControls(params: UseRaftControlsParams): SwimmerSimSystem
     if (!body) return;
     syncRaftCamera(params.camera, swimmer.swimmer() ?? body, cameraState, getComfort());
     tintWetHull(params, body);
-  });
+  }, VEHICLE_FOLLOW_PRIORITY);
 
   return swimmer;
 }

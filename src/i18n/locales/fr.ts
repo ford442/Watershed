@@ -10,6 +10,7 @@
 import type { LocaleCatalog } from '../i18n';
 import { frJourney } from './fr.journey';
 import { frHistory } from './fr.history';
+import { frLeague } from './fr.league';
 import { frPhoto } from './fr.photo';
 import { frWorkshop } from './fr.workshop';
 import { frRaftHud } from './fr.raftHud';
@@ -225,7 +226,6 @@ export const fr = {
   "menu.ready": "Prêt — appuyez sur LANCER ou Entrée",
   "menu.selectMap.aria": "Choisir une carte",
   "menu.softLockHint": "Le verrou souple indique l’ordre de la campagne — toutes les cartes restent jouables.",
-  "menu.start.aria": "Lancer la partie - Cliquez ou appuyez sur Entrée",
   "menu.start.journey": "LANCER LE VOYAGE",
   "menu.start.keyHint": "ENTRÉE",
   "menu.start.preparing": "PRÉPARATION…",
@@ -537,6 +537,7 @@ export const fr = {
   "results.stonesBalance": "Solde du Périple : {count}",
   ...frJourney,
   ...frHistory,
+  ...frLeague,
   ...frPhoto,
   ...frUserRivers,
   ...frWorkshop,

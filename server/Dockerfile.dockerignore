@@ -1,0 +1,18 @@
+# Only what the verifier is built from (docker build -f server/Dockerfile .).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!vite.config.ts
+!tsconfig*.json
+!build-budget.json
+!scripts
+!server
+!src
+!public/watershed_native.*
+server/node_modules
+server/builds
+server/data
+**/.env*
+**/*.test.ts
+**/*.test.tsx

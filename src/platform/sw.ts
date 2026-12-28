@@ -20,6 +20,8 @@ import { ExpirationPlugin } from 'workbox-expiration';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, getCacheKeyForURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { CacheFirst, NetworkFirst, StaleWhileRevalidate, type Strategy, type StrategyOptions } from 'workbox-strategies';
+import { LEAGUE_URL } from '../config/league';
+import { registerLeagueSync } from './swLeague';
 import { PRECACHE_IGNORED_PARAMS, RUNTIME_CACHES, classifyRequest, isCacheUrlsMessage, type RuntimeRoute } from './swRoutes';
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -69,6 +71,9 @@ const STRATEGIES: Record<RuntimeRoute, Strategy> = {
 for (const route of Object.keys(STRATEGIES) as RuntimeRoute[]) {
   registerRoute(({ url, request }) => classifyRequest(url, scope, request.method) === route, STRATEGIES[route]);
 }
+
+// The Ghost League's background sync (#660 C), in a build that has a league.
+if (LEAGUE_URL !== '') registerLeagueSync(LEAGUE_URL);
 
 /** In the precache already (the page asks with the URL it fetched, `?v=<stamp>` and all). */
 function isPrecached(url: URL): boolean {

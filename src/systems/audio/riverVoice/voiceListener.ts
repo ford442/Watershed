@@ -94,3 +94,24 @@ export function takeVoiceSplash(): { left: number; right: number } {
   splash.right = 0;
   return taken;
 }
+
+/**
+ * Hears the steps of a field this thread steps itself (sim/mainVoiceFrames.ts, a league run). The
+ * types are the caller's: this module knows neither the solver nor the frame.
+ */
+export interface VoiceStepTap<Grid = unknown, Step = unknown, Listener = unknown> {
+  /** η added to a cell before the step. */
+  splash(index: number, amount: number): void;
+  stepped(grid: Grid, step: Step, listener: Listener | null, discharge: number | null): void;
+}
+
+// run-state: session — the page's one voice, linked for as long as it plays
+let tap: VoiceStepTap<never, never, never> | null = null;
+
+export function setVoiceStepTap<G, S, L>(next: VoiceStepTap<G, S, L> | null): void {
+  tap = next as VoiceStepTap<never, never, never> | null;
+}
+
+export function getVoiceStepTap<G, S, L>(): VoiceStepTap<G, S, L> | null {
+  return tap as VoiceStepTap<G, S, L> | null;
+}

@@ -27,12 +27,12 @@ describe('RunRecorder (#642 A.1)', () => {
     expect(getRunRecording(false)).toBeNull();
   });
 
-  it('starts at the first reset after a session start, then counts every step', () => {
+  it('starts with the session and counts every step, whenever the score was reset', () => {
     armRunRecording(true);
-    beginRunRecordSession();
-    step(5); // frames before the run's reset belong to no record
-    expect(getRunRecording(false)).toBeNull();
+    // The page resets the score as the menu's scene mounts: a recorder loaded in the menu hears
+    // the session start and no reset after it (it once waited for one, and recorded nothing).
     noteRunReset();
+    beginRunRecordSession();
     step(10);
     step(1, false, jump);
     step(10);
@@ -75,7 +75,7 @@ describe('RunRecorder (#642 A.1)', () => {
     noteRunReset();
     step(10, true);
     beginRunRecordSession();
-    expect(getRunRecording(false)).toBeNull();
+    expect(getRunRecording(false)!.steps.frames).toBe(0);
     noteRunReset();
     step(4);
     const rec = getRunRecording(false)!;

@@ -20,8 +20,9 @@ const DEFAULT_INPUTS = [
 ];
 
 const PATH_PATTERNS = [
-  // Not `assets/src/…`: authored asset sources (#536) are their own tree, not the app's src/.
-  /(?<!assets\/)src\/[A-Za-z0-9._/-]+/g,
+  // Not `assets/src/…` (authored asset sources, #536) or `server/src/…` (the league's service, #660): their own trees.
+  /(?<!(?:assets|server)\/)src\/[A-Za-z0-9._/-]+/g,
+  /(?<![A-Za-z0-9._/-])server\/(?:src|test|scripts|migrations|verifier)\/[A-Za-z0-9._/-]*/g,
   /docs\/(?:reference|archive)\/[A-Za-z0-9._/-]+/g,
 ];
 

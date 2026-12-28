@@ -13,6 +13,7 @@ import {
   checkHtaccessCachePolicy,
   checkIsolationHeaders,
   checkIsolationParity,
+  checkLeagueHealth,
   checkPreviewConfig,
   checkWebManifest,
   decodeHtml,
@@ -375,5 +376,27 @@ describe('installable shell (#597 E.2)', () => {
   it('reads the precache list workbox injects into sw.js', () => {
     const sw = 'precacheAndRoute([{"revision":"abc","url":"index.html"},{"revision":null,"url":"assets/index-AbCdEf12.js"}],{});';
     expect(parsePrecacheUrls(sw)).toEqual(['index.html', 'assets/index-AbCdEf12.js']);
+  });
+});
+
+describe('the league behind a build that has one (#660 D)', () => {
+  const origin = 'https://test.1ink.us';
+  const here = { wasm: '05bbf51d848b4f12', sim: '88bd46ad' };
+  const health = { ok: true, state: 'verifying', season: 1, queued: 0, builds: [{ key: 'a', abi: 20, ...here }] };
+  const good = { status: 200, allowOrigin: origin, health };
+
+  it('accepts a service that answers this page and has its build', () => {
+    expect(checkLeagueHealth(good, { origin, here })).toEqual([]);
+    const older = { key: 'b', abi: 19, wasm: '0', sim: '0' };
+    expect(checkLeagueHealth({ ...good, health: { ...health, builds: [older, ...health.builds] } }, { origin, here })).toEqual([]);
+  });
+
+  it('rejects one that is down, does not allow the page, or cannot verify what the page plays', () => {
+    expect(checkLeagueHealth({ ...good, status: 503, health: { ...health, ok: false, state: 'superseded' } }, { origin, here })).toEqual([
+      expect.stringMatching(/HTTP 503, state "superseded"/),
+    ]);
+    expect(checkLeagueHealth({ ...good, allowOrigin: null }, { origin, here })).toEqual([expect.stringMatching(/LEAGUE_ORIGINS/)]);
+    expect(checkLeagueHealth(good, { origin, here: { ...here, sim: 'ffffffff' } })).toEqual([expect.stringMatching(/deploy the service of this commit/)]);
+    expect(checkLeagueHealth({ status: 502, allowOrigin: null, health: null }, { origin, here })).toHaveLength(3);
   });
 });
