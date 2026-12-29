@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, PointsNodeMaterial } from 'three/webgpu';
+import { setMotionReactive } from '../../materials/tsl/motionReactive';
 import type { Node } from 'three/webgpu';
 import {
   Discard,
@@ -95,6 +96,9 @@ function sizeCurve(curve: SizeOverLife, life01: Node<'float'>): Node<'float'> {
   }
 }
 
+/** Share of the current frame temporal AA takes on a GPU particle, opaque debris included. */
+const PARTICLE_REACTIVE = 0.7;
+
 export interface ComputeMeshMaterialOptions {
   /** `standard` lights the particles (the waterfall); `basic` is unlit. */
   shading: 'basic' | 'standard';
@@ -132,6 +136,8 @@ export function createComputeMeshMaterial(
     return rotateAbout(local, spinAxis, inst.rotation).add(inst.center).add(vec3(0, inst.bobY, 0));
   })();
   material.userData['uniforms'] = { sizeScale };
+  // Every particle moves on its own; the draw's object matrix knows none of it (#669 A).
+  setMotionReactive(material, PARTICLE_REACTIVE);
   return material as ComputeMeshMaterial;
 }
 

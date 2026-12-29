@@ -124,3 +124,16 @@ export function markRange(attribute: THREE.BufferAttribute, from: number, to: nu
   attribute.addUpdateRange(start, end - start);
   attribute.needsUpdate = true;
 }
+
+/**
+ * `userData` key a mesh counts its own instance moves under, for temporal AA
+ * (`postProcessing/temporal/objectMotion.ts`). A pool re-uploads its matrices when
+ * it re-sorts them, with nothing moving, so the attribute's version would say
+ * "moved" for a still forest.
+ */
+export const INSTANCES_MOVED = 'instancesMoved';
+
+/** One more frame in which `mesh`'s instances moved in the world. */
+export function countInstanceMove(mesh: THREE.InstancedMesh): void {
+  mesh.userData[INSTANCES_MOVED] = ((mesh.userData[INSTANCES_MOVED] as number | undefined) ?? 0) + 1;
+}

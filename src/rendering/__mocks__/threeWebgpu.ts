@@ -181,7 +181,11 @@ function createNode(label = 'node', seed?: unknown): any {
 
 // TSL-like node factory exports used by RiverNodeMaterial.ts and its helpers.
 /** What a no-input `Fn` is handed in place of r185's NodeBuilder: a geometry with every attribute. */
-const STUB_NODE_BUILDER = { geometry: { hasAttribute: () => true }, object: {} };
+const STUB_NODE_BUILDER = {
+  geometry: { hasAttribute: () => true },
+  object: {},
+  material: new THREE.MeshBasicMaterial(),
+};
 
 export function Fn(builder: any) {
   return (...args: any[]) => {
@@ -308,6 +312,53 @@ export const screenUV = createNode('screenUV');
 export const convertToTexture = createNode('convertToTexture');
 export const perspectiveDepthToViewZ = createNode('perspectiveDepthToViewZ');
 export const renderOutput = createNode('renderOutput');
+
+// Temporal AA (#669 A): the scene's motion output and the history resolve.
+export const context = createNode('context');
+export const exp = createNode('exp');
+export const ivec2 = createNode('ivec2');
+export const mediumpModelViewMatrix = createNode('mediumpModelViewMatrix');
+export const passTexture = createNode('passTexture');
+export const sqrt = createNode('sqrt');
+
+/** `mrt(...)` double: the outputs and the blend mode each was given. */
+export class MRTNode {
+  blendModes: Record<string, unknown> = { output: 'material' };
+  constructor(public outputNodes: Record<string, unknown>) {}
+  setBlendMode(name: string, blend: unknown): this {
+    this.blendModes[name] = blend;
+    return this;
+  }
+  getBlendMode(name: string): unknown {
+    return this.blendModes[name];
+  }
+}
+export const mrt = (outputs: Record<string, unknown>): MRTNode => new MRTNode(outputs);
+
+export const NodeUpdateType = { NONE: 'none', FRAME: 'frame', RENDER: 'render', OBJECT: 'object' };
+
+export class TempNode {
+  updateBeforeType = NodeUpdateType.NONE;
+  constructor(public nodeType: string | null = null) {}
+  dispose(): void {}
+}
+
+export class NodeMaterial extends THREE.Material {}
+
+/** Draws nothing; counts what it was asked to. */
+export class QuadMesh {
+  static renders = 0;
+  material: unknown = null;
+  name = '';
+  render(): void {
+    QuadMesh.renders += 1;
+  }
+}
+
+export const RendererUtils = {
+  resetRendererState: (): object => ({}),
+  restoreRendererState: (): void => {},
+};
 
 /** Node `RenderPipeline` double: records the output graph, renders nothing. */
 export class RenderPipeline {

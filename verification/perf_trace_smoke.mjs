@@ -149,7 +149,7 @@ const RESOURCE_GROWTH = Number(process.env.PERF_TRACE_RESOURCE_GROWTH ?? '0.10')
 /** #620 C.1: walked twice after the appends; the second walk must compile nothing. */
 const PRESET_CYCLE = ['medium', 'low', 'ultra', 'high'];
 /** The anti-aliasing tier each preset must have committed when its programs are counted (postFrameParams `aaTierFor`). */
-const PRESET_AA = { low: 'none', medium: 'smaa', high: 'smaa', ultra: 'msaa4' };
+const PRESET_AA = { low: 'none', medium: 'smaa', high: 'traa', ultra: 'traa' };
 /**
  * Frames drawn at each preset, one at a time. Two, because three finishes some node materials on a
  * graph's second frame (BloomNode's high-pass and composite). No more, so the camera barely moves
@@ -170,7 +170,7 @@ const RUNS = Math.max(1, Number(process.env.PERF_TRACE_RUNS ?? '3'));
 const UPDATE = process.env.UPDATE_PERF_BASELINE === '1';
 const LIVE_MS = Math.max(0, Number(process.env.PERF_TRACE_LIVE_MS ?? '30000'));
 const LIVE_QUERY =
-  'map=meander&cleanTest=1&renderer=webgl&screenshot=1&renderScaleSweep=1&vehicle=raft&trace=1';
+  'map=meander&cleanTest=1&renderer=webgl&screenshot=1&taa=1&renderScaleSweep=1&vehicle=raft&trace=1';
 const LIVE_TRACKS = ['main', 'sim worker', 'rapier worker'];
 const RENDER_SCALE_SWEEP = [1, 0.5, 1];
 const RENDER_SCALE_HOLD_MS = Math.max(500, Number(process.env.PERF_TRACE_SCALE_HOLD_MS ?? '1500'));
@@ -181,10 +181,11 @@ const LIVE_SETTLE_FRAMES = 8;
 const LIVE_SETTLE_TIMEOUT_MS = 120_000;
 const FRAMES_PER_SECOND = 60;
 const MAX_ALIGN_ERROR_MS = 1;
+// taa=1: a capture run accumulates no frames, and this gate measures the passes a player gets (#669 A).
 // spawnProfile=1: segment-mount user-timing marks to wait on, and the boot preset held (no adaptive ladder).
 export const queryFor = (map) => {
   const c = MAP_CASES[map];
-  return `map=${map}&cleanTest=1&renderer=webgl&screenshot=1&trace=1&spawnProfile=1${c.query ? `&${c.query}` : ''}&input=script:${c.script}`;
+  return `map=${map}&cleanTest=1&renderer=webgl&screenshot=1&taa=1&trace=1&spawnProfile=1${c.query ? `&${c.query}` : ''}&input=script:${c.script}`;
 };
 const APPENDS = Math.max(0, Number(process.env.PERF_TRACE_APPENDS ?? '32'));
 /**

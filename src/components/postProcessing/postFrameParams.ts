@@ -18,16 +18,23 @@ export type PostQualityLevel = 'low' | 'medium' | 'high' | 'ultra';
  * into the pass's own target — so edge AA lives here, where it can switch live
  * with no Canvas remount.
  *   none   Low.
- *   smaa   Medium / High: SMAA after the output transform (display-referred).
- *   msaa4  Ultra: the scene pass's render target has 4 samples. The tier means
- *          the same on native WebGPU and its WebGL2 backend.
+ *   smaa   Medium: SMAA after the output transform (display-referred).
+ *   traa   High / Ultra: the camera is jittered and the frame resolved against
+ *          its history (temporal/), which is also the upscaler when the
+ *          render-scale valve closes.
+ *   smaa / msaa4  High / Ultra where history is not allowed (`temporalAaAllowed`:
+ *          capture runs, reduced motion). `msaa4`: the scene pass's render target
+ *          has 4 samples. Every tier means the same on native WebGPU and its
+ *          WebGL2 backend.
  *
  * `aaTierFor` is the one mapping from quality to tier; `aaSceneSamples` the one
  * from tier to the scene target's sample count.
  */
-export type PostAaTier = 'none' | 'smaa' | 'msaa4';
+export type PostAaTier = 'none' | 'smaa' | 'msaa4' | 'traa';
 
-export function aaTierFor(quality: PostQualityLevel): PostAaTier {
+/** `temporal`: the preset has temporal AA and the page allows it. */
+export function aaTierFor(quality: PostQualityLevel, temporal: boolean): PostAaTier {
+  if (temporal) return 'traa';
   if (quality === 'low') return 'none';
   if (quality === 'ultra') return 'msaa4';
   return 'smaa';
@@ -54,8 +61,8 @@ export function aaSceneSamples(aa: PostAaTier): number {
  * Frames a changed AA tier must be asked for, consecutively, before the node
  * driver commits to it (~1.5 s at 60 fps).
  *
- * A `msaa4` ↔ `smaa` flip builds a new pipeline (a new scene target and its
- * programs), and the adaptive valve can wobble across the Ultra ↔ High boundary
+ * A flip across `traa` or `msaa4` can build a new pipeline (a new scene target and
+ * its programs), and the adaptive valve can wobble across a preset boundary
  * exactly when frame time is already bad. Holding the committed tier through a
  * short wobble turns N rebuilds into zero.
  */
@@ -197,6 +204,8 @@ export interface PostFrameInput {
   enableGodRays: boolean;
   volumetricSamples: number;
   effectPresence: EffectPresence;
+  /** `temporalAaAllowed()`: this page may accumulate frames. */
+  temporal: boolean;
   isRunner: boolean;
   sprintStamina: number;
   /** Remaining boost seconds (already decayed by the caller) and its intensity. */
@@ -366,6 +375,6 @@ export function computePostFrameParams(
       time: input.elapsed,
       aspectRatio: input.aspectRatio,
     },
-    aa: aaTierFor(quality),
+    aa: aaTierFor(quality, effectPresence.temporalAA && input.temporal),
   };
 }

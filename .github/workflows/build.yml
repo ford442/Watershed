@@ -382,6 +382,13 @@ jobs:
         run: pnpm test:particle-compute
         timeout-minutes: 10
 
+      # #669 A: temporal AA on both backends: the scene pass's motion output
+      # against rays cast on the CPU, resolved frames (render scale 1 / 0.7 / 0.5)
+      # against supersampled ones, and what is left behind moving things.
+      - name: Temporal AA
+        run: pnpm test:temporal-aa
+        timeout-minutes: 10
+
   # #559 E: the one timeline as a regression gate. The scripted meander under
   # `?trace=1` (plus 32 treadmill appends), per-span p95s against
   # verification/perf-baselines/meander.json: sim step, segment build and mount

@@ -119,6 +119,7 @@ describe('createNodePostPipeline', () => {
         enableGodRays: true,
         volumetricSamples: 48,
         effectPresence: qualityToEffects('high'),
+        temporal: true,
         isRunner: true,
         sprintStamina: 1,
         boostActive: 0,
@@ -138,6 +139,7 @@ describe('createNodePostPipeline', () => {
     expect(nodePostStructureKey(ALL)).toBe('1111-');
     expect(nodePostStructureKey({ bloom: false, ssao: true, godRays: false, chromatic: true, aa: 'smaa' })).toBe('0101S');
     expect(nodePostStructureKey({ ...ALL, aa: 'msaa4' })).toBe('1111M');
+    expect(nodePostStructureKey({ ...ALL, aa: 'traa' })).toBe('1111T');
   });
 
   it('switches SMAA live between graphs, with exactly one output transform', () => {
@@ -179,5 +181,23 @@ describe('createNodePostPipeline', () => {
     const msaa = makePipeline({ ...ALL, aa: 'msaa4' });
     expect(msaa.setStructure({ ...ALL, aa: 'msaa4', bloom: false })).toBe(true);
     expect(() => msaa.setStructure({ ...ALL, aa: 'smaa' })).toThrow(/new pipeline/);
+  });
+
+  it('gives only a pipeline built for it the temporal tier, which also serves the single-sample ones', () => {
+    const plain = makePipeline();
+    expect(plain.temporal).toBe(false);
+    expect(() => plain.setStructure({ ...ALL, aa: 'traa' })).toThrow(/new pipeline/);
+
+    const temporal = makePipeline({ ...ALL, aa: 'traa' });
+    expect(temporal.temporal).toBe(true);
+    expect(temporal.samples).toBe(0);
+    // SMAA is not stacked on it, and the output transform stays the pipeline's.
+    expect(made.smaa).toBe(0);
+    expect(temporal.pipeline.outputColorTransform).toBe(true);
+    expect(temporal.setStructure({ ...ALL, aa: 'smaa' })).toBe(true);
+    expect(temporal.setStructure({ ...ALL, aa: 'traa' })).toBe(true);
+    temporal.setRenderScale(0.5);
+    expect(() => temporal.render()).not.toThrow();
+    expect(() => temporal.park()).not.toThrow();
   });
 });

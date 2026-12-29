@@ -54,6 +54,12 @@ export interface ShaderWarmupOptions {
   recipes: readonly ShaderWarmupRecipe[];
   /** Shadow modes to build variants for, in order. Duplicates are dropped. */
   shadowModes: readonly ShadowMode[];
+  /**
+   * False: build the variants and leave their programs to the warm frame. For a run
+   * whose scene pass writes more than colour: `compileAsync` builds between frames,
+   * against whatever outputs the renderer has then, which is the menu's (#669 A).
+   */
+  compile?: boolean;
 }
 
 export interface ShaderWarmupResult {
@@ -166,6 +172,7 @@ export async function warmShaderPrograms(
         }
       }
       variants.push({ mode, root: group });
+      if (options.compile === false) continue;
 
       withShadowMode(renderer, mode, () => {
         // compile() runs synchronously inside compileAsync, under the state

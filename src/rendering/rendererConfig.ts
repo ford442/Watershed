@@ -1,5 +1,5 @@
 import type { RendererPreference } from './types';
-import { currentSearch, editQuery } from '../config/queryFlags';
+import { currentSearch, editQuery, queryParams } from '../config/queryFlags';
 import { STORE_KEYS, storeGet, storeSet } from '../systems/persistence/store';
 
 const STORAGE_KEY = STORE_KEYS.rendererPreference;
@@ -41,9 +41,8 @@ export function persistRendererPreference(preference: RendererPreference): void 
  * Never enable it outside those modes — it costs GPU memory and hurts performance.
  */
 export function isVisualCaptureMode(search?: string): boolean {
-  const raw =
-    search ?? (currentSearch());
-  const params = new URLSearchParams(raw);
+  // The cached parse: temporal AA's gate asks every frame.
+  const params = queryParams(search);
   return params.get('screenshot') === '1' || params.get('capture') === '1';
 }
 

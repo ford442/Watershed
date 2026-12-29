@@ -162,7 +162,7 @@ A preset change used to throw away the previous preset's graphs and GPU resource
 | What changed with the preset | What was compiled again | Now |
 |---|---|---|
 | Post structure (bloom, AA tier, AO, god rays) | bloom, SMAA, render-to-texture, GTAO and output programs: `NodePostPipeline` rebuilt one graph in place | One graph and `RenderPipeline` per structure, built once; the one left behind parks its targets at `PARKED_SIZE` (32²) |
-| Scene-pass sample count (0 ↔ 4) | the whole pipeline (`nodeDriver.ts`) | One `NodePostPipeline` per sample count |
+| The scene pass itself (0 ↔ 4 samples; with or without motion) | the whole pipeline (`nodeDriver.ts`) | One `NodePostPipeline` per kind; the one that writes motion also serves `none` and `smaa` |
 | Splash particle budget | the splash and mist kernels and materials | One field per `maxInstances` (`useKeyedResources`); emptied (`reset`) when it comes back, so nothing hangs mid-air from before |
 | Waterfall density | the spray kernel and material: an effect disposed it while it was still drawn | One field per size; a density change only rescales the droplets |
 | Visual water field size / driver | the field's kernel, the spray field | One per `size:driver` and per spray capacity; a field coming back starts from cleared history |
@@ -205,7 +205,7 @@ Not rAF time. On a vsync-capped 60 Hz display rAF sits at ≈16.7 ms however lig
 
 `FrameWorkTimer` is always mounted (`Experience.tsx`). The `?debug=1` panel shows both "CPU work / frame" and the GPU row, which is labelled with its source; without a timer it reads "CPU fallback — no GPU timer". FPS on the HUD and panel stays rAF-based, because that is what the player sees.
 
-**The valve shrinks the scene render, not just the blit.** `setDpr` → `renderer.setPixelRatio` resizes the drawing buffer, and the node post chain draws its scene pass into a viewport of `renderScale` of that target (`renderScaleViewport.ts`, `setRenderScale` on the pipeline), so GTAO, god rays and bloom read the shrunken region too.
+**The valve shrinks the scene render, not just the blit.** `setDpr` → `renderer.setPixelRatio` resizes the drawing buffer, and the node post chain draws its scene pass into a viewport of `renderScale` of that target (`renderScaleViewport.ts`, `setRenderScale` on the pipeline), so GTAO, god rays and bloom read the shrunken region too. What comes back up is not a plain bilinear upscale: High and Ultra resolve it against a full-size history, and every tier sharpens it ([Temporal AA](#temporal-aa-and-upscaling-669-a)). A step keeps that history.
 
 Resolution gives first because it is the cheap, reversible trade; the preset changes shadow filtering and map size, which is a change of *look* and should stay rare. Opening the valve is slower than closing it (3 ticks vs 2) — giving pixels back is what re-loads the GPU, so an eager open is how a valve starts oscillating. Between the two thresholds is a dead band where nothing moves.
 
@@ -270,14 +270,43 @@ The canvas's `antialias` is fixed at context creation, and since #466 audit A it
 | Post quality | Tier | Scene pass | After the output transform |
 |---|---|---|---|
 | low | `none` | `samples: 0` | — |
-| medium / high | `smaa` | `samples: 0` | `smaa(renderOutput(color))`, with `outputColorTransform` off, so there is still one transform |
-| ultra | `msaa4` | `samples: 4` (`MSAA_SCENE_SAMPLES`) | — |
+| medium | `smaa` | `samples: 0` | `smaa(renderOutput(color))`, with `outputColorTransform` off, so there is still one transform |
+| high / ultra | `traa` (#669 A) | `samples: 0`, jittered, plus a motion output | — (resolved before everything else; see *Temporal AA* below) |
+| high / ultra without history | `smaa` / `msaa4` | `samples: 0` / `samples: 4` (`MSAA_SCENE_SAMPLES`) | as `smaa` / — |
+
+"Without history" is `temporalAaAllowed()` (`temporal/temporalGate.ts`): off under `?screenshot=1` / `?capture=1`, because a baseline is one frame, and under reduced motion. `?taa=1` and `?taa=0` override it. Which presets ask at all is `EffectPresence.temporalAA`.
 
 SMAA runs on display-referred colour, after the output transform. The node renderer's own output target stays single-sampled whatever the tier (`nodeRendererAntialias()` is false for the game): it only ever receives the pipeline's final fullscreen quad.
 
 **`msaa4` on both backends, and GTAO / god-ray depth.** `msaa4` used to be mapped to SMAA on the node path, on the belief that GTAO and the god-ray march could not read a multisampled depth texture on native WebGPU. Reading three 0.185 says they can: `PassNode.setup` (three's `nodes/display/PassNode.js`) sets `renderTarget.samples` from the `samples` option. On the WebGL2 backend `WebGLBackend._resolveRenderTarget` blits colour *and* depth into sampleable textures (`resolveDepthBuffer` is true), so the depth the passes read is a plain resolved texture. On native WebGPU the depth texture stays multisampled and is read as `texture_depth_multisampled_2d` through `textureLoad` at sample 0 (`WebGPUUtils.getTextureSampleData`, the WGSL node builder), which is valid for GTAO and the god-ray march. **This is established by unit tests (`nodeDriver.test.ts`, `postFrameParams.test.ts`: tier → sample count, the pipeline per sample count) and by that source reading; no GPU run has measured `msaa4` on either backend.** In particular its cost per tier and its look on a real adapter are unmeasured: read the debug panel's GPU row (#466 Phase B) per tier on a real GPU. 
 
-**Tier hysteresis (#466 audit A).** The driver commits a new AA tier only after it has been asked for `AA_TIER_HOLD_FRAMES` (90) frames in a row (`createAaTierLatch`, `postFrameParams.ts`; unchanged). The sample count belongs to the scene pass's render target, so a change that crosses 0 ↔ 4 samples (`smaa` ↔ `msaa4`, or `none` ↔ `msaa4`) moves to the pipeline for that count, built the first time it is asked for (`nodeDriver.ts`); `none` ↔ `smaa` only switches structure. The adaptive valve can wobble across the Ultra ↔ High boundary exactly when frame time is already bad, which is what the latch is for.
+**Tier hysteresis (#466 audit A).** The driver commits a new AA tier only after it has been asked for `AA_TIER_HOLD_FRAMES` (90) frames in a row (`createAaTierLatch`, `postFrameParams.ts`; unchanged). The sample count belongs to the scene pass's render target, so a change that crosses 0 ↔ 4 samples (`smaa` ↔ `msaa4`, or `none` ↔ `msaa4`) moves to the pipeline for that count, built the first time it is asked for (`nodeDriver.ts`); `none` ↔ `smaa` only switches structure. So does a scene pass that starts writing motion: the first `traa` builds a pipeline, and that one then serves `none` and `smaa` as well, so the adaptive High → Medium drop keeps every scene program (it also keeps paying for the motion attachment until the page reloads). The adaptive valve can wobble across the Ultra ↔ High boundary exactly when frame time is already bad, which is what the latch is for.
+
+### Temporal AA and upscaling (#669 A)
+
+`src/components/postProcessing/temporal/`. Each frame the camera moves by a sub-pixel offset (Halton 2, 3, sixteen long, in the *valve's* pixels), and `temporalResolve.ts` blends the scene into a full-size history. With the render-scale valve closed that blend is the upscaler: at 0.5 each output pixel still collects samples of its own.
+
+| Step | Where | Notes |
+|---|---|---|
+| Jitter | `temporalScene.ts` | Written into the projection matrix around the draw and restored bit for bit, so nothing outside the draw sees it. Skipped on the one frame three converts the camera to its coordinate system |
+| Motion | `sceneMotion.ts`, `objectMotion.ts` | A second scene output, `motion` (RGBA16F): NDC motion, a reactive amount, coverage. No material is edited |
+| AO | the pipeline | Multiplied in *before* the resolve, into a target of its own: it is computed from jittered depth, so it has to be averaged with it |
+| Resolve | `temporalResolve.ts` | 3 × 3 reconstruction, nearest-depth motion, YCoCg variance clip, Catmull-Rom history, disocclusion by distance. Trace span `post:temporal-resolve` |
+| Everything else | unchanged | Bloom, god rays, depth of field and the grade read the resolved frame |
+
+**Why not three's nodes.** three 0.185 ships `TRAANode`, `TAAUNode` and `VelocityNode`; all three were read before this was written.
+
+- `VelocityNode` reprojects `positionPrevious`, which never sees a material's `positionNode` (water, every VFX sheet) or a pre-instance edit (foliage sway), so a displaced surface reports its own displacement as motion. The decoration pools re-sort their slots, so last frame's matrix of slot 12 is another tree. And asking for it copies every instance buffer every frame. Here one matrix per object, `V′·M′·M⁻¹·V⁻¹`, composed in doubles on the CPU, takes the *displaced* view position back to the previous frame.
+- `TAAUNode` compares raw depth as forward-Z; native WebGPU here is reversed. It also takes the scene to fill its whole target, and the valve does the opposite: it moves a viewport inside fixed targets so that a step allocates nothing.
+- An MRT output *named* `velocity` switches those instance copies on, hence `motion`. That name is also what makes three refresh every object's uniforms each frame, which is needed here too, so the pass asks for it through `scenePass.contextNode` instead.
+
+**What motion cannot say: the reactive amount.** Foam scrolls over a still sheet, a GPU particle drifts inside one draw, a mist billows in the fragment. `setMotionReactive(material, 0–1)` (`materials/tsl/motionReactive.ts`) says how much of a look travels that way, and the resolve keeps that much less history. Water is `WATER_SHADER.MOTION_REACTIVE`; GPU particle meshes set their own; sprites and blended sheets with an authored graph default to 0.6; a pool whose instances move (`countInstanceMove`) is reactive in the frames they do. The output blends as the material does, so a mist at 5 % opacity leaves the wall behind it its own motion. **A new material that animates without moving its object needs `setMotionReactive` if it is opaque.**
+
+**One set of programs.** A program includes every output of the pass it is drawn in, so any other pass that draws the scene without `motion` needs its own copy of nearly every material: the planar mirror did, 38 more programs in the first 3 s of the scripted meander. The driver publishes the live scene pass's outputs (`rendering/scenePassOutputs.ts`) and `WaterReflection` writes the same ones into a target with a second, unread attachment. **A new pass that draws the run's scene should do the same.** The menu warm-up skips its `compileAsync` step under `traa`: three builds those graphs between frames, against the menu's outputs, and the warm frame compiles the right ones. Over boot and the first 3 s that is 98 programs, against 103 before temporal AA.
+
+**Sharpening.** The scene's upscale goes through RCAS (`sharpen.ts`), inline, in the pass that is drawing anyway. The strength is a uniform (`sharpnessFor`): exactly 0 on the spatial tiers with the valve open, which leaves the frame untouched, full from 0.7 down, and a light constant amount on `traa`. The valve therefore never changes a graph.
+
+**Gate.** `pnpm test:temporal-aa` runs both backends on SwiftShader: motion against rays cast on the CPU (within 0.05 px, displaced and instanced surfaces included), still and moving frames against 16× supersampled ones at render scale 1 / 0.7 / 0.5, what is left behind a moving object and in a scrolling pattern, and a camera cut. Cost and look on a real adapter are **not** measured: read the debug panel's GPU row and the `post:temporal-resolve` span.
 
 **Whole-frame `renderer.info`.** three resets `info.render` inside every `render()` while `info.autoReset` is true, and the post chain renders several passes a frame, so readers saw the last fullscreen quad. `FrameWorkTimer` attaches `frameRenderInfo.ts`: `autoReset = false`, one `info.reset()` before any `useFrame`, a snapshot after the frame. The debug panel's calls / triangles read the snapshot. The Level Editor (no `FrameWorkTimer`) keeps three's per-render reset.
 
@@ -295,7 +324,7 @@ A prelink was tried and measured before being dropped: `compileAsync` of the liv
 
 While the menu is up, `experience/ShaderWarmup.tsx` compiles the programs the first seconds of a run need (code in the lazy `shaderWarmupRun` chunk):
 
-1. `compileAsync` of one object per material variant (`shaderWarmupRecipes.ts`: canyon floor / wall river surfaces, river / rock / tree surface graphs, water with and without the SWE flow map, weather, splash bow wave, standard and basic shapes) against a warm target scene — the live scene's lights, cloned, and the run's linear fog. The menu has no scene fog, and fog is baked into every program that reads it.
+1. (Not under `traa`, see *Temporal AA*.) `compileAsync` of one object per material variant (`shaderWarmupRecipes.ts`: canyon floor / wall river surfaces, river / rock / tree surface graphs, water with and without the SWE flow map, weather, splash bow wave, standard and basic shapes) against a warm target scene — the live scene's lights, cloned, and the run's linear fog. The menu has no scene fog, and fog is baked into every program that reads it.
 2. One warm frame through a throwaway node `RenderPipeline` from the same `createNodeDriver` the run uses (#576 A.3), drawn from a `useFrame` so R3F's own menu render overwrites it before it is presented: the post passes, the shadow pass's depth materials, and the post-target variants of the recipes and of the menu's own objects (cloned). It is released once the run's own pipeline has drawn (the 3 s window below closes) because its targets are canvas-sized.
 
 Both run under a render target (three bakes `NoToneMapping` + linear output into anything drawn into a target, which is every scene draw on the post path) and once per shadow mode the preset can reach in one adaptive step (`warmupShadowModes`: one mode on every preset since #574 E.2, as every tier and its adaptive step down share `soft`). The warm objects and the pipeline are held for the session — three refcounts programs per material, and dropping the last holder destroys the program. Off under scripted input unless `?warmup=1`.
@@ -347,7 +376,7 @@ through `src/rendering/threeInternals.ts`. ESLint (`THREE_INTERNALS` in
 
 | Adapter function | Reaches (three 0.185) | Used by |
 |---|---|---|
-| `isNativeWebGpuBackend` | `renderer.backend.isWebGPUBackend` | createRenderer, rendererState, gpuLossRecovery, particle parity |
+| `isNativeWebGpuBackend` | `renderer.backend.isWebGPUBackend` | createRenderer, rendererState, gpuLossRecovery, particle and temporal AA parity |
 | `nativeGpuDevice` | `WebGPUBackend.device` | gpuChores/device (session GPUDevice), gpuLossRecovery |
 | `setWebGlBackendReversedDepth` | `WebGLBackend.state.setReversedDepth` | createRenderer (forward-Z on the WebGL2 fallback) |
 | `rendererPipelineCache` | `Renderer._pipelines.caches` | programCount (warm-up, F3, perf trace) |
@@ -433,7 +462,7 @@ Hosts have no `backend` argument. Each one calls `requireNodeMaterials()` (`src/
   - [`NonEmptyInstancedMesh`](../../src/rendering/instancing/NonEmptyInstancedMesh.tsx) for raw `<instancedMesh>` mounts, keyed on `args[2]`.
   - [`NonEmptyInstances`](../../src/components/NonEmptyInstances.tsx) for drei `<Instances>`, which mounts as `args={[null, null, 0]}` and only assigns `.count` from its subscribed children in `useFrame` — so an empty layer never leaves zero.
 
-On native WebGPU, gpu-chores adopt the renderer's `GPUDevice` and never `requestDevice()`. r185's WebGPU backend does not `fetch()` its WGSL, so production CSP needs no `data:` in `connect-src` for it. The scene pass is multisampled only on the Ultra (`msaa4`) tier; see [In-chain anti-aliasing](#in-chain-anti-aliasing-466-phase-c-576-c1) for why GTAO and the god-ray march can still read its depth. Known browser caveat: Chromium builds that expose Blink's experimental WebGPU features (e.g. `--enable-unsafe-webgpu` on Chromium 141) carry an older `GPUTextureViewDescriptor.swizzle` IDL and reject r185's `swizzle: 'rgba'`; headless checks should add `--disable-blink-features=WebGPUExperimentalFeatures`.
+On native WebGPU, gpu-chores adopt the renderer's `GPUDevice` and never `requestDevice()`. r185's WebGPU backend does not `fetch()` its WGSL, so production CSP needs no `data:` in `connect-src` for it. The scene pass is multisampled only on the `msaa4` tier (Ultra without history); see [In-chain anti-aliasing](#in-chain-anti-aliasing-466-phase-c-576-c1) for why GTAO and the god-ray march can still read its depth. Known browser caveat: Chromium builds that expose Blink's experimental WebGPU features (e.g. `--enable-unsafe-webgpu` on Chromium 141) carry an older `GPUTextureViewDescriptor.swizzle` IDL and reject r185's `swizzle: 'rgba'`; headless checks should add `--disable-blink-features=WebGPUExperimentalFeatures`.
 
 ### Visual smoke
 

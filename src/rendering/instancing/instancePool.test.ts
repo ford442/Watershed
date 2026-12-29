@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { InstancePool } from './instancePool';
-import { CAPACITY_STEP, instancesBoundingSphere, roundCapacity } from './instancePoolSupport';
+import { CAPACITY_STEP, INSTANCES_MOVED, instancesBoundingSphere, roundCapacity } from './instancePoolSupport';
 
 /** One instance per x, translated there, so a slot's x says whose it is. */
 function block(...xs: number[]): Float32Array {
@@ -142,6 +142,17 @@ describe('instancePool (#595 B.1)', () => {
     expect(slotsX(p)).toEqual([1, 0, 0]);
     p.setVisible(t, true);
     expect(slotsX(p)).toEqual([1, 5, 6]);
+  });
+
+  it('counts a move only when instances moved: not a mount, a re-sort or the same matrices again (#669 A)', () => {
+    const p = pool();
+    const moves = () => p.mesh.userData[INSTANCES_MOVED];
+    const logs = p.add({ ordinal: 2, matrices: block(5, 6), colors: null });
+    p.add({ ordinal: 1, matrices: block(1), colors: null });
+    p.update(logs, block(5, 6), null);
+    expect(moves()).toBe(0);
+    p.update(logs, block(5, 7), null);
+    expect(moves()).toBe(1);
   });
 
   it('carries extra per-instance attributes beside the matrices, through removal and growth', () => {

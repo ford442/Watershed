@@ -31,7 +31,7 @@ export interface WatershedDebugApi {
   readonly slipperiness: number;
   /** The last completed frame's `renderer.info` over every pass (rendering/frameRenderInfo.ts), copied. */
   readonly renderInfo: FrameRenderInfo;
-  /** The committed anti-aliasing tier (`none` / `smaa` / `msaa4`). */
+  /** The committed anti-aliasing tier (`none` / `smaa` / `msaa4` / `traa`). */
   readonly postAaTier: string | undefined;
   /** The live renderer: class, graphics API and why (rendering/rendererState.ts), copied. */
   readonly renderer: RendererDiagnostics;

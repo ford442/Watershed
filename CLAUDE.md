@@ -367,6 +367,7 @@ pnpm test:replay-smoke            # that run and a delta raft run saved as .wsgh
 pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)
 pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless Chromium WebGPU)
 pnpm test:particle-compute        # GPU particle kernel + the visual water field's drivers on WebGPU + the WebGL2 node backend vs their CPU references, every particle material drawn (headless Chromium)
+pnpm test:temporal-aa             # temporal AA on both backends: motion vectors vs CPU rays, resolved frames vs supersampled ones, ghosts (headless Chromium)
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
 pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles, the waterfall pose; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop to pick (needs `pnpm preview`)
@@ -451,7 +452,8 @@ The league service is its own deploy (`server/Dockerfile`), before the site's on
 | `src/vehicles/RaftVehicle/` | Raft buoyancy / paddle |
 | `src/vehicles/KayakVehicle/` | `kayakSimSystem.ts` (the step), `kayakWater.ts` (forces on the keel points), `kayakRoll.ts` (capsize / roll machine), `kayakUnstick.ts`, `kayakBoulders.ts` (mid-channel rocks, stamped into the SWE bed by `systems/water/sweObstacles.ts`), `kayakTuning.ts` |
 | `src/systems/water/readWater.ts` | "Read the water" (#659 C.3): tongue / eddy line / eddy from the surface field; the HUD chip names it, `materials/water/readWaterNode.ts` tints it |
-| `src/components/PostProcessingPipeline.tsx` | Live post-processing stack (the node `RenderPipeline`; `nodePostPipeline.ts`, `aaTierFor` → none / smaa / msaa4) |
+| `src/components/PostProcessingPipeline.tsx` | Live post-processing stack (the node `RenderPipeline`; `nodePostPipeline.ts`, `aaTierFor` → none / smaa / traa, or msaa4 where history is not allowed) |
+| `src/components/postProcessing/temporal/` | Temporal AA + upscaling (#669 A): jitter, the scene pass's `motion` output, the resolve, RCAS. Off under `?screenshot=1` and reduced motion (`?taa=1` / `?taa=0`). An opaque material that animates without moving its object needs `setMotionReactive` (RENDERER.md, *Temporal AA*) |
 | `src/systems/map/MapSystem.ts` | Chunk interfaces, JSON maps, spawn calc |
 | `src/maps/registry.ts` | Active map switch point |
 | `src/systems/map/riverLayout.ts` | A level's river for anything that draws it without running it (Workshop viewport, share card), built by the treadmill's own builder — never lay one out along `waypoints` (#668 D) |

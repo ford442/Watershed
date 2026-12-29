@@ -53,6 +53,19 @@ describe('warmShaderPrograms', () => {
     expect(result).toMatchObject({ objects: 4, programsBefore: 0, programsAfter: 4, failed: [] });
   });
 
+  it('builds the variants without compiling them when the warm frame will', async () => {
+    const { renderer } = fakeRenderer();
+    const result = await warmShaderPrograms(renderer, {
+      targetScene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(),
+      recipes: [recipe('a')],
+      shadowModes: ['soft', 'off'],
+      compile: false,
+    });
+    expect(renderer.compileAsync).not.toHaveBeenCalled();
+    expect(result.variants.map((v) => v.root.children.length)).toEqual([1, 1]);
+  });
+
   it('skips a recipe that throws and keeps the rest', async () => {
     const { renderer } = fakeRenderer();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  Temporal AA harness (#669 A). Driven by verification/temporal_aa.mjs, one page
+  per ?backend= & ?group=; served by a Vite dev server so the TypeScript modules
+  load untranspiled.
+-->
+<html>
+  <head><meta charset="utf-8" /><link rel="icon" href="data:," /><title>Temporal AA</title></head>
+  <body>
+    <pre id="out">running…</pre>
+    <script type="module">
+      import { runTemporalGroup } from '/src/components/postProcessing/temporal/temporalParity.ts';
+
+      const out = document.getElementById('out');
+      const params = new URLSearchParams(location.search);
+      const backend = params.get('backend') ?? 'webgl2';
+      try {
+        const adapter = backend === 'webgpu' ? await navigator.gpu?.requestAdapter() : true;
+        const results = adapter ? await runTemporalGroup(backend, params.get('group') ?? 'motion') : [];
+        window.__temporalAa = { results, missing: !adapter };
+        out.textContent = JSON.stringify(results, null, 2);
+      } catch (error) {
+        window.__temporalAa = { error: String((error && error.stack) || error) };
+        out.textContent = window.__temporalAa.error;
+      }
+    </script>
+  </body>
+</html>
