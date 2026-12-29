@@ -10,6 +10,7 @@ import { BIOME_IDS, LEGACY_BIOME_ALIASES } from '../configs/biomes';
 // Precompiled from level.schema.json by scripts/compile-validators.mjs (#485 C): no Ajv in the browser.
 import validateSchema, { type SchemaValidationError } from '../formats/level.validate';
 import { valueAtPointer } from '../formats/valueAtPointer';
+import { validateLessons } from './levelLessons';
 import { validateWaypoints } from './levelWaypoints';
 
 import type { LevelData, LevelSegment, LevelSpawns } from '../systems/map/MapSystem.types';
@@ -270,6 +271,8 @@ function validateSemantics(levelData: LevelData, errors: ValidationError[], warn
       }
     }
   }
+
+  validateLessons(levelData, errors);
 
   // Warnings for unusual values
   if (metadata?.estimatedDuration > 600) {

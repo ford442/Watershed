@@ -93,6 +93,8 @@ export function sampleSimContext(ctx: SimContext, s: SimSampleInputs): void {
   const finite = Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z);
   const envelope = finite ? resolveActiveEnvelopeInto(cameraEnvelope, s.camera.position) : null;
   ctx.camera.z = z;
+  const q = s.camera.quaternion;
+  ctx.camera.yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x * q.x + q.y * q.y));
   ctx.camera.sane =
     finite &&
     envelope !== null &&

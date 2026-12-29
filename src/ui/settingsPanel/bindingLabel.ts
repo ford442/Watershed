@@ -2,8 +2,11 @@
  * bindingLabel — a binding as the Options panel prints it (#559 C, from
  * `SettingsPanel.tsx`): "W", "Right Click", "A", "Left Stick ↑".
  */
-import type { TFunction } from '../../i18n/i18n';
+import { registerEnglish, type TFunction } from '../../i18n/i18n';
+import { inputNames } from '../../i18n/en/lazy/inputNames';
 import type { Binding } from '../../systems/settings/settingsDerive';
+
+registerEnglish(inputNames);
 
 const MOUSE_KEYS: Partial<Record<string, 'settings.input.mouseLeft' | 'settings.input.mouseMiddle' | 'settings.input.mouseRight'>> = {
   Mouse0: 'settings.input.mouseLeft',

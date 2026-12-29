@@ -19,7 +19,6 @@ Status lives in the issues. Only the remainder table below is hand-written.
 |---|---|---|---|
 | #668 | P0 | Board remainder: close #656 / #658 / #659 by SHA, commit the per-map perf baselines, preset-walk compiles to 0, handoff chain test, unused textures | chore, documentation |
 | #669 | P1 | Image quality on the settled renderer: temporal AA + reconstruction under the render-scale valve, cascaded shadows, HDR / P3 output on native WebGPU | enhancement, graphics |
-| #670 | P1 | First Descent: a taught reach, contextual coach prompts per device, wake lock, fullscreen and an in-game controls page | enhancement, gameplay |
 | #660 | P2 | Ghost League B–D (#642 remainder): verification service, opt-in submit queue and boards, seasons on sim change |  |
 | #671 | P2 | Race a friend: live ghost race over WebRTC with no server (stage A); shared-water lockstep and tandem raft after #661 (stage B, Opus extra) | enhancement, gameplay |
 | #661 | P3 | One sim thread: SimCore, Rapier, SWE and gameplay on the sim worker, main thread renders interpolated snapshots |  |

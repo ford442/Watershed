@@ -7,8 +7,10 @@
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { captions } from './en/lazy/captions';
+import { coach } from './en/lazy/coach';
 import { hazards } from './en/lazy/hazards';
 import { history } from './en/lazy/history';
+import { inputNames } from './en/lazy/inputNames';
 import { journey } from './en/lazy/journey';
 import { league } from './en/lazy/league';
 import { pauseMenu } from './en/lazy/pauseMenu';
@@ -23,11 +25,18 @@ import { touchControls } from './en/lazy/touchControls';
 import { userRivers } from './en/lazy/userRivers';
 import { workshop } from './en/lazy/workshop';
 
-const lazy = { captions, hazards, history, journey, league, pauseMenu, photo, platform, raftHud, readWater, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
+const lazy = { captions, coach, inputNames, hazards, history, journey, league, pauseMenu, photo, platform, raftHud, readWater, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
 
 /** `alsoUnder`: a folder of modules only the owner imports, so they ride in its chunk (#559 C). */
 const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; alsoUnder?: string | string[] }> = {
   captions: { file: 'src/components/CaptionLayer.tsx' },
+  coach: {
+    file: 'src/ui/coach/coachStrings.ts',
+    // PauseMenu names the controls page's button, and imports coachStrings for it.
+    alsoNames: ['src/components/PauseMenu.tsx'],
+    alsoUnder: 'src/ui/coach/',
+  },
+  inputNames: { file: 'src/ui/settingsPanel/bindingLabel.ts' },
   hazards: { file: 'src/components/HazardBanner.tsx' },
   history: {
     file: 'src/ui/HistoryPanel.tsx',

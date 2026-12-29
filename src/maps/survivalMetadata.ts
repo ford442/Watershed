@@ -179,6 +179,10 @@ const SURVIVAL_BY_MAP: Partial<Record<MapRegistryId, MapSurvivalMetadata>> = {
       },
     ],
   },
+  first_descent: {
+    // A respawn (the taught wipeout, or a real one) returns to the lesson's own segment.
+    checkpoints: [0, 1, 2, 3, 4].map((segment) => ({ segment, label: 'Lesson' })),
+  },
 };
 
 export function getMapSurvivalMetadata(mapId: MapRegistryId): MapSurvivalMetadata {

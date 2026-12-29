@@ -47,6 +47,7 @@ import { armRunRecording, installRunRecorder } from '../../systems/runRecord/Run
 import { setSegmentFlow } from '../../systems/water/segmentFlow';
 import { sampleSweFlowAt, sampleSweStage } from '../../systems/water/sweStageProbe';
 import { loadHazardRuntime } from '../../systems/hazards/hazardSimSystem';
+import { loadLessonRuntime } from '../../systems/lessons/lessonSimSystem';
 import { resolveRespawnSegment } from '../../systems/survival';
 import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
 import { CLEAR_WEATHER } from '../../systems/GameState';
@@ -60,6 +61,7 @@ import { createPhysicsEventsSimSystem, createRapierWorldSimSystem } from '../../
 import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/runnerPhysicsState';
 import { createVortexSimSystem } from '../../systems/water/vortexSimSystem';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
+import { standAtSegmentStart } from '../../systems/map/respawnPoint';
 import { computeShelfTrigger, type ShelfTrigger } from '../../vehicles/utils/shelfLaunch';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
@@ -155,6 +157,7 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
   // The map's hazards are a lazy chunk; frame 0 must not race it (the page's readiness gate).
   // Loaded before the build: everything after this is synchronous, inside the run.
   await loadHazardRuntime();
+  await loadLessonRuntime();
   // A fresh run is a clean state by construction: nothing a previous run left needs resetting.
   const ctx = createRunContext(`headless:${options.mapId}`);
   const run = withRun(ctx.run, () => buildHeadlessRun(ctx, options, native, rapier));
@@ -324,6 +327,15 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       if (Object.keys(points).length > 0) store.getState().setSpawnPoints(points);
     }),
     events.on('watershed-run-reset', () => sim.reset()),
+    // The page's useLessonHost: a taught reach carries the player back, and finishes on its last beat.
+    events.on('lesson-rewind', ({ segmentIndex }) => {
+      standAtSegmentStart(body, store.getState().spawnPoints, segmentIndex);
+    }),
+    events.on('lessons-finished', () => {
+      if (store.getState().isJourneyComplete) return;
+      finish = { segmentIndex: store.getState().currentSegmentIndex, stepIndex: sim.ctx.stepIndex };
+      store.getState().setJourneyComplete();
+    }),
     // RunnerVehicle's and RaftVehicle's mounts: the waterfall shelf's trigger from segment 14's spawn point.
     events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
       if (segmentIndex === 14) shelfTriggerRef.current = computeShelfTrigger(spawnPoint);

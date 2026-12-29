@@ -33,6 +33,8 @@ export interface StoneRun {
   readonly hazards: { readonly survived: number };
   /** The run's assist bits (0 = unassisted). */
   readonly assistBits: number;
+  /** A taught run (systems/lessons): it earns the "learned" stone and nothing else. */
+  readonly lessons?: { readonly learned: boolean } | null;
 }
 
 export interface StoneContext {
@@ -47,7 +49,7 @@ export interface StoneContext {
   readonly dailyStreak?: number;
 }
 
-export type StoneReason = 'finish' | 'firstFinish' | 'distance' | 'goldSplits' | 'hazards' | 'noAssist' | 'dailyStreak';
+export type StoneReason = 'learned' | 'finish' | 'firstFinish' | 'distance' | 'goldSplits' | 'hazards' | 'noAssist' | 'dailyStreak';
 
 export interface StoneLine {
   readonly reason: StoneReason;
@@ -64,6 +66,7 @@ export interface StoneAward {
 
 /** The order lines are listed in (results screen, Journey history). */
 export const STONE_REASONS: ReadonlyArray<StoneReason> = [
+  'learned',
   'finish',
   'firstFinish',
   'distance',
@@ -93,6 +96,8 @@ export const STONE_RULES = Object.freeze({
   noAssist: 2,
   /** Today's River: one stone per streak day, up to a week. */
   dailyStreakCap: 7,
+  /** A taught run finished with every lesson done, once. */
+  learned: 1,
 });
 
 /** Splits faster than the stored PB's at the same segment (the start segment never counts). */
@@ -117,6 +122,12 @@ export function stonesForRun(run: StoneRun, ctx: StoneContext): StoneAward {
   const add = (reason: StoneReason, count: number, stones: number) => {
     if (stones > 0) lines.push({ reason, count, stones });
   };
+
+  // A taught run is worth one stone, the first time every beat of it is done.
+  if (run.lessons) {
+    if (run.finished && run.lessons.learned && ctx.firstFinish) add('learned', 1, r.learned);
+    return { total: lines.reduce((n, l) => n + l.stones, 0), lines };
+  }
 
   if (run.finished) add('finish', 1, r.finish);
   if (run.finished && ctx.firstFinish) add('firstFinish', 1, r.firstFinish);

@@ -13,6 +13,7 @@
  * store write replaces the store's state object; a plain view mutates).
  */
 import type { WeatherBroadcast } from '../../systems/weather/weatherBroadcast';
+import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 export interface SimVec3 {
   x: number;
@@ -27,6 +28,8 @@ export interface SimGameView {
   /** The segment the player is in (the treadmill writes it). */
   readonly currentSegmentIndex: number;
   readonly currentBiome: string;
+  /** The vehicle the run drives (the lesson system reads its registry row). */
+  readonly vehicleType: VehicleKind;
   /** Sprint stamina 0–1 (the runner's step integrates it). */
   readonly sprintStamina: number;
   /** World gravity scale (waterfall / steep rapids). */
@@ -54,6 +57,7 @@ export interface PlainSimGameFields {
   isDodging: boolean;
   currentSegmentIndex: number;
   currentBiome: string;
+  vehicleType: VehicleKind;
   sprintStamina: number;
   waterfallGravityMultiplier: number;
   respawnSegmentIndex: number;
@@ -71,6 +75,7 @@ export function createPlainSimGame(init: Partial<PlainSimGameFields> = {}): Plai
     isDodging: false,
     currentSegmentIndex: 0,
     currentBiome: 'canyonSummer',
+    vehicleType: 'runner',
     sprintStamina: 1,
     waterfallGravityMultiplier: 1,
     respawnSegmentIndex: 0,

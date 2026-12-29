@@ -32,6 +32,7 @@ import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { createNamedPilot, type PilotName } from '../pilots/registry';
 import { runUntil, type WipeoutCause } from '../pilots/runUntil';
 import { respawnHeadless } from '../respawnHeadless';
+import { getLessonView } from '../../../systems/lessons/lessonRun';
 import { getLiveAssists, getRunAssistBits, setLiveAssists } from '../../../systems/settings/accessRuntime';
 import { NO_ASSISTS, type AssistSettings } from '../../../systems/settings/access';
 import { pilotGhostJson } from './pilotGhost';
@@ -205,6 +206,8 @@ export interface RunReport {
    * taken, seconds in the water. All 0 on a runner run.
    */
   vehicleModes: ReportVehicleModes;
+  /** The taught beats (systems/lessons), on a map that has them: passed without a skip, of all. */
+  lessons?: { done: number; total: number; skipped: number; learned: boolean };
   /** Sim frames stepped. */
   steps: number;
   /** Wall time of the run (build included), ms — the one field that is not a function of the spec. */
@@ -380,6 +383,11 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
         break;
       }
       if (result.stop !== 'wipeout' || !result.wipeout) break;
+      // A wipeout a lesson asked for (systems/lessons) is not a death.
+      if (getLessonView(run.ctx.run).bailed) {
+        respawnHeadless(run);
+        continue;
+      }
       deaths.push({ segmentIndex: result.wipeout.segmentIndex, cause: result.wipeout.cause, tSec: sec(result.wipeout.frame) });
       if (trace) {
         const at = riverPoint(result.wipeout.position);
@@ -410,6 +418,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
   for (const d of deaths) deathsBySegment[String(d.segmentIndex)] = (deathsBySegment[String(d.segmentIndex)] ?? 0) + 1;
   const list = [...hazards.values()].sort((a, b) => a.segmentIndex - b.segmentIndex || a.id.localeCompare(b.id));
   const finished = stop === 'finished';
+  const taught = getLessonView(run.ctx.run);
 
   return {
     schema: RUN_REPORT_SCHEMA,
@@ -441,6 +450,16 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
       list,
     },
     vehicleModes: { ...modes, swimSec: sec(swimFrames) },
+    ...(taught.total > 0
+      ? {
+          lessons: {
+            done: taught.index - taught.skipped,
+            total: taught.total,
+            skipped: taught.skipped,
+            learned: taught.complete && taught.skipped === 0,
+          },
+        }
+      : {}),
     ...(trace ? { trace } : {}),
     steps: run.clock.frame,
     wallMs: 0,

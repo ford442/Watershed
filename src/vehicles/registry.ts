@@ -8,6 +8,7 @@
  * A leaf: types only, so menus and pure modules can import it without pulling a vehicle's code.
  */
 import type { PlainKey } from '../i18n/i18n';
+import type { LessonId } from '../systems/lessons/lessonTypes';
 import type { VehicleKind } from './vehicleKind';
 
 export interface VehicleDescriptor {
@@ -42,6 +43,11 @@ export interface VehicleDescriptor {
   readonly ghostClass: '' | 'kayak';
   /** The Journey unlock that offers it; null = where the map allows it. */
   readonly unlock: 'access.kayak' | null;
+  /**
+   * The taught beats this vehicle takes (systems/lessons): a map's `lessons[]` entry runs on it
+   * when its `id` is here.
+   */
+  readonly lessons: readonly LessonId[];
 }
 
 export const VEHICLES: Readonly<Record<VehicleKind, VehicleDescriptor>> = {
@@ -59,6 +65,7 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDescriptor>> = {
     rolls: false,
     ghostClass: '',
     unlock: null,
+    lessons: ['look', 'jump', 'tongue', 'cold', 'wipeout'],
   },
   raft: {
     labelKey: 'menu.vehicle.raft',
@@ -74,6 +81,7 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDescriptor>> = {
     rolls: false,
     ghostClass: '',
     unlock: null,
+    lessons: ['paddle', 'tongue', 'overboard'],
   },
   kayak: {
     labelKey: 'menu.vehicle.kayak',
@@ -89,6 +97,7 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleDescriptor>> = {
     rolls: true,
     ghostClass: 'kayak',
     unlock: 'access.kayak',
+    lessons: ['paddle', 'edge', 'tongue', 'roll'],
   },
 };
 

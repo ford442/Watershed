@@ -60,7 +60,7 @@ Single canonical tree (matches `git ls-files src` layout; star-marked paths are 
 src/
 ├── App.tsx                      # Composition only (#521 C): boot → MenuShell → Experience
 ├── boot/                        # useRendererBoot (probe, envelope, crash guard, quality clamps) + RendererBoot (Canvas)
-├── ui/                          # useGamePhase (menu / playing / paused, map pick) + MenuShell (loader, menus, options)
+├── ui/                          # useGamePhase (menu / playing / paused, map pick) + MenuShell (loader, menus, options); coach/ (prompt HUD, binding table, First Descent offer, controls page)
 ├── harness/                     # Dev / test only, lazy behind their flags: dev toggles + overlays, ?replay= / ?river= autostart, the ?screenshot=1 harness API (which also starts Director mode)
 ├── director/                    # Director mode (lazy, off the precache): `?director=<ghost>` replays a run from cinematic cameras (chase / drone / water / flyby / auto / rails) and exports a 1080p60 MP4 (WebCodecs + mediabunny, OfflineAudioContext soundtrack) — docs/reference/DIRECTOR.md
 ├── workshop/                    # River Workshop (lazy chunk, StartMenu → RIVER WORKSHOP; ?editor=1 opens it at boot): workshopStore (zustand + zundo undo/redo, LevelData as truth), editorSegments, inspector / biome / path / validation panels
@@ -120,6 +120,7 @@ src/
 │   ├── biome/BiomeSystem.tsx    # Biome look only: per-provider store (useBiomeStore / useBiomeSelector / useBiomeId / useBiomeTimeOfDay) + useBiomeSetters
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
 │   ├── gameplay/                # ★ GameplayProfile per segment (flow cap, surface, cold, wind) — gameplay never reads a palette (#521 B)
+│   ├── lessons/                 # A taught reach's beats (map `lessons[]`) on SimCore; coach/ keeps what the player has been told (SYSTEMS.md)
 │   ├── journey/                 # River Stones + unlocks (#611 A): stones.ts (pure: run → stones), journeyLedger (STORE_KEYS.journey), cosmetics / skyVariants, cosmeticsRuntime; cosmetic or access only, never stats
 │   ├── league/                  # Ghost League client (#660 C): opt-in device key, submit queue, boards. Only in a build with VITE_LEAGUE_URL (`config/league.ts`: everything league hangs off that constant); screens in `ui/league/`
 │   ├── runRecord/               # `.wsrun` (#642 A): runRecordTap (all the entry carries), RunRecorder (installed by headless runs and the ?screenshot=1 harness), the step log + codec, the file envelope — docs/reference/RUN_RECORD.md; `leagueContract.ts` is what the client and server/ agree on
@@ -248,7 +249,8 @@ Built by `createWaterMaterial` (`src/materials/water/`) as the TSL node material
 | S | Backward |
 | Mouse | Look |
 | Right-click | Forward |
-| ESC | Release pointer lock (pause) |
+| ESC | Release pointer lock (pause). In fullscreen with Keyboard Lock: pause; hold to leave |
+| F | Fullscreen (also Options → General → Display); `?debug=1` keeps F for the collider draw |
 | Enter | Start / Resume |
 | R | Open restart confirmation |
 | Arrow keys | Same as WASD (movement alternates, not rebindable) |
@@ -258,6 +260,8 @@ Built by `createWaterMaterial` (`src/materials/water/`) as the TSL node material
 | Kayak (#659) | Q / E (triggers, touch paddle buttons) stroke left / right, W / S both blades, A / D edge; Jump (W / Space, pad A, touch JUMP) snaps the roll when the HUD says so. A missed roll swims, as the raft does |
 | Raft overboard (#624) | After a capsize: V / pad B / a paddle (Q, E, triggers, touch paddle buttons) is a swim stroke; Jump (W / Space, pad A, touch JUMP) near the raft climbs aboard (hold, or toggle with the paddle setting), and takes a portage when one is offered |
 | `F` `G` `P` `O` `N` | Developer toggles (collider draw, wireframes, snapshots, night) — **`?debug=1` only**; production never binds them |
+
+**First Descent and the coach**: a new profile's Start menu offers the taught reach (`maps/first_descent.json`, `lessons[]`; a boat gets its own beats the first time it is picked). Any run shows a tip the first three times a roll window, a swim, a climb aboard, a portage, a dam-release telegraph or half cold comes up (reset: Options → General). Prompts and the pause menu's Controls page read one binding table (`ui/coach/controlTable.ts`). The screen is kept awake while a run plays.
 
 **Comfort & Devices** (Options page, `useSettingsStore` v2): FOV 70–110, sprint FOV kick, camera shake %, vignette, speed blur / chromatic, reduced motion (`system` follows `prefers-reduced-motion`, which turns shake, FOV kick and speed effects off), left-handed touch, vibration + strength, gamepad dead zone + response curve. Consumers read the live, cached `getComfort()` (`systems/settings/comfortRuntime.ts`) — no re-render, no per-frame allocation.
 
@@ -363,6 +367,7 @@ pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm previ
 pnpm test:warmup-report           # boot shader warm-up: programs the first 3 s of a run still compiled (`WARMUP_RUNS` boots, worst-run gate; needs `pnpm preview`)
 pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`); then `:lumber`, the collision route (#657 E): logs hit, a trestle plank broken, verified headless too; then `:raft`, the delta raft, verified headless too
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
+pnpm test:input-smoke:lesson      # First Descent from a new profile's offer card, keyboard / gamepad / touch scripts: all lessons done, each device's bindings named, verified headless (part of test:input-smoke)
 pnpm test:replay-smoke            # that run and a delta raft run saved as .wsghosts, each ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)
 pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)
 pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless Chromium WebGPU)

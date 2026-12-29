@@ -8,6 +8,8 @@
  */
 
 import type { LocaleCatalog } from '../i18n';
+import { frCoach } from './fr.coach';
+import { frTouch } from './fr.touch';
 import { frJourney } from './fr.journey';
 import { frHistory } from './fr.history';
 import { frLeague } from './fr.league';
@@ -169,6 +171,7 @@ export const fr = {
   "locale.fr": "Français",
   "locale.system": "Selon le navigateur",
   "map.delta": "Delta du fleuve",
+  "map.first_descent": "Première descente",
   "map.glacial": "Source glaciaire",
   "map.hydro": "Barrage hydroélectrique",
   "map.lumber": "Canal de flottage",
@@ -341,6 +344,9 @@ export const fr = {
   "settings.audio.master": "Général",
   "settings.audio.music": "Musique",
   "settings.audio.river": "Rivière",
+  "settings.display.section": "Affichage",
+  "settings.display.fullscreen": "Plein écran",
+  "settings.display.note": "F bascule le plein écran. Si le navigateur le permet, Échap met la descente en pause et maintenir Échap en sort.",
   "settings.audio.section": "Audio",
   "settings.audio.sfx": "Effets",
   "settings.audio.volume": "Volume : {channel}",
@@ -416,13 +422,6 @@ export const fr = {
   "settings.touch.section": "Tactile",
   "shell.rotate": "Passez en mode paysage pour un meilleur affichage",
   "shell.workshopLoading": "Chargement de l’Atelier de la rivière…",
-  "touch.jump": "Sauter",
-  "touch.jumpButton": "SAUTER",
-  "touch.paddleLeft": "Pagayer à gauche",
-  "touch.paddleLeftShort": "G",
-  "touch.paddleRight": "Pagayer à droite",
-  "touch.paddleRightShort": "D",
-  "touch.pause": "Pause",
   "unit.km": "km",
   "unit.m": "m",
   "unit.mps": "m/s",
@@ -535,6 +534,8 @@ export const fr = {
   "menu.journey.aria": "Ouvrir le Périple : Pierres de rivière et déblocages",
   "results.stones": {"one": "+{count} Pierre de rivière", "many": "+{count} Pierres de rivière", "other": "+{count} Pierres de rivière"},
   "results.stonesBalance": "Solde du Périple : {count}",
+  ...frCoach,
+  ...frTouch,
   ...frJourney,
   ...frHistory,
   ...frLeague,

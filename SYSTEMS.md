@@ -643,7 +643,7 @@ to dormant each time (`SimCoreTick.test.tsx`).
 **Systems (order bands):** 10 `weather-director` · 20 `sky-clock` · 30 `chunk-biome` (ChunkManager's
 biome detection and its 0.4 s sim-time debounce, which also commits the segment's `GameplayProfile`)
 · 35 `gameplay-profile` (publishes the active profile) · 40 `survival` (`stepRunSurvival`) · 45 `hazards`
-(the map's `hazards[]`, below) · 90 `score` (score + the ghost's 10 Hz sample
+(the map's `hazards[]`, below) · 46 `lessons` (the map's `lessons[]`, below) · 90 `score` (score + the ghost's 10 Hz sample
 clock, which splits are read off) · 92 `physics-world` (`physics/rapierWorldSimSystem.ts`:
 bring the level's window up to date, `world.step`, drain the `EventQueue`, crack and shatter) · 93
 `physics-events` (what broke, onto `gameEvents`: `trestleBreak`, `pillarBreak`); both registered by
@@ -842,6 +842,35 @@ or is active) is not and carries on, 06:00 stays dormant, two runs log and check
 - Do NOT inject a release as an authored disk or a scripted wave: it goes through the router, so
   the mesh, the hull and the band agree. Do NOT author a `release.stage` the router does not
   produce (`hydroContrast.release.test.ts`).
+
+---
+
+### `src/systems/lessons/` — a taught reach (First Descent)
+
+**Purpose:** Beats a map authors as data. `lessons[]` (`level.schema.json` 1.1.0) gives each one a
+segment, a prompt key, the controls the prompt names and a completion predicate over what the player
+does (`look`, `steer`, `strokes`, `hurdle`, `water`, `chill`, `recover`, …). A vehicle takes the
+beats its registry row names (`vehicles/registry.ts`, `lessons`).
+
+`waiting → active → done`; leaving the segment with a beat undone carries the player back to its
+start, and after `LESSON_TUNING.REWIND_LIMIT` rewinds the beat is passed as skipped (no `learned`
+River Stone). The last beat finishes the run.
+
+**Runs in:** SimCore's `lessons` system (order 46, `lessonSimSystem.ts`; the runtime is a lazy
+chunk). It has no `reset`: a respawn must not forget the lessons; a new run session does.
+
+**Runs that have it** key apart (`first_descent~lesson:seed`, `utils/runContext.ts`), and the map is
+`menuHidden`: offered by the Start menu's card, never part of the campaign chain or `campaign`
+baselines. Its input scripts are held by `lessonRoute.campaign.test.ts` and `pnpm test:input-smoke:lesson`.
+
+**The coach** (`src/ui/coach/`, `systems/coach/coachStore.ts`) is the HUD's side and only reads the
+run: the lesson prompt, or a tip the first three times its situation happens, with the key or button
+for the device in hand from one table (`controlTable.ts`) that the pause menu's controls page also
+renders.
+
+**Boundaries (Do NOT):**
+- Do NOT step a lesson from a component, or let the coach write to the run.
+- Do NOT name a key in a prompt string: add the control to `controlTable.ts`.
 
 ---
 

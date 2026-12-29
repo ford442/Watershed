@@ -25,6 +25,7 @@ import { isScriptedRunLive, stepRootFrames, type FixedStepClock } from '../../in
 import { runSimCore } from '../../sim/core/SimCore';
 import { useGameStore } from '../../systems/GameState';
 import { isHazardRuntimeSettled } from '../../systems/hazards/hazardSimSystem';
+import { isLessonRuntimeSettled } from '../../systems/lessons/lessonSimSystem';
 import { armRunRecording, installRunRecorder, stopRunRecording } from '../../systems/runRecord/RunRecorder';
 import { exportWsRunToJson, stepsToMs } from '../../systems/runRecord/wsrunFile';
 import { getQualityPresetNow } from '../../systems/session/sessionStore';
@@ -125,6 +126,7 @@ export function createLeagueClock(host: LeagueClockHost): LeagueClock {
     isScriptedRunLive(host.getBody()) &&
     isSweSettled() &&
     isHazardRuntimeSettled() &&
+    isLessonRuntimeSettled() &&
     isTreadmillSettled() &&
     !useGameStore.getState().isPaused;
 

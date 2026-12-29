@@ -60,6 +60,8 @@ export const esWorkshop = {
   "workshop.verify.gaveUp": "Sin verificar: el novato se rindió en el tramo {segment} ({falls}).",
   "workshop.verify.stalled": "Sin verificar: el novato se quedó atascado en el tramo {segment} ({falls}).",
   "workshop.verify.outOfTime": "Sin verificar: al novato se le acabó el tiempo en el tramo {segment} ({falls}).",
+  "workshop.verify.lessons": "Lecciones hechas: {done} de {total}.",
+  "workshop.verify.lessonsSkipped": "El piloto novato no pudo completar {skipped}.",
   "workshop.verify.noFinish": "Este río no tiene meta: marca Journey complete en su último tramo.",
   "workshop.verify.stale": "(antes de tu última edición)",
   "workshop.verify.marker.fall": "Caída {n}: tramo {segment} en {time}, {cause}",

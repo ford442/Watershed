@@ -8,6 +8,8 @@
  */
 
 import type { LocaleCatalog } from '../i18n';
+import { esCoach } from './es.coach';
+import { esTouch } from './es.touch';
 import { esJourney } from './es.journey';
 import { esHistory } from './es.history';
 import { esLeague } from './es.league';
@@ -169,6 +171,7 @@ export const es = {
   "locale.fr": "Français",
   "locale.system": "Según el navegador",
   "map.delta": "Delta del Río",
+  "map.first_descent": "Primer descenso",
   "map.glacial": "Fuente Glaciar",
   "map.hydro": "Presa Hidroeléctrica",
   "map.lumber": "Canal Maderero",
@@ -341,6 +344,9 @@ export const es = {
   "settings.audio.master": "General",
   "settings.audio.music": "Música",
   "settings.audio.river": "Río",
+  "settings.display.section": "Pantalla",
+  "settings.display.fullscreen": "Pantalla completa",
+  "settings.display.note": "F cambia la pantalla completa. Si el navegador lo permite, Esc pausa el descenso y mantener Esc sale.",
   "settings.audio.section": "Audio",
   "settings.audio.sfx": "Efectos",
   "settings.audio.volume": "Volumen: {channel}",
@@ -416,13 +422,6 @@ export const es = {
   "settings.touch.section": "Táctil",
   "shell.rotate": "Gira el dispositivo en horizontal para ver mejor",
   "shell.workshopLoading": "Cargando el Taller del Río…",
-  "touch.jump": "Saltar",
-  "touch.jumpButton": "SALTAR",
-  "touch.paddleLeft": "Remar a la izquierda",
-  "touch.paddleLeftShort": "I",
-  "touch.paddleRight": "Remar a la derecha",
-  "touch.paddleRightShort": "D",
-  "touch.pause": "Pausa",
   "unit.km": "km",
   "unit.m": "m",
   "unit.mps": "m/s",
@@ -535,6 +534,8 @@ export const es = {
   "menu.journey.aria": "Abrir la Travesía: Piedras de río y desbloqueos",
   "results.stones": {"one": "+{count} Piedra de río", "many": "+{count} Piedras de río", "other": "+{count} Piedras de río"},
   "results.stonesBalance": "Saldo de la Travesía: {count}",
+  ...esCoach,
+  ...esTouch,
   ...esJourney,
   ...esHistory,
   ...esLeague,

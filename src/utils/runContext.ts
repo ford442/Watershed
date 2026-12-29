@@ -2,7 +2,7 @@
  * runContext.ts — Active map + procedural seed identity for per-run persistence.
  */
 
-import { ACTIVE_MAP_ID, type MapRegistryId } from '../maps/registry';
+import { ACTIVE_MAP_ID, MAP_REGISTRY, type MapRegistryId } from '../maps/registry';
 import { parseUrlMapId, resolveMapId } from '../maps/campaign';
 import { DEFAULT_MAP_CONFIG } from '../systems/map/MapSystem';
 import { buildRunKey, getLastMapId } from '../systems/persistence/PersistenceSystem';
@@ -98,17 +98,20 @@ export function dailyRunKey(mapId: MapRegistryId, dateKey: string): string {
  * on a Daily River run, or the river's (`river-<hash>:12345`) on a player river.
  * An assisted run (#558 D.2) keys apart (`meander~a3:12345`): its bests, splits
  * and PB ghost never meet an unassisted run's, nor the Daily River card's. So does
- * a vehicle with its own ghost class (`meander~kayak:12345`, #659 A.2). Pass the
- * vehicle when the run is not built yet and the store still holds the last one's.
+ * a vehicle with its own ghost class (`meander~kayak:12345`, #659 A.2), and a
+ * taught run — a level with `lessons[]`, which carries the player back and lets
+ * them wipe out on purpose (`first_descent~lesson:12345`). Pass the vehicle when
+ * the run is not built yet and the store still holds the last one's.
  */
 export function getActiveRunKey(
   mapId: MapRegistryId = getActiveMapId(),
   vehicle: VehicleKind = useGameStore.getState().vehicleType,
 ): string {
   const { ghostClass } = VEHICLES[vehicle];
-  const tag = assistRunKeyTag(getRunAssistBits()) + (ghostClass ? `~${ghostClass}` : '');
   // A player's river keeps its own bests, keyed by its content hash.
   const river = getActiveUserRiver();
+  const taught = (river ? river.level : MAP_REGISTRY[mapId].levelData).lessons?.length;
+  const tag = assistRunKeyTag(getRunAssistBits()) + (ghostClass ? `~${ghostClass}` : '') + (taught ? '~lesson' : '');
   if (river) return buildRunKey(`${userRiverRunKeyId(river)}${tag}`, getProceduralBaseSeed());
   const dailyKey = getRunSession()?.conditions.dailyKey;
   if (dailyKey) return buildRunKey(`${mapId}${tag}@${dailyKey}`, getProceduralBaseSeed());

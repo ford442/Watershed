@@ -1,0 +1,82 @@
+/**
+ * English for the coach (src/ui/coach/): the First Descent offer, the lesson
+ * prompts and tips in the HUD, the controls page and the Options reset. Not in
+ * the entry: `ui/coach/coachStrings.ts` registers it, and every coach chunk
+ * imports that. es / fr hold these keys too.
+ */
+export const coach = {
+  // --- Start menu: the offer and the way back to it ---
+  'coach.menu.button': 'First Descent',
+  'coach.menu.buttonAria': 'First Descent: a short reach that teaches one thing at a time',
+  'coach.offer.firstTitle': 'First time on the river?',
+  'coach.offer.vehicleTitle': 'First time in this one: {vehicle}',
+  'coach.offer.body': 'First Descent is a short reach that teaches one thing at a time.',
+  'coach.offer.take': 'Take First Descent',
+  'coach.offer.skip': 'Not now',
+  // --- First Descent: one prompt per lesson (lesson.prompt.<prompt> on the map) ---
+  'lesson.header': 'Lesson {index} of {total}',
+  'lesson.prompt.look': 'Look around, then steer to each side',
+  'lesson.prompt.jump': 'Jump the fallen log',
+  'lesson.prompt.tongue': 'Ride the tongue: the smooth V of fast water',
+  'lesson.prompt.cold': 'Snowmelt chills you. Watch the cold meter',
+  'lesson.prompt.wipeout': 'Wipe out on purpose, and see how you get back',
+  'lesson.prompt.paddle': 'Paddle one side, then the other',
+  'lesson.prompt.edge': 'Edge the hull to each side',
+  'lesson.prompt.overboard': 'Go overboard, swim back and climb aboard',
+  'lesson.prompt.roll': 'Capsize on purpose, then snap the roll',
+  'lesson.done': 'Done',
+  'lesson.skipped': 'Moving on',
+  'lesson.retry': 'Once more from the top of this reach',
+  'lesson.complete': 'First Descent complete',
+  // --- Tips: said the first few times a thing happens, in any run ---
+  'tip.roll': 'Capsized. Snap the roll now',
+  'tip.swim': 'Overboard. Swim back to the raft',
+  'tip.climb': 'Close enough. Climb aboard',
+  'tip.portage': 'A portage is offered. Take it to walk around',
+  'tip.damRelease': 'Dam release coming: the water is about to rise',
+  'tip.cold': 'Half your warmth is gone. Stay out of the water and find sun',
+  // --- Controls: the word beside each key or button ---
+  'control.look': 'Look',
+  'control.move': 'Move',
+  'control.steer': 'Steer',
+  'control.jump': 'Jump',
+  'control.sprint': 'Sprint',
+  'control.brake': 'Brake',
+  'control.dodge': 'Dodge',
+  'control.bail': 'Bail out',
+  'control.paddleLeft': 'Paddle left',
+  'control.paddleRight': 'Paddle right',
+  'control.edge': 'Edge',
+  'control.stroke': 'Swim stroke',
+  'control.roll': 'Roll',
+  'control.climb': 'Climb aboard',
+  'control.portage': 'Take a portage',
+  'control.pause': 'Pause',
+  'control.fullscreen': 'Fullscreen',
+  // --- Controls a device has that no binding names ---
+  'bind.mouse': 'Mouse',
+  'bind.esc': 'Esc',
+  'bind.rightStick': 'Right stick',
+  'bind.touchLook': 'Drag (look side)',
+  'bind.touchStick': 'Touch stick',
+  'bind.touchJump': 'JUMP button',
+  'bind.touchBail': 'BAIL button',
+  'bind.touchPaddleLeft': 'L paddle button',
+  'bind.touchPaddleRight': 'R paddle button',
+  'bind.touchPause': 'Pause button',
+  'bind.none': '—',
+  'bind.or': 'or',
+  // --- The controls page (pause menu) ---
+  'controls.title': 'Controls',
+  'controls.open': 'Controls',
+  'controls.back': 'Back',
+  'controls.action': 'Action',
+  'controls.keyboard': 'Keyboard and mouse',
+  'controls.gamepad': 'Gamepad',
+  'controls.touch': 'Touch',
+  'controls.rebind': 'Change keys and buttons in Options.',
+  // --- Options: forget what has been taught ---
+  'coach.reset.label': 'Coaching tips',
+  'coach.reset.button': 'Show tips again',
+  'coach.reset.done': 'Tips and First Descent will be offered again.',
+} as const;

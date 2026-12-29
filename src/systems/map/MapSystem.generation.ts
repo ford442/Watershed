@@ -312,12 +312,14 @@ export function buildProceduralSegment(
       progression.launchShelf ||
       progression.openFloor ||
       progression.hasBridge ||
+      progression.obstacles ||
       progression.vortex
         ? {
             decorations: progression.decorations,
             launchShelf: progression.launchShelf,
             openFloor: progression.openFloor,
             hasBridge: progression.hasBridge,
+            obstacles: progression.obstacles,
             vortex: progression.vortex,
           }
         : undefined,

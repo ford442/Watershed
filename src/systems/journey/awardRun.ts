@@ -29,6 +29,7 @@ export function awardRun(capture: FinishCapture): BankedRunAward {
       splits: capture.splits,
       hazards: { survived: capture.hazardsSurvived },
       assistBits: capture.assistBits,
+      lessons: capture.lessons ?? null,
     },
     {
       firstFinish: !ledger.finishedMaps.includes(capture.map),
@@ -39,7 +40,8 @@ export function awardRun(capture: FinishCapture): BankedRunAward {
   const banked = bankAward(award, {
     map: capture.map,
     date: capture.dailyKey ?? dailyDateKey(),
-    finished: true,
+    // A taught map counts as finished here once it is learned, so its one stone can still be won.
+    finished: capture.lessons?.learned ?? true,
     daily: capture.dailyKey !== null,
   });
   lastRunAward = { ...banked, seq: capture.seq };

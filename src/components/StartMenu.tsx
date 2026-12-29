@@ -49,6 +49,8 @@ const TodaysRiverChunk = lazyComponent(() => import('./TodaysRiverCard'));
 const UserRiverChunk = lazyComponent(() => import('./UserRiverPanel'));
 // A friend's challenge (#578 D.2): the link / file decoder and its validators, same deal.
 const ChallengeChunk = lazyComponent(() => import('./ChallengeCard'));
+// The way into First Descent: the offer card and its standing button.
+const FirstDescentChunk = lazyComponent(() => import('../ui/coach/FirstDescentMenu'));
 
 interface StartMenuProps {
   onStart: StartRun;
@@ -193,6 +195,10 @@ export const StartMenu: React.FC<StartMenuProps> = ({
 
         {(
           <div className="start-menu-buttons">
+            <Suspense fallback={null}>
+              <FirstDescentChunk.Component slot="offer" bootReady={bootReady} vehicle={vehicle} loadoutId={loadoutId} onStart={onStart} />
+            </Suspense>
+
             <Suspense fallback={null}>
               <TodaysRiverChunk.Component
                 bootReady={bootReady}
@@ -379,6 +385,10 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                 onOpenInWorkshop={onOpenWorkshop ? (level) => onOpenWorkshop(level) : undefined}
                 race={{ onStart, launchHour, vehicle: vehiclePick }}
               />
+            </Suspense>
+
+            <Suspense fallback={null}>
+              <FirstDescentChunk.Component slot="button" bootReady={bootReady} vehicle={vehicle} loadoutId={loadoutId} onStart={onStart} />
             </Suspense>
 
             {onOpenWorkshop && (

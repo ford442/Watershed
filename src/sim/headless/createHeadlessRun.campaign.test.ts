@@ -26,6 +26,7 @@ describe('createHeadlessRun', () => {
       'gameplay-profile',
       'survival',
       'hazards',
+      'lessons',
       'score',
       'physics-world',
       'physics-events',

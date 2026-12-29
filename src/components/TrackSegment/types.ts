@@ -1,4 +1,5 @@
 import type { LevelPhysicsPlan } from '../../physics/levelWorld/planFormat';
+import type { SegmentObstacle } from '../../systems/lessons/lessonTypes';
 import type { SegmentPhysicsInput } from '../../physics/levelWorld/planInput';
 import type { MutableRefObject, RefObject } from 'react';
 import type * as THREE from 'three';
@@ -136,6 +137,8 @@ export interface TrackSegmentConfig {
   washedOutGap?: boolean;
   /** Authored bridge/trestle present on this segment. */
   hasBridge?: boolean;
+  /** Fixed obstacles lying across the channel (level format 1.1). */
+  obstacles?: SegmentObstacle[] | undefined;
   /** Optional vortex drain field. */
   vortex?: {
     centerT?: number;

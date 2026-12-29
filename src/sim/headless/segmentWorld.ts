@@ -85,6 +85,7 @@ export function segmentBuildContext(segment: SegmentData, slipperiness = 0): Geo
         washedOutGap: Boolean(segment.config?.washedOutGap),
         hasBridge: Boolean(segment.config?.hasBridge),
         biomeProfile,
+        obstacles: segment.config?.obstacles,
       },
       getRunHydro(),
     ),

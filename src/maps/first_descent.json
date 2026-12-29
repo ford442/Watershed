@@ -1,0 +1,182 @@
+{
+  "metadata": {
+    "name": "First Descent",
+    "author": "watershed",
+    "description": "A short taught reach: steer, jump, read the tongue, mind the cold, wipe out and get back.",
+    "difficulty": "beginner",
+    "estimatedDuration": 90,
+    "version": "1.1.0",
+    "tags": [
+      "tutorial",
+      "summer"
+    ]
+  },
+  "world": {
+    "track": {
+      "waypoints": [
+        [
+          0,
+          -6,
+          30
+        ],
+        [
+          0,
+          -6,
+          5
+        ],
+        [
+          1,
+          -7,
+          -40
+        ],
+        [
+          2,
+          -9,
+          -120
+        ],
+        [
+          0,
+          -11,
+          -210
+        ],
+        [
+          -1,
+          -13,
+          -300
+        ],
+        [
+          0,
+          -15,
+          -390
+        ],
+        [
+          0,
+          -17,
+          -480
+        ]
+      ],
+      "segmentLength": 90,
+      "totalSegments": 7,
+      "width": 35,
+      "wallHeight": 15
+    },
+    "biome": {
+      "baseType": "canyonSummer",
+      "sky": {
+        "color": "#87ceeb",
+        "cloudDensity": 0.3,
+        "cloudColor": "#ffffff"
+      },
+      "fog": {
+        "color": "#a5d6ff",
+        "near": 30,
+        "far": 170,
+        "density": 0.008
+      },
+      "lighting": {
+        "sunIntensity": 1.2,
+        "sunAngle": 45,
+        "sunColor": "#fff5e0",
+        "ambientIntensity": 0.45,
+        "hemiSkyColor": "#87ceeb",
+        "hemiGroundColor": "#4a5e2a"
+      },
+      "water": {
+        "tint": "#4a90d9",
+        "flowSpeed": 1.0,
+        "opacity": 0.85,
+        "surfaceRoughness": 0.2
+      }
+    }
+  },
+  "segments": [
+    {"index": 0, "name": "Still Water", "difficulty": 0.1, "width": 35, "waterWidth": 14, "verticalBias": -0.2, "meanderStrength": 0.1, "rockDensity": "low", "physics": {"waterFlowIntensity": 0.8}, "effects": {"particleCount": 40}, "decorations": {"trees": 8, "rocks": 2}},
+    {"index": 1, "name": "The Fallen Log", "difficulty": 0.1, "width": 35, "waterWidth": 14, "verticalBias": -0.2, "meanderStrength": 0.1, "rockDensity": "low", "physics": {"waterFlowIntensity": 0.8}, "effects": {"particleCount": 40}, "decorations": {"trees": 8, "rocks": 2}, "obstacles": [{"kind": "log", "at": 0.6, "length": 7, "radius": 0.25}]},
+    {"index": 2, "name": "The Tongue", "safeZone": {"yMin": -12, "yMax": 24}, "difficulty": 0.1, "width": 28, "waterWidth": 9, "verticalBias": -1.2, "meanderStrength": 0.1, "rockDensity": "low", "physics": {"waterFlowIntensity": 1.4}, "effects": {"particleCount": 40}, "decorations": {"trees": 8, "rocks": 2}},
+    {"index": 3, "name": "Snowmelt Shade", "difficulty": 0.1, "width": 35, "waterWidth": 14, "verticalBias": -0.2, "meanderStrength": 0.1, "rockDensity": "low", "physics": {"waterFlowIntensity": 0.8}, "effects": {"particleCount": 40, "fogDensity": 0.02}, "decorations": {"trees": 8, "rocks": 2}, "gameplay": {"ambientTemp": 0.05}},
+    {"index": 4, "name": "Practice Spill", "difficulty": 0.1, "width": 35, "waterWidth": 14, "verticalBias": -0.2, "meanderStrength": 0.1, "rockDensity": "low", "physics": {"waterFlowIntensity": 0.8}, "effects": {"particleCount": 40}, "decorations": {"trees": 8, "rocks": 2}},
+    {"index": 5, "name": "Home Water", "difficulty": 0.1, "width": 35, "waterWidth": 18, "verticalBias": -0.1, "meanderStrength": 0.1, "rockDensity": "low", "physics": {"waterFlowIntensity": 0.8}, "effects": {"particleCount": 40}, "decorations": {"trees": 8, "rocks": 2}},
+    {"index": 6, "name": "Landing", "difficulty": 0.1, "width": 35, "waterWidth": 22, "verticalBias": -0.05, "meanderStrength": 0.1, "rockDensity": "low", "physics": {"waterFlowIntensity": 0.4}, "effects": {"particleCount": 40}, "decorations": {"trees": 8, "rocks": 2}, "type": "pond"}
+  ],
+  "hydroEvents": [
+    {"id": "first-descent-tongue-head", "kind": "inflowPulse", "segmentIndex": 2, "centerT": 0.25, "radius": 8, "strength": 2.5},
+    {"id": "first-descent-tongue-tail", "kind": "inflowPulse", "segmentIndex": 2, "centerT": 0.6, "radius": 8, "strength": 2.5}
+  ],
+  "spawns": {
+    "start": {
+      "position": [
+        0,
+        -4,
+        -10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "velocity": [
+        0,
+        0,
+        0
+      ]
+    },
+    "checkpoints": [
+      {
+        "segment": 0,
+        "position": [
+          0,
+          -6,
+          -20
+        ],
+        "radius": 30
+      },
+      {
+        "segment": 1,
+        "position": [
+          0,
+          -8,
+          -110
+        ],
+        "radius": 30
+      },
+      {
+        "segment": 2,
+        "position": [
+          0,
+          -10,
+          -200
+        ],
+        "radius": 30
+      },
+      {
+        "segment": 3,
+        "position": [
+          0,
+          -12,
+          -290
+        ],
+        "radius": 30
+      },
+      {
+        "segment": 4,
+        "position": [
+          0,
+          -14,
+          -380
+        ],
+        "radius": 30
+      }
+    ]
+  },
+  "lessons": [
+    {"id": "look", "segment": 0, "prompt": "look", "controls": ["look", "steer"], "complete": {"all": [{"look": 90}, {"steer": 0.4}]}},
+    {"id": "paddle", "segment": 0, "prompt": "paddle", "controls": ["paddleLeft", "paddleRight"], "complete": {"strokes": 2}},
+    {"id": "jump", "segment": 1, "prompt": "jump", "controls": ["jump"], "complete": {"hurdle": 0}},
+    {"id": "edge", "segment": 1, "prompt": "edge", "controls": ["edge"], "complete": {"steer": 0.6}},
+    {"id": "tongue", "segment": 2, "prompt": "tongue", "controls": ["steer"], "complete": {"water": "tongue", "seconds": 1}, "readWater": true},
+    {"id": "cold", "segment": 3, "prompt": "cold", "complete": {"chill": 0.6}},
+    {"id": "wipeout", "segment": 4, "prompt": "wipeout", "controls": ["bail"], "complete": {"recover": true}},
+    {"id": "overboard", "segment": 4, "prompt": "overboard", "controls": ["bail", "stroke", "jump"], "complete": {"recover": true}},
+    {"id": "roll", "segment": 4, "prompt": "roll", "controls": ["bail", "jump"], "complete": {"recover": true}}
+  ]
+}

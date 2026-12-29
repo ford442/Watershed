@@ -8,7 +8,8 @@
  *
  * Screens: the start menu (also with its INSTALL button, #597 E.3), the Journey
  * screen (#611 A), Options (each page), the pause menu and its Options, the wipeout
- * overlay with the run results, the 390×844 touch layout, and the River Workshop's
+ * overlay with the run results, the coach (the first-launch card, a First Descent lesson
+ * prompt, the pause menu's controls page; 100 % and 200 %), the 390×844 touch layout, and the River Workshop's
  * timeline, schema-driven inspector and live preview bar, before and after its Verify
  * run, its Share dialog and the card a shared link opens on (#611 B, #658; scoped to
  * those parts), and, in a build with a league, its Options section, race button and boards
@@ -317,6 +318,58 @@ async function touchScreens(browser, scale) {
   await page.close();
 }
 
+/**
+ * The coach: a new profile's First Descent card, the lesson prompt on the HUD and the pause
+ * menu's controls page. Its own browser context, so each scale meets the menu for the first time.
+ * Retried once like the other in-run screens (F-8).
+ */
+async function coachScreens(browser, scale) {
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const before = report.skipped.length;
+    await coachScreensOnce(browser, scale, attempt === 2);
+    if (report.skipped.length === before) return;
+    if (attempt === 1) {
+      report.skipped.pop();
+      console.warn('  … retrying the coach screens in a fresh profile');
+    }
+  }
+}
+
+async function coachScreensOnce(browser, scale, last) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 1280, height: 720 });
+  // No `screenshot=1`: a capture hides the card and the tips from the pixel gate.
+  const q = `cleanTest=1&renderer=webgl&no-pointer-lock=1${scale === 1 ? '' : `&uiScale=${scale}`}`;
+  const tag = `coach@${Math.round(scale * 100)}`;
+  await openMenu(page, q);
+  await page.waitForSelector('.start-menu-offer', { timeout: 20_000 });
+  await audit(page, `${tag}_offer`);
+  try {
+    await page.waitForFunction(
+      () => {
+        const btn = document.querySelector('.start-menu-offer-take');
+        if (!btn || btn.disabled) return false;
+        btn.click();
+        return true;
+      },
+      { timeout: 90_000 },
+    );
+    await page.waitForSelector('[data-testid="coach-prompt"][data-lesson]', { timeout: 60_000 });
+    await sleep(500);
+    await audit(page, `${tag}_lesson`);
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })));
+    await page.waitForSelector('.pause-menu-controls-btn', { timeout: 15_000 });
+    await page.evaluate(() => document.querySelector('.pause-menu-controls-btn').click());
+    await page.waitForSelector('.controls-reference table', { timeout: 15_000 });
+    await audit(page, `${tag}_controls`);
+  } catch (err) {
+    report.skipped.push(`${tag} in-run: ${err.message}`);
+    if (last) console.warn(`  ⚠ ${tag} in-run screens skipped (SwiftShader / F-8): ${err.message}`);
+  }
+  await context.close();
+}
+
 /** The River Workshop's timeline and schema inspector (#611 B), scoped to them, before and after Verify river. */
 async function workshopScreens(browser) {
   const page = await browser.newPage();
@@ -445,6 +498,10 @@ async function main() {
     if (!only || only === 'inrun') {
       console.log('\n[in-run]');
       await inRunScreens(browser);
+    }
+    for (const scale of only && only !== 'coach' ? [] : [1, 2]) {
+      console.log(`\n[coach @ ${scale * 100} %]`);
+      await coachScreens(browser, scale);
     }
     if (!only || only === 'workshop') {
       console.log('\n[workshop]');

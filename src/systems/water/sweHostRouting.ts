@@ -36,6 +36,16 @@ export interface RouterState {
 }
 
 /**
+ * The chain the run's water is routed on: the campaign's, or — for a map off it (the taught
+ * reach) — that map's own, so it has a current too.
+ */
+export function runRoutingReach(): RoutingReach {
+  const campaign = getRoutingReach();
+  const mapId = getRunSession()?.mapId ?? ACTIVE_MAP_ID;
+  return campaign.mapIds.includes(mapId) ? campaign : getRoutingReach(mapId);
+}
+
+/**
  * The router for the current run, rebuilt when the run or its launch hour
  * changes. Null without the ABI-10 exports — the window then steps with every
  * edge transmissive, exactly as before routing.
@@ -46,7 +56,7 @@ export function currentRouter(wasm: WatershedNativeModule | null, state: RouterS
   const launchHour = getActiveLaunchHour();
   if (state.router && state.session === session && state.launchHour === launchHour) return state.router;
   state.router?.dispose();
-  state.router = createRiverRouter(wasm, getRoutingReach(), launchHour, { forecast: runRoutingForecast() });
+  state.router = createRiverRouter(wasm, runRoutingReach(), launchHour, { forecast: runRoutingForecast() });
   state.session = session;
   state.launchHour = launchHour;
   return state.router;
@@ -69,7 +79,7 @@ export function routerWeatherNow(): RouterWeather {
   const weather = getActiveWeather();
   const over = getDirectorOverSegment();
   const overChainIndex =
-    over === null ? null : routingChainIndex(getRoutingReach(), getRunSession()?.mapId ?? ACTIVE_MAP_ID, over);
+    over === null ? null : routingChainIndex(runRoutingReach(), getRunSession()?.mapId ?? ACTIVE_MAP_ID, over);
   return { type: weather.type, intensity: weather.intensity, overChainIndex };
 }
 
@@ -83,7 +93,7 @@ export function routerReleaseNow(): RouterRelease | null {
   const release = getHazardRelease();
   if (!release) return null;
   const chainIndex = routingChainIndex(
-    getRoutingReach(),
+    runRoutingReach(),
     getRunSession()?.mapId ?? ACTIVE_MAP_ID,
     release.segmentIndex,
   );
@@ -120,7 +130,7 @@ export function syncWorkerRouter(grid: WorkerSweSim, state: WorkerRouterState): 
   const session = getRunSession()?.runId ?? null;
   const launchHour = getActiveLaunchHour();
   if (state.proxy !== grid.proxy || state.session !== session || state.launchHour !== launchHour || !state.reach) {
-    const reach = getRoutingReach();
+    const reach = runRoutingReach();
     grid.proxy.post({
       type: 'ROUTER',
       reach,

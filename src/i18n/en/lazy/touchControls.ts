@@ -12,4 +12,6 @@ export const touchControls = {
   'touch.paddleRightShort': 'R',
   'touch.jump': 'Jump',
   'touch.jumpButton': 'JUMP',
+  'touch.bail': 'Bail out',
+  'touch.bailButton': 'BAIL',
 } as const;

@@ -33,3 +33,27 @@ export function respawnPoint(points: Readonly<Record<number, SpawnPoint>>, segme
   if (!spawn) return undefined;
   return { x: spawn.x, y: Math.max(spawn.y, bedHeight(segmentIndex, spawn) + RESPAWN_CLEARANCE), z: spawn.z };
 }
+
+/** The part of a rigid body a placement writes. */
+interface Placeable {
+  setTranslation(at: SpawnPoint, wake: boolean): void;
+  setLinvel(velocity: SpawnPoint, wake: boolean): void;
+  setAngvel(velocity: SpawnPoint, wake: boolean): void;
+}
+
+/**
+ * Put `body` still at the start of `segmentIndex` (a lesson's rewind, systems/lessons). Unlike a
+ * respawn nothing else is touched: the run's clock, splits and ghost carry on.
+ */
+export function standAtSegmentStart(
+  body: Placeable,
+  points: Readonly<Record<number, SpawnPoint>>,
+  segmentIndex: number,
+): void {
+  const target = respawnPoint(points, segmentIndex);
+  if (!target) return;
+  const still = { x: 0, y: 0, z: 0 };
+  body.setTranslation(target, true);
+  body.setLinvel(still, true);
+  body.setAngvel(still, true);
+}

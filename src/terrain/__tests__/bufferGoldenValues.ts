@@ -53,4 +53,13 @@ export const BUFFER_GOLDENS: Record<string, BufferDigest> = {
   'delta#20 meshes': { hash: '50c87ba69100b03e446bb44ced42b66b1291558ace46f64f471cbac5acd97ea5', length: 118200, byteLength: 397968 },
   'delta#20 placements': { hash: '80f07da1d34ab35f519ed363099941b3888f3ce6cd19a553ba044ca383daa3bc', length: 83064, byteLength: 83064 },
   'delta#20 eroded': { hash: 'efa5e6fcd4f805ee44bf418105b27e855da016989bea62b7d0c4246064bfbdd9', length: 118200, byteLength: 397968 },
+  'first_descent#0 meshes': { hash: '2c4ff3f7c9d54103f7af0cb26ee4189eb221fc9471c53f97d2b85dad95e7b543', length: 113072, byteLength: 380744 },
+  'first_descent#0 placements': { hash: '7e171ffdc78942dc2fe1d8c975681c725885c55e6ba87914ebfe8d3814e21afa', length: 87204, byteLength: 87204 },
+  'first_descent#0 eroded': { hash: '2c890d8ffe1eeb97126b3516045c04304370d9409ab0bc72c5ff82af8424f733', length: 113072, byteLength: 380744 },
+  'first_descent#7 meshes': { hash: 'ca85b33acb510760161c5881b6e7d1694648597c2807cc6772d45d0b940301d7', length: 115340, byteLength: 388352 },
+  'first_descent#7 placements': { hash: '733c106abb2769bb27cd08d047ae9d71b3223419e7eebd07e00b2d08d80ed113', length: 89364, byteLength: 89364 },
+  'first_descent#7 eroded': { hash: 'd2e17047d6e67f47e705d6414186eeb8284b610520652c0c339b897b1433e12b', length: 115340, byteLength: 388352 },
+  'first_descent#20 meshes': { hash: '9059a3419eea8a3c5ef90fc965b77c2719572c5e01da44827b20b926cef39f27', length: 118200, byteLength: 397968 },
+  'first_descent#20 placements': { hash: 'ebe5e7ffb1b9e07eb21a7257187077d5223bf12b77335b98c005d09d99dd5541', length: 91764, byteLength: 91764 },
+  'first_descent#20 eroded': { hash: 'b399da3398ddecca8262947eabb90af0d2a679f14a848ebe61691736dbddb290', length: 118200, byteLength: 397968 },
 };

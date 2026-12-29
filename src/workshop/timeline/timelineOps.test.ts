@@ -35,6 +35,16 @@ describe('timeline ops', () => {
     expect(validate(level)).toBe(true);
   });
 
+  it('carries a lesson with its segment, never copies it, and drops it with the segment', () => {
+    const taught = river();
+    taught.lessons = [{ id: 'jump', segment: 1, prompt: 'jump', complete: { look: 90 } }];
+    expect(moveSegment(taught, 1, 3).lessons?.map((l) => l.segment)).toEqual([3]);
+    const copied = duplicateSegment(taught, 1);
+    expect(copied.lessons?.map((l) => l.segment)).toEqual([1]);
+    expect(validate(copied)).toBe(true);
+    expect(removeSegment(taught, 1).lessons).toBeUndefined();
+  });
+
   it('keeps the finish on the last segment', () => {
     const level = moveSegment(river(), 4, 0);
     expect(level.segments.filter((s) => s.journeyComplete).map((s) => s.index)).toEqual([4]);

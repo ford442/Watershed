@@ -2,6 +2,7 @@
  * Pure forecast → SegmentData helpers for ChunkManager.
  * Extracted for #371 host size / testability; behavior unchanged.
  */
+import type { SegmentObstacle } from '../lessons/lessonTypes';
 import type * as THREE from 'three';
 import { getTrackBiomeProfile, type TrackBiomeProfile } from '../../configs/TrackBiomes';
 import type { BiomeId } from '../../configs/biomes';
@@ -62,6 +63,7 @@ export interface SegmentData {
     hasBridge?: boolean;
     washedOutGap?: boolean;
     openFloor?: boolean;
+    obstacles?: SegmentObstacle[] | undefined;
     vortex?: VortexConfig | undefined;
   };
   /** Backing MapSystem chunk for pool recycling. */

@@ -12,6 +12,8 @@ import meanderLevel from './meander_to_waterfall.json';
 import deltaLevel from './delta_rapids.json';
 import lumberLevel from './lumber_flume.json';
 import hydroLevel from './hydro_dam.json';
+import firstDescentLevel from './first_descent.json';
+import { FIRST_DESCENT_FALLBACK_PROGRESSION } from './first_descent';
 import {
   GLACIER_START_INDEX,
   MEANDER_FALLBACK_PROGRESSION,
@@ -37,7 +39,7 @@ import { VEHICLE_KINDS, type VehicleKind } from '../vehicles/vehicleKind';
 import { VEHICLES } from '../vehicles/registry';
 
 /** Stable registry keys — declared early so MapDefinition can reference them. */
-export type MapRegistryId = 'glacial' | 'lumber' | 'meander' | 'hydro' | 'delta';
+export type MapRegistryId = 'glacial' | 'lumber' | 'meander' | 'hydro' | 'delta' | 'first_descent';
 
 export interface MapContinuation {
   /** Campaign target map when this map's journey completes (or for UI labels). */
@@ -183,6 +185,19 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     unlockAfter: 'hydro',
     preferredVehicle: 'raft',
     allowedVehicles: ['raft'],
+  },
+  // The taught reach (maps/first_descent.ts): off the campaign list and out of its chain.
+  first_descent: {
+    id: 'first_descent',
+    labelKey: 'map.first_descent',
+    label: 'First Descent',
+    levelData: bundledLevel(firstDescentLevel),
+    fallbackProgression: FIRST_DESCENT_FALLBACK_PROGRESSION,
+    startIndex: 0,
+    initialBiome: 'canyonSummer',
+    difficulty: 'beginner',
+    estimatedDurationSec: 90,
+    menuHidden: true,
   },
 };
 

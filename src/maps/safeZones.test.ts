@@ -92,6 +92,8 @@ const REQUIRED_ZONES: Record<MapRegistryId, number[]> = {
   meander: [14, 15],
   hydro: [5, 6, 7, 8],
   delta: [20, 21],
+  // The tongue's drop.
+  first_descent: [2],
 };
 
 /** Same inputs as useExperienceWorld's default forecast for a launch hour. */

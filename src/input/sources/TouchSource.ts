@@ -9,7 +9,7 @@
  *           zone, same maths as the gamepad. Up is forward.
  *   look    the first finger down on the other half. Its drag accumulates as
  *           mouse-equivalent pixels, paid out once per hub tick.
- *   button  any element with `data-touch="jump|sprint|pause|paddleL|paddleR"`.
+ *   button  any element with `data-touch="jump|sprint|dodge|pause|paddleL|paddleR"`.
  *           Held while its pointer is down.
  *
  * The halves swap for left-handed play. Every role takes its own pointer id via
@@ -33,7 +33,7 @@ export interface TouchTuning {
   radius: number;
 }
 
-type ButtonName = 'jump' | 'sprint' | 'pause' | 'paddleL' | 'paddleR';
+type ButtonName = 'jump' | 'sprint' | 'dodge' | 'pause' | 'paddleL' | 'paddleR';
 
 /** Touch drag px → mouse-equivalent px. A thumb covers less distance than a wrist. */
 export const TOUCH_LOOK_GAIN = 1.6;
@@ -69,6 +69,7 @@ export class TouchSource implements InputSource {
 
   private jump = 0;
   private sprint = 0;
+  private dodge = 0;
   private pause = 0;
   private paddleL = 0;
   private paddleR = 0;
@@ -76,6 +77,7 @@ export class TouchSource implements InputSource {
   private readonly buttonPointer: Record<ButtonName, number> = {
     jump: NO_POINTER,
     sprint: NO_POINTER,
+    dodge: NO_POINTER,
     pause: NO_POINTER,
     paddleL: NO_POINTER,
     paddleR: NO_POINTER,
@@ -128,8 +130,8 @@ export class TouchSource implements InputSource {
     this.stickDX = this.stickDY = 0;
     this.lookPointer = NO_POINTER;
     this.lookAccX = this.lookAccY = 0;
-    this.jump = this.sprint = this.pause = this.paddleL = this.paddleR = 0;
-    this.buttonPointer.jump = this.buttonPointer.sprint = this.buttonPointer.pause = NO_POINTER;
+    this.jump = this.sprint = this.dodge = this.pause = this.paddleL = this.paddleR = 0;
+    this.buttonPointer.jump = this.buttonPointer.sprint = this.buttonPointer.dodge = this.buttonPointer.pause = NO_POINTER;
     this.buttonPointer.paddleL = this.buttonPointer.paddleR = NO_POINTER;
   }
 
@@ -160,6 +162,7 @@ export class TouchSource implements InputSource {
     // JUMP also climbs aboard (#624 A); the raft's paddle buttons are the swim strokes.
     if (this.jump) buttons |= InputButton.JUMP | InputButton.CLIMB;
     if (this.sprint) buttons |= InputButton.SPRINT;
+    if (this.dodge) buttons |= InputButton.DODGE;
     if (this.pause) buttons |= InputButton.PAUSE;
     out.buttons = buttons;
   }
@@ -234,6 +237,7 @@ export class TouchSource implements InputSource {
     const v = down ? 1 : 0;
     if (name === 'jump') this.jump = v;
     else if (name === 'sprint') this.sprint = v;
+    else if (name === 'dodge') this.dodge = v;
     else if (name === 'pause') this.pause = v;
     else if (name === 'paddleL') this.paddleL = v;
     else this.paddleR = v;

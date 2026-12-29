@@ -60,6 +60,8 @@ export const frWorkshop = {
   "workshop.verify.gaveUp": "Non vérifiée : le novice a abandonné au tronçon {segment} ({falls}).",
   "workshop.verify.stalled": "Non vérifiée : le novice est resté bloqué au tronçon {segment} ({falls}).",
   "workshop.verify.outOfTime": "Non vérifiée : le novice a manqué de temps au tronçon {segment} ({falls}).",
+  "workshop.verify.lessons": "Leçons réussies : {done} sur {total}.",
+  "workshop.verify.lessonsSkipped": "Le pilote novice n’a pas pu en réussir {skipped}.",
   "workshop.verify.noFinish": "Cette rivière n’a pas d’arrivée : cochez Journey complete sur son dernier tronçon.",
   "workshop.verify.stale": "(avant votre dernière modification)",
   "workshop.verify.marker.fall": "Chute {n} : tronçon {segment} à {time}, {cause}",

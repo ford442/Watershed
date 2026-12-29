@@ -8,7 +8,9 @@
  *
  *   move half   floating stick (ring + knob drawn where the thumb landed)
  *   look half   drag to look
- *   buttons     JUMP, PAUSE, and — on the raft — a paddle per side
+ *   buttons     JUMP, PAUSE, and — on the raft — a paddle per side. The raft
+ *               gets JUMP while there is something to climb or walk (swimming, a
+ *               portage on offer); BAIL appears on a lesson that asks for it.
  *
  * The layer's padding is `env(safe-area-inset-*)`, so buttons and the stick's
  * starting zone stay clear of a notch and the home indicator. Left-handed
@@ -16,7 +18,7 @@
  * rAF loop, not through React state — a thumb move never re-renders anything.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { inputHub } from '../input/InputHub';
 import { VEHICLES } from '../vehicles/registry';
 import { TouchSource, type TouchTuning } from '../input/sources/TouchSource';
@@ -26,6 +28,8 @@ import { useGameStore } from '../systems/GameState';
 import { useT } from '../i18n/useT';
 import { registerEnglish } from '../i18n/i18n';
 import { touchControls } from '../i18n/en/lazy/touchControls';
+import { getLessonView } from '../systems/lessons/lessonRun';
+import { vehicleModeRun } from '../vehicles/vehicleModeRun';
 
 // This chunk's English rides with it, not the entry (#566).
 registerEnglish(touchControls);
@@ -40,6 +44,10 @@ export const TouchControls: React.FC = () => {
   const knobRef = useRef<HTMLDivElement>(null);
   const leftHanded = useSettingsStore((s) => s.leftHanded);
   const vehicle = useGameStore((s) => VEHICLES[s.vehicleType]);
+  /** Swimming or a portage on offer: JUMP has a job even on a paddle boat. */
+  const [afoot, setAfoot] = useState(false);
+  /** A lesson is asking the player to get out on purpose. */
+  const [bail, setBail] = useState(false);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -62,6 +70,12 @@ export const TouchControls: React.FC = () => {
 
     let raf = 0;
     const draw = () => {
+      // Unchanged values are dropped by React: these re-render only on a change.
+      const mode = vehicleModeRun();
+      setAfoot(mode.machine.mode === 'swimming' || mode.machine.mode === 'reboarding' || mode.offer !== null);
+      const lesson = getLessonView();
+      setBail(!lesson.bailed && lesson.lesson?.controls?.includes('bail') === true);
+
       const v = source.getStickVisual();
       const base = baseRef.current;
       const knob = knobRef.current;
@@ -116,7 +130,12 @@ export const TouchControls: React.FC = () => {
             </button>
           </>
         )}
-        {(!vehicle.paddles || vehicle.rolls) && (
+        {bail && (
+          <button type="button" className="touch-btn touch-btn--bail" data-touch="dodge" aria-label={t('touch.bail')}>
+            {t('touch.bailButton')}
+          </button>
+        )}
+        {(!vehicle.paddles || vehicle.rolls || afoot) && (
           <button type="button" className="touch-btn touch-btn--jump" data-touch="jump" aria-label={t('touch.jump')}>
             {t('touch.jumpButton')}
           </button>

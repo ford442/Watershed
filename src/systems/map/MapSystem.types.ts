@@ -11,6 +11,7 @@ import type { BiomeId } from '../../configs/biomes';
 import type { GameplayProfileOverride } from '../gameplay/gameplayProfile';
 import type { HazardConfig } from '../hazards/hazardTypes';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
+import type { LessonDefinition, SegmentObstacle } from '../lessons/lessonTypes';
 
 // =============================================================================
 // JSON LEVEL FORMAT INTERFACES
@@ -156,6 +157,8 @@ export interface LevelSegment {
    * known time cost (vehicles/vehicleMode.ts).
    */
   portage?: PortageConfig;
+  /** Fixed obstacles lying across the channel (level format 1.1). */
+  obstacles?: SegmentObstacle[];
 }
 
 /** A portage span on one segment (#624 A). */
@@ -215,6 +218,8 @@ export interface LevelData {
   hazards?: HazardConfig[];
   /** The estuary's tide (#624 B); absent = no tide anywhere on the map. */
   tide?: LevelTide;
+  /** Taught beats (level format 1.1; systems/lessons). */
+  lessons?: LessonDefinition[];
   decorationPools?: Record<string, string[]>;
 }
 
@@ -253,6 +258,7 @@ export interface BaseMapChunk {
     launchShelf?: LaunchShelfConfig | undefined;
     openFloor?: boolean | undefined;
     hasBridge?: boolean | undefined;
+    obstacles?: SegmentObstacle[] | undefined;
     vortex?: VortexConfig | undefined;
   } | undefined;
   /** Reference to physics collider */
@@ -350,6 +356,8 @@ export interface SegmentProgressionConfig {
   openFloor?: boolean | undefined;
   /** Authored bridge/trestle — WashedOut forecast can force a gap. */
   hasBridge?: boolean | undefined;
+  /** Fixed obstacles lying across the channel (level format 1.1). */
+  obstacles?: SegmentObstacle[] | undefined;
   /** Optional vortex drain field (Hydro-Dam chamber / throat). */
   vortex?: VortexConfig | undefined;
   /** Authored segment-relative OOB envelope; overrides the global `POSITION_SANE` margins. */

@@ -62,6 +62,18 @@ export function boardKayak(s: KayakRollState, grace: number = KAYAK_ROLL.GRACE_S
 
 const DEG = Math.PI / 180;
 
+/** Go over now (a lesson's deliberate capsize, systems/lessons): false unless upright. */
+export function forceCapsize(s: KayakRollState): boolean {
+  if (s.phase !== 'upright') return false;
+  s.phase = 'capsized';
+  s.lean = s.lean < 0 ? -Math.PI : Math.PI;
+  s.overTime = 0;
+  s.spent = false;
+  s.cueTime = 0;
+  s.tipTime = 0;
+  return true;
+}
+
 function stepUpright(s: KayakRollState, i: Readonly<KayakRollInputs>, dt: number): KayakRollEvent {
   const t = KAYAK_ROLL;
   s.lean += (i.drive - s.lean * t.STIFFNESS) * dt + i.knock;

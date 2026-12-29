@@ -13,6 +13,7 @@ import { createSurvivalSimSystem } from '../systems/journey/survivalSystem';
 import { createWeatherSimSystem } from '../systems/weather/weatherSimSystem';
 import { createSkySimSystem } from '../systems/sky/skySimSystem';
 import { createHazardSimSystem } from '../systems/hazards/hazardSimSystem';
+import { createLessonSimSystem } from '../systems/lessons/lessonSimSystem';
 import { createScoreSimSystem } from './scoreSimSystem';
 
 /** What the systems ask of the debug stages: whether `stateManagement` runs, and where a failure goes. */
@@ -26,6 +27,7 @@ export function createSimSystems(debug: SimDebugStages): SimSystem[] {
     createGameplayProfileSimSystem(),
     createSurvivalSimSystem(),
     createHazardSimSystem(),
+    createLessonSimSystem(),
     createScoreSimSystem(debug),
   ];
 }

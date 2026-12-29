@@ -34,6 +34,7 @@ function toResult(report: RunReport): VerifyResult {
     deathsBySegment: report.deathsBySegment,
     hazards: { activated: report.hazards.activated, hits: report.hazards.hits, survived: report.hazards.survived },
     trace: report.trace ?? { legs: [], deaths: [], end: [0, 0, 0, 0] },
+    ...(report.lessons ? { lessons: report.lessons } : {}),
     steps: report.steps,
     wallMs: report.wallMs,
   };
