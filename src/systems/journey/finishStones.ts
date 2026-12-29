@@ -17,6 +17,7 @@ import { defineRunState } from '../../sim/core/runScope';
 import { getRunAssistBits } from '../settings/accessRuntime';
 import { getActiveUserRiver } from '../map/userRiverSession';
 import { getRunSession } from './runSession';
+import { getLessonTally } from '../lessons/lessonRun';
 import { queryFlags } from '../../config/queryFlags';
 import { isScriptedInputMode } from '../../input/scriptedRun';
 import type { RunSplitEntry } from '../ghost/ghostCodec';
@@ -45,6 +46,8 @@ export interface FinishCapture {
   readonly assistBits: number;
   /** Today's River date key, when the run is one. */
   readonly dailyKey: string | null;
+  /** How the run's lessons stood (systems/lessons); null on a run with none. */
+  readonly lessons?: { readonly learned: boolean } | null;
 }
 
 const toStoneSplits = (splits: ReadonlyArray<RunSplitEntry>): StoneSplit[] =>
@@ -105,6 +108,7 @@ export function queueFinishStones(
     hazardsSurvived: survived.length,
     assistBits: getRunAssistBits(),
     dailyKey: getRunSession()?.conditions.dailyKey ?? null,
+    lessons: getLessonTally(),
   };
   void import('./awardRun').then(
     (m) => m.awardRun(capture),

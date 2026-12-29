@@ -32,6 +32,7 @@ import {
   isScriptedInputMode,
   setScriptedStepper,
   stepRootFrames,
+  setScriptedDevice,
 } from './scriptedRun';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
@@ -148,6 +149,7 @@ export function InputHubTick({ isRunLive = neverLive }: InputHubTickProps): Reac
       .then(([{ parseInputScript, ScriptedSource }, raw]) => {
         if (cancelled) return;
         source = new ScriptedSource(parseInputScript(raw), () => isRunLiveRef.current());
+        setScriptedDevice(source.script.device ?? null);
         inputHub.registerSource(source);
         scriptedRef.current = source;
       })

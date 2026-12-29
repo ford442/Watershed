@@ -27,6 +27,7 @@ import { getActiveGameplayProfile } from '../../systems/gameplay/activeGameplayP
 import { publishRaftSurvival } from '../../systems/journey/runSession';
 import { getLiveAssists } from '../../systems/settings/accessRuntime';
 import { gameEvents } from '../../systems/events/GameEvents';
+import { takeLessonBail } from '../../systems/lessons/lessonRun';
 import { setVehicleEdge } from '../../systems/vehicle/edgeChannel';
 import { publishVehicleWaterLevel } from '../../systems/water/vehicleWaterDatum';
 import { getVehicleMode } from '../vehicleModeRun';
@@ -34,7 +35,7 @@ import { createKeelPoints, keelPointsInto, KAYAK_KEEL } from './kayakHull';
 import { layoutKayakBoulders, type KayakBoulder } from './kayakBoulders';
 import { createKayakWaterKernel, type KayakHullMotion, type KayakWaterSamplers } from './kayakWater';
 import { createKayakUnstick } from './kayakUnstick';
-import { boardKayak, capsizeDrive, stepKayakRoll, type KayakRollInputs } from './kayakRoll';
+import { boardKayak, capsizeDrive, forceCapsize, stepKayakRoll, type KayakRollInputs } from './kayakRoll';
 import { kayakRunState, resetKayakRunState, type KayakRunState } from './kayakState';
 import { KAYAK, KAYAK_EDDY, KAYAK_EDGE, KAYAK_PADDLE, KAYAK_ROLL, KAYAK_WATER } from './kayakTuning';
 
@@ -322,6 +323,11 @@ export function createKayakSimSystem(binding: KayakSimBinding): KayakSimSystem {
       if (aboard && !overboard && ks.roll.phase === 'overboard') {
         boardKayak(ks.roll);
         ks.version += 1;
+      }
+      // A lesson's "flip it on purpose": taken whatever the boat is doing, so none lingers.
+      if (takeLessonBail(ctx.run) && aboard && forceCapsize(ks.roll)) {
+        ks.version += 1;
+        gameEvents.emit('raft-tip', undefined);
       }
       fillPlayerControls(aboard && !game.isWipeout ? ctx.input : idleFrame, false, controls);
       syncBoulders(ctx.segmentIndex);

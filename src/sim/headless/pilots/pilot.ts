@@ -31,6 +31,10 @@ import { getVehicleModeView } from '../../../vehicles/vehicleModeRun';
 import { VEHICLE_MODE_TUNING } from '../../../vehicles/vehicleMode';
 import type { VehicleMode } from '../../../systems/vehicle/vehicleModeTypes';
 import { kayakRunState } from '../../../vehicles/KayakVehicle/kayakState';
+import { getLessonView } from '../../../systems/lessons/lessonRun';
+import type { LessonId } from '../../../systems/lessons/lessonTypes';
+import { distanceToHurdle } from '../lessonSight';
+import { createLessonFollower } from './student';
 
 /** The water at the hull, as a player feels it (drag, spray, the bank they stand on). */
 export interface PilotFlow {
@@ -67,6 +71,15 @@ export interface PilotRaftMode {
   rollWindow: boolean;
 }
 
+/** The lesson prompt on the HUD (systems/lessons), and the log it points at. */
+export interface PilotLesson {
+  id: LessonId | null;
+  /** Out on purpose, not yet back. */
+  bailed: boolean;
+  /** Metres to the obstacle the prompt asks to jump, or null with none ahead. */
+  ahead: number | null;
+}
+
 /** What a policy sees this frame: a player's observation. Fields are rewritten in place before every call. */
 export interface PilotView {
   /** Body position. */
@@ -101,6 +114,7 @@ export interface PilotView {
   rocks: ReadonlyArray<{ x: number; z: number; radius: number }>;
   /** The raft's mode line (#624 C). */
   readonly raftMode: PilotRaftMode;
+  readonly lesson: PilotLesson;
 }
 
 /** What a policy writes: one frame of the controls (the raft reads the paddles, the runner the rest). */
@@ -172,7 +186,10 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
       mode: 'raft', capsizeWarning: false, portageSeconds: null, inWater: false, toRaftX: 0, toRaftZ: 0,
       nearRaft: false, upsideDown: false, rollWindow: false,
     },
+    lesson: { id: null, bailed: false, ahead: null },
   };
+  // A prompt on the HUD is followed by every pilot; with none up this changes nothing.
+  const followLesson = createLessonFollower();
   const command: PilotCommand = { moveX: 0, moveY: 0, buttons: 0, yaw: 0, pitch: 0 };
   const look: [number, number] = [0, 0];
 
@@ -220,7 +237,12 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
         view.raftMode.upsideDown = phase === 'capsized' || phase === 'roll-window';
         view.raftMode.rollWindow = phase === 'roll-window';
       }
+      const lesson = getLessonView(run.ctx.run);
+      view.lesson.id = lesson.lesson?.id ?? null;
+      view.lesson.bailed = lesson.bailed;
+      view.lesson.ahead = lesson.lesson ? distanceToHurdle(lesson.lesson, p) : null;
       policy(view, command);
+      followLesson(view, command);
       out.moveX = command.moveX;
       out.moveY = command.moveY;
       out.buttons = command.buttons;

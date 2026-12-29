@@ -18,6 +18,8 @@ import { lazyModule } from '../utils/lazyModule';
 import { getRecordedHazardLog } from '../systems/hazards/hazardLog';
 import { getRecordedVehicleEvents } from '../vehicles/vehicleModeRun';
 import { isHazardRuntimeSettled } from '../systems/hazards/hazardSimSystem';
+import { isLessonRuntimeSettled } from '../systems/lessons/lessonSimSystem';
+import { getLessonTally } from '../systems/lessons/lessonRun';
 import { currentRunFairness } from '../systems/ghost/raceFairness';
 import { runDigest } from '../sim/core/runDigest';
 import { getBrowserRun } from '../sim/core/runScope';
@@ -141,6 +143,8 @@ export function installScreenshotApi({
       // A map's hazards are a lazy chunk (#522 A): frame 0 waits for it, so a
       // replay never steps a hazard a frame later than the run it replays.
       isHazardRuntimeSettled() &&
+      // And a taught map's lessons (systems/lessons), for the same reason.
+      isLessonRuntimeSettled() &&
       // So is the run recorder (#642 A): frame 0 waits for it, so the record holds every step.
       recorderInstalled,
     getScriptedReadiness: () => ({
@@ -149,6 +153,7 @@ export function installScreenshotApi({
       swe: getSweReadiness(),
       sweActive: isWaterForceSystemActive(),
       hazards: isHazardRuntimeSettled(),
+      lessons: isLessonRuntimeSettled(),
       recorder: recorderInstalled,
     }),
     getRunDigest: () => runDigest(getBrowserRun()),
@@ -183,6 +188,7 @@ export function installScreenshotApi({
     },
     getHazardLog: () => getRecordedHazardLog(),
     getPlanksBroken: () => [...planksBroken],
+    getLessonTally: () => getLessonTally(),
     getVehicleEvents: () => getRecordedVehicleEvents(),
     getScriptedTelemetry: () => {
       const body = vehicleRef.current;

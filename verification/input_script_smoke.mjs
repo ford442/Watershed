@@ -33,6 +33,12 @@
  * trestle fast enough to break a plank, then on into segment 11. Every body it meets comes from
  * the segment's LevelPhysicsPlan, so the headless verify holds the page's level to Node's.
  *
+ * `pnpm test:input-smoke:lesson` (part of `pnpm test:input-smoke`) is the taught reach: a new
+ * profile takes First Descent from the Start menu's first-launch card and plays it with a
+ * keyboard-, gamepad- and touch-shaped script (recorded by lessonRoute.campaign.test.ts).
+ * Gates: every lesson done and none skipped, the reach finished, the prompts naming that
+ * device's bindings, and the record (respawn included) verified headless.
+ *
  * `pnpm test:input-smoke:raft` (#668 C, part of `pnpm test:input-smoke`) is the delta raft's
  * headless ↔ browser pin: the main-thread raft (`physicsWorker=0`, the one the scripted clock
  * steps) down the delta's first reach, its `.wsrun` re-simulated in Node to the same splits and
@@ -54,6 +60,7 @@
  *   INPUT_SMOKE_SPLIT_SEGMENT  Segment whose split must land (default 3)
  *   INPUT_SMOKE_RUNS           Runs compared for determinism (default 2)
  *   INPUT_SMOKE_VERIFY         0 skips the headless verify of each run's .wsrun (default 1)
+ *   INPUT_SMOKE_LESSON         keyboard | gamepad | touch: the First Descent route above
  *   PUPPETEER_EXECUTABLE_PATH  Optional Chrome binary override
  */
 
@@ -76,6 +83,14 @@ const QUALITY = process.env.INPUT_SMOKE_QUALITY ?? '';
 const EXTRA_QUERY = (process.env.INPUT_SMOKE_QUERY ?? '').replace(/^[?&]/, '');
 const NEED_BREAK = process.env.INPUT_SMOKE_BREAKS === '1';
 const VERIFY = process.env.INPUT_SMOKE_VERIFY !== '0';
+/** What the prompts must say for the lesson route, per device (ui/coach/controlTable.ts). */
+const PROMPTS = {
+  keyboard: { look: { look: 'Mouse' }, jump: { jump: 'Space' }, wipeout: { bail: 'Alt Left' } },
+  gamepad: { look: { look: 'Right stick' }, jump: { jump: 'A' }, wipeout: { bail: 'X' } },
+  touch: { look: { look: 'Drag (look side)' }, jump: { jump: 'JUMP button' }, wipeout: { bail: 'BAIL button' } },
+};
+const LESSON = process.env.INPUT_SMOKE_LESSON ?? '';
+if (LESSON && !PROMPTS[LESSON]) throw new Error(`INPUT_SMOKE_LESSON must be one of ${Object.keys(PROMPTS).join(', ')}`);
 const OUT_DIR = path.join(__dirname, 'output', 'input-smoke');
 const QUERY = `map=${MAP}&cleanTest=1&renderer=webgl&screenshot=1${QUALITY ? `&quality=${QUALITY}` : ''}${EXTRA_QUERY ? `&${EXTRA_QUERY}` : ''}&input=script:${SCRIPT_PATH}`;
 
@@ -165,7 +180,21 @@ async function runOnce(runIdx) {
       },
       { timeout: 90_000 },
     );
-    await page.evaluate(() => document.querySelector('.start-menu-start-btn').click());
+    if (LESSON) {
+      // A new profile: the first-launch card offers First Descent.
+      // Found enabled and clicked in one step: boot readiness drops again while assets still load.
+      await page.waitForFunction(
+        () => {
+          const btn = document.querySelector('.start-menu-offer-take');
+          if (!btn || btn.disabled) return false;
+          btn.click();
+          return true;
+        },
+        { timeout: 90_000 },
+      );
+    } else {
+      await page.evaluate(() => document.querySelector('.start-menu-start-btn').click());
+    }
     await page.waitForFunction(() => !!window.__watershedScreenshot?.stepScripted, { timeout: 60_000 });
 
     // The sim is frozen (frameloop="never") until we step, so waiting here
@@ -184,6 +213,10 @@ async function runOnce(runIdx) {
     const stepStart = Date.now();
     let telemetry = null;
     let splits = [];
+    /** Lesson route: the splits as they stood when the lesson's wipeout came (the respawn starts them over). */
+    let splitsAtBail = null;
+    let complete = false;
+    const prompts = {};
     for (let s = 1; s <= SIM_SECONDS; s += 1) {
       const stepped = await page.evaluate((n) => window.__watershedScreenshot.stepScripted(n), FRAMES_PER_SECOND);
       if (stepped !== FRAMES_PER_SECOND) throw new Error(`stepScripted advanced ${stepped}/${FRAMES_PER_SECOND} frames`);
@@ -197,10 +230,24 @@ async function runOnce(runIdx) {
           `  speed=${telemetry.speed.toFixed(2)}  splits=${splits.length}` +
           (last ? `  last=[seg ${last.segmentIndex} @ ${last.tMs} ms]` : ''),
       );
-      // Gate reached: both runs stop at the same sim second if they agree.
-      if (splits.some((sp) => sp.segmentIndex >= SPLIT_SEGMENT)) break;
+      if (LESSON) {
+        const state = await readLesson(page);
+        if (state.prompt && !prompts[state.prompt.lesson]) prompts[state.prompt.lesson] = state.prompt.keys;
+        // The bail lesson: the wipeout screen's respawn, as a player presses it.
+        if (telemetry.isWipeout && !splitsAtBail) {
+          splitsAtBail = splits;
+          await page.waitForSelector('.hud-overlay .hud-btn--primary', { timeout: 30_000 });
+          await page.evaluate(() => document.querySelector('.hud-overlay .hud-btn--primary').click());
+        }
+        complete = state.complete;
+        if (complete) break;
+      } else if (splits.some((sp) => sp.segmentIndex >= SPLIT_SEGMENT)) {
+        // Gate reached: both runs stop at the same sim second if they agree.
+        break;
+      }
     }
     const stepMs = Date.now() - stepStart;
+    const lessons = LESSON ? await page.evaluate(() => window.__watershedScreenshot.getLessonTally()) : null;
     // The run as the page recorded it, and the page's own SWE checksums to hold the verifier to.
     const { runRecord, checksums, finalChecksum, planksBroken } = await page.evaluate(() => {
       const api = window.__watershedScreenshot;
@@ -211,7 +258,7 @@ async function runOnce(runIdx) {
       `  stepped ${telemetry.simTimeSec.toFixed(1)} sim s in ${(stepMs / 1000).toFixed(1)} s wall; ` +
         `hub tick ${(telemetry.hubTickMeanMs * 1000).toFixed(1)} µs/frame over ${telemetry.hubTicks} ticks`,
     );
-    return { ok: true, splits, checksums, finalChecksum, runRecord, planksBroken, telemetry, pageErrors, bootMs, stepMs };
+    return { ok: true, splits, gateSplits: splitsAtBail ?? splits, lessons, complete, prompts, checksums, finalChecksum, runRecord, planksBroken, telemetry, pageErrors, bootMs, stepMs };
   } catch (err) {
     return { ok: false, reason: String(err?.message || err), pageErrors };
   } finally {
@@ -265,6 +312,41 @@ function verifyRecord(i, r) {
   return failures;
 }
 
+/** The prompt on the HUD (ui/coach/CoachHud.tsx) and whether the finish screen is up. */
+async function readLesson(page) {
+  // The prompt channel follows the run once a browser frame.
+  await sleep(80);
+  return page.evaluate(() => {
+    const el = document.querySelector('[data-testid="coach-prompt"]');
+    const keys = () =>
+      Object.fromEntries(
+        [...el.querySelectorAll('li[data-control]')].map((li) => [
+          li.dataset.control,
+          [...li.querySelectorAll('kbd')].map((k) => k.textContent).join('/'),
+        ]),
+      );
+    return {
+      prompt: el?.dataset.lesson ? { lesson: el.dataset.lesson, keys: keys() } : null,
+      complete: !!document.querySelector('.hud-overlay__title--complete'),
+    };
+  });
+}
+
+/** The lesson route's own gates on one run. */
+function checkLessons(i, r) {
+  const failures = [];
+  if (!r.complete) failures.push(`run ${i}: the reach never finished`);
+  if (!r.lessons?.learned) failures.push(`run ${i}: lessons not all done: ${JSON.stringify(r.lessons)}`);
+  for (const [lesson, expected] of Object.entries(PROMPTS[LESSON])) {
+    for (const [control, label] of Object.entries(expected)) {
+      const got = r.prompts[lesson]?.[control];
+      if (got !== label) failures.push(`run ${i}: the ${lesson} prompt names ${JSON.stringify(got)} for ${control}, not ${JSON.stringify(label)}`);
+    }
+  }
+  console.log(`  run ${i}: lessons ${JSON.stringify(r.lessons)}; prompts ${JSON.stringify(r.prompts)}`);
+  return failures;
+}
+
 function printSplits(label, splits) {
   console.log(`  ${label}:`);
   for (const s of splits) {
@@ -293,7 +375,8 @@ async function main() {
 
   const failures = [];
   const first = results[0];
-  const gate = first.splits.find((s) => s.segmentIndex === SPLIT_SEGMENT);
+  if (LESSON) results.forEach((r, k) => failures.push(...checkLessons(k + 1, r)));
+  const gate = first.gateSplits.find((s) => s.segmentIndex === SPLIT_SEGMENT);
   if (!gate) failures.push(`no split for segment ${SPLIT_SEGMENT}`);
   else if (gate.tMs >= SIM_SECONDS * 1000) failures.push(`segment ${SPLIT_SEGMENT} split ${gate.tMs} ms ≥ ${SIM_SECONDS * 1000} ms`);
   for (const s of first.splits) {
@@ -323,7 +406,7 @@ async function main() {
   }
 
   console.log('\n[input-smoke] splits (run 1):');
-  printSplits('run 1', first.splits);
+  printSplits('run 1', first.gateSplits);
   const meanTickUs = results.reduce((acc, r) => acc + r.telemetry.hubTickMeanMs, 0) / results.length * 1000;
   console.log(`[input-smoke] hub + sources: ${meanTickUs.toFixed(1)} µs/frame (budget 100 µs)`);
   console.log(`[input-smoke] wall: ${results.map((r) => `${((r.bootMs + r.stepMs) / 1000).toFixed(1)} s`).join(', ')}`);

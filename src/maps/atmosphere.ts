@@ -31,6 +31,7 @@ export const MAP_ATMOSPHERE: Readonly<Record<MapRegistryId, MapAtmosphere>> = {
   meander: { latitudeDeg: 46, dayOfYear: 244, timeSpeedup: 10 },
   hydro: { latitudeDeg: 45.6, dayOfYear: 244, timeSpeedup: 10 },
   delta: { latitudeDeg: 45.2, dayOfYear: 244, timeSpeedup: 10 },
+  first_descent: { latitudeDeg: 46, dayOfYear: 244, timeSpeedup: 1 },
 };
 
 export function getMapAtmosphere(mapId: string | null | undefined): MapAtmosphere {

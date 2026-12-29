@@ -64,6 +64,7 @@ export function JourneyPanel({ onClose }: { onClose: () => void }) {
   };
 
   const earn: Array<[string, string]> = [
+    ['learned', t('journey.earn.learned', { stones: STONE_RULES.learned })],
     ['finish', t('journey.earn.finish', { stones: STONE_RULES.finish })],
     ['firstFinish', t('journey.earn.firstFinish', { stones: STONE_RULES.firstFinish })],
     ['distance', t('journey.earn.distance', { segments: STONE_RULES.segmentsPerStone, cap: STONE_RULES.distanceCap })],

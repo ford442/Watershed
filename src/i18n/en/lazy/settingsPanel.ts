@@ -22,6 +22,11 @@ export const settingsPanel = {
   'settings.language.label': 'Language',
   'settings.language.note': 'Text that has no translation yet appears in English.',
 
+  'settings.display.section': 'Display',
+  'settings.display.fullscreen': 'Fullscreen',
+  'settings.display.note':
+    'F switches fullscreen. Where the browser allows it, Esc then pauses the run and holding Esc leaves.',
+
   'settings.audio.section': 'Audio',
   'settings.audio.master': 'Master',
   'settings.audio.music': 'Music',
@@ -51,20 +56,6 @@ export const settingsPanel = {
   'settings.action.dodge': 'Dodge',
   'settings.action.stroke': 'Swim stroke',
 
-  'settings.input.mouseLeft': 'Left Click',
-  'settings.input.mouseMiddle': 'Middle Click',
-  'settings.input.mouseRight': 'Right Click',
-  'settings.input.space': 'Space',
-  'settings.input.padBack': 'Back',
-  'settings.input.padStart': 'Start',
-  'settings.input.dpadUp': 'D-pad ↑',
-  'settings.input.dpadDown': 'D-pad ↓',
-  'settings.input.dpadLeft': 'D-pad ←',
-  'settings.input.dpadRight': 'D-pad →',
-  'settings.input.leftStick': 'Left Stick {arrow}',
-  'settings.input.rightStick': 'Right Stick {arrow}',
-  'settings.input.button': 'Button {n}',
-  'settings.input.axis': 'Axis {n}{sign}',
 
   'settings.graphics.section': 'Graphics',
   'settings.graphics.quality': 'Quality',

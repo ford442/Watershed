@@ -4,8 +4,10 @@
  * for real and registers it (see en.ts).
  */
 import type { captions } from './en/lazy/captions';
+import type { coach } from './en/lazy/coach';
 import type { hazards } from './en/lazy/hazards';
 import type { history } from './en/lazy/history';
+import type { inputNames } from './en/lazy/inputNames';
 import type { journey } from './en/lazy/journey';
 import type { league } from './en/lazy/league';
 import type { pauseMenu } from './en/lazy/pauseMenu';
@@ -21,6 +23,8 @@ import type { userRivers } from './en/lazy/userRivers';
 import type { workshop } from './en/lazy/workshop';
 
 export type LazyEnglish = typeof captions &
+  typeof coach &
+  typeof inputNames &
   typeof hazards &
   typeof history &
   typeof journey &

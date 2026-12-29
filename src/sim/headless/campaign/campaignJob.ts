@@ -12,7 +12,7 @@
  *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
-import { mapRegistryIds } from '../../../maps/registry';
+import { mapRegistryIds, MAP_REGISTRY, type MapRegistryId } from '../../../maps/registry';
 import { VEHICLES } from '../../../vehicles/registry';
 import { VEHICLE_KINDS, type VehicleKind } from '../../../vehicles/vehicleKind';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
@@ -58,7 +58,10 @@ export function checkOverrides(overrides: Record<string, number>): Record<string
   return out;
 }
 
-export const campaignMaps = mapRegistryIds;
+/** The maps the lab runs by default and baselines: the listed ones (a taught reach is not a balance target). */
+export const campaignMaps = (): MapRegistryId[] => mapRegistryIds().filter((id) => !MAP_REGISTRY[id].menuHidden);
+/** Every map `--map` may name. */
+export const knownMaps = mapRegistryIds;
 export const campaignPilots = (): string[] => [...PILOT_NAMES];
 export const vehicleKinds = (): string[] => [...VEHICLE_KINDS];
 export { isPilotName, isSeededPilot, balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };

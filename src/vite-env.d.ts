@@ -40,6 +40,7 @@ interface Window {
       sweActive: boolean;
       /** The run map's hazards can step (none authored, or the lazy runtime has loaded). */
       hazards: boolean;
+      lessons: boolean;
       /** The `.wsrun` recorder is installed (#642 A): frame 0 waits for it. */
       recorder: boolean;
     };
@@ -50,6 +51,8 @@ interface Window {
     /** The run's hazard log so far (hazardLog.ts): each phase change and hit on the ghost clock. */
     /** Trestle planks broken this run (#657 E: the scripted lumber route has to break one). */
     getPlanksBroken: () => Array<{ segmentIndex: number; plankIndex: number; tMs: number }>;
+    /** A taught run's lessons (systems/lessons); null on a run with none. */
+    getLessonTally: () => { total: number; skipped: number; learned: boolean } | null;
     getHazardLog: () => Array<{ hazardId: string; event: string; tMs: number }>;
     /** The run's vehicle-mode transitions so far (#624 C): capsize, swim, reboard, portage, on the step clock. */
     getVehicleEvents: () => Array<{ step: number; mode: string }>;

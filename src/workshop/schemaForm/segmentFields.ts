@@ -68,6 +68,7 @@ export interface FieldGroup {
 export const SKIPPED_FIELDS: Readonly<Record<string, string>> = {
   index: 'order belongs to the timeline (drag / move), which renumbers every reference',
   launchShelf: 'a set-piece’s rock reference and trigger box, placed in the campaign JSON',
+  obstacles: 'fixed logs across the channel, placed in the level JSON',
   waterWidth: 'legacy alias of width (normalized at load)',
   treeDensity: 'legacy alias of decorations.trees',
   rockDensity: 'legacy alias of decorations.rocks',

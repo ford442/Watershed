@@ -32,6 +32,8 @@ export interface VerifyResult {
   /** The line the novice took, and where it fell and stopped (drawn in the viewport). */
   trace: VerifyTrace;
   hazards: { activated: number; hits: number; survived: number };
+  /** The river's taught beats, when it has `lessons[]`: passed, of all, and passed over after retries. */
+  lessons?: { done: number; total: number; skipped: number };
   /** Sim frames stepped, and the wall time they took. */
   steps: number;
   wallMs: number;

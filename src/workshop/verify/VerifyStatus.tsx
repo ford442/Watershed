@@ -36,7 +36,13 @@ export function VerifyStatus({ state, level, blocked }: { state: VerifyState; le
         r.stop === 'gave-up' ? 'workshop.verify.gaveUp' : r.stop === 'stalled' ? 'workshop.verify.stalled' : 'workshop.verify.outOfTime';
       text = t(why, { segment: segmentNumber(level, r.furthestSegment), falls });
     }
-    if (!level.segments.some((s) => s.journeyComplete)) text += ` ${t('workshop.verify.noFinish')}`;
+    if (r.lessons) {
+      const { done, total, skipped } = r.lessons;
+      text += ` ${t('workshop.verify.lessons', { done, total })}`;
+      if (skipped > 0) text += ` ${t('workshop.verify.lessonsSkipped', { skipped })}`;
+    }
+    // A taught run ends on its last lesson, not on a finish segment.
+    if (!r.lessons && !level.segments.some((s) => s.journeyComplete)) text += ` ${t('workshop.verify.noFinish')}`;
   }
   const ok = state.status === 'done' && state.result.finished;
   return (

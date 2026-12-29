@@ -81,6 +81,21 @@ export function isScriptedRunLive(vehicleBody: unknown): boolean {
   return isGhostRecording() && vehicleBody != null;
 }
 
+/** The devices a script can be shaped like. */
+export type ScriptedDevice = 'keyboard-mouse' | 'gamepad' | 'touch';
+
+// run-state: session — the page's one input script says once which device it is shaped like
+let scriptedDevice: ScriptedDevice | null = null;
+
+export function setScriptedDevice(device: ScriptedDevice | null): void {
+  scriptedDevice = device;
+}
+
+/** The device the loaded input script is shaped like, or null (none loaded, or it does not say). */
+export function getScriptedDevice(): ScriptedDevice | null {
+  return scriptedDevice;
+}
+
 type Stepper = (n: number) => number;
 let stepper: Stepper | null = null;
 

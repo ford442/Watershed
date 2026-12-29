@@ -6,6 +6,7 @@ export const menu = {
   'map.meander': 'Meander to Waterfall',
   'map.hydro': 'Hydro-Dam',
   'map.delta': 'River Delta',
+  'map.first_descent': 'First Descent',
 
   // --- Journey / in-run shell (ExperienceUI) ---
   'journey.continueTo': 'Continue to {map}',

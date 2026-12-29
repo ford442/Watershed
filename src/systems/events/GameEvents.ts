@@ -194,6 +194,12 @@ export interface GameEventMap {
   'collision-sound': { material: SurfaceMaterial; force: number; point: Vec3Like };
   'hazard-hit': HazardHitDetail;
   'hazard-phase': HazardPhaseDetail;
+  /** A taught beat was passed (systems/lessons); `skipped`: the rewind limit passed it. */
+  'lesson-done': { id: string; skipped: boolean };
+  /** The player left a beat's segment without it: the host puts them back at its start. */
+  'lesson-rewind': { segmentIndex: number };
+  /** Every beat is passed: the host finishes the run. */
+  'lessons-finished': { total: number; skipped: number };
   'player-near-miss': { speed: number };
   'segment-enter': SegmentEnterDetail;
   'segment-spawn': { segmentIndex: number; spawnPoint: Vec3Like };

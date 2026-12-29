@@ -24,6 +24,8 @@ const SettingsPanel = SettingsPanelChunk.Component;
 // Touch devices only (#486 C): everyone else never fetches the on-screen controls.
 const TouchControlsChunk = lazyComponent(() => import('../components/TouchControls'));
 const TouchControls = TouchControlsChunk.Component;
+// Wake lock, the fullscreen key and its Esc: nothing to draw, nothing on the entry.
+const SessionComforts = lazyComponent(() => import('./SessionComforts')).Component;
 // The River Workshop (src/workshop/): one lazy chunk, fetched when the player opens it
 // (`workshopMaxBytes` in build-budget.json). Its editor Canvas and drei controls never ride the entry.
 const WorkshopChunk = lazyComponent(() => import('../workshop/Workshop'));
@@ -82,6 +84,9 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
   const Boards = leagueOpen && phase === 'menu' && !settingsOpen && !workshopOpen ? leagueChunks?.Boards.Component : undefined;
   return (
     <>
+      <React.Suspense fallback={null}>
+        <SessionComforts playing={phase === 'playing'} />
+      </React.Suspense>
       {/* Asset loading overlay */}
       {!skipLoader && (
         <Loader gamePhase={phase} canvasReady={canvasReady} worldEnabled={worldEnabled} />

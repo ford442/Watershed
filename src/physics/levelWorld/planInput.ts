@@ -7,6 +7,7 @@
  * the placement input does.
  */
 import type { TrackBiomeProfile } from '../../configs/TrackBiomes';
+import type { SegmentObstacle } from '../../systems/lessons/lessonTypes';
 import { trestleWashout } from '../../systems/lumber/trestleSpan';
 import { resolveSegmentFriction, resolveSegmentRestitution } from '../../systems/survival/surfaceFriction';
 import type { HydroEvent } from '../../systems/water/hydroEvents';
@@ -23,6 +24,8 @@ export interface SegmentPhysicsInput {
   trestleWashout: number | null;
   /** The slot canyon's boulder layout; null elsewhere. */
   slotDecor: SlotDecorInput | null;
+  /** The map's authored obstacles (`segments[].obstacles`). */
+  authored?: readonly SegmentObstacle[] | undefined;
 }
 
 /** The fields of a treadmill segment (or of TrackSegment's props) the plan reads. */
@@ -41,6 +44,8 @@ export interface PhysicsInputSource {
   washedOutGap: boolean;
   hasBridge: boolean;
   biomeProfile: TrackBiomeProfile;
+  /** The map config's authored obstacles. */
+  obstacles?: readonly SegmentObstacle[] | undefined;
 }
 
 /** The slot canyon's decoration numbers, from its biome row. */
@@ -83,5 +88,6 @@ export function segmentPhysicsInput(source: PhysicsInputSource, hydro: { events:
           })
         : null,
     slotDecor: biomeProfile.id === 'slotCanyon' ? slotDecorInputFor(segmentId, biomeProfile) : null,
+    authored: source.obstacles,
   };
 }

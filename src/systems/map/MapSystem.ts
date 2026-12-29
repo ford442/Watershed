@@ -214,12 +214,14 @@ export class JSONMapManager implements MapManager {
         progression.launchShelf ||
         progression.openFloor ||
         progression.hasBridge ||
+        progression.obstacles ||
         progression.vortex
           ? {
               decorations: progression.decorations,
               launchShelf: progression.launchShelf,
               openFloor: progression.openFloor,
               hasBridge: progression.hasBridge,
+              obstacles: progression.obstacles,
               vortex: progression.vortex,
             }
           : undefined,
@@ -315,6 +317,7 @@ export class JSONMapManager implements MapManager {
       slipperiness: seg.slipperiness,
       openFloor: seg.openFloor,
       hasBridge: seg.hasBridge,
+      obstacles: seg.obstacles,
       vortex: seg.vortex,
       safeZone: seg.safeZone,
       gameplay: seg.gameplay,

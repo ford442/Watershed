@@ -12,6 +12,7 @@ export const journey = {
 
   // --- How stones are earned (stones.ts STONE_RULES) ---
   'journey.earn.title': 'Earning stones',
+  'journey.earn.learned': 'First Descent with every lesson done, once: {stones}',
   'journey.earn.finish': 'Finish a map: {stones}',
   'journey.earn.firstFinish': 'First finish of a map: {stones} more',
   'journey.earn.distance': 'Every {segments} segments reached: 1 (up to {cap} a run)',
@@ -27,6 +28,7 @@ export const journey = {
   'journey.history.carriedOver': 'Maps finished before the Journey',
   'journey.history.entry': '{map} · {date}',
   'journey.history.total': '+{count}',
+  'journey.reason.learned': 'Learned the river',
   'journey.reason.finish': 'Finish',
   'journey.reason.firstFinish': 'First finish',
   'journey.reason.distance': { one: '{count} segment', other: '{count} segments' },

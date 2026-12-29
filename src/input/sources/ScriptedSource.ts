@@ -6,6 +6,9 @@
  *   { "version": 1, "dtMs": 16.6667, "headingYaw": 0,
  *     "frames": [[frameIdx, moveX, moveY, paddleL, paddleR, buttons], …] }
  *
+ * `"device"` (optional: `keyboard-mouse`, `gamepad`, `touch`) says which device
+ * the script's input is shaped like, so the coach's prompts name its bindings.
+ *
  * A row may carry two more numbers, `[…, yaw, pitch]` (radians, YXZ): the
  * camera held for as long as that row is in force. `?replay=` scripts use it
  * to put a recorded runner's look back (the ghost's pose is its camera).
@@ -25,6 +28,7 @@
 
 import { INPUT_BUTTON_MASK, INPUT_FIXED_DT_MS } from '../InputFrame';
 import type { InputDeviceScratch, InputSource } from '../InputHub';
+import type { ScriptedDevice } from '../scriptedRun';
 
 /** [frameIdx, moveX, moveY, paddleL, paddleR, buttons] or the same plus [yaw, pitch]. */
 export type InputScriptRow =
@@ -36,8 +40,12 @@ export interface InputScript {
   dtMs: number;
   /** Absolute camera yaw (radians, 0 = −Z) applied while the script is live; absent = leave the camera alone. */
   headingYaw?: number;
+  /** The device the input is shaped like (prompts name its bindings). */
+  device?: ScriptedDevice;
   frames: InputScriptRow[];
 }
+
+const SCRIPTED_DEVICES: readonly ScriptedDevice[] = ['keyboard-mouse', 'gamepad', 'touch'];
 
 const clampAxis = (v: number, lo: number) => Math.max(lo, Math.min(1, v));
 
@@ -79,7 +87,15 @@ export function parseInputScript(raw: unknown): InputScript {
     headingYaw = Number(obj['headingYaw']);
     if (!Number.isFinite(headingYaw)) throw new Error('[ScriptedSource] headingYaw must be a finite number');
   }
-  return headingYaw === undefined ? { version: 1, dtMs, frames } : { version: 1, dtMs, headingYaw, frames };
+  const device = SCRIPTED_DEVICES.find((d) => d === obj['device']);
+  if (obj['device'] !== undefined && !device) throw new Error(`[ScriptedSource] device must be one of ${SCRIPTED_DEVICES.join(', ')}`);
+  return {
+    version: 1,
+    dtMs,
+    ...(headingYaw === undefined ? {} : { headingYaw }),
+    ...(device ? { device } : {}),
+    frames,
+  };
 }
 
 export class ScriptedSource implements InputSource {

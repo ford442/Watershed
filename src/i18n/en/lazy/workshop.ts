@@ -60,6 +60,8 @@ export const workshop = {
   'workshop.verify.gaveUp': 'Not verified: the novice gave up at segment {segment} ({falls}).',
   'workshop.verify.stalled': 'Not verified: the novice got stuck at segment {segment} ({falls}).',
   'workshop.verify.outOfTime': 'Not verified: the novice ran out of time at segment {segment} ({falls}).',
+  'workshop.verify.lessons': 'Lessons done: {done} of {total}.',
+  'workshop.verify.lessonsSkipped': 'The novice could not do {skipped} of them.',
   'workshop.verify.noFinish': 'This river has no finish: tick Journey complete on its last segment.',
   'workshop.verify.stale': '(before your last edit)',
   'workshop.verify.marker.fall': 'Fall {n}: segment {segment} at {time}, {cause}',

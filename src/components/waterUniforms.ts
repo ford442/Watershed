@@ -2,6 +2,7 @@
 
 import { getAccessPalette, getLiveAssists } from '../systems/settings/accessRuntime';
 import type { AccessPalette } from '../systems/settings/access';
+import { isLessonReadWater } from '../systems/lessons/lessonRun';
 import * as THREE from 'three';
 import { getSWEHeightFieldSnapshot } from '../systems/water/SWEHeightField';
 import { getWaterFieldSnapshot } from '../rendering/compute/waterFieldSnapshot';
@@ -167,7 +168,7 @@ export function updateFlowingWaterUniforms(
 
   // The "read the water" assist (#659 C.3): the tints are re-read only when the palette changes.
   if (mat.uniforms['readWater']) {
-    const on = getLiveAssists().readWater;
+    const on = getLiveAssists().readWater || isLessonReadWater();
     mat.uniforms['readWater'].value = on ? 1 : 0;
     const palette = getAccessPalette();
     if (on && tinted.get(mat) !== palette) {

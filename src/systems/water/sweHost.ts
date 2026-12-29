@@ -26,7 +26,6 @@ import { isWorkerSweSim } from '../../sim/workerSweSim';
 import { SWE_MEAN_DEPTH, consumeSWEDisturbances, updateSWEHeightFieldSnapshot } from './SWEHeightField';
 import { sweStepInterval, type SWEBudget } from './sweQuality';
 import { SWE_REST_INFLOW, advanceSweWindow, type SweWindow } from './sweScroll';
-import { getRoutingReach } from '../map/routingReach';
 import { getRegisteredBathymetrySource, sampleWaterSheetY } from './bathymetrySampler';
 import { getVoiceStepTap, readVoiceListener, takeVoiceSplash } from '../audio/riverVoice/voiceListener';
 import type { SimVoiceListener } from '../../sim/simWorkerProtocol';
@@ -51,6 +50,7 @@ import {
   currentRouter,
   playerChainIndex,
   routedInflow,
+  runRoutingReach,
   routerReleaseNow,
   routerWeatherNow,
   syncWorkerRouter,
@@ -390,7 +390,7 @@ export function sweHostFrame(
       const squall = stepWeatherSurge(
         state.surge,
         weather,
-        playerChainIndex(getRoutingReach()),
+        playerChainIndex(runRoutingReach()),
         { originX, originZ, width: grid.width, height: grid.height, dx: grid.dx, depth: SWE_MEAN_DEPTH },
         clockDt,
       );

@@ -22,7 +22,7 @@
  *
  * Order bands (leave gaps; a new system picks the band, not a number in use):
  *   10 weather · 20 sky clock · 30 chunk/biome · 35 gameplay profile (#521 B) ·
- *   40 survival · 45 hazards (#522) · 90 scoring / splits / ghost ·
+ *   40 survival · 45 hazards (#522) · 46 lessons · 90 scoring / splits / ghost ·
  *   95 the vehicle step (#556 A; registered by the vehicle's host) · 96 its tuner · 97 whirlpools.
  */
 
@@ -119,7 +119,8 @@ export interface SimContext {
   /** `GameState.currentSegmentIndex` as of the tick. */
   segmentIndex: number;
   paused: boolean;
-  camera: { z: number; sane: boolean };
+  /** The camera as of the tick: its z and sanity gate, and its heading (radians, 0 faces −Z). */
+  camera: { z: number; sane: boolean; yaw: number };
   vehicle: SimVehicleProbe;
   water: SimWaterProbe;
   /**
@@ -189,7 +190,7 @@ export class SimCore {
       segment: null,
       segmentIndex: 0,
       paused: false,
-      camera: { z: 0, sane: false },
+      camera: { z: 0, sane: false, yaw: 0 },
       vehicle: createVehicleProbe(),
       water: createWaterProbe(),
       game: createPlainSimGame(),

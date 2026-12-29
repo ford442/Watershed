@@ -12,7 +12,7 @@ import type { DebugStageController } from '../debug/debugStages';
 import { initPersistence, hydrateStoreForRun } from '../systems/persistence/persistenceBootstrap';
 import { getActiveRunKey, getActiveMapId, setVehicleChoice } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
-import type { MapRegistryId } from '../maps/registry';
+import { MAP_REGISTRY, type MapRegistryId } from '../maps/registry';
 import { setActiveUserRiver, type UserRiver } from '../systems/map/userRiverSession';
 import { syncMapUrl } from '../maps/campaign';
 import { setLastMapId, getLaunchHour } from '../systems/persistence/PersistenceSystem';
@@ -112,6 +112,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   // The map the page booted on, read once; the pick below starts there and moves.
   const [bootMapId] = useState<MapRegistryId>(() => getActiveMapId());
   const [selectedMapId, setSelectedMapId] = useState<MapRegistryId>(bootMapId);
+  /** The last pick from the map list: what the menu returns to after a map that is not on it. */
+  const listedMapRef = useRef<MapRegistryId>(MAP_REGISTRY[bootMapId].menuHidden ? 'meander' : bootMapId);
   // The boats are their own chunks: a map that starts on one fetches it while the menu is up.
   useEffect(() => {
     const vehicle = resolveInitialVehicle(selectedMapId);
@@ -166,7 +168,11 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const handleSelectMap = useCallback((mapId: MapRegistryId) => {
     setSelectedMapId(mapId);
     syncMapUrl(mapId);
-    setLastMapId(mapId);
+    // A map off the list (First Descent) is visited, not picked: it is not "last played".
+    if (!MAP_REGISTRY[mapId].menuHidden) {
+      listedMapRef.current = mapId;
+      setLastMapId(mapId);
+    }
     hydrateStoreForRun(getActiveRunKey(mapId, resolveInitialVehicle(mapId)));
   }, []);
 
@@ -344,12 +350,13 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     setPhotoOpen(false);
     setWorldEnabled(false);
     setPhase('menu');
+    if (MAP_REGISTRY[selectedMapId].menuHidden) handleSelectMap(listedMapRef.current);
     if (returnToWorkshopRef.current) {
       returnToWorkshopRef.current = false;
       setActiveUserRiver(null);
       setWorkshop({ open: true, seed: null });
     }
-  }, []);
+  }, [handleSelectMap, selectedMapId]);
 
   const handleQuit = backToMenu;
 

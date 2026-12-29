@@ -86,6 +86,34 @@ function planObstacles(path: SegmentPath, segmentId: number, o: SegmentPhysicsIn
   });
 }
 
+/** Metres above the centreline an authored log's centre sits. */
+const AUTHORED_LOG_RISE = 0.3;
+/** Authored records number on from the procedural ones, so the two never share a `(kind, index)`. */
+const AUTHORED_INDEX = 16;
+
+/** The map's authored obstacles: a log lying level across the channel. */
+function planAuthored(path: SegmentPath, authored: SegmentPhysicsInput['authored']): PlanBody[] {
+  return (authored ?? []).map((o, i): PlanBody => {
+    const t = clamp(o.at, 0, 1);
+    const point = path.getPoint(t);
+    const right = rightOf(pathTangent(path, t));
+    const across = o.across ?? 0;
+    const radius = o.radius ?? 0.3;
+    return {
+      kind: PlanKind.LOG,
+      shape: PlanShape.BOX,
+      motion: PlanMotion.FIXED,
+      position: { x: point.x + right.x * across, y: point.y + AUTHORED_LOG_RISE, z: point.z + right.z * across },
+      // Turns local +X (the log's long axis) onto the channel's right vector.
+      rotation: quatFromEuler(0, Math.atan2(-right.z, right.x), 0),
+      size: { x: o.length / 2, y: radius, z: radius },
+      friction: 0.65,
+      restitution: 0.05,
+      index: AUTHORED_INDEX + i,
+    };
+  });
+}
+
 /** The slot canyon's solid boulders. */
 function planBoulders(path: SegmentPath, input: SegmentPhysicsInput): PlanBody[] {
   if (!input.slotDecor) return [];
@@ -272,6 +300,7 @@ export function buildSegmentPhysicsPlan(
     input.trestleWashout ?? 0,
     [
       ...planObstacles(path, segmentId, input.obstacles),
+      ...planAuthored(path, input.authored),
       ...planBoulders(path, input),
       ...(input.trestleWashout === null ? [] : planTrestle(path, input.trestleWashout, waterWidth)),
       ...planDebris(path, segmentId, waterWidth, hull),

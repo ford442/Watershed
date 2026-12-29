@@ -36,6 +36,7 @@ import { getLaunchHour, loadErosionPlane, saveErosionPlane } from '../../systems
 import { getActiveUserRiver, subscribeUserRiver, userRiverMapDefinition } from '../../systems/map/userRiverSession';
 import { queryParams } from '../../config/queryFlags';
 import { useScreenshotApi } from '../../harness/useScreenshotApi';
+import { useLessonHost } from './useLessonHost';
 
 interface UseExperienceWorldOptions {
   debug: DebugStageController;
@@ -332,6 +333,8 @@ export function useExperienceWorld({
     vehicleRef.current.setLinvel({ x: 0, y: 0, z: 0 }, true);
     vehicleRef.current.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }, [vehicleRef]);
+
+  useLessonHost(vehicleRef, activeDefaultMapId);
 
   // `?screenshot=1` only: the headless harnesses' handle (src/harness/screenshotApi.ts, lazy).
   useScreenshotApi({

@@ -1,7 +1,7 @@
 // src/components/PauseMenu.tsx
 // Pause overlay with resume, restart, quit, and settings
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useSessionStore } from '../systems/session/sessionStore';
 import { useMenuFocus } from '../hooks/useMenuFocus';
 import { getActiveMapId } from '../utils/runContext';
@@ -12,6 +12,8 @@ import { formatLaunchHour, shortHydroHash } from '../systems/ghost/hydroFairness
 import { useT } from '../i18n/useT';
 import { registerEnglish } from '../i18n/i18n';
 import { pauseMenu } from '../i18n/en/lazy/pauseMenu';
+import '../ui/coach/coachStrings';
+import { ControlsReference } from '../ui/coach/ControlsReference';
 
 // This chunk's English rides with it, not the entry (#566).
 registerEnglish(pauseMenu);
@@ -41,6 +43,8 @@ interface PauseMenuProps {
 export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQuit, onOpenOptions, onOpenPhoto, onPreloadPhoto }) => {
   const t = useT();
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [showControls, setShowControls] = useState(false);
+  const closeControls = useCallback(() => setShowControls(false), []);
   const resumeRef = useRef<HTMLButtonElement>(null);
   const rivalFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -89,10 +93,14 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
   };
 
   // Arrow keys / gamepad d-pad walk the buttons; pad Start or B resumes (B backs
-  // out of the restart confirmation first).
+  // out of the restart confirmation or the controls page first).
   const cardRef = useRef<HTMLDivElement>(null);
   useMenuFocus(cardRef, {
-    onBack: () => (confirmRestart ? setConfirmRestart(false) : onResume()),
+    onBack: () => {
+      if (confirmRestart) setConfirmRestart(false);
+      else if (showControls) setShowControls(false);
+      else onResume();
+    },
     onStart: () => {
       if (!confirmRestart) onResume();
     },
@@ -100,10 +108,10 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
 
   // Focus resume button when pause opens
   useEffect(() => {
-    if (!confirmRestart) {
+    if (!confirmRestart && !showControls) {
       resumeRef.current?.focus();
     }
-  }, [confirmRestart]);
+  }, [confirmRestart, showControls]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -115,14 +123,14 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
         }
         return;
       }
-      if (e.key === 'r' || e.key === 'R') {
+      if ((e.key === 'r' || e.key === 'R') && !showControls) {
         setConfirmRestart(true);
       }
     };
 
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [confirmRestart]);
+  }, [confirmRestart, showControls]);
 
   const rivalLine = (
     file: { launchHour?: number; hydroEventHash?: string; qualityPreset?: string },
@@ -138,10 +146,12 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
 
   return (
     <div className="pause-menu-overlay">
-      <div className="pause-menu-card" ref={cardRef}>
+      <div className={showControls ? 'pause-menu-card pause-menu-card--controls' : 'pause-menu-card'} ref={cardRef}>
         <h1 className="pause-menu-title">{t('pause.title')}</h1>
 
-        {!confirmRestart && (
+        {showControls && <ControlsReference onBack={closeControls} />}
+
+        {!confirmRestart && !showControls && (
           <div className="pause-menu-buttons">
             <button
               ref={resumeRef}
@@ -172,6 +182,10 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
               aria-label={t('pause.optionsLabel')}
             >
               {t('pause.options')}
+            </button>
+
+            <button className="pause-menu-settings-btn pause-menu-controls-btn" onClick={() => setShowControls(true)}>
+              {t('controls.open')}
             </button>
 
             {onOpenPhoto && (

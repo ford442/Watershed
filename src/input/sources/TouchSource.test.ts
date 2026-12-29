@@ -18,7 +18,7 @@ beforeEach(() => {
   document.body.innerHTML = '';
   root = document.createElement('div');
   root.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 800, width: 400, height: 800, x: 0, y: 0, toJSON: () => ({}) });
-  root.innerHTML = '<button data-touch="jump"></button><button data-touch="pause"></button><button data-touch="paddleL"></button><button data-touch="paddleR"></button>';
+  root.innerHTML = '<button data-touch="jump"></button><button data-touch="pause"></button><button data-touch="paddleL"></button><button data-touch="paddleR"></button><button data-touch="dodge"></button>';
   document.body.appendChild(root);
   tuning = { leftHanded: false, deadzone: 0.12, radius: 60 };
   hub = new InputHub();
@@ -102,6 +102,13 @@ describe('TouchSource', () => {
     b = tick().buttons;
     expect(b & InputButton.JUMP).toBe(0);
     expect(b & InputButton.PAUSE).toBeTruthy();
+  });
+
+  it('the bail button is DODGE, and only while held', () => {
+    pointer('pointerdown', { id: 8, x: 0, y: 0, target: root.querySelector('[data-touch="dodge"]')! });
+    expect(tick().buttons & InputButton.DODGE).toBeTruthy();
+    pointer('pointerup', { id: 8, x: 0, y: 0 });
+    expect(tick().buttons & InputButton.DODGE).toBe(0);
   });
 
   it('paddle buttons drive paddleL / paddleR as 0 or 1', () => {

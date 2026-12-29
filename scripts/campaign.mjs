@@ -293,7 +293,7 @@ async function main() {
     } else {
       job.checkOverrides(opts.set);
       const maps = opts.map === 'all' ? job.campaignMaps() : opts.map.split(',');
-      for (const m of maps) if (!job.campaignMaps().includes(m)) throw new Error(`unknown map '${m}' (${job.campaignMaps().join(', ')})`);
+      for (const m of maps) if (!job.knownMaps().includes(m)) throw new Error(`unknown map '${m}' (${job.knownMaps().join(', ')})`);
       const pilots = opts.pilot === 'all' ? job.campaignPilots() : opts.pilot.split(',');
       for (const p of pilots) if (!job.isPilotName(p)) throw new Error(`unknown pilot '${p}' (${job.campaignPilots().join(', ')})`);
       const hours = opts.sweep ? Array.from({ length: opts.sweep[1] - opts.sweep[0] + 1 }, (_, k) => opts.sweep[0] + k) : [opts.hour];

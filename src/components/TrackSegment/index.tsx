@@ -107,6 +107,7 @@ export default function TrackSegment({
               washedOutGap: Boolean(config?.washedOutGap),
               hasBridge: Boolean(config?.hasBridge),
               biomeProfile,
+              obstacles: config?.obstacles,
             },
             getRunHydro(),
           )
@@ -124,6 +125,7 @@ export default function TrackSegment({
       config?.openFloor,
       config?.washedOutGap,
       config?.hasBridge,
+      config?.obstacles,
       biomeProfile,
     ],
   );

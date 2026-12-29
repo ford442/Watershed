@@ -7,7 +7,7 @@
  * segment's content (biome, hazards, flow, decorations) to another stretch of
  * the same path. Every reference to a segment index is renumbered with it —
  * `hazards[].segmentIndex`, `hydroEvents[].segmentIndex`, `safeZone.respawnAt`,
- * `spawns.checkpoints[].segment` — and the finish (`journeyComplete`) stays on
+ * `spawns.checkpoints[].segment`, `lessons[].segment` — and the finish (`journeyComplete`) stays on
  * the last segment when it was there. Indices keep the level's own base (a
  * campaign map's negative pre-roll stays negative).
  *
@@ -119,6 +119,14 @@ function reorder(level: LevelData, order: ReadonlyArray<number | null>, fresh: (
   else delete out.hazards;
   if (hydroEvents) out.hydroEvents = hydroEvents;
   else delete out.hydroEvents;
+  // A lesson moves with the segment it is taught on, and goes when that segment does.
+  if (Array.isArray(level.lessons)) {
+    const lessons = level.lessons
+      .filter((l) => remap.has(l.segment))
+      .map((l) => ({ ...l, segment: remap.get(l.segment) as number }));
+    if (lessons.length > 0) out.lessons = lessons;
+    else delete out.lessons;
+  }
 
   const checkpoints = level.spawns?.checkpoints;
   if (Array.isArray(checkpoints)) {

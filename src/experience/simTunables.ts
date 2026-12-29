@@ -23,6 +23,7 @@ import { fnv1a32 } from '../math/hash';
 import { PLAN_VERSION } from '../physics/levelWorld/planFormat';
 import { RAPIER_BUILD } from '../physics/rapierBuild';
 import { SIM_DT } from '../sim/core/SimCore';
+import { LESSON_TUNING } from '../systems/lessons/lessonMachine';
 import { canonicalJson } from '../utils/canonicalJson';
 import { BOULDER } from '../vehicles/KayakVehicle/kayakBoulders';
 import {
@@ -52,6 +53,8 @@ export const SIM_TUNABLE_TABLES: Readonly<Record<string, TunableTable>> = Object
   // The raft's capsize / reboard machine and the swim (#624 A).
   vehicleMode: VEHICLE_MODE_TUNING as unknown as TunableTable,
   SWIM: SWIM as unknown as TunableTable,
+  // The taught beats (systems/lessons): when a lesson passes, rewinds or ends a run.
+  lessons: LESSON_TUNING as unknown as TunableTable,
   // The kayak (#659 B): hull, water on the keel, strokes, edge, roll, push-off and boulders.
   KAYAK: KAYAK as unknown as TunableTable,
   KAYAK_WATER: KAYAK_WATER as unknown as TunableTable,

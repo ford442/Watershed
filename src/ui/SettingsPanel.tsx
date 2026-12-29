@@ -22,6 +22,8 @@ import { settingsPanel } from '../i18n/en/lazy/settingsPanel';
 import { useBindingCapture } from './settingsPanel/useBindingCapture';
 import { LanguageSection } from './settingsPanel/LanguageSection';
 import { DataSection } from './settingsPanel/DataSection';
+import { CoachSection } from './coach/CoachSection';
+import { DisplaySection } from './settingsPanel/DisplaySection';
 import { AudioSection } from './settingsPanel/AudioSection';
 import { ControlsSection } from './settingsPanel/ControlsSection';
 import { GraphicsSection } from './settingsPanel/GraphicsSection';
@@ -93,11 +95,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
       {page === 'general' && (
         <>
           <LanguageSection />
+          <DisplaySection />
           <AudioSection />
           <ControlsSection capture={capture} />
           <GraphicsSection />
           <PhysicsSection />
           <DataSection />
+          <CoachSection />
           {leagueChunks && (
             <Suspense fallback={null}>
               <leagueChunks.Options.Component />

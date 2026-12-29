@@ -22,6 +22,7 @@ import type { Run } from '../../sim/core/runScope';
 import { createPlayerControls, fillPlayerControls, type PlayerControls } from '../../input/playerControls';
 import type { QuatLike, RapierBody, Vec3Like } from '../../physics/rapierTypes';
 import { gameEvents } from '../../systems/events/GameEvents';
+import { takeLessonBail } from '../../systems/lessons/lessonRun';
 import { getLiveHazards } from '../../systems/hazards/hazardLive';
 import { getActiveGameplayProfile } from '../../systems/gameplay/activeGameplayProfile';
 import { getRunMap, publishRaftSurvival } from '../../systems/journey/runSession';
@@ -371,6 +372,8 @@ export function createSwimmerSimSystem(binding: SwimmerSimBinding): SwimmerSimSy
         inputs.rollRad = hullTilt(raft.rotation());
         observeHazards(p, v.y);
         prevRaftVy = v.y;
+        // A lesson's "go over on purpose" (the kayak takes its own).
+        inputs.overboard = takeLessonBail(ctx.run);
       }
       if (swimmer) {
         const s = swimmer.translation();

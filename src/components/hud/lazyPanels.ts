@@ -11,6 +11,8 @@ export const HazardBanner = lazyComponent(() => import('../HazardBanner')).Compo
 export const RaftModeHud = lazyComponent(() => import('./RaftModeHud')).Component;
 // The read-the-water chip (#659 C.3) is fetched only with that assist on.
 export const WaterReadingHud = lazyComponent(() => import('./WaterReadingHud')).Component;
+// The coach's prompt channel (ui/coach): the lesson that is up, or a tip.
+export const CoachHud = lazyComponent(() => import('../../ui/coach/CoachHud')).Component;
 // The journey-complete card (#620 D.1: off the entry) mounts once per finished map; preloaded with the results.
 // The forecast strip and hydro board (#624: off the entry, which the raft's capsize / swim and the
 // tide grew); the experience preloads it on mount, long before a run's first frame.
