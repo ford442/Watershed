@@ -25,6 +25,7 @@ pnpm build:icons   # assets/icons/icon.svg → public/icons/*.png (the install i
 pnpm check:assets  # CI: public/packs/ must be byte-identical to what assets/src/ builds to
 pnpm build:textures # rock / concrete PBR sets → public/textures/*.ktx2 — needs the pinned ktx (`bash scripts/ktx-pinned.sh`, textures/KTX_VERSION)
 pnpm league:build  # the Ghost League's verifier bundle → server/builds/; `pnpm league:start` runs the service (server/, #660; docs/reference/LEAGUE_SERVICE.md)
+pnpm test:race-smoke # two browsers race each other over loopback WebRTC (#671; needs a build; docs/reference/RACE.md)
 pnpm check:textures # CI: re-encode in a temp dir; public/textures/ byte-identical and within textureMaxBytes
 ```
 
@@ -63,6 +64,7 @@ src/
 ├── ui/                          # useGamePhase (menu / playing / paused, map pick) + MenuShell (loader, menus, options); coach/ (prompt HUD, binding table, First Descent offer, controls page)
 ├── harness/                     # Dev / test only, lazy behind their flags: dev toggles + overlays, ?replay= / ?river= autostart, the ?screenshot=1 harness API (which also starts Director mode)
 ├── director/                    # Director mode (lazy, off the precache): `?director=<ghost>` replays a run from cinematic cameras (chase / drone / water / flyby / auto / rails) and exports a 1080p60 MP4 (WebCodecs + mediabunny, OfflineAudioContext soundtrack) — docs/reference/DIRECTOR.md
+├── race/                        # Race a friend (#671, lazy, off the precache): invite links → WebRTC → lobby, countdown, gap, results; the friend's boat is a ghost no sim layer may import — docs/reference/RACE.md
 ├── workshop/                    # River Workshop (lazy chunk, StartMenu → RIVER WORKSHOP; ?editor=1 opens it at boot): workshopStore (zustand + zundo undo/redo, LevelData as truth), editorSegments, inspector / biome / path / validation panels
 │                                #   timeline/ (segments × biome / hazards / weather / gameplay / verify, drag-reorder), schemaForm/ (inspector fields derived from level.schema.json), verify/ (Verify river: headless novice in a worker, re-run on every edit, its line in the viewport), preview/ (lazy: live water on the selected reach, a run of its own on its own sim worker), share/ (link / file with Verify stamp + picture)
 ├── i18n/                        # ★ t() / useT() over typed catalogs (#566): en/*.ts is the key source (entry), locales/<id>.json lazy; format.ts on Intl. ESLint bans JSX literals in components/ + ui/
@@ -78,7 +80,8 @@ src/
 │   ├── SceneLighting.tsx
 │   ├── VehicleMount.tsx
 │   ├── WaterStack.tsx
-│   ├── league/                  # The league clock (#660 C, lazy): a player's run in real time on whole fixed steps, so its `.wsrun` verifies (RUN_RECORD.md)
+│   ├── runClock/                # The run clock (#660 C, #671): a player's run in real time on whole fixed steps, so its `.wsrun` verifies (RUN_RECORD.md)
+│   ├── league/                  # The league's use of it (lazy): what a finished league run sends, its status line
 │   ├── constants.ts
 │   └── hooks/                     # useExperienceWorld, lifecycle, inner state
 │
@@ -373,6 +376,7 @@ pnpm test:director-smoke          # the same ghost exported by Director mode: fr
 pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless Chromium WebGPU)
 pnpm test:particle-compute        # GPU particle kernel + the visual water field's drivers on WebGPU + the WebGL2 node backend vs their CPU references, every particle material drawn (headless Chromium)
 pnpm test:temporal-aa             # temporal AA on both backends: motion vectors vs CPU rays, resolved frames vs supersampled ones, ghosts (headless Chromium)
+pnpm test:race-smoke              # two Chromium processes over loopback WebRTC: invite, lobby, race, both `.wsrun`s verified headless, gap readouts = the records' difference, rematch, a friend who vanishes (needs a build)
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
 pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles, the waterfall pose; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop to pick (needs `pnpm preview`)
@@ -470,6 +474,8 @@ The league service is its own deploy (`server/Dockerfile`), before the site's on
 | `server/src/seasons/seasons.ts` / `server/src/verify/dispatcher.ts` | A sim change never re-ranks a board: a new build re-verifies the open boards' best runs and joins the season or closes it (#660 D) |
 | `src/systems/journey/stones.ts` / `unlocks.ts` | River Stones per run (splits, hazards survived, no assists, daily streak) and the unlock catalog; the Journey screen is `src/ui/JourneyPanel.tsx` |
 | `src/director/DirectorStage.tsx` / `exportRun.ts` | Director mode: the stage on the R3F frame loop (camera lent for the render, restored bit for bit — `cameraSwap.ts`), the offline 60 Hz export loop; `docs/reference/DIRECTOR.md` |
+| `src/race/raceSession.ts` / `raceContract.ts` | Race a friend (#671): the room's state machine, and what two pages have to agree on before a countdown |
+| `src/experience/runClock/runClock.ts` | Steps a league or race run in real time on whole fixed steps; anything that reads the machine asks `isFixedClockRun()` (`input/fixedClock.ts`) |
 | `src/systems/map/riverShare.ts` | `#river=` share link + `.wsriver` v2 (deflate) envelope; lazy (fflate); optional Verify stamp (kept only when its hash is the river's) and thumbnail |
 | `src/systems/persistence/store.ts` | Saved data: one IndexedDB namespace (`STORE_KEYS`), sync reads from the boot snapshot, one-time migration from `localStorage`, fallback to it |
 | `src/platform/sw.ts` / `scripts/precache-plan.mjs` | Service worker (Workbox, `injectManifest`) and what it precaches: the boot path + every lazy chunk a default player reaches, not the opt-in GPU backends (`precacheMaxBytes`) |

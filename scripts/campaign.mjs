@@ -17,6 +17,7 @@
  *   pnpm campaign --verify run.wsrun     # re-simulate a recorded run from its inputs and check its claim:
  *                                        # finish, splits, SWE checksums, final pose (exit 1 unless verified;
  *                                        # docs/reference/RUN_RECORD.md)
+ *   pnpm campaign --verify run.wsrun --river my.wsriver   # the same, for a run on a player's river
  *   pnpm campaign --sim-fingerprint --write  # refresh the gameplay tables' fingerprint a page's .wsrun
  *                                        # claims (src/experience/simFingerprint.generated.ts; --baselines
  *                                        # --write refreshes it too)
@@ -40,6 +41,7 @@
  *   --ghosts                with --out: also write each run's .wsghost (plays in the browser with ?replay=)
  *   --baselines [--write]   run / re-record verification/campaign-baselines/
  *   --verify <file.wsrun>   verify one run record (with --json: the verification as JSON); no workers
+ *   --river <file.wsriver>  with --verify: the player's river the record names (it holds only the river's hash)
  *   --sim-fingerprint       print the gameplay tables' fingerprint; with --write, write it for the page
  *
  * TypeScript is loaded with vite-node over the repo's vite config — the loader vitest uses for
@@ -128,6 +130,7 @@ function parseArgs(argv) {
       case '--baselines': opts.baselines = true; break;
       case '--write': opts.write = true; break;
       case '--verify': opts.verify = resolve(next()); break;
+      case '--river': opts.river = resolve(next()); break;
       case '--record-route': opts.recordRoute = true; break;
       case '--sim-fingerprint': opts.simFingerprint = true; break;
       case '--sweep': {
@@ -250,7 +253,8 @@ async function writeRoute(job) {
 /** `--verify`: one record, re-simulated on this thread; exit 1 unless the claim is reproduced. */
 async function verify(job, opts) {
   if (!existsSync(opts.verify)) throw new Error(`no such run record: ${opts.verify}`);
-  const verification = await job.verifyJob(readFileSync(opts.verify, 'utf8'));
+  if (opts.river && !existsSync(opts.river)) throw new Error(`no such river: ${opts.river}`);
+  const verification = await job.verifyJob(readFileSync(opts.verify, 'utf8'), opts.river ? readFileSync(opts.river, 'utf8') : null);
   if (opts.json) console.log(JSON.stringify(verification, null, 2));
   else console.log(job.verificationReport(verification));
   if (verification.verdict !== 'verified') process.exitCode = 1;

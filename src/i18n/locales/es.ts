@@ -14,6 +14,7 @@ import { esJourney } from './es.journey';
 import { esHistory } from './es.history';
 import { esLeague } from './es.league';
 import { esPhoto } from './es.photo';
+import { esRace } from './es.race';
 import { esWorkshop } from './es.workshop';
 import { esRaftHud } from './es.raftHud';
 import { esUserRivers } from './es.userRivers';
@@ -540,6 +541,7 @@ export const es = {
   ...esHistory,
   ...esLeague,
   ...esPhoto,
+  ...esRace,
   ...esUserRivers,
   ...esWorkshop,
   ...esRaftHud,

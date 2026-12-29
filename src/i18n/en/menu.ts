@@ -88,6 +88,8 @@ export const menu = {
   'menu.journey': 'JOURNEY',
   'menu.journey.aria': 'Open the Journey: River Stones and unlocks',
   'menu.history': 'HISTORY',
+  'menu.race': 'RACE A FRIEND',
+  'menu.race.failed': 'The race room could not be loaded. It needs a connection: try again once you have one.',
   'menu.options': 'OPTIONS',
   'menu.options.aria': 'Open Options',
   'menu.hint.moveKeys': 'WASD / ↑←↓→',

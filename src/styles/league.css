@@ -39,3 +39,11 @@
   color: #dbe4ee;
   font-size: 0.875rem;
 }
+
+.league-friend-race {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+}

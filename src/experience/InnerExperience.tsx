@@ -34,8 +34,8 @@ import type { InnerExperienceProps } from './types';
 import { InputHubTick } from '../input/InputHubTick';
 import { isTouchInputMode } from '../input/touchMode';
 import { isScriptedRunLive } from '../input/scriptedRun';
-import { isLeagueRun } from '../input/fixedClock';
-import { leagueClockChunk } from './league/leagueClockChunk';
+import { clockedRunOwner, isRaceRun } from '../input/fixedClock';
+import { runStageFor } from './runClock/runStages';
 import { useHazardsUp } from '../hooks/useHazardsUp';
 import { usePhotoOpen } from '../systems/photo/photoOpen';
 
@@ -91,8 +91,9 @@ export default function InnerExperience({
   const scriptHasWeather = weatherScriptHasWeather(conditions.weatherScript);
   const isTightCanyon = isTightCanyonSegment(state.currentSegmentIndex);
   const waterfallFxIntensity = waterfallFxIntensityForSegment(state.currentSegmentIndex);
-  // A league run's frames come from its own clock (#660 C). Loaded before such a run can start (useGamePhase).
-  const LeagueClock = isLeagueRun() ? leagueClockChunk?.get()?.LeagueClock : null;
+  // A clocked run's frames come from its own clock (#660 C, #671). Loaded before such a run can start (useGamePhase).
+  const clockedFor = clockedRunOwner();
+  const RunStage = clockedFor && runStageFor(clockedFor);
 
   return (
     <>
@@ -131,7 +132,7 @@ export default function InnerExperience({
           )}
           {/* Ticks the input hub at priority −100, ahead of the vehicle step. */}
           <InputHubTick isRunLive={() => isScriptedRunLive(state.vehicleRef.current)} />
-          {LeagueClock && <LeagueClock vehicleRef={state.vehicleRef} />}
+          {RunStage && <RunStage vehicleRef={state.vehicleRef} />}
           {!state.noPointerLock && !isTouchInputMode() && (
             <>
               <PointerLockControls makeDefault onLock={() => {}} {...({ lockOnClick: true } as object)} />
@@ -176,7 +177,8 @@ export default function InnerExperience({
           <LevelFragments castShadow={lodQuality !== 'high'} />
           <PillarDustVFX />
           <WindLeaves />
-          <GhostReplayer />
+          {/* In a race the other boat on the river is the friend's (RaceStage), not a recording. */}
+          {!isRaceRun() && <GhostReplayer />}
 
           <FlowForecast
             temperature={conditions.temperature}
@@ -273,10 +275,10 @@ export default function InnerExperience({
         isWipeout={state.isWipeout}
         isJourneyComplete={state.isJourneyComplete}
         onRespawn={state.handleRespawn}
-        // A league run is one run on one clock: again means a new one, and nothing continues from it.
-        onRestartJourney={isLeagueRun() && onRestartRun ? onRestartRun : state.handleDefaultJourneyAction}
-        onLoopMap={isLeagueRun() && onRestartRun ? onRestartRun : state.handleLoopCurrentMap}
-        onContinueJourney={state.canContinueDefaultMap && !isLeagueRun() ? state.handleContinueJourney : undefined}
+        // A clocked run is one run on one clock: again means a new one, and nothing continues from it.
+        onRestartJourney={clockedFor && onRestartRun ? onRestartRun : state.handleDefaultJourneyAction}
+        onLoopMap={clockedFor && onRestartRun ? onRestartRun : state.handleLoopCurrentMap}
+        onContinueJourney={state.canContinueDefaultMap && !clockedFor ? state.handleContinueJourney : undefined}
         onReturnToMenu={state.handleReturnToMenu}
         mapId={state.activeDefaultMapId}
         continueMapId={state.continueMapId}

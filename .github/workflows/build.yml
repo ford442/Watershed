@@ -792,6 +792,37 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # #671: two browsers race each other over a loopback WebRTC line, from the invite to a rematch
+  # with a friend who vanishes; both `.wsrun`s have to verify headless, and both gap readouts have
+  # to be the difference of the two records.
+  race-smoke:
+    name: Race smoke (two browsers)
+    needs: build-without-emscripten
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Browser suite setup
+        uses: ./.github/actions/browser-suite
+        with:
+          preview: 'false'
+
+      - name: Race
+        run: pnpm test:race-smoke
+        timeout-minutes: 15
+
+      - name: Upload the records and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: race-smoke-output
+          path: verification/output/race-smoke/
+          if-no-files-found: warn
+          retention-days: 14
+
   # #660 D.3: the image the service is deployed as starts on an empty database and answers.
   league-image:
     name: League service image

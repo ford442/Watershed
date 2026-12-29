@@ -79,4 +79,5 @@ export const esLeague = {
   "league.void.settings": "no enviada: cambió la calidad gráfica o una ayuda durante la carrera",
   "league.void.no-record": "no enviada: la carrera era demasiado larga para grabarla",
   "league.void.not-ready": "no enviada: el río no estaba listo cuando empezó la carrera",
+  "league.race.friend": "Enviar también este recorrido a la Liga Fantasma",
 } as const;

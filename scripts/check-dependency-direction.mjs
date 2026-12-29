@@ -15,6 +15,10 @@
  *   - director/ (Director mode: cinematic cameras, the MP4 export) is presentation
  *     over a replay: no layer the sim steps (systems/, physics/, sim/, vehicles/,
  *     terrain/) may import it, so a camera can never feed the run it films.
+ *   - race/ (a live race with a friend, #671) receives the other player's boat over the network:
+ *     no layer the sim steps may import it, type imports included, so nothing that came in on the
+ *     wire can reach a run, and each player's run is the run it would be alone (its `.wsrun`
+ *     verifies with no friend in it: `pnpm test:race-smoke`).
  *   - the visual water field (#595 C, `rendering/compute/waterField*`) is render
  *     state forced by the SWE, never read back: no layer the sim steps may import
  *     it, so gameplay is byte-identical with the field on or off (the replay
@@ -69,11 +73,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = join(root, 'src');
 
 const RULES = [
-  { from: 'terrain', banned: ['components', 'vehicles', 'experience', 'hooks', 'ui', 'director'] },
-  { from: 'systems', banned: ['components', 'vehicles', 'director'] },
-  { from: 'physics', banned: ['components', 'vehicles', 'experience', 'director'] },
-  { from: 'sim', banned: ['components', 'vehicles', 'experience', 'director'] },
-  { from: 'vehicles', banned: ['director'] },
+  { from: 'terrain', banned: ['components', 'vehicles', 'experience', 'hooks', 'ui', 'director', 'race'] },
+  { from: 'systems', banned: ['components', 'vehicles', 'director', 'race'] },
+  { from: 'physics', banned: ['components', 'vehicles', 'experience', 'director', 'race'] },
+  { from: 'sim', banned: ['components', 'vehicles', 'experience', 'director', 'race'] },
+  { from: 'vehicles', banned: ['director', 'race'] },
   { from: 'assets', banned: ['components', 'vehicles', 'experience', 'ui'] },
   { from: 'math', onlyWithin: ['math'] },
   { from: 'constants', onlyWithin: ['constants', 'configs'] },

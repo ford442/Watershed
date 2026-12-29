@@ -965,6 +965,18 @@ scripted runs neither load nor save the eroded bed. `pnpm test:replay-smoke` gat
 
 ---
 
+### Live race — `src/race/` (#671)
+
+**Responsibility:** Two pages racing the same river over WebRTC: the room (`raceSession.ts`), what both have to agree on
+(`raceContract.ts`), the wire, the friend's boat, the gap. A lazy chunk behind `raceRoomChunk.ts`; `runStages.ts` mounts its
+stage for a race run. Protocol and limits: [`docs/reference/RACE.md`](./docs/reference/RACE.md).
+
+**Constraint:** No sim layer reads it. `scripts/check-dependency-direction.mjs` bans `race` from `sim`, `systems`, `physics`,
+`vehicles` and `terrain`; the friend is a `GhostBody` with no collider. The run clock (`experience/runClock/`) takes a start
+time from the race and gives it steps; nothing else crosses.
+
+---
+
 ## Level Physics (#657)
 
 ### `src/physics/levelWorld/` — one description, three worlds

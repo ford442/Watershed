@@ -231,6 +231,16 @@ async function menuScreens(browser, scale) {
   await audit(page, `${tag}_history`);
   await page.evaluate(() => document.querySelector('.history-panel .journey-close-btn').click());
   await page.waitForSelector('.start-menu-start-btn', { timeout: 10_000 });
+  // The race room (#671): empty, then with an invite out (link, QR code, the paste field); Leave returns.
+  await page.waitForSelector('.start-menu-race-btn', { timeout: 20_000 });
+  await page.evaluate(() => document.querySelector('.start-menu-race-btn').click());
+  await page.waitForSelector('.race-lobby[data-phase="idle"]', { timeout: 20_000 });
+  await audit(page, `${tag}_race`);
+  await page.evaluate(() => document.querySelector('.race-lobby .start-menu-start-btn').click());
+  await page.waitForSelector('.race-lobby[data-phase="inviting"] .race-input', { timeout: 20_000 });
+  await audit(page, `${tag}_race_invite`);
+  await page.evaluate(() => [...document.querySelectorAll('.race-footer button')].pop().click());
+  await page.waitForSelector('.start-menu-start-btn', { timeout: 10_000 });
   // The last of the start menu's secondary buttons is Options (the Workshop's comes
   // first, INSTALL after it).
   await page.evaluate(() =>

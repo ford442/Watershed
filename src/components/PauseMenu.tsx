@@ -12,6 +12,7 @@ import { formatLaunchHour, shortHydroHash } from '../systems/ghost/hydroFairness
 import { useT } from '../i18n/useT';
 import { registerEnglish } from '../i18n/i18n';
 import { pauseMenu } from '../i18n/en/lazy/pauseMenu';
+import { isRaceRun } from '../input/fixedClock';
 import '../ui/coach/coachStrings';
 import { ControlsReference } from '../ui/coach/ControlsReference';
 
@@ -44,6 +45,8 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
   const t = useT();
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [showControls, setShowControls] = useState(false);
+  // A race (#671): the next run is agreed in its room, where QUIT leads, and no recorded ghost is on the river.
+  const [race] = useState(isRaceRun);
   const closeControls = useCallback(() => setShowControls(false), []);
   const resumeRef = useRef<HTMLButtonElement>(null);
   const rivalFileInputRef = useRef<HTMLInputElement>(null);
@@ -123,14 +126,14 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
         }
         return;
       }
-      if ((e.key === 'r' || e.key === 'R') && !showControls) {
+      if ((e.key === 'r' || e.key === 'R') && !showControls && !race) {
         setConfirmRestart(true);
       }
     };
 
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [confirmRestart, showControls]);
+  }, [confirmRestart, race, showControls]);
 
   const rivalLine = (
     file: { launchHour?: number; hydroEventHash?: string; qualityPreset?: string },
@@ -167,14 +170,16 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
               <span className="pause-menu-keyhint" aria-hidden="true">{t('pause.keyEnter')}</span>
             </button>
 
-            <button
-              className="pause-menu-restart-btn"
-              onClick={() => setConfirmRestart(true)}
-              aria-label={`${t('pause.restart')} R — ${t('pause.restartLabel')}`}
-            >
-              {t('pause.restart')}{' '}
-              <span className="pause-menu-keyhint" aria-hidden="true">{/* the physical key, not a word */ 'R'}</span>
-            </button>
+            {!race && (
+              <button
+                className="pause-menu-restart-btn"
+                onClick={() => setConfirmRestart(true)}
+                aria-label={`${t('pause.restart')} R — ${t('pause.restartLabel')}`}
+              >
+                {t('pause.restart')}{' '}
+                <span className="pause-menu-keyhint" aria-hidden="true">{/* the physical key, not a word */ 'R'}</span>
+              </button>
+            )}
 
             <button
               className="pause-menu-settings-btn"
@@ -200,69 +205,73 @@ export const PauseMenu: React.FC<PauseMenuProps> = ({ onResume, onRestart, onQui
               </button>
             )}
 
-            <button
-              className={`pause-menu-ghost-btn ${ghostEnabled ? 'active' : ''}`}
-              onClick={() => setGhostEnabled(!ghostEnabled)}
-              aria-pressed={ghostEnabled}
-              aria-label={`${ghostEnabled ? t('pause.ghostOn') : t('pause.ghostOff')} — ${
-                ghostEnabled ? t('pause.ghostHide') : t('pause.ghostShow')
-              }`}
-            >
-              {ghostEnabled ? t('pause.ghostOn') : t('pause.ghostOff')}
-            </button>
-
-            <input
-              ref={rivalFileInputRef}
-              type="file"
-              accept=".wsghost,application/json"
-              onChange={(e) => {
-                handleRivalFileChange(e).catch((err: unknown) => {
-                  console.warn('[PauseMenu] rival ghost import failed', err);
-                });
-              }}
-              style={{ display: 'none' }}
-            />
-            <button
-              className={`pause-menu-ghost-btn ${rivalLoaded ? 'active' : ''}`}
-              onClick={() =>
-                rivalLoaded ? handleClearRival() : rivalFileInputRef.current?.click()
-              }
-              aria-label={`${rivalLoaded ? t('pause.rivalClear') : t('pause.rivalLoad')} — ${
-                rivalLoaded ? t('pause.rivalClearLabel') : t('pause.rivalLoadLabel')
-              }`}
-            >
-              {rivalStatus || (rivalLoaded ? t('pause.rivalClear') : t('pause.rivalLoad'))}
-            </button>
-
-            <div className="pause-menu-fairness" aria-live="polite">
-              <div>
-                {t('pause.racing', {
-                  hour: formatLaunchHour(fairness.launchHour ?? 0),
-                  map: mapId.toUpperCase(),
-                  hash: shortHydroHash(fairness.hydroEventHash),
-                  quality: fairness.qualityPreset ?? '',
-                })}
-              </div>
-              {storedRival && (
-                <div
-                  className={
-                    storedRival.verdict.kind === 'refused' ? 'pause-menu-fairness--refused' : undefined
-                  }
+            {!race && (
+              <>
+                <button
+                  className={`pause-menu-ghost-btn ${ghostEnabled ? 'active' : ''}`}
+                  onClick={() => setGhostEnabled(!ghostEnabled)}
+                  aria-pressed={ghostEnabled}
+                  aria-label={`${ghostEnabled ? t('pause.ghostOn') : t('pause.ghostOff')} — ${
+                    ghostEnabled ? t('pause.ghostHide') : t('pause.ghostShow')
+                  }`}
                 >
-                  {storedRival.verdict.kind === 'refused'
-                    ? t('pause.rivalHidden', { reason: storedRival.verdict.message })
-                    : rivalLine(storedRival.file, storedRival.verdict.kind === 'unverified')}
+                  {ghostEnabled ? t('pause.ghostOn') : t('pause.ghostOff')}
+                </button>
+
+                <input
+                  ref={rivalFileInputRef}
+                  type="file"
+                  accept=".wsghost,application/json"
+                  onChange={(e) => {
+                    handleRivalFileChange(e).catch((err: unknown) => {
+                      console.warn('[PauseMenu] rival ghost import failed', err);
+                    });
+                  }}
+                  style={{ display: 'none' }}
+                />
+                <button
+                  className={`pause-menu-ghost-btn ${rivalLoaded ? 'active' : ''}`}
+                  onClick={() =>
+                    rivalLoaded ? handleClearRival() : rivalFileInputRef.current?.click()
+                  }
+                  aria-label={`${rivalLoaded ? t('pause.rivalClear') : t('pause.rivalLoad')} — ${
+                    rivalLoaded ? t('pause.rivalClearLabel') : t('pause.rivalLoadLabel')
+                  }`}
+                >
+                  {rivalStatus || (rivalLoaded ? t('pause.rivalClear') : t('pause.rivalLoad'))}
+                </button>
+
+                <div className="pause-menu-fairness" aria-live="polite">
+                  <div>
+                    {t('pause.racing', {
+                      hour: formatLaunchHour(fairness.launchHour ?? 0),
+                      map: mapId.toUpperCase(),
+                      hash: shortHydroHash(fairness.hydroEventHash),
+                      quality: fairness.qualityPreset ?? '',
+                    })}
+                  </div>
+                  {storedRival && (
+                    <div
+                      className={
+                        storedRival.verdict.kind === 'refused' ? 'pause-menu-fairness--refused' : undefined
+                      }
+                    >
+                      {storedRival.verdict.kind === 'refused'
+                        ? t('pause.rivalHidden', { reason: storedRival.verdict.message })
+                        : rivalLine(storedRival.file, storedRival.verdict.kind === 'unverified')}
+                    </div>
+                  )}
+                  {rivalRefusal && <div className="pause-menu-fairness--refused">{rivalRefusal}</div>}
                 </div>
-              )}
-              {rivalRefusal && <div className="pause-menu-fairness--refused">{rivalRefusal}</div>}
-            </div>
+              </>
+            )}
 
             <button
               className="pause-menu-quit-btn"
               onClick={onQuit}
-              aria-label={t('pause.quitLabel')}
+              aria-label={race ? undefined : t('pause.quitLabel')}
             >
-              {t('pause.quit')}
+              {race ? t('race.toRoom') : t('pause.quit')}
             </button>
           </div>
         )}

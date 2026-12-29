@@ -33,7 +33,7 @@
  * never step water.
  */
 import { getSessionGpuDevice } from '../../rendering/gpuChores/device';
-import { isLeagueRun } from '../../input/fixedClock';
+import { isClockedRun } from '../../input/fixedClock';
 import { isScriptedInputMode } from '../../input/scriptedRun';
 import { currentSearch } from '../../config/queryFlags';
 
@@ -50,8 +50,8 @@ export type SweBackendReason =
   | 'wgsl-init-failed'
   | 'sim-worker-off'
   | 'scripted-run'
-  /** A league run (#660 C): the field steps in the frame, for that run only. */
-  | 'league-run'
+  /** A clocked run (the league's, a race: input/fixedClock.ts): the field steps in the frame, for that run only. */
+  | 'clocked-run'
   | 'no-worker'
   | 'sim-worker-failed';
 
@@ -102,10 +102,10 @@ export function chooseSweSimBackend(inputs: SweBackendInputs): SweBackendDecisio
 // run-state: session — the SWE backend the page settled on
 let resolved: SweBackendDecision | null = null;
 
-const LEAGUE_RUN: SweBackendDecision = { backend: 'wasm-main', reason: 'league-run' };
+const CLOCKED_RUN: SweBackendDecision = { backend: 'wasm-main', reason: 'clocked-run' };
 
 /**
- * The session's SWE backend, decided on first call and fixed afterwards — except under a league
+ * The session's SWE backend, decided on first call and fixed afterwards — except under a clocked
  * run, which steps its own field on the main thread and leaves the session's choice as it was.
  */
 export function resolveSweSimBackend(): SweSimBackend {
@@ -113,7 +113,7 @@ export function resolveSweSimBackend(): SweSimBackend {
 }
 
 export function resolveSweSimBackendDecision(): SweBackendDecision {
-  if (isLeagueRun()) return LEAGUE_RUN;
+  if (isClockedRun()) return CLOCKED_RUN;
   if (!resolved) {
     resolved = chooseSweSimBackend({
       device: getSessionGpuDevice(),

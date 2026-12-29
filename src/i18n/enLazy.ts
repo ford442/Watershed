@@ -13,6 +13,7 @@ import type { league } from './en/lazy/league';
 import type { pauseMenu } from './en/lazy/pauseMenu';
 import type { photo } from './en/lazy/photo';
 import type { platform } from './en/lazy/platform';
+import type { race } from './en/lazy/race';
 import type { raftHud } from './en/lazy/raftHud';
 import type { readWater } from './en/lazy/readWater';
 import type { runResults } from './en/lazy/runResults';
@@ -32,6 +33,7 @@ export type LazyEnglish = typeof captions &
   typeof pauseMenu &
   typeof photo &
   typeof platform &
+  typeof race &
   typeof raftHud &
   typeof readWater &
   typeof runResults &

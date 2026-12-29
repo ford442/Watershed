@@ -40,6 +40,8 @@ import {
 } from '../systems/ghost/hydroFairness';
 import { currentRunFairness, hydroEventsForMap, judgeStoredRival } from '../systems/ghost/raceFairness';
 import { getRunAssistBits } from '../systems/settings/accessRuntime';
+import { isClockedRun, isRaceRun } from '../input/fixedClock';
+import { raceRoom } from '../race/raceRoomChunk';
 import { leagueChunks } from '../ui/league/leagueChunks';
 import { useT } from '../i18n/useT';
 import type { TFunction } from '../i18n/i18n';
@@ -173,8 +175,10 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
     : null;
 
   const assists = getRunAssistBits();
+  const RaceResults = isRaceRun() && outcome === 'complete' ? raceRoom.get()?.RaceResults : undefined;
 
-  if (thisRunSplits.length === 0) return null;
+  // Finished past the last split of a respawn: the race still has its result.
+  if (thisRunSplits.length === 0) return RaceResults ? <div className="run-results-panel"><RaceResults /></div> : null;
 
   // Enough to `?replay=` the run on its own river.
   const runMeta = () => ({
@@ -282,6 +286,7 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
 
   return (
     <div className="run-results-panel">
+      {RaceResults && <RaceResults />}
       <div className="run-results-panel__times">
         <div className="run-results-panel__time-cell">
           <div className="run-results-panel__time-label">
@@ -320,7 +325,7 @@ export default function RunResultsPanel({ outcome }: RunResultsPanelProps) {
       </div>
 
       {outcome === 'complete' && <RunStonesLine />}
-      {outcome === 'complete' && leagueChunks && (
+      {outcome === 'complete' && leagueChunks && isClockedRun() && (
         <Suspense fallback={null}>
           <leagueChunks.RunLine.Component />
         </Suspense>

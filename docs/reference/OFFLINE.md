@@ -58,8 +58,11 @@ unregisters the worker scoped to the game's directory (the player's escape hatch
 device store first (`systems/league/submitQueue.ts`) and sent at the finish, on `online` and on the next visit.
 Where the browser has Background Sync, `swLeague.ts` also keeps a submission that failed for lack of a
 network and sends it after the tab is gone (`workbox-background-sync`); the service answers the same run
-twice with one receipt. The league clock is precached, so a league run can be played offline; the boards
+twice with one receipt. The run clock is precached, so a league run can be played offline; the boards
 are not (`PRECACHE_LEAGUE_OPT_IN`). Without the variable, `sw.js` has none of this.
+
+**Race a friend** (#671): the race room's chunk is not precached (`PRECACHE_OPT_IN`), since a race needs a network
+([`RACE.md`](./RACE.md)). Offline, the button says the room could not be loaded.
 
 ## Install — E.3
 

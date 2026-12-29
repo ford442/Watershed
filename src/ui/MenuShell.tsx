@@ -8,9 +8,10 @@ import { Loader } from '../components/Loader';
 import { StartMenu } from '../components/StartMenu';
 import { preloadEnvironmentExtras } from '../components/Environment/lazyExtras';
 import { isTouchInputMode } from '../input/touchMode';
-import { leagueClockHoldsFrames } from '../input/fixedClock';
+import { runClockHoldsFrames } from '../input/fixedClock';
 import { lazyComponent } from '../utils/lazyComponent';
 import { leagueChunks } from './league/leagueChunks';
+import { raceRoom } from '../race/raceRoomChunk';
 import type { GamePhaseState } from './useGamePhase';
 import { useT } from '../i18n/useT';
 
@@ -82,6 +83,8 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
   const journeyShown = journeyOpen && phase === 'menu' && !settingsOpen && !workshopOpen;
   const historyShown = historyOpen && phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown;
   const Boards = leagueOpen && phase === 'menu' && !settingsOpen && !workshopOpen ? leagueChunks?.Boards.Component : undefined;
+  // The race room (#671) is loaded before it opens (useGamePhase), and stays up over the run raced from it.
+  const RaceRoom = game.raceOpen ? raceRoom.get()?.RaceRoom : undefined;
   return (
     <>
       <React.Suspense fallback={null}>
@@ -93,7 +96,7 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
       )}
 
       {/* Goal 4: Start Menu — shown before first run */}
-      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown && !Boards && (
+      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown && !Boards && !RaceRoom && (
         <StartMenu
           onStart={game.handleStart}
           selectedMapId={game.selectedMapId}
@@ -106,6 +109,8 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           onOpenHistory={() => setHistoryOpen(true)}
           onPreloadHistory={HistoryPanelChunk.preload}
           onOpenLeague={() => setLeagueOpen(true)}
+          onOpenRace={game.openRace}
+          raceFailed={game.raceFailed}
           bootReady={bootReady}
         />
       )}
@@ -129,6 +134,8 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           <Boards onClose={() => setLeagueOpen(false)} onStart={game.handleStart} />
         </React.Suspense>
       )}
+      {/* Race a friend (#671): the lobby in the start menu's place, the race's own readout over the run */}
+      {RaceRoom && <RaceRoom game={game} bootReady={bootReady} />}
       {/* River Workshop — over the idle menu scene, on its own Canvas */}
       {workshopOpen && (
         <React.Suspense fallback={<div className="workshop-root"><p className="workshop-start">{t('shell.workshopLoading')}</p></div>}>
@@ -143,8 +150,8 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
             onRestart={game.handleRestart}
             onQuit={game.handleQuit}
             onOpenOptions={() => setSettingsOpen(true)}
-            // A league run draws only when it steps: its paused frame has no camera to fly.
-            onOpenPhoto={leagueClockHoldsFrames() ? undefined : () => game.setPhotoOpen(true)}
+            // A clocked run draws only when it steps: its paused frame has no camera to fly.
+            onOpenPhoto={runClockHoldsFrames() ? undefined : () => game.setPhotoOpen(true)}
             onPreloadPhoto={PhotoPanelChunk.preload}
           />
         </React.Suspense>

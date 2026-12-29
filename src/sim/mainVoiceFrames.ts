@@ -1,9 +1,9 @@
 /**
- * mainVoiceFrames.ts — the river voice's frames on a league run (#660 C).
+ * mainVoiceFrames.ts — the river voice's frames on a clocked run (#660 C, #671).
  *
- * The sim worker feeds the voice elsewhere (simWorkerCore.ts). A league run steps its water on the
- * main thread, so the frame is built here, after the step, and posted to the audio thread as the
- * worker's is. Lazy (linkVoiceToSim.ts): only a build with a league has it.
+ * The sim worker feeds the voice elsewhere (simWorkerCore.ts). A clocked run (the league's, a
+ * race) steps its water on the main thread, so the frame is built here, after the step, and posted
+ * to the audio thread as the worker's is. Lazy (linkVoiceToSim.ts): fetched by the run that needs it.
  */
 import { setVoiceStepTap, type VoiceStepTap } from '../systems/audio/riverVoice/voiceListener';
 import { ROUTING_NOMINAL_DISCHARGE } from '../systems/water/riverRouter';

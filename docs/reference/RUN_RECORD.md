@@ -11,6 +11,7 @@ submitted record and puts the time it reached on the board ([`LEAGUE_SERVICE.md`
 ```bash
 pnpm campaign --verify run.wsrun          # prints the run, the re-simulated outcome, the verdict
 pnpm campaign --verify run.wsrun --json   # the verification as JSON (the input smoke reads this)
+pnpm campaign --verify run.wsrun --river my.wsriver   # a run on a player's river: the record holds only its hash
 ```
 
 Exit 0 only for `verified`. A `mismatch` lists every difference, and a `refused` says why the
@@ -74,36 +75,36 @@ first. `initRunSession` calls `tapRunBegin()` and `resetScoreSystemState` calls 
   `initRunSession`, so `installRunRecorder` starts the run's record itself when the run has not
   taken a step. `isScriptedReady()` waits for the install, so a harness's frame 0 is the record's
   step 0. `__watershedScreenshot.getRunRecord(commitEvery = 60)` returns the `.wsrun` text.
-- **A league run** (#660 C): the league clock (below) arms and installs it before the first step and
-  writes the record on the step that finishes.
+- **A league run** (#660 C) **or a race with a friend** (#671): the run clock (below) arms and installs it
+  before the first step and writes the record on the step that finishes.
 - **Any other run on a player's page**: nothing arms it.
 
-The recorder arms only on a fixed clock: `?input=script:`, `?replay=`, the league clock, or headless. A
+The recorder arms only on a fixed clock: `?input=script:`, `?replay=`, the run clock, or headless. A
 record starts at the session's first reset and stops (truncated, then exported as
 nothing) at one hour (`RUN_RECORD_MAX_FRAMES`). The finish is the step count when the store's
 `isJourneyComplete` is first sampled. A finish in the last step stepped is read at export.
 
-## The league clock
+## The run clock
 
 A step log is the run only when the run is a function of its steps. A real-time page is not: a frame
 runs 0..5 SimCore steps on a variable delta, the SWE field steps on the sim worker and lands a frame
 behind, the bed carries this device's erosion, and settings can change mid-run. A run started with
-**Race for the board** is stepped by `src/experience/league/leagueClock.ts` instead of by R3F's loop
-(`frameloop="never"`), in real time:
+**Race for the board**, or a [race with a friend](./RACE.md), is stepped by `src/experience/runClock/runClock.ts`
+instead of by R3F's loop (`frameloop="never"`), in real time:
 
-| What moved | On the league clock |
+| What moved | On the run clock |
 |------------|---------------------|
 | The step | Wall time (× the game-speed assist) fills an accumulator. Each display frame takes the whole 1/60 s steps in it, at most 5, and draws the last. A machine that cannot keep up plays in slow motion; no step is ever dropped. |
 | Treadmill commits | Every step is committed before the next (`commitEvery: 1`), and no step is taken while an appended segment is still mounting. |
 | The water | Stepped on the main thread in frame order, on the bed as built. |
-| The start | Waits for the body, the water, the hazards and the treadmill, with the camera where a headless run's starts. |
+| The start | Waits for the body, the water, the hazards and the treadmill, with the camera where a headless run's starts. A race then waits for the time both pages agreed on. |
 | A pause | Takes no steps, so it is not in the record. |
-| Quality or an assist changed mid-run | Voids the run: it plays on and is not sent. |
+| Quality or an assist changed mid-run | Voids the run: it plays on and leaves no record. |
 
 What it costs the player is smoothness: on a display that is not a multiple of 60 Hz, a frame shows
 one step or two.
 
-**What has to stay equal between page and headless.** A league run is a played page compared to the bit with a
+**What has to stay equal between page and headless.** A run on this clock is a played page compared to the bit with a
 Node process, so anything the page does in another order is a rejected honest run. The orders that
 mattered are named in `src/constants/framePriority.ts`: vehicle follow, water, splash, treadmill,
 lifecycle, whatever order their components mounted in. Also found this way and fixed: the Hydro Dam
@@ -157,7 +158,8 @@ pnpm campaign --record-route --write     # only the committed collision route (t
   hit floating logs and break a trestle plank, and still verify. The records land in `verification/output/input-smoke/`.
 - The **League service** CI job (#660 D): the same browser records and the lumber fixture, submitted to
   the real service on x64 and arm64, verify; each with one step changed is rejected.
-- `pnpm test:league-smoke`: a run on the league clock, in real time with a pause in it, verifies on the service.
+- `pnpm test:league-smoke`: a run on the run clock, in real time with a pause in it, verifies on the service.
+- `pnpm test:race-smoke` (#671): two pages racing each other over WebRTC; both records verify headless.
 - Unit: the codec round trip bit for bit (−0, subnormals), sizes, damage and range refusals
   (`runRecordCodec.test.ts`); parsing and the exact compare (`wsrunFile.test.ts`); the recorder's
   session, respawn marks and finish latch (`RunRecorder.test.ts`); the fingerprint

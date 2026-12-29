@@ -15,6 +15,7 @@
 import { mapRegistryIds, MAP_REGISTRY, type MapRegistryId } from '../../../maps/registry';
 import { VEHICLES } from '../../../vehicles/registry';
 import { VEHICLE_KINDS, type VehicleKind } from '../../../vehicles/vehicleKind';
+import { parseRiverText } from '../../../systems/map/userRiverImport';
 import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { loadHeadlessNative } from '../nativeNode';
 import { isPilotName, isSeededPilot, PILOT_NAMES } from '../pilots/registry';
@@ -38,10 +39,13 @@ export async function runJob(spec: RunSpec): Promise<RunReport> {
 /** The gameplay tables' fingerprint, for `--sim-fingerprint` (experience/simFingerprint.generated.ts). */
 export { simFingerprint };
 
-/** `pnpm campaign --verify`: re-simulate one `.wsrun` (verify/verifyRun.ts) in this process. */
-export async function verifyJob(text: string): Promise<RunVerification> {
+/**
+ * `pnpm campaign --verify`: re-simulate one `.wsrun` (verify/verifyRun.ts) in this process.
+ * `river`: the text of the player's river it was on (`--river`); a record holds only its hash.
+ */
+export async function verifyJob(text: string, river: string | null = null): Promise<RunVerification> {
   native ??= await loadHeadlessNative();
-  return verifyRunText(text, { native });
+  return verifyRunText(text, { native, ...(river !== null && { river: parseRiverText(river) }) });
 }
 
 /** `pnpm campaign --record-route`: the lumber collision route's `.wsrun` (verify/recordRoute.ts). */

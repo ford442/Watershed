@@ -10,7 +10,7 @@
  *   4. Settings preference `'on'` / `'off'`.
  *   5. Default: on.
  *
- * A league run (#660 C, input/fixedClock.ts) steps everything on one thread: off, before any of these.
+ * A clocked run (the league's, a race: input/fixedClock.ts) steps everything on one thread: off, before any of these.
  *
  * The worker loads no WASM (#455 Phase B): its native water force comes from the
  * sim worker over the hull link, and without one it uses the TypeScript force
@@ -19,7 +19,7 @@
  */
 
 import { currentSearch } from '../config/queryFlags';
-import { isLeagueRun } from '../input/fixedClock';
+import { isClockedRun } from '../input/fixedClock';
 /** Player-facing preference stored in the settings panel. */
 export type PhysicsWorkerPreference = 'auto' | 'on' | 'off';
 
@@ -31,7 +31,7 @@ export type PhysicsWorkerReason =
   | 'default-on'
   | 'no-worker'
   | 'no-wasm'
-  | 'league-run';
+  | 'clocked-run';
 
 export interface PhysicsWorkerDecision {
   enabled: boolean;
@@ -57,7 +57,7 @@ export const PHYSICS_WORKER_REASON_LABELS: Record<PhysicsWorkerReason, string> =
   'default-on': 'default on',
   'no-worker': 'Worker unavailable',
   'no-wasm': 'WebAssembly unavailable',
-  'league-run': 'off for a league run (one thread, one step per frame)',
+  'clocked-run': 'off for a league run or a race (one thread, one step per frame)',
 };
 
 function readParams(search?: string): URLSearchParams {
@@ -91,7 +91,7 @@ function detectWasmSupport(): boolean {
 export function resolvePhysicsWorker(
   env: PhysicsWorkerEnvironment = {},
 ): PhysicsWorkerDecision {
-  if (isLeagueRun()) return { enabled: false, reason: 'league-run' };
+  if (isClockedRun()) return { enabled: false, reason: 'clocked-run' };
   const params = readParams(env.search);
   const override = readQueryOverride(params);
 
