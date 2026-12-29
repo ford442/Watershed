@@ -19,7 +19,7 @@
  *               not know, a campaign journey, a clock that is not the fixed step, or a damaged file.
  *
  * An assisted run is replayed under its assists (#660 B): the bits are set for the whole run, as
- * the page's league clock holds them. Game speed changes how fast steps are fed, never a step.
+ * the page's run clock holds them. Game speed changes how fast steps are fed, never a step.
  *
  * `pnpm campaign --verify <file.wsrun>` prints this; runRecord.campaign.test.ts holds it to
  * recordings made here.

@@ -3,7 +3,7 @@
  *
  * A headless run mounts an appended segment at the end of the step that appended it: collider,
  * river bed and erosion plane, before the next step. On the page the same three are React effects
- * of the segment's component, so they land when React gets to them. A league run has to be the
+ * of the segment's component, so they land when React gets to them. A clocked run has to be the
  * run the verifier steps, so its clock takes no step while an append (or a retired segment) is
  * still on its way through React.
  */

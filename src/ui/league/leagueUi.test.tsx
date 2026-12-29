@@ -2,7 +2,7 @@
  * The league's screens (#660 C): off until joined, what a board offers, and what a run is started
  * with. Role / name selectors only.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/league', () => ({ LEAGUE_URL: 'https://league.test' }));
@@ -19,6 +19,7 @@ import { resetStoreForTests } from '../../systems/persistence/store';
 import type { LeagueBoardReply, LeagueEntry } from '../../systems/runRecord/leagueContract';
 import { setLeagueRunStatus } from '../../experience/league/leagueRunStatus';
 import lumber from '../../maps/lumber_flume.json';
+import FriendRaceBox from './FriendRaceBox';
 import LeaguePanel from './LeaguePanel';
 import LeagueRunLine from './LeagueRunLine';
 import LeagueSection from './LeagueSection';
@@ -189,5 +190,19 @@ describe('the results line', () => {
     setLeagueRunStatus({ state: 'none' });
     render(<LeagueRunLine />);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('the box for a race with a friend (#671)', () => {
+  it('is not there for a device that has not joined, and hands its tick to the room once it has', async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<FriendRaceBox checked={false} onChange={onChange} />);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await act(async () => void (await joinLeague('Ann')));
+    rerender(<FriendRaceBox checked={false} onChange={onChange} />);
+    const box = screen.getByRole('checkbox');
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
   });
 });

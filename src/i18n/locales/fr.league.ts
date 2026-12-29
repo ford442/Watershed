@@ -79,4 +79,5 @@ export const frLeague = {
   "league.void.settings": "non envoyée : la qualité graphique ou une assistance a changé en course",
   "league.void.no-record": "non envoyée : course trop longue pour être enregistrée",
   "league.void.not-ready": "non envoyée : la rivière n’était pas prête au départ",
+  "league.race.friend": "Envoyer aussi cette course à la Ligue des fantômes",
 } as const;

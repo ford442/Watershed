@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useFrame } from '@react-three/fiber';
-import * as THREE from 'three';
 import { useGameStore } from '../systems/GameState';
 import { useSessionStore } from '../systems/session/sessionStore';
 import { getRunGhostData } from '../systems/persistence/PersistenceSystem';
@@ -16,28 +14,25 @@ import {
 import type { DecodedGhost } from '../systems/ghost/ghostCodec';
 import { gameEvents } from '../systems/events/GameEvents';
 import { VEHICLES } from '../vehicles/registry';
+import { GhostBody } from './GhostBody';
 
-interface GhostBodyProps {
+interface RecordedGhostProps {
   payload: string | undefined;
   color: string;
   emissive: string;
-  /** Draw a hull (a boat with an edge to show) rather than the runner's capsule. */
   hull: boolean;
 }
 
 /**
- * Translucent, non-colliding runner silhouette replaying a ghost payload.
- * Kinematic only — no physics body. Shared by the PB and rival replayers
- * (capped at those two bodies — see GhostReplayer below).
+ * A ghost payload on the ghost renderer (GhostBody), played on the run's own time. Shared by the
+ * PB and rival replayers (capped at those two bodies — see GhostReplayer below).
  */
-function GhostBody({ payload, color, emissive, hull }: GhostBodyProps) {
+function RecordedGhost({ payload, color, emissive, hull }: RecordedGhostProps) {
   const ghostEnabled = useSessionStore((s) => s.ghostEnabled);
   const isPaused = useGameStore((s) => s.isPaused);
   const isWipeout = useGameStore((s) => s.isWipeout);
-  const groupRef = useRef<THREE.Group>(null);
   const ghostRef = useRef<DecodedGhost | null>(null);
   const playbackTimeRef = useRef(0);
-  const poseRef = useRef<GhostPose>({ px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1, edge: 0 });
   const [hasGhost, setHasGhost] = useState(false);
 
   useEffect(() => {
@@ -53,49 +48,15 @@ function GhostBody({ payload, color, emissive, hull }: GhostBodyProps) {
     });
   }, []);
 
-  useFrame((_, delta) => {
+  const sample = (delta: number, out: GhostPose): GhostPose | null => {
     const ghost = ghostRef.current;
-    const group = groupRef.current;
-    if (!ghostEnabled || isPaused || isWipeout || !ghost || !group || ghost.sampleCount <= 0) {
-      return;
-    }
+    if (isPaused || isWipeout || !ghost) return null;
+    playbackTimeRef.current = Math.min(playbackTimeRef.current + delta, getGhostDurationSec(ghost));
+    return interpolateGhost(ghost, playbackTimeRef.current, out);
+  };
 
-    playbackTimeRef.current += delta;
-    const duration = getGhostDurationSec(ghost);
-    if (playbackTimeRef.current > duration) {
-      playbackTimeRef.current = duration;
-    }
-
-    const pose = interpolateGhost(ghost, playbackTimeRef.current, poseRef.current);
-    if (!pose) return;
-
-    group.position.set(pose.px, pose.py, pose.pz);
-    group.quaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
-    // The edge rides on top of the pose, as on the live hull (KayakVehicle).
-    group.rotateZ(-pose.edge);
-  });
-
-  if (!ghostEnabled || !hasGhost) {
-    return null;
-  }
-
-  return (
-    <group ref={groupRef}>
-      <mesh castShadow={false} receiveShadow={false}>
-        {hull ? <boxGeometry args={[0.6, 0.3, 2.7]} /> : <capsuleGeometry args={[0.35, 0.9, 6, 10]} />}
-        <meshStandardMaterial
-          color={color}
-          transparent
-          opacity={0.32}
-          depthWrite={false}
-          emissive={emissive}
-          emissiveIntensity={0.35}
-          roughness={0.85}
-          metalness={0.05}
-        />
-      </mesh>
-    </group>
-  );
+  if (!ghostEnabled || !hasGhost) return null;
+  return <GhostBody sample={sample} color={color} emissive={emissive} hull={hull} />;
 }
 
 interface GhostReplayerProps {
@@ -129,9 +90,9 @@ export default function GhostReplayer({ runKey }: GhostReplayerProps) {
 
   return (
     <>
-      <GhostBody payload={pbPayload} color="#7ec8ff" emissive="#224466" hull={VEHICLES[vehicle].edgeChannel} />
+      <RecordedGhost payload={pbPayload} color="#7ec8ff" emissive="#224466" hull={VEHICLES[vehicle].edgeChannel} />
       {rivalPayload && (
-        <GhostBody payload={rivalPayload} color="#f5a623" emissive="#663d0c" hull={VEHICLES[vehicle].edgeChannel} />
+        <RecordedGhost payload={rivalPayload} color="#f5a623" emissive="#663d0c" hull={VEHICLES[vehicle].edgeChannel} />
       )}
     </>
   );

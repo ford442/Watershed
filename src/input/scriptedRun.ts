@@ -104,7 +104,7 @@ export interface FixedStepClock {
   simTimeSec: number;
 }
 
-/** The scripted page's clock. A league run brings its own (experience/league/leagueClock.ts). */
+/** The scripted page's clock. A clocked run brings its own (experience/runClock/runClock.ts). */
 const scriptedClock: FixedStepClock = { simTimeSec: 0 };
 
 /** Registered by <InputHubTick /> from inside the Canvas. */

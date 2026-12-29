@@ -332,7 +332,7 @@ export default tseslint.config(
   // block repeats the owned-globals entries because a later no-restricted-syntax
   // replaces an earlier one's list instead of adding to it.
   {
-    files: ['src/components/**/*.{ts,tsx}', 'src/ui/**/*.{ts,tsx}'],
+    files: ['src/components/**/*.{ts,tsx}', 'src/ui/**/*.{ts,tsx}', 'src/race/**/*.{ts,tsx}'],
     ignores: ['src/**/*.{test,spec}.{ts,tsx}', 'src/**/__tests__/**', ...DEV_OVERLAYS],
     rules: {
       'no-restricted-syntax': ['error', ...OWNED_GLOBALS, HARNESS_ONLY_GLOBALS, ...UI_LITERALS, ...THREE_INTERNALS],

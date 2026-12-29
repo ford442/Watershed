@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DebugStageController } from '../debug/debugStages';
 import { initPersistence, hydrateStoreForRun } from '../systems/persistence/persistenceBootstrap';
-import { getActiveRunKey, getActiveMapId, setVehicleChoice } from '../utils/runContext';
+import { getActiveRunKey, getActiveMapId, setProceduralSeedOverride, setVehicleChoice } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
 import { MAP_REGISTRY, type MapRegistryId } from '../maps/registry';
 import { setActiveUserRiver, type UserRiver } from '../systems/map/userRiverSession';
@@ -27,13 +27,14 @@ import { rehydrateSettings } from '../systems/settings/useSettingsStore';
 import { lazyModule } from '../utils/lazyModule';
 import { isScriptedInputMode } from '../input/scriptedRun';
 import { LEAGUE_URL } from '../config/league';
-import { isLeagueRun, setLeagueClockPhase } from '../input/fixedClock';
-import { leagueClockChunk } from '../experience/league/leagueClockChunk';
+import { isClockedRun, isRaceRun, setRunClock, type RunClockOwner } from '../input/fixedClock';
+import { runStageFor } from '../experience/runClock/runStages';
+import { raceRoom } from '../race/raceRoomChunk';
 import { onPauseRequest } from '../input/pauseBus';
 import { useInputStore } from '../input/InputHub';
 import { isTouchInputMode } from '../input/touchMode';
 import { stopHaptics } from '../input/haptics';
-import { queryFlags } from '../config/queryFlags';
+import { currentHash, queryFlags } from '../config/queryFlags';
 import { restartBrowserRun } from '../sim/core/browserRestart';
 import type { LevelData } from '../systems/map/MapSystem.types';
 import type { VehicleKind } from '../vehicles/vehicleKind';
@@ -59,8 +60,10 @@ export interface StartOptions {
   conditions?: Partial<RunConditions> | undefined;
   vehicle?: VehicleKind | null;
   userRiver?: UserRiver;
-  /** Run it for the league (#660 C): on the league clock, so it can be verified. */
+  /** Run it for the league (#660 C): on the run clock, so it can be verified. */
   league?: boolean;
+  /** Run it against a friend (#671): on the run clock too, held to the seed the two agreed on. */
+  race?: { seed: number };
 }
 
 export type StartRun = (mapId?: MapRegistryId, options?: StartOptions) => void;
@@ -87,7 +90,12 @@ const isTypingTarget = (target: EventTarget | null) => {
   );
 };
 
-const startsLeagueRun = (options: { league?: boolean } | undefined): boolean => LEAGUE_URL !== '' && options?.league === true;
+/** What this start is for, when it is a clocked run (input/fixedClock.ts). */
+const clockedOwner = (options: StartOptions | undefined): RunClockOwner | null =>
+  options?.race ? 'race' : LEAGUE_URL !== '' && options?.league ? 'league' : null;
+
+/** A page opened from a race link: an invite to answer, or an answer to hand back (src/race/raceLink.ts). */
+const hasRaceLink = (): boolean => currentHash().includes('race=');
 
 export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const [phase, setPhase] = useState<GamePhase>('menu');
@@ -99,6 +107,10 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   /** The History screen (#578) over the start menu. */
   const [historyOpen, setHistoryOpen] = useState(false);
   const [leagueOpen, setLeagueOpen] = useState(false);
+  /** The race room (#671): the lobby over the menu, and over the run until the player leaves it. */
+  const [raceOpen, setRaceOpen] = useState(false);
+  /** Its chunk did not load (it is not precached): the start menu says so. */
+  const [raceFailed, setRaceFailed] = useState(false);
   /** Bumps each restart; Experience / SettingsSync remount under it, on the new run (A.1). */
   const [runEpoch, setRunEpoch] = useState(0);
   const [restartPending, setRestartPending] = useState(false);
@@ -268,6 +280,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
       setActiveUserRiver(options?.userRiver ?? null);
       // Absent (Enter, Daily River, replay) keeps the menu's pick for this map.
       if (options?.vehicle !== undefined) setVehicleChoice(mapId, options.vehicle);
+      if (options?.race) setProceduralSeedOverride(options.race.seed);
       handleSelectMap(mapId);
       initRunSession({
         mapId,
@@ -301,11 +314,11 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const handleStart = useCallback<StartRun>(
     (mapId = selectedMapId, options) => {
       lastStartRef.current = { mapId, options };
-      if (!startsLeagueRun(options) && !isLeagueRun()) {
+      if (!clockedOwner(options) && !isClockedRun()) {
         beginRun(mapId, options);
         return;
       }
-      // A league run starts from a page run nothing has touched, and the run after one starts
+      // A clocked run starts from a page run nothing has touched, and the run after one starts
       // on the page's own clock again: both go through the restart. The pointer lock needs this
       // click, so it is asked for now.
       setRestartPending(true);
@@ -320,24 +333,16 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     requestPointerLockSafely();
   }, [requestPointerLockSafely]);
 
-  /** Restart: unmount the world, drop the run, make a fresh one and start the same run again. */
-  const handleRestart = useCallback(() => {
-    if (!lastStartRef.current) return;
-    if (document.pointerLockElement) document.exitPointerLock();
-    stopHaptics();
-    setPhotoOpen(false);
-    setWorldEnabled(false);
-    setRestartPending(true);
-  }, []);
-
   useEffect(() => {
     if (!restartPending || worldEnabled) return undefined;
     // After the world's unmount has painted: nothing still holds the old run's slots.
     const frame = requestAnimationFrame(() => {
       const last = lastStartRef.current;
-      // Before anything of the new run mounts: its water, tiles and frame loop go by it. A league
-      // chunk that never loaded leaves an ordinary run, not a held one.
-      setLeagueClockPhase(startsLeagueRun(last?.options) && leagueClockChunk?.get() ? 'holding' : 'off');
+      // Before anything of the new run mounts: its water, tiles and frame loop go by it. A clock
+      // whose chunk never loaded leaves an ordinary run, not a held one.
+      const owner = clockedOwner(last?.options);
+      if (owner && runStageFor(owner)) setRunClock('holding', owner);
+      else setRunClock('off');
       restartBrowserRun();
       setRunEpoch((n) => n + 1);
       setRestartPending(false);
@@ -358,7 +363,40 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     }
   }, [handleSelectMap, selectedMapId]);
 
+  /** Restart: unmount the world, drop the run, make a fresh one and start the same run again. */
+  const handleRestart = useCallback(() => {
+    if (!lastStartRef.current) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    // A race is two players' run: another one is agreed in the room, which is still open.
+    if (isRaceRun()) {
+      backToMenu();
+      return;
+    }
+    stopHaptics();
+    setPhotoOpen(false);
+    setWorldEnabled(false);
+    setRestartPending(true);
+  }, [backToMenu]);
+
   const handleQuit = backToMenu;
+
+  /** The room outlives the runs raced from it; it is loaded first, so a device that cannot fetch it stays on the menu. */
+  const openRace = useCallback(() => {
+    setRaceFailed(false);
+    raceRoom.load().then(
+      () => setRaceOpen(true),
+      () => setRaceFailed(true),
+    );
+  }, []);
+  const closeRace = useCallback(() => setRaceOpen(false), []);
+  useEffect(() => {
+    const onHash = () => {
+      if (hasRaceLink()) openRace();
+    };
+    onHash();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [openRace]);
 
   const handleReturnToMenu = useCallback(() => {
     if (document.pointerLockElement) {
@@ -388,7 +426,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   // Enter starts from the menu with the selected map.
   useEffect(() => {
-    if (phase !== 'menu' || workshop.open || journeyOpen || historyOpen || leagueOpen) return;
+    if (phase !== 'menu' || workshop.open || journeyOpen || historyOpen || leagueOpen || raceOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       if (e.key === 'Enter') {
@@ -399,7 +437,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [bootReady, handleStart, historyOpen, journeyOpen, leagueOpen, phase, selectedMapId, workshop.open]);
+  }, [bootReady, handleStart, historyOpen, journeyOpen, leagueOpen, phase, raceOpen, selectedMapId, workshop.open]);
 
   return {
     phase,
@@ -414,6 +452,10 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     setHistoryOpen,
     leagueOpen,
     setLeagueOpen,
+    raceOpen,
+    raceFailed,
+    openRace,
+    closeRace,
     selectedMapId,
     activeLaunchHour,
     handleSelectMap,

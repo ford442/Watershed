@@ -210,6 +210,14 @@ VITE_LEAGUE_URL=http://127.0.0.1:8787 pnpm build && pnpm league:build
 
 What each proves: [`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md), *Gates*.
 
+### The live race (`pnpm test:race-smoke`, #671)
+
+Two headless Chromium processes and one `vite preview` of `build/`; no service. This script carries the invite and the
+answer between them, and WebRTC connects them over loopback. It needs a build, takes about two minutes, and writes both
+records and a screenshot a step to `verification/output/race-smoke/`. The GL draw calls are stubbed (a software
+rasterizer would play the run in slow motion), so the scene in its screenshots is black. What it proves:
+[`RACE.md`](./RACE.md), *Checks*.
+
 ### Headless campaign (`pnpm test:campaign`, #556 B)
 
 Whole runs through the real sim in Node — `SimCore` with the page's systems list, a Rapier world, the

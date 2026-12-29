@@ -7,10 +7,9 @@
  *
  * Only on the `wasm-worker` backend, and only once the sim worker is READY; on
  * any other backend (`?simWorker=0`, `?swe=wgsl`) or a failed handshake the
- * voice gets no frames and stays silent. A league run (#660) steps its water on
+ * voice gets no frames and stays silent. A clocked run (the league's, a race) steps its water on
  * the main thread and feeds the voice from there (mainVoiceFrames.ts).
  */
-import { LEAGUE_URL } from '../config/league';
 import { resolveSweSimBackendDecision } from '../systems/water/sweBackend';
 import { getSimWorkerProxy } from './createSimWorkerProxy';
 
@@ -19,7 +18,7 @@ export function linkVoiceToSim(connectFrames: (port: MessagePort) => void): () =
   if (typeof MessageChannel === 'undefined') return () => {};
   const { backend, reason } = resolveSweSimBackendDecision();
   let cancelled = false;
-  if (LEAGUE_URL !== '' && reason === 'league-run') {
+  if (reason === 'clocked-run') {
     let unlink = () => {};
     import('./mainVoiceFrames').then(
       ({ linkVoiceToMainThread }) => {

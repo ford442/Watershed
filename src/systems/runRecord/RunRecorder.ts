@@ -9,15 +9,15 @@
  *
  * Not in the entry chunk: `installRunRecorder()` plugs it into the tap. A headless run installs
  * it (createHeadlessRun; `recordRun` arms it); on a page, the `?screenshot=1` harness does
- * (harness/runRecordHarness.ts), and a league run's clock (experience/league/), as the world
- * mounts. Any other player's page never loads it.
+ * (harness/runRecordHarness.ts), and a clocked run's clock (experience/runClock/: the league, a
+ * race), as the world mounts. Any other player's page never loads it.
  *
  * One record per run, on the fixed clock only. A record is a step log, and a step log is only
  * the run when one frame is one SimCore step, the SWE field steps on the main thread in frame
  * order, and the bed starts as built: a scripted or replay page (`stepScripted`, sweBackend's
- * `scripted-run`, no erosion store), a league run (input/fixedClock.ts) and a headless run. Any
+ * `scripted-run`, no erosion store), a clocked run (input/fixedClock.ts) and a headless run. Any
  * other page frame runs 0..5 steps on a variable delta, its water on a worker, its bed carrying
- * this device's erosion: it is not armed (RUN_RECORD.md, "The league clock").
+ * this device's erosion: it is not armed (RUN_RECORD.md, "The run clock").
  *
  * Lifecycle, on the run's own calls (through the tap):
  *   - `initRunSession` → `beginRunRecordSession()`: an empty record starts, if armed

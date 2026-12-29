@@ -77,4 +77,5 @@ export const league = {
   'league.void.settings': 'not sent: graphics quality or an assist changed during the run',
   'league.void.no-record': 'not sent: the run was too long to record',
   'league.void.not-ready': 'not sent: the river was not ready when the run began',
+  'league.race.friend': 'Also submit this run to the Ghost League',
 } as const;

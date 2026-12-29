@@ -634,13 +634,20 @@ if (opts.budget) {
     const totalJsGzip = jsChunks.reduce((n, c) => n + c.gzip, 0);
     const biggest = jsChunks.reduce((a, c) => (c.size > a.size ? c : a), { size: 0, path: '(none)' });
 
-    /* The River Workshop's lazy chunk (src/workshop/Workshop.tsx): one chunk, its own row. */
-    const isWorkshop = (c) => /^assets\/Workshop-[^/]+\.js$/.test(c.path);
+    /* A whole screen in one lazy chunk: exactly one, off the boot path, with a row of its own. */
+    const chunkNamed = (name) => (c) => c.path.startsWith(`assets/${name}-`) && c.path.endsWith('.js');
+    const LAZY_SCREENS = [
+      { name: 'the River Workshop (src/workshop/Workshop.tsx)', tag: 'workshop', is: chunkNamed('Workshop'), max: budget.workshopMaxBytes },
+      { name: 'the race room (src/race/raceRoom.tsx)', tag: 'race', is: chunkNamed('raceRoom'), max: budget.raceMaxBytes },
+    ];
+    const screenTag = (c) => {
+      const screen = LAZY_SCREENS.find((it) => it.is(c));
+      return screen ? ` [${screen.tag}]` : '';
+    };
     const limitFor = (c) => {
       if (c.path === entryPath) return budget.entryMaxBytes;
       if (/^assets\/vendor-three-/.test(c.path)) return budget.vendorThreeMaxBytes;
-      if (isWorkshop(c) && budget.workshopMaxBytes) return budget.workshopMaxBytes;
-      return budget.chunkMaxBytes;
+      return LAZY_SCREENS.find((it) => it.is(c))?.max ?? budget.chunkMaxBytes;
     };
     const ceilings = jsChunks.map((c) => ({ c, limit: Math.min(limitFor(c), budget.chunkMaxBytes) }));
 
@@ -666,11 +673,9 @@ if (opts.budget) {
           ? ' [entry]'
           : /^assets\/vendor-three-/.test(c.path)
             ? ' [vendor-three]'
-            : isWorkshop(c)
-              ? ' [workshop]'
-              : bootPaths.has(c.path)
+            : bootPaths.has(c.path)
               ? ' [boot]'
-              : '';
+              : screenTag(c);
       process.stdout.write(
         `${(c.path.replace(/^assets\//, '') + tag).padEnd(46)}${pad(kB(c.size), 11)}${pad(kB(c.gzip), 11)}` +
           `${pad(kB(limit), 11)}  ${c.size <= limit ? 'ok' : 'OVER'}\n`,
@@ -788,22 +793,13 @@ if (opts.budget) {
       biggest.size <= budget.chunkMaxBytes,
       `--budget: ${biggest.path} is ${biggest.size} B, over the ${budget.chunkMaxBytes} B per-chunk ceiling`,
     );
-    if (budget.workshopMaxBytes) {
-      const workshop = jsChunks.filter(isWorkshop);
-      check(
-        workshop.length === 1,
-        `--budget: expected exactly one assets/Workshop-*.js chunk (the River Workshop is one lazy chunk), found ${workshop.length}`,
-      );
-      for (const c of workshop) {
-        check(
-          !bootPaths.has(c.path),
-          `--budget: ${c.path} is on the boot path; the River Workshop must stay a lazy chunk`,
-        );
-        check(
-          c.size <= budget.workshopMaxBytes,
-          `--budget: ${c.path} is ${c.size} B, over the ${budget.workshopMaxBytes} B workshop ceiling ` +
-            `(+${c.size - budget.workshopMaxBytes} B)`,
-        );
+    for (const { name, is, max } of LAZY_SCREENS) {
+      if (!max) continue;
+      const chunks = jsChunks.filter(is);
+      check(chunks.length === 1, `--budget: expected exactly one chunk for ${name} (it is one lazy chunk), found ${chunks.length}`);
+      for (const c of chunks) {
+        check(!bootPaths.has(c.path), `--budget: ${c.path} is on the boot path; ${name} must stay a lazy chunk`);
+        check(c.size <= max, `--budget: ${c.path} is ${c.size} B, over the ${max} B ceiling for ${name} (+${c.size - max} B)`);
       }
     }
     if (budget.bootJsMaxBytes) {

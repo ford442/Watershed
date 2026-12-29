@@ -21,6 +21,7 @@ import { league } from './en/lazy/league';
 import { pauseMenu } from './en/lazy/pauseMenu';
 import { photo } from './en/lazy/photo';
 import { platform } from './en/lazy/platform';
+import { race } from './en/lazy/race';
 import { raftHud } from './en/lazy/raftHud';
 import { readWater } from './en/lazy/readWater';
 import { runResults } from './en/lazy/runResults';
@@ -31,7 +32,7 @@ import { userRivers } from './en/lazy/userRivers';
 import { workshop } from './en/lazy/workshop';
 
 /** Every English part, boot and lazy. */
-const allParts = { common, hud, menu, settings, captions, coach, inputNames, hazards, history, journey, league, pauseMenu, photo, platform, raftHud, readWater, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
+const allParts = { common, hud, menu, settings, captions, coach, inputNames, hazards, history, journey, league, pauseMenu, photo, platform, race, raftHud, readWater, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
 import { es } from './locales/es';
 import { fr } from './locales/fr';
 import { LOCALES } from './types';

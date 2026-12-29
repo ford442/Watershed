@@ -319,6 +319,12 @@
   cursor: default;
 }
 
+.start-menu-notice {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  color: #ffd9a0;
+}
+
 .start-menu-cache-panel {
   width: 100%;
   margin-bottom: 0.75rem;

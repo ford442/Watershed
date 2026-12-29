@@ -15,7 +15,7 @@ import {
   unregisterSegmentBathymetry,
 } from '../../../systems/water/bathymetrySampler';
 import { isGlacialBiome } from '../../../configs/TrackBiomes';
-import { isLeagueRun } from '../../../input/fixedClock';
+import { isClockedRun } from '../../../input/fixedClock';
 import { peekSimWorkerProxy } from '../../../sim/createSimWorkerProxy';
 import type { SimTileResult } from '../../../sim/simWorkerProtocol';
 import { CANYON_VISUAL_SEGMENTS_X, segmentMeshSpec } from '../../../terrain/segmentMeshBuild';
@@ -101,7 +101,7 @@ export function useGeometries({
   // synchronously, as does every session without a live sim worker, and a
   // league run (#660 C): its segments are solid on the step that appends them.
   const tileWorker = useMemo(
-    () => (buildAhead && buildCtx && !isLeagueRun() ? peekSimWorkerProxy() : null),
+    () => (buildAhead && buildCtx && !isClockedRun() ? peekSimWorkerProxy() : null),
     [buildAhead, buildCtx],
   );
   const [tile, setTile] = useState<{ ctx: GeometryBuildContext; result: SimTileResult | null } | null>(null);

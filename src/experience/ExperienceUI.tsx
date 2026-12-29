@@ -13,6 +13,7 @@ import { getRunMapId, resolveRunMap } from '../systems/journey/runSession';
 import { parseHydroEvents } from '../systems/water/hydroEvents';
 import { getActiveUserRiver, subscribeUserRiver } from '../systems/map/userRiverSession';
 import type { MapRegistryId } from '../maps/registry';
+import { isRaceRun } from '../input/fixedClock';
 import { useT } from '../i18n/useT';
 import { mapLabel } from '../i18n/mapLabel';
 
@@ -157,9 +158,10 @@ export default function ExperienceUI({
         />
       </div>
 
-      {!cleanTest && !isWipeout && !isJourneyComplete && <GhostFairnessBanner mapLabel={runLabel} />}
+      {/* A race has its own rival and its own gap (src/race/RaceHud.tsx): the ghosts' banner and delta stay out of it. */}
+      {!cleanTest && !isRaceRun() && !isWipeout && !isJourneyComplete && <GhostFairnessBanner mapLabel={runLabel} />}
 
-      {!cleanTest && lastSplitDelta && (
+      {!cleanTest && !isRaceRun() && lastSplitDelta && (
         <GhostTimeDelta key={lastSplitDelta.id} deltaSeconds={lastSplitDelta.deltaSeconds} />
       )}
 

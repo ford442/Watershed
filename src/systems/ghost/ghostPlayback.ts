@@ -145,7 +145,8 @@ export function interpolateGhost(
   (_curve.points[2] as THREE.Vector3).copy(_p2);
   (_curve.points[3] as THREE.Vector3).copy(_p3);
 
-  const pos = _curve.getPoint(frac);
+  // The curve runs through all four points in t 0..1; the pose is on its middle third, s1 → s2.
+  const pos = _curve.getPoint((1 + frac) / 3);
   out.px = pos.x;
   out.py = pos.y;
   out.pz = pos.z;

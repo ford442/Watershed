@@ -10,11 +10,12 @@ Options → General → Ghost League, and the game plays the same without it, of
 |------|------|
 | Before joining | Nothing, until the player opens the boards. Opening them reads public pages with no key. |
 | Joining, or changing the name | The name the player typed (2–20 characters) and the device key. |
-| Finishing a run started with **Race for the board** | The run's record, when it started and ended by the device's clock, and the river's level if it is a player river. |
+| Finishing a run started with **Race for the board**, or a race with a friend with the lobby's league box ticked (it starts unticked) | The run's record, when it started and ended by the device's clock, and the river's level if it is a player river. |
 | Reading a board after joining | The device key, so the board can mark the player's own place. |
 | Leaving | The device key, with the request to erase everything under it. |
 
-A run started any other way (START, a daily run, a Workshop test) is never sent.
+A run started any other way (START, a daily run, a Workshop test, a race with the box unticked) is never
+sent. A race with a friend goes between the two browsers and not through the league: [`RACE.md`](./RACE.md).
 
 **The device key** is 32 random bytes made at joining. It is not derived from the device or from
 anything the player did. It is the whole identity: there is no account, email or password. The

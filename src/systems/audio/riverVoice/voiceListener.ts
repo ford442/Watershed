@@ -96,7 +96,7 @@ export function takeVoiceSplash(): { left: number; right: number } {
 }
 
 /**
- * Hears the steps of a field this thread steps itself (sim/mainVoiceFrames.ts, a league run). The
+ * Hears the steps of a field this thread steps itself (sim/mainVoiceFrames.ts, a clocked run). The
  * types are the caller's: this module knows neither the solver nor the frame.
  */
 export interface VoiceStepTap<Grid = unknown, Step = unknown, Listener = unknown> {

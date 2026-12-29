@@ -15,6 +15,8 @@ export const leagueChunks =
         Boards: lazyComponent(() => import('./LeaguePanel')),
         /** "Race for the board" beside a river's own start button. */
         RaceButton: lazyComponent(() => import('./RaceButton')),
+        /** "Also for the board" in the race lobby (#671). */
+        FriendRaceBox: lazyComponent(() => import('./FriendRaceBox')),
         /** How the run that just ended stands, on the results screen. */
         RunLine: lazyComponent(() => import('./LeagueRunLine')),
       }

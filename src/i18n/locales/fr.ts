@@ -14,6 +14,7 @@ import { frJourney } from './fr.journey';
 import { frHistory } from './fr.history';
 import { frLeague } from './fr.league';
 import { frPhoto } from './fr.photo';
+import { frRace } from './fr.race';
 import { frWorkshop } from './fr.workshop';
 import { frRaftHud } from './fr.raftHud';
 import { frUserRivers } from './fr.userRivers';
@@ -540,6 +541,7 @@ export const fr = {
   ...frHistory,
   ...frLeague,
   ...frPhoto,
+  ...frRace,
   ...frUserRivers,
   ...frWorkshop,
   ...frRaftHud,

@@ -1,5 +1,6 @@
 import React from 'react';
 import MenuFocusScope from '../MenuFocusScope';
+import { isRaceRun } from '../../input/fixedClock';
 import { getJourneyResultsSummary } from '../../systems/journey/runSession';
 import { useT } from '../../i18n/useT';
 import { formatLaunchHour, formatNumber, formatPercent } from '../../i18n/format';
@@ -121,7 +122,8 @@ export function JourneyCompleteOverlay({
             }}
             className="hud-btn"
           >
-            {t('hud.retryMap')}
+            {/* A race run again is a rematch, agreed in its room (src/race/), where this leads. */}
+            {isRaceRun() ? t('race.rematch') : t('hud.retryMap')}
           </button>
 
           {onContinueJourney && (
@@ -148,7 +150,7 @@ export function JourneyCompleteOverlay({
         </div>
 
         <p className="hud-overlay__hint">
-          {onContinueJourney ? t('hud.completeHintContinue') : t('hud.completeHintRetry')}
+          {onContinueJourney ? t('hud.completeHintContinue') : isRaceRun() ? t('race.completeHint') : t('hud.completeHintRetry')}
         </p>
       </div>
     </MenuFocusScope>

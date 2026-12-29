@@ -346,7 +346,7 @@ export function WaterForceSystem({
     if (bodies.length === 0) return;
 
     // Game speed (#558 D.1): the water field slows with SimCore. On the fixed clock a frame is
-    // one step whatever the speed (the league clock takes fewer of them), so the field takes one too.
+    // one step whatever the speed (the run clock takes fewer of them), so the field takes one too.
     const dt = Math.min(delta, 0.05) * (runSimCore().isScripted() ? 1 : getLiveAssists().gameSpeed);
     const timeSeconds = state.clock.elapsedTime;
     const workerOwnsVehicleForces = isPhysicsWorkerActive();

@@ -73,6 +73,9 @@ interface StartMenuProps {
   onPreloadHistory?: () => void;
   /** The Ghost League's boards (#660), in a build that has them. */
   onOpenLeague?: () => void;
+  /** The race room (#671), fetched on the click; `raceFailed` when it could not be. */
+  onOpenRace?: () => void;
+  raceFailed?: boolean;
 }
 
 const difficultyKey = (difficulty: MapMenuEntry['difficulty']) => `difficulty.${difficulty}` as const;
@@ -101,6 +104,8 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   onOpenHistory,
   onPreloadHistory,
   onOpenLeague,
+  onOpenRace,
+  raceFailed = false,
 }) => {
   const t = useT();
   const canInstall = useCanInstall();
@@ -428,6 +433,13 @@ export const StartMenu: React.FC<StartMenuProps> = ({
                 {t('menu.history')}
               </button>
             )}
+
+            {onOpenRace && (
+              <button type="button" className="start-menu-settings-btn start-menu-race-btn" onClick={onOpenRace}>
+                {t('menu.race')}
+              </button>
+            )}
+            {raceFailed && <p className="start-menu-notice" role="status">{t('menu.race.failed')}</p>}
 
             {leagueChunks && onOpenLeague && (
               <Suspense fallback={null}>

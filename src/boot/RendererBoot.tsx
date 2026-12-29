@@ -12,7 +12,7 @@ import { recordBootFailure } from '../rendering/bootCrashGuard';
 import RendererQualitySync from '../rendering/RendererQualitySync';
 import { lazyComponent } from '../utils/lazyComponent';
 import { isScriptedInputMode } from '../input/scriptedRun';
-import { leagueClockHoldsFrames, subscribeLeagueClock } from '../input/fixedClock';
+import { runClockHoldsFrames, subscribeRunClock } from '../input/fixedClock';
 import type { RendererBootState } from './useRendererBoot';
 
 // Only a degraded session shows it, so it is not in every player's entry (#658: the store split's room).
@@ -29,8 +29,8 @@ interface RendererBootProps {
 
 export function RendererBoot({ boot, onCreated, idle = false, children }: RendererBootProps) {
   const { contextOptions, rendererPreference } = boot;
-  // A league run is stepped by its own clock (experience/league/), from the mount to the finish.
-  const leagueHoldsFrames = useSyncExternalStore(subscribeLeagueClock, leagueClockHoldsFrames);
+  // A clocked run (the league's, a race) is stepped by experience/runClock/, from the mount to the finish.
+  const clockHoldsFrames = useSyncExternalStore(subscribeRunClock, runClockHoldsFrames);
   return (
     <Canvas
       key={boot.canvasKey}
@@ -60,7 +60,7 @@ export function RendererBoot({ boot, onCreated, idle = false, children }: Render
       }}
       camera={{ position: [0, 10, -10], fov: 75 }}
       shadows={shadowModeToCanvasProp(contextOptions.shadowMode)}
-      frameloop={idle || isScriptedInputMode() || leagueHoldsFrames ? 'never' : 'always'}
+      frameloop={idle || isScriptedInputMode() || clockHoldsFrames ? 'never' : 'always'}
       onCreated={({ gl }) => {
         onCreated?.();
         boot.attachRenderer(gl);
