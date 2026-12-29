@@ -17,11 +17,11 @@ Status lives in the issues. Only the remainder table below is hand-written.
 
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
-| #668 | P0 | Board remainder: close #656 / #658 / #659 by SHA, commit the per-map perf baselines, preset-walk compiles to 0, handoff chain test, unused textures | chore, documentation |
-| #669 | P1 | Image quality on the settled renderer: temporal AA + reconstruction under the render-scale valve, cascaded shadows, HDR / P3 output on native WebGPU | enhancement, graphics |
-| #660 | P2 | Ghost League B–D (#642 remainder): verification service, opt-in submit queue and boards, seasons on sim change |  |
-| #671 | P2 | Race a friend: live ghost race over WebRTC with no server (stage A); shared-water lockstep and tandem raft after #661 (stage B, Opus extra) | enhancement, gameplay |
-| #661 | P3 | One sim thread: SimCore, Rapier, SWE and gameplay on the sim worker, main thread renders interpolated snapshots |  |
+| #680 | P0 | Main green and deployable: lesson and race smokes, the sim-step gate, the league intake race, and payload room for the next feature | bug, chore, testing |
+| #681 | P1 | Set-pieces come from the map, not from segment 14: launch shelf, waterfall effects, slot light, authored camera shake | bug, gameplay, map |
+| #682 | P1 | One world for the raft: delete the Rapier worker and turn the last gameplay hooks into SimSystems (sim-thread ADR, B0 and B1) | architecture, physics, raft |
+| #683 | P1 | Graphics: a benchmark that reports from real GPUs, then cascaded shadows and HDR / P3 output (#669 B and C) | enhancement, graphics, performance |
+| #684 | P2 | Expedition: an endless generated river with a choice of channel, proven finishable by the headless pilots | enhancement, gameplay, level-design |
 
 <!-- board:issues:end -->
 
@@ -35,16 +35,18 @@ that comment. "The PR merged" and "the plan says done" are not evidence. #594–
 
 ## Remainder owned by this issue set
 
-What earlier epics did not land, checked again at `6196850` (#668). Work with its own open issue
-is in the table above. The 2026-12-09 walk is [`BOARD_AUDIT.md`](./BOARD_AUDIT.md), now
-superseded.
+What earlier epics did not land, checked again at `72e2ce0`. Work with its own open issue is in the
+table above. The 2026-12-09 walk is [`BOARD_AUDIT.md`](./BOARD_AUDIT.md), now superseded.
 
 | From | Remainder | Now owned by |
 |---|---|---|
-| #577 · #596 | a bundled delta raft rival | #668 |
-| #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)); the waterfall's ≥ 55 FPS target is unverified: `test:perf-trace` reports its frame time and does not gate it (CI has no GPU) | #668 |
-| #597 | 24 h launch-hour timeline axis | #668 |
-| #659 | adding a vehicle still needs cases outside the registry and its own folder (`VehicleMount.tsx`, `useGamePhase.ts`, `waterForceBridge.ts`, `sim/headless/vehicleRigs.ts`) | #668 |
+| #577 · #596 | a bundled delta raft rival | #680 |
+| #597 | 24 h launch-hour timeline axis | #680 |
+| #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)); the waterfall's ≥ 55 FPS target is unverified: `test:perf-trace` reports its frame time and does not gate it (CI has no GPU) | #683 |
+| #659 | adding a vehicle still needs cases outside the registry and its own folder (`VehicleMount.tsx`, `useGamePhase.ts`, `waterForceBridge.ts`, `sim/headless/vehicleRigs.ts`) | #682 |
+| #661 | phases B2–D (the whole run on the sim worker): need COOP / COEP on the live site, an owner decision ([`ADR_SIM_THREAD.md`](./ADR_SIM_THREAD.md)) | none; after #682 |
+| #671 | stage B: shared-water lockstep and the tandem raft; waits for #661's phases | none; after #682 |
+| #660 | hosting the league service and setting `VITE_LEAGUE_URL` ([`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md)) | the owner |
 
 ## Ratchets on `main`
 
