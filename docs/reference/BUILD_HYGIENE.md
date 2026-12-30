@@ -325,7 +325,7 @@ a source-side `shaders/HeightmapFlow.ts`, and `weekly_plan.md:213` (now `docs/ar
 Two distinct problems.
 
 **The two inlined copies are byte-identical** — same 2,092,530-char base64 blob, same sha256 —
-because `src/physics/rapier.worker.ts` imports `@dimforge/rapier3d-compat`, and a Rollup worker
+because `rapier.worker.ts` (deleted in #682) imports `@dimforge/rapier3d-compat`, and a Rollup worker
 bundle cannot share a chunk with the main graph. So the engine is emitted once for the main thread
 and once for the worker: **4.19 MB of base64 (1.67 MB gzipped) for one physics engine.**
 
@@ -630,7 +630,7 @@ precached) now needs the placement builder, because a headless level includes ev
 | `vendor-rapier` 167 kB | Rapier's JS glue (`@react-three/rapier` too, until #657) | static import, so `index.html` modulepreloads it next to the wasm; counted in boot JS |
 | `GLTFLoader` 44 kB | glTF loader | first `ReachStreamer.preloadModel` (a manifest that lists models) |
 | `KTX2Loader` 60 kB | KTX2 loader + zstddec + ktx-parse | `ktx2Textures.ts`; never fetched on a GPU with no compressed format (`rendererMayUseKtx2`) |
-| `RaftVehicle` 23 kB | the raft, its controls and physics runtime | `raftVehicleChunk.ts`; prefetched at idle in a runner session and at once for a raft-first map |
+| `RaftVehicle` 23 kB | the raft, its controls and physics runtime | `vehicles/vehicleChunks.ts`; prefetched at idle in a runner session and at once for a raft-first map |
 | `WgslSweSim` 22 kB | WGSL SWE stepper + `swe.wgsl` | `?swe=wgsl` on a native-WebGPU boot only |
 | `extras` 42 kB | fauna, biome props, glacier / waterfall set pieces (`Environment/extras.ts`) | `Environment/lazyExtras.ts`, preloaded at idle once the app is up |
 | `ReachManager` / `ReachStreamer` / `LevelLoader` 27 kB | the `?reachId=` and `?level=` map sources | mounted lazily by `InnerExperience` only for those URLs |

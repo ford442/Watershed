@@ -1,7 +1,7 @@
 /**
  * #503 B: the scene root must not re-render with per-frame store writes.
  *
- * batchFrameUpdate (driven from useExperienceLifecycle's useFrame) writes
+ * batchFrameUpdate (publishVehicleReadout, from useExperienceLifecycle's useFrame) writes
  * `currentSpeed` every frame. useSegmentAudio used to subscribe to it, so
  * InnerExperience — whose hooks are exactly `useInnerExperience` — rendered
  * once per frame. This drives 120 real frames through the hooks with the

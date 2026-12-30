@@ -183,7 +183,7 @@ The POC is intentionally isolated behind a URL flag and does not replace the nor
 The co-located Rapier + C++ water-force worker is the **default** path. It runs on any
 browser that exposes `Worker` and `WebAssembly`; no query parameter is needed.
 
-Resolution order (`src/utils/physicsWorkerFlag.ts`, `resolvePhysicsWorker`):
+Resolution order (`physicsWorkerFlag.ts`, `resolvePhysicsWorker`):
 
 | Precedence | Input | Result |
 |-----------|-------|--------|

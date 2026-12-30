@@ -1,15 +1,14 @@
 /**
  * scoreSimSystem — scoring and the ghost's sample clock as a SimCore system (#521 A).
  *
- * Moved, not rewritten, from useExperienceLifecycle's per-frame block: the score
- * accrues `speed × dt × multiplier`, and the 10 Hz ghost buffer writes a sample
- * per 0.1 sim seconds. Splits ride on the latter — a split's time is the ghost
+ * The score accrues `speed × dt × multiplier`, and the 10 Hz ghost buffer writes a sample per
+ * 0.1 sim seconds. Splits ride on the latter — a split's time is the ghost
  * buffer's length at the moment `segment-enter` fires (SplitRecorder) — so the
  * clock they are read off is now the registry's fixed step in a real frame, a
  * replay and a headless run alike.
  *
- * The HUD mirror (`batchFrameUpdate`, the distance, the OOB envelope) is not
- * sim: it stays in the lifecycle's frame callback.
+ * The HUD mirror (`batchFrameUpdate`, the distance) is not sim: it is
+ * `publishVehicleReadout` (vehicleReadout.ts), once a frame.
  */
 import type { SimDebugStages } from './simSystems';
 import type { SimSystem } from '../sim/core/SimCore';

@@ -22,8 +22,8 @@ ReachStreamer ──ReachManifest──> ReachNormalizer ──NormalizedSegment
 journeyContinuity / journeyHandoff ────────┴── seamless append / map handoff    └──> WeatherSystem
 runSession (journeyMode + mapStack + survival carry)
 
-Player velocity/contacts ──> SplashSystem ──> ParticlePool ──> splash/foam/mist InstancedMesh + raft bow-wave
-                                         └──> injectSWEDisturbance ──> WaterForceSystem / SWEHeightField
+SimCore `water` (100) ──SWE step, buoyancy, drag──> vehicle body ──> SimCore `splash` (101) ──> injectSWEDisturbance ──> SWEHeightField
+                                                                        └──water-contact──> SplashSystem ──> splash/foam/mist fields + raft bow-wave
 WaterReflection (LOD high/ultra) ──> WebGLRenderTarget ──> waterReflectionStore ──> FlowingWater (Fresnel sample)
 ```
 
@@ -43,8 +43,8 @@ WaterReflection (LOD high/ultra) ──> WebGLRenderTarget ──> waterReflecti
         <PhysicsStage>                          // the page's Rapier world + LevelPhysicsWorld
           <VehicleMount … />                    // RunnerVehicle | RaftVehicle
           <WaterPhysicsEffects … />             // WaterStack.tsx
-            <WaterForceSystem … />
-            <SplashSystem playerRef={vehicleRef} isRaft={…} />  // palette foam/flow via useBiomeSelector
+            <WaterForceSystem … />               // registers `water`, uploads its field for the shader
+            <SplashSystem playerRef={vehicleRef} isRaft={…} />  // registers `splash`, draws its events
           <TrackManager | ReachManager | LevelLoader … />
         </PhysicsStage>
 
@@ -362,7 +362,7 @@ switches at once); the default `GAMEPLAY_PROFILE_BLEND_SEC` is **0** — a step,
 blend changes how a run plays across a boundary and the input / replay smokes pin that it does not.
 A run reset snaps.
 
-**Readers:** `getActiveGameplayProfile()` (one mutable object, no allocation) — `WaterForceSystem`
+**Readers:** `getActiveGameplayProfile()` (one mutable object, no allocation) — the `water` system
 (flow cap, on every force path), survival (`stepRunSurvival` climate; `getActiveSurvivalModifiers()`
 for the HUD, audio and the runner), and the vehicles' `processCollision` material.
 
@@ -444,8 +444,12 @@ raft bow-wave mesh. Particles draw from GPU particle fields on the node renderer
 (`createSplashGpu` in `rendering/compute/particleRecipes.ts`, #595 A.1; gate in
 `rendering/compute/particleComputeGate.ts`, details in RENDERER.md *GPU particles*); only a
 scene with no compute-capable renderer (a test double) keeps the pre-allocated plain-JS `ParticlePool`s.
-There is no CPU / WASM integrate. SWE height-field disturbances inject only on this path via
-`injectSWEDisturbance`, decided before either particle path runs, so the sim sees the same run on both.
+There is no CPU / WASM integrate.
+
+**What a contact is, is the sim's (#682):** the `splash` system (`splashSimSystem.ts`, order 101, right
+after the water) decides entries, exits, cruise splashes and foam from the body, draws from the run's
+stream, pushes the disturbances into the field with `injectSWEDisturbance`, and emits `water-contact`.
+The page and a headless run register the same one. This component registers it and draws what it says.
 
 **Runs in:** React render (component) + `useFrame` (particle update + instanced mesh write).
 Mounted inside `<PhysicsStage>` by `WaterPhysicsEffects` in `src/experience/WaterStack.tsx`.
@@ -460,12 +464,12 @@ Mounted inside `<PhysicsStage>` by `WaterPhysicsEffects` in `src/experience/Wate
 - `useBiomeSelector` from `BiomeSystem` (palette foam colour + surface flow; visual only)
 - `useLOD` from `LODManager` — `config.maxParticles` (instance cap) and `config.particleDensity`
   (spawn-count scale)
-- `injectSWEDisturbance` from `SWEHeightField`
+- `water-contact` from `gameEvents`
 - `useFrame` from `@react-three/fiber`
 
 **Props:**
 - `playerRef` — Rapier rigid body ref (`vehicleRef` from `InnerExperience`)
-- `waterLevel?`, `waterWidth?`, `flowDirection?`, `flowSpeed?` (VFX override; unset = the palette's)
+- `waterLevel?`, `flowDirection?`, `flowSpeed?` (VFX override; unset = the palette's)
 - `isRaft?` — enables mist crown + bow-wave (`vehicleType === 'raft'`)
 - `maxVelocity?` — default `15`; scales cruise intensity and bow-wave height
 
@@ -482,7 +486,7 @@ Mounted inside `<PhysicsStage>` by `WaterPhysicsEffects` in `src/experience/Wate
   the pool — always use `pool.acquireMultiple(n)` and `pool.release(p)`.
 - Do NOT render outside a `<BiomeProvider>` / `<LODProvider>` — requires those contexts.
 - Do NOT mount a second splash/mist system for the same `vehicleRef` contact events.
-- Do NOT inject SWE disturbances from a parallel VFX path — keep injects here only.
+- Do NOT inject SWE disturbances from a VFX path — only `splash` (a body in the water) and the vehicles' own steps do.
 
 **Known Pain:**
 - Water entry is detected by `playerPos.y < waterLevel` (flat plane), which does not account
@@ -682,22 +686,42 @@ bring the level's window up to date, `world.step`, drain the `EventQueue`, crack
 for RaftVehicle's mount; one vehicle is mounted at a time) · 96 `vehicle-swimmer` (the raft's mode
 machine, #624 A: capsize → swim → reboard and the portage carry, `vehicles/swimmer/swimmerSimSystem.ts`
 over the pure `vehicles/vehicleMode.ts`, state in the `vehicle-mode` slot; registered with the raft by
-`useRaftControls`, and by `createHeadlessRun` on a raft run) · 96 `vehicle-tuner` (damping, drift, wall
+its rig) · 96 `vehicle-tuner` (damping, drift, wall
 riding, the jump-press boost and the speed cap, `systems/vehicle/vehicleTunerSimSystem.ts`, registered
 by TrackManager through `hooks/useVehicleTunerSim`; #577 A.2; it acts only while the player is aboard,
 `vehicle-aboard`). The list lives in
 `experience/simSystems.ts`; the world and the vehicles register from inside `<PhysicsStage>`.
 
 **The kayak (#659):** `vehicle-kayak` takes the same vehicle slot (95) with `vehicle-swimmer` behind it,
-registered by `useKayakControls` and by `createHeadlessRun` (`vehicleRigs.ts`). Eddies are not
+registered through its rig (`kayakRig.ts`), as every vehicle is. Eddies are not
 scripted: `kayakWater.ts` reads the SWE surface velocity under each keel point (the TS twin of the
 water-force kernel), so a difference across the hull turns it and slack water stops it. The tuner does not shape it (`registry.tuned: false`). Its boulders
 are solid in the hull's world and raised in the SWE bed (`sweObstacles.ts`), so the eddies behind
 them are the solver's. Low quality has no SWE field, so it has no eddies.
 
+**One rig per vehicle (#682 C):** `vehicles/vehicleRig.ts` is the shape (`mount(sim)` registers the vehicle's
+systems in order and returns their disposer, `follow(camera)` moves the camera), and `runnerRig.ts`,
+`raftRig.ts` and `kayakRig.ts` are the three. The page's mounts use theirs through `useVehicleHost.ts`
+(one body in the page's world, one rig on its SimCore); a headless run picks a row of `vehicles/rigs.ts`.
+
+**The water and what follows it (#682 B1).** These were `useFrame`s and React listeners with hand-written
+headless copies, or none; the page and a headless run now register the same ones, in this order:
+
+| Order | System | Does |
+|---|---|---|
+| 98 | `raft-follow` (`raftCameraSync.ts`) | what the raft's camera keeps of the body before the water pushes it |
+| 100 | `water` (`systems/water/waterSimSystem.ts`) | the bed, the SWE step, buoyancy and drag (`stepSweHost`, `waterForceBridge.ts`) |
+| 101 | `splash` (`systems/water/splashSimSystem.ts`) | contacts, their disturbances in the field, `water-contact` |
+| 105 | `waypoints` (`experience/waypointSimSystem.ts`) | reaching a cache or a portage waypoint |
+| 110 | `out-of-bounds` (`experience/outOfBoundsSimSystem.ts`) | the wipeout below, above or beside the segment frame |
+
+Three bus listeners live with the run beside them: `segmentEntry.ts` (segment index, respawn point, gravity,
+flow), `runRewards.ts` (flood, waterfall, dodge and upright bonuses) and `portageRules.ts` (portage and cache
+transitions, the skipped-portage penalty). `publishVehicleReadout` is the HUD's mirror of the body, once a frame.
+
 **The vehicle step (#556 A, #577 A):** world (92), then the vehicle (95), then the tuner (96), so the
 vehicle reads the stepped body and its impulses ride the next world step; everything after the sim
-step this frame (camera follow, lifecycle, water forces) reads the tuned body. The raft's step
+step (the water, the camera follow, the readout) reads the tuned body. The raft's step
 (`RaftPhysicsStep.ts` over `raftPhysicsRuntime.ts`, state in `raftPhysicsState.ts`) reads the biome
 through `ctx.game`; its particles go to sinks the host passes (none headless), its camera follow and FOV are the host's
 `syncRaftCamera` (`raftCameraSync.ts`), its wet-hull tint a per-frame host effect. The step reads the run
@@ -722,9 +746,9 @@ host); the camera follow and FOV kick are the host's per-frame `syncRunnerCamera
   from the SimCore entries (`pnpm typecheck`).
 
 **Known Pain:** the sample is taken before the vehicle's own step, so a system sees the body as the
-last step left it (what the vehicle reads at the top of its step). TrackManager's treadmill and
-the water forces (WaterForceSystem) are still `useFrame`s (#577), in a named order after SimCore
-(`src/constants/framePriority.ts`, #660); an authored whirlpool's
+last step left it (what the vehicle reads at the top of its step). TrackManager's treadmill is still a
+`useFrame`, in a named order after SimCore (`src/constants/framePriority.ts`, #660). In an ordinary run the
+sim worker's water force lands one step after it was sampled (Physics Worker, below); an authored whirlpool's
 pull is a system (`vortex`, 97: `systems/water/vortexSimSystem.ts`), so a headless run feels it too. On a display faster than 60 Hz the world, and the
 bodies drawn from it, move at the sim rate.
 
@@ -740,9 +764,7 @@ loader, the glue's `ENVIRONMENT` untouched) with its router (`headlessWater.ts`)
 React; `three` is used only for math and the camera object the runner steers by.
 `stepHeadless(run, frames, input?, { commitEvery? })` is `stepScripted`'s frame without R3F — hub tick
 (−100), SimCore (−90), then the page's named order (`src/constants/framePriority.ts`): the vehicle's camera
-follow, the water (`sweHostFrame` + `applyWaterForces` = WaterForceSystem's body; SplashSystem's
-disturbance gates), the treadmill's
-`ChunkManager.update`, the lifecycle's HUD mirror and out-of-bounds check — on R3F's clock (timestamp
+follow, the treadmill's `ChunkManager.update`, the readout — on R3F's clock (timestamp
 `simTimeSec + 1e-6`, delta = consecutive timestamps), which is what the SWE step and the force
 turbulence read. `scriptedHeadlessInput(script)` wraps a `?input=script:` / `?replay=` script.
 A run's state is its own (#593): one process holds any number of runs, stepped interleaved if you like
@@ -758,9 +780,9 @@ slower line in the air, a jump when wedged), `ghostPilot` (a `.wsghost` as a scr
 `runUntil(run, pilot, { maxFrames, until })` (60-frame batches; stops on `run.finish`, a wipeout, `until`
 or the cap; the result carries frames, finished, the wipeout's segment / position / cause and the splits).
 **Copies of component bodies** (a headless run cannot mount a component; the pin below
-fails when one drifts from the page): `segmentWorld.ts` (TrackSegment's prop derivations),
-`headlessWater.ts` (WaterForceSystem's and SplashSystem's frame). The vehicle tuner is not a copy:
-the run registers the page's `vehicle-tuner` system (#577 A.2). The run's store is the real Zustand store
+fails when one drifts from the page): `segmentWorld.ts` (TrackSegment's prop derivations). The water, the
+splashes, segment entry, the score and the portage rules are not copies: the run registers the page's own
+(#682). `score.campaign.test.ts` pins one score per vehicle to what the page's HUD says. The run's store is the real Zustand store
 (`systems/GameState`): ScoreSystem, SplitRecorder and the survival layer still read it directly.
 `scripts/check-dependency-direction.mjs` lets `src/sim/headless/` import any layer and lets nothing but
 tests import it; it is Node-only (`tsconfig.test.json` typechecks it, `check-orphans` skips it).
@@ -1063,7 +1085,7 @@ ignored, and settings v5 drops the saved choice.
 **The water's force on a body has one owner a frame (#467, `waterForceAuthority.ts`):**
 
 - `'sim-worker'`: forces.cpp in the sim worker, on the field it steps (`FORCES`, next section). An
-  ordinary run. The force lands a frame after it was sampled.
+  ordinary run. The force lands a step after it was sampled.
 - `'ts-mirror'`: `calculateWaterForceFallback` on the main thread, the same frame. Scripted, replayed
   and clocked runs, headless runs, `?simWorker=0`, `?swe=wgsl`, and a sim worker that died.
 
@@ -1100,7 +1122,7 @@ in this worker, from a bundle of its own (`src/sim/thread/`), and the page draws
 (`experience/SimThreadRunner.tsx`). Off by default, and this section describes the default. What it
 measured and the plan it leads to: [`ADR_SIM_THREAD.md`](./docs/reference/ADR_SIM_THREAD.md).
 
-**Clock:** the main thread still decides when to step and with what — `WaterForceSystem`
+**Clock:** the main thread still decides when to step and with what — the `water` system
 sends the same dt, splashes and hydro events it would hand the main-thread stepper, in the
 same order. The worker runs `createWasmSweSim` on that stream, so the field is
 **bit-identical** to `wasm-main` (`src/sim/simWorker.integration.test.ts`, real binary). A
@@ -1116,15 +1138,15 @@ state (`routedEdgeInflow`, shared code). A freshly placed window is filled only 
 state exists; the epoch advances either way. The router survives quality changes (grid
 rebuilds) and is freed by `DISPOSE_ROUTER` on unmount.
 
-**Forces (Phase B, `simForces.ts`):** after the frame's `STEP`, `WaterForceSystem` posts
+**Forces (Phase B, `simForces.ts`):** after the step's `STEP`, the `water` system posts
 `FORCES {seq, gridId, origin, samples}` for the vehicle and
 every debris body — authored flow cap and water level, flow-independent config. The worker
 samples the flow on its live grid (`sampleSWEFlow`, same function), stages the level
 (`stagedWaterLevel`) and runs `computeWaterForcesBatch`, one native call per run of samples
 whose configs are equal at float32 — the ABI takes one config per call, and each body has its
 own sampled speed and stage; one call for all bodies needs a per-sample-config export (ABI
-bump). Results come back in the request's buffer and are applied at the top of the next frame,
-with the sampling frame's dt, to bodies still registered (`simForceRequests.ts`). Bit-identical
+bump). Results come back in the request's buffer and are applied at the top of the next step,
+with the sampling step's dt, to bodies still registered (`simForceRequests.ts`). Bit-identical
 to a one-body-batch-per-body loop on the main thread over the same field (integration test).
 
 **Segment meshes (#487 Phase B, `src/terrain/segmentMeshBuild.ts`):** a segment the treadmill

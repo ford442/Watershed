@@ -107,7 +107,8 @@ src/
 │
 ├── vehicles/
 │   ├── vehicleKind.ts           # `VehicleKind`, declared once (#656); switch on it with assertNever — ESLint bans kind-to-kind ternaries
-│   ├── registry.ts              # ★ What each vehicle is, as data (#659 A): floats / paddles / swims / HUD / ghost pose / run-key class / unlock
+│   ├── registry.ts              # ★ What each vehicle is, as data (#659 A): floats / paddles / swims / water hull / HUD / ghost pose / run-key class / unlock
+│   ├── vehicleRig.ts / rigs.ts / vehicleChunks.ts / useVehicleHost.ts  # One rig shape per vehicle, for the page and headless (#682 C)
 │   ├── RunnerVehicle/           # ★ Default first-person runner
 │   ├── RaftVehicle/             # Third-person raft mode
 │   └── KayakVehicle/            # Third-person kayak (#659): keel samples on the SWE field, paddle strokes, edge, roll
@@ -130,7 +131,7 @@ src/
 │   ├── runRecord/               # `.wsrun` (#642 A): runRecordTap (all the entry carries), RunRecorder (installed by headless runs and the ?screenshot=1 harness), the step log + codec, the file envelope — docs/reference/RUN_RECORD.md; `leagueContract.ts` is what the client and server/ agree on
 │   ├── lod/LODManager.tsx       # LOD budgets + adaptive quality (render scale, then preset)
 │   ├── lumber/trestleSpan.ts    # Breakable trestle deck (forecast + hydroEvents)
-│   ├── water/SplashSystem.tsx   # Splash particles + SWE disturbance
+│   ├── water/waterSimSystem.ts / splashSimSystem.ts  # ★ The water's step, forces and contacts on SimCore (#682); SplashSystem.tsx draws them
 │   ├── water/sweSwirl.ts        # Surface swirl owner — SWE sink vs authored drain
 │   ├── water/sweQuality.ts      # SWE grid/step/displacement budget per quality preset
 │   ├── water/sweScroll.ts       # SWE window cell lattice + scroll twin (keeps the moving field world-stable)
@@ -179,7 +180,7 @@ Full file listing: `git ls-files src`
 Since April 2026, an orchestration layer wraps the track treadmill with streaming reaches,
 biome-context transitions, and adaptive LOD. The live wiring runs in `Experience.tsx`:
 `LODProvider` → `BiomeProvider` → `SunPositionProvider` → `InnerExperience`
-(track / vehicle / `WaterStack` with `SplashSystem` + `WaterForceSystem`).
+(track / vehicle / `WaterStack`, whose `WaterForceSystem` + `SplashSystem` register the `water` and `splash` SimSystems and draw them).
 A run's state flows through its Zustand store (`GameState.ts`); the player's settings mirror and render scale are the page's (`session/sessionStore.ts`).
 
 **All details, contract cards, dependency graph, and architectural constraints are in
@@ -234,7 +235,7 @@ absolute world Y: OOB bounds, `safeZone` and survival waypoints are segment-rela
 
 The Start menu (or `?vehicle=runner|raft|kayak`) picks the vehicle. The kayak is a Journey unlock: finish `meander_to_waterfall`.
 
-A vehicle is a `VehicleKind`, a row in `vehicles/registry.ts`, a mount (`experience/VehicleMount.tsx`), a headless rig (`sim/headless/vehicleRigs.ts`) and its own folder. Read the registry; do not ask "is it the raft?".
+A vehicle is a `VehicleKind`, its own folder (body, `<kind>Rig.ts`, mount) and a row in three tables: `vehicles/registry.ts`, `vehicles/vehicleChunks.ts` (the page's mount) and `vehicles/rigs.ts` (body + rig for a headless run). The page and headless step the same rig in one Rapier world (#682). Read the registry; do not ask "is it the raft?".
 
 ### Water Shader (`FlowingWater.tsx`)
 
@@ -371,7 +372,7 @@ pnpm typecheck                    # tsc + repo layout / tracked-junk guards + kn
 pnpm typecheck:test               # tsc over test files (tsconfig.test.json)
 pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm preview`); includes the 390×844 touch layout (10_touch_layout) and a GPU-loss gate (`?debugGpuLoss=1`: forced WebGL2 context loss, plus a native-WebGPU device loss when a hardware adapter exists — `VISUAL_REQUIRE_WEBGPU=1` fails instead of skipping — must end with a new canvas drawing again)
 pnpm test:warmup-report           # boot shader warm-up: programs the first 3 s of a run still compiled (`WARMUP_RUNS` boots, worst-run gate; needs `pnpm preview`)
-pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`); then `:lumber`, the collision route (#657 E): logs hit, a trestle plank broken, verified headless too; then `:raft`, the delta raft, verified headless too
+pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`); then `:lumber`, the collision route (#657 E): logs hit, a trestle plank broken, verified headless too; then `:raft` and `:kayak`, the delta in each boat, verified headless too, scores included
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
 pnpm test:input-smoke:lesson      # First Descent from a new profile's offer card, keyboard / gamepad / touch scripts: all lessons done, each device's bindings named, verified headless (part of test:input-smoke)
 pnpm test:replay-smoke            # that run and a delta raft run saved as .wsghosts, each ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)

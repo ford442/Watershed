@@ -187,7 +187,7 @@ JSON positions are informational).
 | hydro | 4 stilling basin · 8 outfall splash |
 | delta | 2 · 6 · 14 · 21 |
 
-On `segment-enter`, `useExperienceLifecycle` calls:
+On `segment-enter`, `experience/segmentEntry.ts` (one listener per run, page and headless) calls:
 
 ```ts
 resolveRespawnSegment(checkpoints, enteredSegment)

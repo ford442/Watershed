@@ -36,7 +36,7 @@ App.tsx
             └─ PostProcessingPipeline.tsx
 ```
 
-Player movement lives in **`src/vehicles/`**, not a top-level `Player` component. Post-processing live path is **`PostProcessingPipeline.tsx`**. Water forces live in **`WaterForceSystem`** (`src/systems/water/`) (the SWE field is the one water model; the segment-spline `WaterFlowForces.tsx` was deleted), and in the sim worker on the `wasm-worker` backend (`src/sim/simForces.ts`).
+Player movement lives in **`src/vehicles/`**, not a top-level `Player` component. Post-processing live path is **`PostProcessingPipeline.tsx`**. Water forces live in the **`water` SimSystem** (`src/systems/water/waterSimSystem.ts`, registered by `WaterForceSystem`) (the SWE field is the one water model; the segment-spline `WaterFlowForces.tsx` was deleted), and in the sim worker on the `wasm-worker` backend (`src/sim/simForces.ts`).
 
 CI path check: `node scripts/validate-markdown-paths.js` (living markdown only; bans renamed/deleted dual stems — see the script).
 
@@ -120,7 +120,7 @@ src/
 │   ├── reach/ReachStreamer.ts / ReachNormalizer.ts (ReachManager / LevelLoader hosts live in experience/)
 │   ├── events/GameEvents.ts     # typed event bus — never window.dispatchEvent
 │   ├── biome/BiomeSystem.tsx / lod/LODManager.tsx / GameState.ts
-│   ├── water/SplashSystem.tsx / water/WaterForceSystem.tsx / audio/AudioSystem.ts
+│   ├── water/waterSimSystem.ts / water/splashSimSystem.ts (hosts: WaterForceSystem.tsx, SplashSystem.tsx) / audio/AudioSystem.ts
 │   └── …
 │
 ├── physics/                     # The page's one Rapier world, level bodies, water-force authority
