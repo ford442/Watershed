@@ -342,7 +342,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   dirty = false;
 
   // --- Water --------------------------------------------------------------
-  const water = createHeadlessWater(native, quality, body as unknown as RapierBody, vehicle);
+  const water = createHeadlessWater(sim, native, quality, body as unknown as RapierBody, vehicle);
 
   // --- SimCore: the page's list, the world step, the runner ----------------
   const stages = {

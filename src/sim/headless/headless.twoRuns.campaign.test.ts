@@ -37,7 +37,7 @@ describe('two runs alive in one process (#658 A)', () => {
     stepHeadless(a, 600, centrelinePilot(a), { commitEvery: 60 });
     const before = runDigest(a.ctx.run);
     // It is a run worth freezing: the slots that carry a run are made and it has moved.
-    for (const slot of ['sim-core', 'game-store', 'run-session', 'segment-frames', 'swe-height-field', 'swe-checksum', 'split-recorder']) {
+    for (const slot of ['sim-core', 'game-store', 'run-session', 'segment-frames', 'swe-height-field', 'swe-stage-window', 'swe-checksum', 'split-recorder']) {
       expect(before).toHaveProperty(slot);
     }
 
@@ -48,12 +48,12 @@ describe('two runs alive in one process (#658 A)', () => {
     expect(runDigest(a.ctx.run)).toEqual(before);
     // The digest sees movement: B's did.
     const bEnd = runDigest(b.ctx.run);
-    for (const slot of ['sim-core', 'game-store', 'swe-height-field']) expect(bEnd[slot]).not.toBe(bStart[slot]);
+    for (const slot of ['sim-core', 'game-store', 'swe-stage-window']) expect(bEnd[slot]).not.toBe(bStart[slot]);
 
     // And A steps on from where it was.
     stepHeadless(a, 60, centrelinePilot(a), { commitEvery: 60 });
     const after = runDigest(a.ctx.run);
-    for (const slot of ['sim-core', 'game-store', 'swe-height-field', 'swe-checksum']) expect(after[slot]).not.toBe(before[slot]);
+    for (const slot of ['sim-core', 'game-store', 'swe-stage-window', 'swe-checksum']) expect(after[slot]).not.toBe(before[slot]);
   });
 
   it("a run in the page leaves the page's own run, its listeners and the player's session alone", async () => {

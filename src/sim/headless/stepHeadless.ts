@@ -7,15 +7,14 @@
  *
  *   −100  input hub tick (+ the script's camera look)
  *   −90   SimCore: sample the world into ctx, one fixed step (weather … score,
- *         the Rapier world, the runner or the raft, the vehicle tuner)
- *   0     the vehicle's camera follow · the water field and its forces · the
- *         splash disturbances · the treadmill (segment entry, generation) ·
- *         the lifecycle's HUD mirror and out-of-bounds check
+ *         the Rapier world, the vehicle, its tuner, the water)
+ *   then  the vehicle's camera follow · the splash disturbances · the
+ *         treadmill (segment entry, generation) · the lifecycle's HUD mirror
+ *         and out-of-bounds check
  *
  * R3F's clock is reproduced too: frame n's timestamp is `simTimeSec + 1e-6`
  * (the page's ACCUMULATOR_BIAS_SEC), its delta the difference of consecutive
- * timestamps, its `elapsedTime` the timestamp — the numbers WaterForceSystem
- * hands the SWE step and its turbulence phase.
+ * timestamps.
  *
  * Where a page frame would wait for React to commit (a treadmill append mounts
  * its segment's collider and bed; an erosion refresh remeshes a hull), a
@@ -157,8 +156,7 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
       // The rest in the page's order too (constants/framePriority.ts). −50: the vehicle's camera follow (vehicleRigs.ts).
       run.follow();
 
-      // −40, −39: the water — field and forces, then the splash disturbances the next frame's field takes.
-      run.water.frame(delta, timestamp);
+      // −39: the splash disturbances the next step's field takes.
       run.water.splash(body);
 
       // −30: the treadmill, on the camera the follow just moved.

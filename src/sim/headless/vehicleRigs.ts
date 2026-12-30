@@ -12,7 +12,7 @@ import type { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hook
 import { syncRunnerCamera } from '../../vehicles/RunnerVehicle/runnerCameraSync';
 import { createRaftBody } from '../../vehicles/RaftVehicle/raftBody';
 import { createRaftSimSystem, type RaftSimSystem } from '../../vehicles/RaftVehicle/raftSimSystem';
-import { createRaftCameraState, syncRaftCamera } from '../../vehicles/RaftVehicle/raftCameraSync';
+import { createRaftCameraState, createRaftFollowSimSystem, syncRaftCamera } from '../../vehicles/RaftVehicle/raftCameraSync';
 import { createKayakBody, kayakBoulderSolid } from '../../vehicles/KayakVehicle/kayakBody';
 import { createKayakSimSystem, type KayakRapierBody, type KayakSimSystem } from '../../vehicles/KayakVehicle/kayakSimSystem';
 import { createKayakCameraState, syncKayakCamera } from '../../vehicles/KayakVehicle/kayakCameraSync';
@@ -89,6 +89,7 @@ function mountRaft(d: HeadlessVehicleDeps): HeadlessVehicle {
   const swimmer = createSwimmerSimSystem(swimmerWorldBinding(d.rapier, d.world, () => body));
   d.sim.register(swimmer);
   const cameraState = createRaftCameraState();
+  d.sim.register(createRaftFollowSimSystem(cameraState, () => swimmer.swimmer() ?? body));
   return {
     raft,
     kayak: null,

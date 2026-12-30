@@ -353,7 +353,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
   const sample = (r: HeadlessRun, frames: number) => {
     if (trace && batches++ % TRACE_BATCHES === 0) trace.legs[trace.legs.length - 1]!.push(here());
     if (r.swimmer?.swimmer()) swimFrames += frames;
-    const flow = r.water.lastFlow;
+    const flow = r.water.last?.flow;
     if (!flow?.wet) return;
     wetFrames += frames;
     flowSum += flow.speed * frames;

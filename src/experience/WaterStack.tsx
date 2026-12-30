@@ -71,11 +71,7 @@ export function WaterPhysicsEffects({
   return (
     <>
       {!wasmWaterTest && (
-        <WaterForceSystem
-          vehicleRef={vehicleRef}
-          vehicleType={vehicleType}
-          waterLevel={WATER_LEVEL}
-        />
+        <WaterForceSystem vehicleRef={vehicleRef} vehicleType={vehicleType} />
       )}
       <SplashSystem
         playerRef={vehicleRef}

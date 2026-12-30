@@ -44,7 +44,8 @@ import {
   createSweHostState,
   disposeSweHostRouters,
   resetSweHostForGrid,
-  sweHostFrame,
+  presentSweHost,
+  stepSweHost,
   type SweHostState,
 } from '../../systems/water/sweHost';
 import { SWE_MEAN_DEPTH, type SWEBudget } from '../../systems/water/sweQuality';
@@ -361,10 +362,11 @@ export class PreviewSession {
       sim.ctx.segmentIndex = this.focus;
       for (let i = 0; i < steps; i += 1) {
         sim.step();
-        this.placeWindow(sweHostFrame(this.host, PREVIEW_SWE_BUDGET, null, this.anchor, SIM_DT));
+        this.placeWindow(stepSweHost(this.host, PREVIEW_SWE_BUDGET, null, this.anchor, SIM_DT));
       }
-      // No step due: still upload a frame that landed, so a paused preview shows its last one.
-      if (steps === 0 && fresh) this.placeWindow(sweHostFrame(this.host, PREVIEW_SWE_BUDGET, null, this.anchor, 0));
+      // No step due: a frame that landed is still uploaded, so a paused preview shows its last one.
+      if (steps === 0 && fresh) this.placeWindow(stepSweHost(this.host, PREVIEW_SWE_BUDGET, null, this.anchor, 0));
+      presentSweHost(this.host, PREVIEW_SWE_BUDGET);
     });
     this.knownVersion = this.grid.fieldVersion;
     return fresh;

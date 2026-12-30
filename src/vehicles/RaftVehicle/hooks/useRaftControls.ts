@@ -19,7 +19,7 @@ import { VEHICLE_FOLLOW_PRIORITY } from '../../../constants/framePriority';
 import { createRaftSimSystem } from '../raftSimSystem';
 import { createSwimmerSimSystem, type SwimmerSimSystem } from '../../swimmer/swimmerSimSystem';
 import { swimmerWorldBinding } from '../../swimmer/swimmerBody';
-import { createRaftCameraState, syncRaftCamera } from '../raftCameraSync';
+import { createRaftCameraState, createRaftFollowSimSystem, syncRaftCamera } from '../raftCameraSync';
 import type { RaftMountState } from './useRaftPhysicsState';
 
 export interface UseRaftControlsParams {
@@ -73,6 +73,11 @@ export function useRaftControls(params: UseRaftControlsParams): SwimmerSimSystem
       swimmer.dispose();
     };
   }, [swimmer]);
+
+  useEffect(
+    () => runSimCore().register(createRaftFollowSimSystem(cameraState, () => swimmer.swimmer() ?? bodyRef.current)),
+    [cameraState, swimmer, bodyRef],
+  );
 
   // Presentation, once per frame after SimCore: the follow and the hull tint.
   useFrame(() => {

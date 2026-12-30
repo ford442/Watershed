@@ -1,24 +1,16 @@
 /**
- * WaterForceSystem — the water the hull floats in, wired into the scene.
+ * WaterForceSystem — the page's host of SimCore's `water` (waterSimSystem.ts).
  *
- * Two halves (#467 split), both run from this component's frame:
- *
- * - sweHost.ts — the player-centred SWE window: scroll with the world, bed
- *   refresh, routed upstream edge, stepping at the quality budget's rate, and
- *   the height / surface textures FlowingWater displaces by. The solver runs in
- *   the sim worker by default (src/sim/, #455); this file still clocks it — same
- *   dt and events on every backend — and reads the field back through the
- *   SweSim mirror.
- * - waterForceBridge.ts — buoyancy + current drag on the vehicle and debris,
- *   on one of two paths (waterForceAuthority.ts): forces.cpp in the sim worker,
- *   or the TS mirror on this thread.
- *
- * What stays here is the lifecycle: which backend this session steps on (and
- * the demotions when a worker or WGSL init fails), the grid and textures the
- * quality budget sizes, and the debug readout.
+ * The step (the SWE window, then buoyancy and drag on the hull) is the
+ * system's, on SimCore's clock, the same on a page and headless (#682 B1). What
+ * is here is what a page has and a headless run does not: which backend this
+ * session steps on (the sim worker by default, src/sim/, #455) and the
+ * demotions when a worker or WGSL init fails, the grid the quality budget
+ * sizes, the textures FlowingWater displaces by, uploaded once a frame, and the
+ * debug readout.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { WATER_FRAME_PRIORITY } from '../../constants/framePriority';
@@ -40,68 +32,38 @@ import { sweBudgetForQuality } from './sweQuality';
 import { clearSWEBedSnapshot } from './sweBedDebug';
 import { useQualityPreset } from '../session/sessionStore';
 import { queryFlags } from '../../config/queryFlags';
-import { getActiveGameplayProfile } from '../gameplay/activeGameplayProfile';
 import {
-  collectWaterForceBodies,
   registerVehicleWaterBody,
   setSweReadiness,
   setWaterForceSystemActive,
+  type WaterForceBody,
 } from './WaterForceRegistry';
 import { setSWEStatus } from './sweStatus';
 import { bindChoreWasm, bindHeightfieldChoreWorker } from '../../rendering/gpuChores';
-import {
-  FALLBACK_FLOW_DIR,
-  MAX_STAGE_OFFSET,
-  stagedWaterLevel,
-  type SWEFlowSample,
-} from './sampleSWEFlow';
+import { FALLBACK_FLOW_DIR, stagedWaterLevel } from './sampleSWEFlow';
 import { SWE_FLOW_CHANNELS } from './sweSurfaceField';
-import { getActiveWeather } from '../journey/runSession';
-import { weatherHullScale } from '../map/weatherInflow';
-import { createSweHostState, disposeSweHostRouters, resetSweHostForGrid, sweHostFrame } from './sweHost';
-import { applyWaterForces, type ForceTarget } from './waterForceBridge';
+import { createSweHostState, disposeSweHostRouters, presentSweHost, resetSweHostForGrid } from './sweHost';
+import type { ForceTarget } from './waterForceBridge';
+import { createWaterSimSystem, type WaterSimSystem } from './waterSimSystem';
 import type { VehicleRigidBodyRef } from '../../experience/types';
 import { setDebugTap } from '../../debug/debugTaps';
-import { getLiveAssists } from '../settings/accessRuntime';
 import { runSimCore } from '../../sim/core/SimCore';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 interface WaterForceSystemProps {
   vehicleRef: React.RefObject<VehicleRigidBodyRef | null>;
   vehicleType?: VehicleKind;
-  /**
-   * Flow cap override. Unset: the active gameplay profile's `flowCap` (the
-   * segment under the player, blended in sim time by the SimCore
-   * `gameplay-profile` system, #521 B). Never a biome palette: colour grading
-   * does not push the hull.
-   */
-  flowSpeed?: number;
-  waterLevel?: number;
-  turbulenceStrength?: number;
-  turbulenceFrequency?: number;
 }
 
-// Pure (sampleSWEFlow.ts) so the sim worker stages buoyancy with the same code.
-export { MAX_STAGE_OFFSET, stagedWaterLevel };
-
-export function WaterForceSystem({
-  vehicleRef,
-  vehicleType = 'runner',
-  flowSpeed,
-  waterLevel = WATER_LEVEL,
-  turbulenceStrength = 0.1,
-  turbulenceFrequency = 2.4,
-}: WaterForceSystemProps) {
+export function WaterForceSystem({ vehicleRef, vehicleType = 'runner' }: WaterForceSystemProps) {
   const wasmRef = useRef<WatershedNativeModule | null>(null);
   // The field half's state (sweHost.ts): grid, textures, window, bed, routers.
   const hostRef = useRef(createSweHostState());
-  const originRef = useRef({ x: 0, z: 0 });
   const statusRef = useRef<'loading' | 'ready' | 'fallback'>('loading');
   // Set once the sim worker is READY: from then on forces run there, not here.
   const simProxyRef = useRef<SimWorkerProxy | null>(null);
   const forceRequestsRef = useRef<SimForceRequests<ForceTarget> | null>(null);
-  // The vehicle's flow as the sim worker last sampled it (debug only).
-  const workerVehicleFlowRef = useRef<SWEFlowSample | null>(null);
+  const waterRef = useRef<WaterSimSystem | null>(null);
   const [wasmReady, setWasmReady] = useState(false);
   const mountedRef = useRef(false);
   const [debugGlobals] = useState(() => queryFlags().debugGlobals);
@@ -134,6 +96,35 @@ export function WaterForceSystem({
   // it adaptively). Force math below is NOT gated — it is gameplay-affecting.
   const quality = useQualityPreset();
   const budget = useMemo(() => sweBudgetForQuality(quality), [quality]);
+
+  // What the step reads of this render: a new system would start a new field's bookkeeping.
+  const liveRef = useRef({ budget, vehicleType });
+  useLayoutEffect(() => {
+    liveRef.current = { budget, vehicleType };
+  }, [budget, vehicleType]);
+  useEffect(() => {
+    const water = createWaterSimSystem({
+      host: hostRef.current,
+      getBody: () => {
+        const body = vehicleRef.current;
+        return body?.applyImpulse ? (body as WaterForceBody) : null;
+      },
+      getVehicleType: () => liveRef.current.vehicleType,
+      getBudget: () => liveRef.current.budget,
+      getModule: () => wasmRef.current,
+      getWorker: () => {
+        const proxy = simProxyRef.current;
+        const requests = forceRequestsRef.current;
+        return proxy && requests ? { proxy, requests } : null;
+      },
+    });
+    waterRef.current = water;
+    const off = runSimCore().register(water);
+    return () => {
+      off();
+      waterRef.current = null;
+    };
+  }, [vehicleRef]);
 
   useEffect(() => {
     setWaterForceSystemActive(true);
@@ -177,7 +168,6 @@ export function WaterForceSystem({
       forceRequestsRef.current?.dispose();
       forceRequestsRef.current = null;
       simProxyRef.current = null;
-      workerVehicleFlowRef.current = null;
       setWaterForceSystemActive(false);
       setSweReadiness('pending');
       registerVehicleWaterBody(null);
@@ -332,78 +322,28 @@ export function WaterForceSystem({
     };
   }, [budget, wasmReady, loadMainWasm]);
 
-  useFrame((state, delta) => {
-    const vehicleBody = vehicleRef.current;
-    if (vehicleBody?.applyImpulse) {
-      registerVehicleWaterBody({
-        translation: () => vehicleBody.translation(),
-        linvel: () => vehicleBody.linvel(),
-        applyImpulse: (impulse, wake) => vehicleBody.applyImpulse!(impulse, wake),
-      });
-    }
-
-    const bodies = collectWaterForceBodies();
-    if (bodies.length === 0) return;
-
-    // Game speed (#558 D.1): the water field slows with SimCore. On the fixed clock a frame is
-    // one step whatever the speed (the run clock takes fewer of them), so the field takes one too.
-    const dt = Math.min(delta, 0.05) * (runSimCore().isScripted() ? 1 : getLiveAssists().gameSpeed);
-    const timeSeconds = state.clock.elapsedTime;
-    // Snow thickens the water the hull is in (#464): a lower flow cap on every
-    // force path, and more drag. Identity for any other weather.
-    const hull = weatherHullScale(getActiveWeather());
-    const baseFlowSpeed = flowSpeed ?? getActiveGameplayProfile().flowCap;
-    const hullFlowSpeed = baseFlowSpeed * hull.flowCapScale;
-    const anchor = vehicleBody?.translation?.() ?? bodies[0].translation();
-
-    // The field: window, scroll, bed, step, upload (sweHost.ts).
-    const field = sweHostFrame(hostRef.current, budget, wasmRef.current, anchor, dt);
-    const { originX, originZ } = field;
-    originRef.current = { x: originX, z: originZ };
-
-    // The forces, on one of two paths (waterForceBridge.ts / waterForceAuthority.ts).
-    const simProxy = simProxyRef.current;
-    const { owner, vehicleFlow } = applyWaterForces({
-      bodies,
-      vehicleBody,
-      vehicleType,
-      anchor,
-      grid: hostRef.current.grid,
-      originX,
-      originZ,
-      sweEnabled: field.sweEnabled,
-      dt,
-      timeSeconds,
-      flowSpeed: hullFlowSpeed,
-      waterLevel,
-      turbulenceStrength,
-      turbulenceFrequency,
-      dragScale: hull.dragScale,
-      simProxy,
-      requests: forceRequestsRef.current,
-      vehicleFlowRef: workerVehicleFlowRef,
-    });
-    const requests = simProxy && !simProxy.failed ? forceRequestsRef.current : null;
-
+  useFrame(() => {
+    presentSweHost(hostRef.current, budget);
     // The debug overlay's readout: a fresh object each frame, so only on a
     // debug / harness page (#521 D).
-    if (debugGlobals) {
-      setDebugTap('waterForce', {
-        status: statusRef.current,
-        origin: originRef.current,
-        sampleCount: bodies.length,
-        sweBudget: budget,
-        forcesIn: owner,
-        forcesInFlight: requests?.inFlight ?? 0,
-        sampledDir: [vehicleFlow.dirX, vehicleFlow.dirZ],
-        sampledSpeed: vehicleFlow.speed,
-        stage: vehicleFlow.surfaceOffset,
-        stagedWaterLevel: stagedWaterLevel(waterLevel, vehicleFlow),
-        fallbackDir: [FALLBACK_FLOW_DIR.x, FALLBACK_FLOW_DIR.z],
-        source: vehicleFlow.source,
-        wet: vehicleFlow.wet,
-      });
-    }
+    const last = waterRef.current?.last;
+    if (!debugGlobals || !last) return;
+    const { flow } = last;
+    setDebugTap('waterForce', {
+      status: statusRef.current,
+      origin: { x: last.originX, z: last.originZ },
+      sampleCount: last.bodies,
+      sweBudget: budget,
+      forcesIn: last.owner,
+      forcesInFlight: last.owner === 'sim-worker' ? (forceRequestsRef.current?.inFlight ?? 0) : 0,
+      sampledDir: [flow.dirX, flow.dirZ],
+      sampledSpeed: flow.speed,
+      stage: flow.surfaceOffset,
+      stagedWaterLevel: stagedWaterLevel(WATER_LEVEL, flow),
+      fallbackDir: [FALLBACK_FLOW_DIR.x, FALLBACK_FLOW_DIR.z],
+      source: flow.source,
+      wet: flow.wet,
+    });
   }, WATER_FRAME_PRIORITY);
 
   return null;

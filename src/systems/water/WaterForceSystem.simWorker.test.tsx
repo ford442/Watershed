@@ -20,7 +20,7 @@ import { packSurfaceFieldStub } from '../../testing/sweSurfacePack';
 import type { SimWorkerCommand, SimWorkerLike, SimWorkerResponse } from '../../sim/simWorkerProtocol';
 
 const h = vi.hoisted(() => ({
-  frame: null as null | ((state: { clock: { elapsedTime: number } }, delta: number) => void),
+  frame: null as null | (() => void),
 }));
 
 vi.mock('@react-three/fiber', () => ({
@@ -96,6 +96,7 @@ import { useGameStore } from '../GameState';
 import { publishActiveGameplayProfile } from '../gameplay/activeGameplayProfile';
 import { gameplayProfileForBiome } from '../gameplay/gameplayProfile';
 import { getDebugTap } from '../../debug/debugTaps';
+import { runSimCore, SIM_DT } from '../../sim/core/SimCore';
 import { freshRun } from '../../sim/core/runScope';
 
 /** Heap-backed stand-in for the native module. `step` raises η at one cell. */
@@ -183,11 +184,11 @@ function vehicle() {
   };
 }
 
-let clock = 0;
-function frame(delta = 1 / 30) {
-  clock += delta;
+/** One rendered frame that held one sim step. */
+function frame() {
   act(() => {
-    h.frame!({ clock: { elapsedTime: clock } }, delta);
+    runSimCore().step();
+    h.frame!();
   });
 }
 
@@ -309,7 +310,7 @@ describe('WaterForceSystem on the wasm-worker backend', () => {
     unmount();
   });
 
-  it('applies worker forces on the next frame, with the sampling frame\'s dt, to the hull and debris', async () => {
+  it('applies worker forces on the next step, with the sampling step\'s dt, to the hull and debris', async () => {
     const main = stubModule(1);
     const inWorker = stubModule(7);
     const { worker, pump } = fakeWorker(inWorker);
@@ -328,17 +329,18 @@ describe('WaterForceSystem on the wasm-worker backend', () => {
       await Promise.resolve();
     });
 
-    frame(0.02);
+    frame();
     pump();
-    // Results landed between frames; nothing is applied until the next frame.
+    // Results landed between steps; nothing is applied until the next one.
     expect(hull.current.applyImpulse).not.toHaveBeenCalled();
     expect(floating.applyImpulse).not.toHaveBeenCalled();
 
-    frame(0.03);
-    // The hull (x 0) got (10, 1000, 0), the debris (x 0.5) (60, 1000, 0); dt of the frame that sampled them.
+    frame();
+    // The hull (x 0) got (10, 1000, 0), the debris (x 0.5) (60, 1000, 0); dt of the step that sampled them.
+    const dt = SIM_DT + 1e-6; // a run's first (waterSimSystem.ts, CLOCK_LEAD_SEC)
     expect(hull.current.applyImpulse).toHaveBeenCalledTimes(1);
-    expect(hull.current.applyImpulse).toHaveBeenCalledWith({ x: 10 * 0.02 * 0.001, y: 1000 * 0.02 * 0.001, z: 0 }, true);
-    expect(floating.applyImpulse).toHaveBeenCalledWith({ x: 60 * 0.02 * 0.001, y: 1000 * 0.02 * 0.001, z: 0 }, true);
+    expect(hull.current.applyImpulse).toHaveBeenCalledWith({ x: 10 * dt * 0.001, y: 1000 * dt * 0.001, z: 0 }, true);
+    expect(floating.applyImpulse).toHaveBeenCalledWith({ x: 60 * dt * 0.001, y: 1000 * dt * 0.001, z: 0 }, true);
     unmount();
   });
 

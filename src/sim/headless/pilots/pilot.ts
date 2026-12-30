@@ -219,7 +219,7 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
       view.segmentIndex = store.currentSegmentIndex;
       view.frame = run.clock.frame;
       view.frames = getSegmentFrames();
-      const sample = run.water.lastFlow;
+      const sample = run.water.last?.flow;
       const flow = view.flow;
       flow.wet = sample?.wet ?? false;
       flow.speed = sample?.speed ?? 0;
