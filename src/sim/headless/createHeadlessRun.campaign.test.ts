@@ -35,6 +35,7 @@ describe('createHeadlessRun', () => {
       'vortex',
       'water',
       'splash',
+      'waypoints',
       'out-of-bounds',
     ]);
   });

@@ -16,6 +16,7 @@ import { createHazardSimSystem } from '../systems/hazards/hazardSimSystem';
 import { createLessonSimSystem } from '../systems/lessons/lessonSimSystem';
 import { createOutOfBoundsSimSystem, type PlayerBody } from './outOfBoundsSimSystem';
 import { createScoreSimSystem } from './scoreSimSystem';
+import { createWaypointSimSystem } from './waypointSimSystem';
 
 /** What the systems ask of the debug stages: whether `stateManagement` runs, and where a failure goes. */
 export type SimDebugStages = Pick<DebugStageController, 'isStageEnabled' | 'setStageFailure'>;
@@ -31,6 +32,7 @@ export function createSimSystems(debug: SimDebugStages, getBody: () => PlayerBod
     createHazardSimSystem(),
     createLessonSimSystem(),
     createScoreSimSystem(debug),
+    createWaypointSimSystem(getBody),
     createOutOfBoundsSimSystem(debug, getBody),
   ];
 }

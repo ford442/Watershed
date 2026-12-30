@@ -32,14 +32,8 @@ import {
   setLastMapId,
 } from '../persistence/PersistenceSystem';
 import type { RunWeather } from '../map/weatherInflow';
-import {
-  constantWeatherScript,
-  launchWeatherOf,
-} from '../weather/weatherScript';
-import {
-  getDirectorRiverWeather,
-  resetWeatherDirector,
-} from '../weather/weatherDirector';
+import { constantWeatherScript, launchWeatherOf } from '../weather/weatherScript';
+import { getDirectorRiverWeather, resetWeatherDirector } from '../weather/weatherDirector';
 import { getMapAtmosphere } from '../../maps/atmosphere';
 import { getActiveUserRiver, userRiverMapDefinition, type UserRiver } from '../map/userRiverSession';
 import { resetSkyClock, setSkyAtmosphere } from '../sky/skyClock';
@@ -58,6 +52,7 @@ import {
 import { resetWetnessMuffle, setSfxWetnessMultiplier } from '../audio/wetnessMuffle';
 import { getActiveGameplayProfile } from '../gameplay/activeGameplayProfile';
 import { defineRunState } from '../../sim/core/runScope';
+import { gameEvents } from '../events/GameEvents';
 import { tapRunBegin } from '../runRecord/runRecordTap';
 import {
   DEFAULT_RUN_CONDITIONS,
@@ -441,6 +436,7 @@ export function dispatchPortageCacheEvent(event: PortageCacheEvent): PortageCach
     ...rs.session,
     portageCache: reducePortageCacheState(rs.session.portageCache, event),
   };
+  gameEvents.emit('portage-cache', undefined);
   return rs.session.portageCache;
 }
 

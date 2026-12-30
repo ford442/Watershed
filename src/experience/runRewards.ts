@@ -13,7 +13,7 @@
  * (`commitJourneyScore`), after the last of them.
  */
 import type { Run } from '../sim/core/runScope';
-import { runEvents, type SegmentEnterDetail } from '../systems/events/GameEvents';
+import { runEvents } from '../systems/events/GameEvents';
 import { runGameStore } from '../systems/GameState';
 import { isElevatedRisk } from '../systems/map/flowForecast';
 import { liveSetPieceAt } from '../systems/map/liveChunkManager';
@@ -23,47 +23,28 @@ import {
   awardUprightBonus,
   awardWaterfallBonus,
 } from '../systems/score/ScoreSystem';
-
-/** The segment the player is in, as it was when they entered it. */
-interface EnteredSegment {
-  segmentIndex: number;
-  state: string;
-  surviveBonus: number;
-}
+import { followSegments } from './segmentEntry';
 
 /** Listen on `run`; returns what stops it. */
 export function listenForRunRewards(run: Run): () => void {
   const events = runEvents(run);
   const store = runGameStore(run).hook;
-  /** Null after a wipeout: a segment that killed the player pays nothing for leaving it. */
-  let current: EnteredSegment | null = null;
   const paidFalls = new Set<number>();
-
-  const leave = (left: EnteredSegment): void => {
-    if (store.getState().isWipeout) return;
-    if (isElevatedRisk(left.state) && left.surviveBonus > 0) awardFloodSurviveBonus(left.surviveBonus, left.state);
-  };
-
-  const enter = ({ segmentIndex, segmentState, surviveBonus }: SegmentEnterDetail): void => {
-    if (current && current.segmentIndex !== segmentIndex) leave(current);
-    current = { segmentIndex, state: segmentState, surviveBonus };
-    if (liveSetPieceAt(segmentIndex).kind === 'splash' && !paidFalls.has(segmentIndex)) {
-      paidFalls.add(segmentIndex);
-      awardWaterfallBonus();
-    }
-  };
-
   const offs = [
-    events.on('segment-enter', enter),
-    events.on('player-near-miss', () => awardDodgeBonus()),
-    events.on('watershed-run-reset', () => {
-      paidFalls.clear();
-      // The treadmill enters a run's first segment before or after its reset (a headless run
-      // builds it first); a segment of the run before is nowhere the player stands now.
-      if (current && current.segmentIndex !== store.getState().currentSegmentIndex) current = null;
+    // A segment that killed the player is not left, so it pays nothing.
+    followSegments(run, {
+      enter({ segmentIndex }) {
+        if (liveSetPieceAt(segmentIndex).kind !== 'splash' || paidFalls.has(segmentIndex)) return;
+        paidFalls.add(segmentIndex);
+        awardWaterfallBonus();
+      },
+      leave({ segmentState, surviveBonus }) {
+        if (isElevatedRisk(segmentState)) awardFloodSurviveBonus(surviveBonus, segmentState);
+      },
     }),
+    events.on('player-near-miss', () => awardDodgeBonus()),
+    events.on('watershed-run-reset', () => paidFalls.clear()),
     store.subscribe((state, before) => {
-      if (state.isWipeout && !before.isWipeout) current = null;
       if (state.isJourneyComplete && !before.isJourneyComplete) awardUprightBonus();
     }),
   ];

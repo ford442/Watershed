@@ -4,24 +4,12 @@ import { LIFECYCLE_FRAME_PRIORITY } from '../../constants/framePriority';
 import { useSegmentAudio } from '../../hooks/useSegmentAudio';
 import { useCanyonAcoustics } from '../../hooks/useCanyonAcoustics';
 import { initAudio, getAudioManager } from '../../systems/audio/AudioSystem';
-import {
-  awardCacheRetrievalBonus,
-  applyCacheLostPenalty,
-  applyPortageFailPenalty,
-  resetScoreSystemState,
-} from '../../systems/score/ScoreSystem';
+import { resetScoreSystemState } from '../../systems/score/ScoreSystem';
 import { useGameStore } from '../../systems/GameState';
 import { publishVehicleReadout } from '../vehicleReadout';
-import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
-import {
-  countLostCaches,
-  portageRouteStatus,
-  requiresPortageForSegment,
-} from '../../systems/survival/portageCache';
-import { dispatchPortageCacheEvent, getRunSession } from '../../systems/journey/runSession';
 import { useStageActions, type DebugStageController } from '../../debug/debugStages';
 import type { VehicleRigidBodyRef } from '../types';
-import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
+import { gameEvents } from '../../systems/events/GameEvents';
 import { debugTapsEnabled, setDebugTap } from '../../debug/debugTaps';
 
 interface UseExperienceLifecycleOptions {
@@ -39,48 +27,14 @@ export function useExperienceLifecycle({
   const { camera } = useThree();
 
   const currentSegmentIndex = useGameStore((s) => s.currentSegmentIndex);
-  const isWipeout = useGameStore((s) => s.isWipeout);
 
   const slowFrameCount = useRef(0);
   const warnedSlowFrames = useRef(false);
-  const previousRiskRef = useRef<{
-    segmentIndex: number;
-    state: string;
-    requiresPortage: boolean;
-  } | null>(null);
 
   useSegmentAudio(currentSegmentIndex);
 
   useEffect(() => {
-    if (!isWipeout) return;
-    const session = getRunSession();
-    const segmentIndex = useGameStore.getState().currentSegmentIndex;
-    if (session) {
-      const beforeLost = countLostCaches(session.portageCache);
-      const survivalMeta = getMapSurvivalMetadata(session.mapId);
-      const segmentState = previousRiskRef.current?.state ?? 'Normal';
-      const requiresPortage = requiresPortageForSegment(
-        survivalMeta.portageRoutes ?? [],
-        segmentIndex,
-        segmentState,
-      );
-      dispatchPortageCacheEvent({ type: 'WIPEOUT', segmentIndex });
-      const afterSession = getRunSession();
-      const afterLost = afterSession ? countLostCaches(afterSession.portageCache) : beforeLost;
-      const newlyLost = afterLost - beforeLost;
-      if (newlyLost > 0) {
-        applyCacheLostPenalty(newlyLost);
-      }
-      if (requiresPortage || previousRiskRef.current?.requiresPortage) {
-        applyPortageFailPenalty();
-      }
-    }
-    previousRiskRef.current = null;
-  }, [isWipeout]);
-
-  useEffect(() => {
     resetScoreSystemState();
-    previousRiskRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -122,63 +76,11 @@ export function useExperienceLifecycle({
     }
   });
 
+  // The stage's work is the run's own (SimCoreTick registers it); this reports it.
   useEffect(() => {
     if (!debug.isStageEnabled('stateManagement')) return;
-    try {
-      debug.setStageLoading('stateManagement');
-
-      const handleSegmentEnter = (detail: SegmentEnterDetail) => {
-        const index = detail.segmentIndex;
-        const segmentState = detail.segmentState;
-        const session = getRunSession();
-        const survivalMeta = session ? getMapSurvivalMetadata(session.mapId) : {};
-        const requiresPortage = requiresPortageForSegment(
-          survivalMeta.portageRoutes ?? [],
-          index,
-          segmentState,
-        );
-
-        const previous = previousRiskRef.current;
-        if (previous && previous.segmentIndex !== index) {
-          const afterExit = dispatchPortageCacheEvent({
-            type: 'EXIT_SEGMENT',
-            segmentIndex: previous.segmentIndex,
-            survived: !useGameStore.getState().isWipeout,
-          });
-          // A required portage fails by being skipped, not only by wiping out —
-          // running the flooded line instead of walking around it is the choice
-          // the penalty is pricing.
-          const routeStatus = afterExit
-            ? portageRouteStatus(afterExit, previous.segmentIndex)
-            : null;
-          if (previous.requiresPortage && routeStatus === 'failed') {
-            applyPortageFailPenalty();
-          }
-        }
-
-        if (session) {
-          dispatchPortageCacheEvent({
-            type: 'ENTER_SEGMENT',
-            segmentIndex: index,
-            requiresPortage,
-          });
-          awardCacheRetrievalBonus(index);
-        }
-
-        previousRiskRef.current = {
-          segmentIndex: index,
-          state: segmentState,
-          requiresPortage,
-        };
-      };
-
-      const off = gameEvents.on('segment-enter', handleSegmentEnter);
-      debug.setStageSuccess('stateManagement');
-      return off;
-    } catch (error) {
-      debug.setStageFailure('stateManagement', error);
-      return undefined;
-    }
+    debug.setStageLoading('stateManagement');
+    debug.setStageSuccess('stateManagement');
   }, [debug]);
 
   // Collision audio (#503 C): VehicleSystem.processCollision and pillar breaks

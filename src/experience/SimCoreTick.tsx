@@ -30,6 +30,7 @@ import type { VehicleRigidBodyRef } from './types';
 import { createSimSystems } from './simSystems';
 import { listenForSegmentEntry } from './segmentEntry';
 import { listenForRunRewards } from './runRewards';
+import { listenForPortage } from './portageRules';
 import { storeSimGame, tapSimDebug } from './simGameBinding';
 import { sampleSimContext, type SimSampleInputs } from './simContextSample';
 import { getLiveAssists } from '../systems/settings/accessRuntime';
@@ -65,7 +66,7 @@ export function SimCoreTick({ debug, vehicleRef }: SimCoreTickProps): null {
     const offs = createSimSystems({ isStageEnabled, setStageFailure }, () => vehicleRef.current).map((system) =>
       sim.register(system),
     );
-    if (isStageEnabled('stateManagement')) offs.push(listenForSegmentEntry(run.run), listenForRunRewards(run.run));
+    if (isStageEnabled('stateManagement')) offs.push(listenForSegmentEntry(run.run), listenForRunRewards(run.run), listenForPortage(run.run));
     sim.ctx.water.stageAt = sampleSweStage;
     sim.ctx.water.flowAt = sampleSweFlowAt;
     sim.ctx.game = storeSimGame;

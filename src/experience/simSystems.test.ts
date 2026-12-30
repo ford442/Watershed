@@ -9,7 +9,7 @@ const debug = {
 } as unknown as DebugStageController;
 
 describe('the registered sim systems', () => {
-  it('step in the documented order: weather, sky, chunk/biome, gameplay profile, survival, hazards, lessons, score, out of bounds', () => {
+  it('step in the documented order: weather, sky, chunk/biome, gameplay profile, survival, hazards, lessons, score, waypoints, out of bounds', () => {
     const core = new SimCore();
     for (const system of createSimSystems(debug, () => null)) core.register(system);
     expect(core.getSystemIds()).toEqual([
@@ -21,6 +21,7 @@ describe('the registered sim systems', () => {
       'hazards',
       'lessons',
       'score',
+      'waypoints',
       'out-of-bounds',
     ]);
   });

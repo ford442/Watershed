@@ -1,9 +1,9 @@
 /**
- * SurvivalMarkers — world markers + interaction for spatial caches and portage routes.
+ * SurvivalMarkers — world markers for spatial caches and portage routes.
  *
- * This is the piece that turns the portage/cache state machine into something the
- * player can actually walk to. It renders one marker per authored waypoint on the
- * active map and drives the state machine from proximity:
+ * This is the piece that shows the player what the portage/cache state machine
+ * offers: one marker per authored waypoint on the active map. Reaching one is the
+ * sim's (experience/waypointSimSystem.ts), from the same positions:
  *
  *   - **Cache slot, unplaced** → entering the radius stashes the cache (score slot
  *     spent now, insurance banked for later).
@@ -11,7 +11,7 @@
  *     the wetness/warmth relief in `applyCacheRecovery()`.
  *   - **Portage route** → only shown while the segment's forecast state actually
  *     demands it. Reaching it completes the route; leaving the segment without it
- *     is a `PORTAGE FAILED` penalty (see `useExperienceLifecycle`).
+ *     is a `PORTAGE FAILED` penalty (`experience/portageRules.ts`).
  *
  * Interaction is proximity-only by design — no interact key. The player is moving
  * at speed down a river; a prompt they must read and press is the wrong verb, and
@@ -21,48 +21,20 @@
  * exist while a run session has authored waypoints.
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useMemo, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
-import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
-import {
-  DEFAULT_WAYPOINT_RADIUS,
-  findCacheSlotAt,
-  findPortageRouteAt,
-  isSpatialWaypoint,
-  portageRouteStatus,
-  resolveWaypointPositions,
-  type WaypointAnchor,
-  type CacheSlotDefinition,
-  type CacheSlotStatus,
-  type PortageRouteDefinition,
-} from '../../systems/survival/portageCache';
-import {
-  applyCacheRecovery,
-  dispatchPortageCacheEvent,
-  getPortageCacheState,
-  getRunSession,
-} from '../../systems/journey/runSession';
-import { awardCacheRetrievalBonus } from '../../systems/score/ScoreSystem';
+import { DEFAULT_WAYPOINT_RADIUS, portageRouteStatus } from '../../systems/survival/portageCache';
+import { resolveLiveWaypoints } from '../../systems/survival/liveWaypoints';
+import { getPortageCacheState, getRunSession } from '../../systems/journey/runSession';
+import { gameEvents } from '../../systems/events/GameEvents';
 import { useGameStore } from '../../systems/GameState';
-import {
-  getSegmentFrames,
-  resolveSegmentAnchor,
-  subscribeSegmentFrames,
-  type SegmentFrame,
-} from '../../systems/map/segmentFrames';
-import type { VehicleRigidBodyRef } from '../../experience/types';
+import { getSegmentFrames, subscribeSegmentFrames } from '../../systems/map/segmentFrames';
 
-/** How often to test the player against waypoints (seconds). 10 Hz is plenty. */
-const PROXIMITY_INTERVAL = 0.1;
+const subscribePortageCache = (changed: () => void) => gameEvents.on('portage-cache', changed);
 
 const CACHE_COLOR_UNPLACED = '#f5c542';
 const CACHE_COLOR_PLACED = '#6dde7a';
 const PORTAGE_COLOR = '#9fd6ff';
-
-export interface SurvivalMarkersProps {
-  vehicleRef: React.RefObject<VehicleRigidBodyRef | null>;
-}
 
 interface MarkerVisual {
   key: string;
@@ -72,129 +44,24 @@ interface MarkerVisual {
   label: string;
 }
 
-/** Anchor → world position on a live segment of `frames`, or null while it is off the treadmill. */
-function anchorResolverFor(frames: ReadonlyArray<SegmentFrame>) {
-  return (segmentIndex: number, anchor: WaypointAnchor): [number, number, number] | null => {
-    const frame = frames.find((f) => f.index === segmentIndex);
-    return frame ? resolveSegmentAnchor(frame, anchor) : null;
-  };
-}
-
-export function SurvivalMarkers({ vehicleRef }: SurvivalMarkersProps) {
-  const session = getRunSession();
-  const mapId = session?.mapId;
-  // Re-render on a segment change: the portage / cache run state below is a plain
-  // module snapshot (replaced, never mutated, on each dispatch) and is re-read then.
+export function SurvivalMarkers() {
+  // A new run has a new session: re-read on a segment change.
   useGameStore((s) => s.currentSegmentIndex);
-
-  const metadata = useMemo(
-    () => (mapId ? getMapSurvivalMetadata(mapId) : {}),
-    [mapId],
-  );
-
-  // Anchored waypoints follow the live segment geometry, so re-resolve
-  // whenever the treadmill republishes its frames. Each publish is a new array,
-  // so the array itself is the snapshot.
+  const mapId = getRunSession()?.mapId;
+  // Anchored waypoints follow the live segment geometry; each publish of the frames is a new
+  // array, and each change of the run's portage / cache state a new object, so both are snapshots.
   const frames = useSyncExternalStore(subscribeSegmentFrames, getSegmentFrames, getSegmentFrames);
+  const portageState = useSyncExternalStore(subscribePortageCache, getPortageCacheState, getPortageCacheState);
 
-  /** Spatial waypoints whose segment is on the treadmill, in world space. */
-  const spatialCaches = useMemo<CacheSlotDefinition[]>(
-    () =>
-      resolveWaypointPositions(
-        (metadata.cacheSlots ?? []).filter(isSpatialWaypoint),
-        anchorResolverFor(frames),
-      ),
-    [metadata, frames],
-  );
-  const spatialRoutes = useMemo<PortageRouteDefinition[]>(
-    () =>
-      resolveWaypointPositions(
-        (metadata.portageRoutes ?? []).filter(isSpatialWaypoint),
-        anchorResolverFor(frames),
-      ),
-    [metadata, frames],
-  );
+  const waypoints = useMemo(() => (mapId ? resolveLiveWaypoints(mapId, frames) : null), [mapId, frames]);
 
-  /**
-   * Waypoints the player is currently inside. Interactions fire on *entry*:
-   * without the latch a cache was stashed and retrieved on consecutive 10 Hz
-   * ticks of the same pass, instead of "stash now, retrieve on a later pass".
-   */
-  const insideRef = useRef<Set<string>>(new Set());
-
-  // Re-render markers when slot statuses change; the state machine itself lives
-  // outside React, so this mirrors just enough of it to draw.
-  const [slotStatuses, setSlotStatuses] = useState<Record<string, CacheSlotStatus>>({});
-  const elapsedRef = useRef(0);
-
-  useEffect(() => {
-    const runState = getPortageCacheState();
-    if (!runState) return;
-    const next: Record<string, CacheSlotStatus> = {};
-    for (const slot of runState.cacheSlots) next[slot.id] = slot.status;
-    setSlotStatuses(next);
-  }, [mapId]);
-
-  useFrame((_state, delta) => {
-    if (spatialCaches.length === 0 && spatialRoutes.length === 0) return;
-
-    elapsedRef.current += delta;
-    if (elapsedRef.current < PROXIMITY_INTERVAL) return;
-    elapsedRef.current = 0;
-
-    const body = vehicleRef.current;
-    const position = body?.translation?.();
-    if (!position) return;
-
-    const runState = getPortageCacheState();
-    if (!runState) return;
-
-    // --- caches ---
-    const nearCache = findCacheSlotAt(spatialCaches, position);
-    const nearRoute = findPortageRouteAt(spatialRoutes, position);
-    const inside = insideRef.current;
-    const cacheKey = nearCache ? `cache-${nearCache.id}` : null;
-    const routeKey = nearRoute ? `portage-${nearRoute.segmentIndex}` : null;
-    const enteredCache = cacheKey !== null && !inside.has(cacheKey);
-    const enteredRoute = routeKey !== null && !inside.has(routeKey);
-    inside.clear();
-    if (cacheKey) inside.add(cacheKey);
-    if (routeKey) inside.add(routeKey);
-
-    if (nearCache && enteredCache) {
-      const slot = runState.cacheSlots.find((entry) => entry.id === nearCache.id);
-
-      if (slot?.status === 'unplaced') {
-        dispatchPortageCacheEvent({ type: 'PLACE_CACHE', slotId: nearCache.id });
-        setSlotStatuses((prev) => ({ ...prev, [nearCache.id]: 'placed' }));
-      } else if (slot?.status === 'placed') {
-        dispatchPortageCacheEvent({ type: 'RETRIEVE_CACHE', slotId: nearCache.id });
-        awardCacheRetrievalBonus(slot.segmentIndex);
-        applyCacheRecovery();
-        setSlotStatuses((prev) => ({ ...prev, [nearCache.id]: 'retrieved' }));
-      }
-    }
-
-    // --- portage routes ---
-    if (nearRoute && enteredRoute) {
-      const status = portageRouteStatus(runState, nearRoute.segmentIndex);
-      if (status === 'required' || status === 'in_progress') {
-        dispatchPortageCacheEvent({
-          type: 'REACH_PORTAGE_WAYPOINT',
-          segmentIndex: nearRoute.segmentIndex,
-        });
-      }
-    }
-  });
-
-  const portageState = getPortageCacheState();
   const markers = useMemo<MarkerVisual[]>(() => {
     const visuals: MarkerVisual[] = [];
 
-    for (const slot of spatialCaches) {
-      const status = slotStatuses[slot.id]
-        ?? portageState?.cacheSlots.find((entry) => entry.id === slot.id)?.status
-        ?? 'unplaced';
+    if (!waypoints) return visuals;
+
+    for (const slot of waypoints.caches) {
+      const status = portageState?.cacheSlots.find((entry) => entry.id === slot.id)?.status ?? 'unplaced';
       // Retrieved and lost caches leave nothing behind to walk to.
       if (status !== 'unplaced' && status !== 'placed') continue;
       visuals.push({
@@ -206,7 +73,7 @@ export function SurvivalMarkers({ vehicleRef }: SurvivalMarkersProps) {
       });
     }
 
-    for (const route of spatialRoutes) {
+    for (const route of waypoints.routes) {
       const status = portageRouteStatus(portageState ?? { cacheSlots: [], portageRoutes: [] }, route.segmentIndex);
       // Only draw a portage line the player currently owes — an idle route would
       // read as "go this way" on a segment that is perfectly runnable.
@@ -221,7 +88,7 @@ export function SurvivalMarkers({ vehicleRef }: SurvivalMarkersProps) {
     }
 
     return visuals;
-  }, [spatialCaches, spatialRoutes, slotStatuses, portageState]);
+  }, [waypoints, portageState]);
 
   if (markers.length === 0) return null;
 

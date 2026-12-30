@@ -159,7 +159,7 @@ export default function InnerExperience({
           />
 
           {/* Spatial portage / cache markers for the active map (survival v2). */}
-          <SurvivalMarkers vehicleRef={state.vehicleRef} />
+          <SurvivalMarkers />
           {guideRibbon && (
             <Suspense fallback={null}>
               <GuideRibbon />
