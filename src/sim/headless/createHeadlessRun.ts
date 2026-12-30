@@ -50,10 +50,9 @@ import { setSegmentFlow } from '../../systems/water/segmentFlow';
 import { sampleSweFlowAt, sampleSweStage } from '../../systems/water/sweStageProbe';
 import { loadHazardRuntime } from '../../systems/hazards/hazardSimSystem';
 import { loadLessonRuntime } from '../../systems/lessons/lessonSimSystem';
-import { resolveRespawnSegment } from '../../systems/survival';
-import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
 import { CLEAR_WEATHER } from '../../systems/GameState';
 import { createSimSystems } from '../../experience/simSystems';
+import { listenForSegmentEntry } from '../../experience/segmentEntry';
 import { attachHandoffContinuation, type HandoffPlan } from '../../systems/journey/journeyContinuity';
 import type { MapRegistryId } from '../../maps/registry';
 import { createPhysicsHost, disposePhysicsHost } from '../../physics/createPhysicsHost';
@@ -64,7 +63,6 @@ import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/run
 import { createVortexSimSystem } from '../../systems/water/vortexSimSystem';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
 import { standAtSegmentStart } from '../../systems/map/respawnPoint';
-import { segmentGravity } from '../../systems/map/setPiece';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
 import { enterRun, withRun } from '../core/runScope';
@@ -308,22 +306,8 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     },
   });
 
-  // The store-writing half of the page's segment events (useExperienceLifecycle), as plain handlers.
   const offs = [
-    events.on('segment-enter', (detail) => {
-      const state = store.getState();
-      const index = detail.segmentIndex;
-      state.setCurrentSegmentIndex(index);
-      const survivalMeta = getMapSurvivalMetadata(options.mapId);
-      state.setRespawnSegmentIndex(resolveRespawnSegment(survivalMeta.checkpoints ?? [], index));
-      state.setWaterfallGravityMultiplier(segmentGravity(detail.gravityMultiplier));
-    }),
-    events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
-      store.getState().setSpawnPoint(segmentIndex, spawnPoint);
-    }),
-    events.on('segment-spawns', ({ points }) => {
-      if (Object.keys(points).length > 0) store.getState().setSpawnPoints(points);
-    }),
+    listenForSegmentEntry(ctx.run),
     events.on('watershed-run-reset', () => sim.reset()),
     // The page's useLessonHost: a taught reach carries the player back, and finishes on its last beat.
     events.on('lesson-rewind', ({ segmentIndex }) => {
@@ -351,7 +335,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       throw error instanceof Error ? error : new Error(String(error));
     },
   };
-  for (const system of createSimSystems(stages)) sim.register(system);
+  for (const system of createSimSystems(stages, () => body)) sim.register(system);
   sim.register(createRapierWorldSimSystem(physics));
   sim.register(createPhysicsEventsSimSystem(level));
   // One vehicle is mounted at a time (VehicleMount).

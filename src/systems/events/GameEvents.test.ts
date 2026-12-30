@@ -76,7 +76,8 @@ describe('GameEventMap coverage (#503 C)', () => {
   const emitted = new Set<string>();
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/gameEvents\.on\(\s*'([\w-]+)'/g)) listened.add(m[1]);
+    // The page's bus, or a run's own (`runEvents(run)`, held as `events`).
+    for (const m of text.matchAll(/(?:gameEvents|\bevents|runEvents\([\w.]+\))\.on\(\s*'([\w-]+)'/g)) listened.add(m[1]);
     for (const m of text.matchAll(/gameEvents\.emit\(\s*'([\w-]+)'/g)) emitted.add(m[1]);
   }
 

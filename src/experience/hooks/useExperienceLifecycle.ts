@@ -13,13 +13,8 @@ import {
   applyPortageFailPenalty,
   resetScoreSystemState,
 } from '../../systems/score/ScoreSystem';
-import { useGameStore, batchFrameUpdate } from '../../systems/GameState';
-import {
-  resolveActiveEnvelopeInto,
-  resolveActiveRaftEnvelope,
-  triggerOutOfBoundsWipeout,
-} from '../../vehicles/RunnerVehicle/hooks/runnerAirControl';
-import { getVehicleWaterLevel } from '../../systems/water/vehicleWaterDatum';
+import { useGameStore } from '../../systems/GameState';
+import { publishVehicleReadout } from '../vehicleReadout';
 import { isElevatedRisk } from '../../systems/map/flowForecast';
 import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
 import {
@@ -28,18 +23,11 @@ import {
   requiresPortageForSegment,
 } from '../../systems/survival/portageCache';
 import { dispatchPortageCacheEvent, getRunSession } from '../../systems/journey/runSession';
-import { resolveRespawnSegment } from '../../systems/survival';
 import { useStageActions, type DebugStageController } from '../../debug/debugStages';
 import type { VehicleRigidBodyRef } from '../types';
 import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
-import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
 import { liveSetPieceAt } from '../../systems/map/liveChunkManager';
-import { segmentGravity } from '../../systems/map/setPiece';
 import { debugTapsEnabled, setDebugTap } from '../../debug/debugTaps';
-import { VEHICLES } from '../../vehicles/registry';
-
-/** The vehicle's runner envelope, rewritten each frame (no per-frame object, #521 D). */
-const lifecycleEnvelope: SegmentEnvelope = { yMin: 0, yMax: 0, segmentIndex: null, authored: false };
 
 interface UseExperienceLifecycleOptions {
   debug: DebugStageController;
@@ -59,11 +47,6 @@ export function useExperienceLifecycle({
 
   const currentSegmentIndex = useGameStore((s) => s.currentSegmentIndex);
   const isWipeout = useGameStore((s) => s.isWipeout);
-  const setCurrentSegmentIndex = useGameStore((s) => s.setCurrentSegmentIndex);
-  const setRespawnSegmentIndex = useGameStore((s) => s.setRespawnSegmentIndex);
-  const setWaterfallGravityMultiplier = useGameStore((s) => s.setWaterfallGravityMultiplier);
-  const setSpawnPoint = useGameStore((s) => s.setSpawnPoint);
-  const setSpawnPoints = useGameStore((s) => s.setSpawnPoints);
 
   const slowFrameCount = useRef(0);
   const warnedSlowFrames = useRef(false);
@@ -208,11 +191,6 @@ export function useExperienceLifecycle({
           requiresPortage,
         };
 
-        setCurrentSegmentIndex(index);
-        const respawnSegment = resolveRespawnSegment(survivalMeta.checkpoints ?? [], index);
-        setRespawnSegmentIndex(respawnSegment);
-
-        setWaterfallGravityMultiplier(segmentGravity(detail.gravityMultiplier));
         const { kind } = liveSetPieceAt(index);
 
         // Paid on landing in the pool below a fall, once per fall.
@@ -222,32 +200,14 @@ export function useExperienceLifecycle({
         }
       };
 
-      const offs = [
-        gameEvents.on('segment-enter', handleSegmentEnter),
-        gameEvents.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
-          setSpawnPoint(segmentIndex, spawnPoint);
-        }),
-        gameEvents.on('segment-spawns', ({ points }) => {
-          if (Object.keys(points).length > 0) setSpawnPoints(points);
-        }),
-      ];
+      const off = gameEvents.on('segment-enter', handleSegmentEnter);
       debug.setStageSuccess('stateManagement');
-      return () => {
-        for (const off of offs) off();
-      };
+      return off;
     } catch (error) {
       debug.setStageFailure('stateManagement', error);
       return undefined;
     }
-  }, [
-    awardedWaterfallSegmentsRef,
-    debug,
-    setCurrentSegmentIndex,
-    setRespawnSegmentIndex,
-    setSpawnPoint,
-    setSpawnPoints,
-    setWaterfallGravityMultiplier,
-  ]);
+  }, [awardedWaterfallSegmentsRef, debug]);
 
   useEffect(() => {
     return gameEvents.on('player-near-miss', () => {
@@ -280,42 +240,8 @@ export function useExperienceLifecycle({
         slowFrameCount.current = Math.max(0, slowFrameCount.current - 1);
       }
 
-      if (vehicleRef.current) {
-        const vel = vehicleRef.current.linvel?.();
-        const pos = vehicleRef.current.translation?.();
-
-        const velOk = vel && Number.isFinite(vel.x) && Number.isFinite(vel.z);
-        const posOk = pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z);
-
-        if (velOk) {
-          const speed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
-          playerVelocityRef.current = speed;
-
-          const downstream = posOk ? Math.abs(pos.z) : 0;
-          const meters = Math.floor(downstream * 0.5);
-          batchFrameUpdate(
-            { x: posOk ? pos.x : 0, y: posOk ? pos.y : 0, z: posOk ? pos.z : 0 },
-            speed,
-            useGameStore.getState().currentSegmentIndex,
-          );
-          // Transient write (no hook subscription here); setDistance only notifies
-          // when the whole metre changes, and the HUD / F3 leaves that show it are
-          // the only readers (#574 E.3).
-          useGameStore.getState().setDistance(meters);
-        }
-
-        if (posOk && !isWipeout) {
-          // Segment-relative envelope (authored safeZone, else POSITION_SANE
-          // margins) for the segment actually under the vehicle; a raft's is
-          // depth under the surface it floats on instead.
-          const envelope = VEHICLES[useGameStore.getState().vehicleType].floats
-              ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel())
-              : resolveActiveEnvelopeInto(lifecycleEnvelope, pos);
-          if (pos.y < envelope.yMin || pos.y > envelope.yMax) {
-            triggerOutOfBoundsWipeout(useGameStore.getState(), envelope);
-          }
-        }
-      }
+      const speed = vehicleRef.current && publishVehicleReadout(vehicleRef.current);
+      if (speed !== null) playerVelocityRef.current = speed;
     } catch (error) {
       debug.setStageFailure('stateManagement', error);
     }

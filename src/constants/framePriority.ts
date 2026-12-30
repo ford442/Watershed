@@ -17,5 +17,5 @@ export const WATER_FRAME_PRIORITY = -40;
 export const SPLASH_FRAME_PRIORITY = -39;
 /** The treadmill, on the camera the follow just moved. */
 export const TREADMILL_FRAME_PRIORITY = -30;
-/** The lifecycle's store mirror and out-of-bounds check, on the segment the treadmill entered. */
+/** The store's vehicle readout (HUD speed, distance), on the segment the treadmill entered. */
 export const LIFECYCLE_FRAME_PRIORITY = -20;

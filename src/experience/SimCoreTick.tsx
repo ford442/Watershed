@@ -28,6 +28,7 @@ import { useGameStore } from '../systems/GameState';
 import { sampleSweFlowAt, sampleSweStage } from '../systems/water/sweStageProbe';
 import type { VehicleRigidBodyRef } from './types';
 import { createSimSystems } from './simSystems';
+import { listenForSegmentEntry } from './segmentEntry';
 import { storeSimGame, tapSimDebug } from './simGameBinding';
 import { sampleSimContext, type SimSampleInputs } from './simContextSample';
 import { getLiveAssists } from '../systems/settings/accessRuntime';
@@ -60,7 +61,10 @@ export function SimCoreTick({ debug, vehicleRef }: SimCoreTickProps): null {
   const run = useMemo(getBrowserRunContext, []);
   useEffect(() => {
     const { sim, events } = run;
-    const offs = createSimSystems({ isStageEnabled, setStageFailure }).map((system) => sim.register(system));
+    const offs = createSimSystems({ isStageEnabled, setStageFailure }, () => vehicleRef.current).map((system) =>
+      sim.register(system),
+    );
+    if (isStageEnabled('stateManagement')) offs.push(listenForSegmentEntry(run.run));
     sim.ctx.water.stageAt = sampleSweStage;
     sim.ctx.water.flowAt = sampleSweFlowAt;
     sim.ctx.game = storeSimGame;
@@ -70,7 +74,7 @@ export function SimCoreTick({ debug, vehicleRef }: SimCoreTickProps): null {
       offReset();
       for (const off of offs) off();
     };
-  }, [run, isStageEnabled, setStageFailure]);
+  }, [run, isStageEnabled, setStageFailure, vehicleRef]);
 
   useFrame((state, delta) => {
     // The step reads the run map's level. Until its chunk lands there is no run to step (App's

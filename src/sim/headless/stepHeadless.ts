@@ -7,9 +7,10 @@
  *
  *   −100  input hub tick (+ the script's camera look)
  *   −90   SimCore: sample the world into ctx, one fixed step (weather … score,
- *         the Rapier world, the vehicle, its tuner, the water, the splash)
+ *         the Rapier world, the vehicle, its tuner, the water, the splash,
+ *         out of bounds)
  *   then  the vehicle's camera follow · the treadmill (segment entry,
- *         generation) · the lifecycle's HUD mirror and out-of-bounds check
+ *         generation) · the store's vehicle readout
  *
  * R3F's clock is reproduced too: frame n's timestamp is `simTimeSec + 1e-6`
  * (the page's ACCUMULATOR_BIAS_SEC), its delta the difference of consecutive
@@ -34,17 +35,10 @@ import { INPUT_FIXED_DT_MS } from '../../input/InputFrame';
 import type { InputSource } from '../../input/InputHub';
 import { ScriptedSource, type InputScript } from '../../input/sources/ScriptedSource';
 import { enterRun, withRun } from '../core/runScope';
-import { batchFrameUpdate, runGameStore } from '../../systems/GameState';
+import { runGameStore } from '../../systems/GameState';
 import { sampleSimContext, type SimSampleInputs } from '../../experience/simContextSample';
-import {
-  resolveActiveEnvelopeInto,
-  resolveActiveRaftEnvelope,
-  triggerOutOfBoundsWipeout,
-} from '../../vehicles/RunnerVehicle/hooks/runnerAirControl';
-import { getVehicleWaterLevel } from '../../systems/water/vehicleWaterDatum';
+import { publishVehicleReadout } from '../../experience/vehicleReadout';
 import { VEHICLES } from '../../vehicles/registry';
-import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
-import type { RapierBody } from '../../physics/rapierTypes';
 import type { HeadlessRun } from './createHeadlessRun';
 import type { RunStepQuaternion } from '../../systems/runRecord/runStepLog';
 
@@ -85,8 +79,6 @@ export interface StepHeadlessOptions {
   commitEvery?: number;
 }
 
-// run-state: scratch — written before every read, inside one call
-const lifecycleEnvelope: SegmentEnvelope = { yMin: 0, yMax: 0, segmentIndex: null, authored: false };
 // run-state: scratch — every field written before sampleSimContext reads it
 const sample = {} as SimSampleInputs;
 
@@ -117,7 +109,6 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
     run.input = input.source;
   }
   const dtSec = INPUT_FIXED_DT_MS / 1000;
-  const body = run.body as unknown as RapierBody;
   const wasScripted = sim.isScripted();
   sim.setScripted(true);
   try {
@@ -163,8 +154,8 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
         if (result.poolChanged) run.dirty = true;
       }
 
-      // −20: the lifecycle's mirror and out-of-bounds check.
-      lifecycleFrame(store, body, VEHICLES[run.vehicle].floats);
+      // −20: where the vehicle got to, for the store's readers.
+      publishVehicleReadout(run.body);
 
       if (clock.frame % commitEvery === 0) run.commit();
     }
@@ -172,20 +163,4 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
     sim.setScripted(wasScripted);
   }
   return n;
-}
-
-function lifecycleFrame(store: ReturnType<typeof runGameStore>['hook'], body: RapierBody, floats: boolean): void {
-  const vel = body.linvel();
-  const pos = body.translation();
-  const velOk = Number.isFinite(vel.x) && Number.isFinite(vel.z);
-  const posOk = Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z);
-  if (!velOk) return;
-  const speed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
-  batchFrameUpdate({ x: posOk ? pos.x : 0, y: posOk ? pos.y : 0, z: posOk ? pos.z : 0 }, speed, store.getState().currentSegmentIndex);
-  store.getState().setDistance(Math.floor((posOk ? Math.abs(pos.z) : 0) * 0.5));
-  if (posOk && !store.getState().isWipeout) {
-    // A boat's envelope is depth under the surface it floats on (useExperienceLifecycle).
-    const envelope = floats ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel()) : resolveActiveEnvelopeInto(lifecycleEnvelope, pos);
-    if (pos.y < envelope.yMin || pos.y > envelope.yMax) triggerOutOfBoundsWipeout(store.getState(), envelope);
-  }
 }
