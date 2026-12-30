@@ -337,8 +337,15 @@ jobs:
       # (frameloop="never"); gates on the segment-3 split and on two runs
       # producing identical split times.
       - name: Scripted input smoke (keyboard)
-        run: pnpm test:input-smoke
+        run: pnpm test:input-smoke:routes
         timeout-minutes: 15
+
+      # #678: First Descent from a new profile's offer card. Its own step and cap, so a failed
+      # route above does not hide it.
+      - name: First Descent smoke (keyboard, gamepad, touch)
+        if: success() || failure()
+        run: pnpm test:input-smoke:lesson
+        timeout-minutes: 10
 
       # #486 B: the same run, gamepad-shaped (analog stick, RB sprint).
       - name: Scripted input smoke (gamepad)
@@ -347,6 +354,7 @@ jobs:
 
       # What this browser recorded, for the league service to re-simulate on x86 and ARM (#660 D).
       - name: Upload the recorded runs
+        if: success() || failure()
         uses: actions/upload-artifact@v7
         with:
           name: recorded-runs
@@ -685,7 +693,8 @@ jobs:
   league:
     name: League service (${{ matrix.os }})
     needs: determinism
-    # Another determinism step's failure says nothing about these runs, which are uploaded early.
+    # A failed determinism step says nothing about the service: its Postgres tests still run. Only
+    # the browser's own recordings depend on that job, and only the steps that need them.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -720,17 +729,27 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Download the runs the browser recorded
+        id: recorded
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: recorded-runs
           path: recorded-runs
 
+      # Without the recordings the service is still tested, on the runs the tests record
+      # themselves; the step below then fails the job for what was not checked.
       - name: Submit them, and tampered copies, to the service
         run: pnpm test:league
         timeout-minutes: 15
         env:
-          LEAGUE_BROWSER_RUNS: ${{ github.workspace }}/recorded-runs
+          LEAGUE_BROWSER_RUNS: ${{ steps.recorded.outcome == 'success' && format('{0}/recorded-runs', github.workspace) || '' }}
           LEAGUE_TIMINGS: ${{ github.workspace }}/league-timings.json
+
+      - name: The browser's runs were submitted
+        if: ${{ !cancelled() && steps.recorded.outcome != 'success' }}
+        run: |
+          echo "::error::no recorded runs from the determinism job: the service was tested, the browser's runs were not"
+          exit 1
 
       - name: Verification time
         if: always()

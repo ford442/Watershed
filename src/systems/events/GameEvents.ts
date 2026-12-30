@@ -194,6 +194,11 @@ export interface GameEventMap {
   'collision-sound': { material: SurfaceMaterial; force: number; point: Vec3Like };
   'hazard-hit': HazardHitDetail;
   'hazard-phase': HazardPhaseDetail;
+  /**
+   * The lesson view changed (systems/lessons/lessonRun): a beat came up, was retried or bailed, or
+   * the last one passed. The HUD follows this, not frames: a stepped page may draw few of them.
+   */
+  'lesson-view': void;
   /** A taught beat was passed (systems/lessons); `skipped`: the rewind limit passed it. */
   'lesson-done': { id: string; skipped: boolean };
   /** The player left a beat's segment without it: the host puts them back at its start. */

@@ -314,8 +314,9 @@ function verifyRecord(i, r) {
 
 /** The prompt on the HUD (ui/coach/CoachHud.tsx) and whether the finish screen is up. */
 async function readLesson(page) {
-  // The prompt channel follows the run once a browser frame.
-  await sleep(80);
+  // Wait for a drawn frame, not a fixed time: the steps can queue more GL work than a software
+  // rasterizer has finished, and no frame is drawn until it catches up.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))));
   return page.evaluate(() => {
     const el = document.querySelector('[data-testid="coach-prompt"]');
     const keys = () =>

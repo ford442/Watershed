@@ -137,6 +137,7 @@ export function createLessonStepper(): LessonStepper {
     view.bailed = false;
     view.complete = false;
     view.version += 1;
+    gameEvents.emit('lesson-view', undefined);
   };
 
   const publish = (run: Run, machine: LessonState) => {
@@ -160,6 +161,7 @@ export function createLessonStepper(): LessonStepper {
     view.bailed = machine.bailed;
     view.complete = complete;
     view.version += 1;
+    gameEvents.emit('lesson-view', undefined);
   };
 
   /** The obstacle of the active segment jumped this step, or -1. */
