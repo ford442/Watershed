@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng } from '../../math/random';
+import { TREE_FOLIAGE_ATTRIBUTE } from '../../materials/foliage/foliageOptions';
 
 export type TreeSpecies = 'conifer' | 'broadleaf' | 'birch' | 'snag';
 
@@ -77,17 +78,20 @@ const addBarkRidges = (geometry: THREE.BufferGeometry, amplitude = 0.035, ridges
   return geometry;
 };
 
+const setFoliageData = (geometry: THREE.BufferGeometry, wind: (vertex: number) => number, isFoliage: boolean): void => {
+  const count = geometry.getAttribute('position').count;
+  const data = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    data[i * 4] = wind(i);
+    data[i * 4 + 1] = isFoliage ? 1 : 0;
+  }
+  geometry.setAttribute(TREE_FOLIAGE_ATTRIBUTE, new THREE.BufferAttribute(data, 4));
+};
+
 // Bakes per-vertex wind sway strength + a foliage mask used by the tree node material.
 const addWindAndFoliageAttrs = (geometry: THREE.BufferGeometry, { isFoliage = false, windBase = 0, windHeightScale = 0.05 }: WindFoliageOptions = {}): THREE.BufferGeometry => {
   const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
-  const wind = new Float32Array(pos.count);
-  const foliage = new Float32Array(pos.count).fill(isFoliage ? 1 : 0);
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    wind[i] = windBase + Math.max(0, y) * windHeightScale;
-  }
-  geometry.setAttribute('windFactor', new THREE.Float32BufferAttribute(wind, 1));
-  geometry.setAttribute('isFoliage', new THREE.Float32BufferAttribute(foliage, 1));
+  setFoliageData(geometry, (i) => windBase + Math.max(0, pos.getY(i)) * windHeightScale, isFoliage);
   return geometry;
 };
 
@@ -107,14 +111,14 @@ const applyVertexColor = (geometry: THREE.BufferGeometry, color: string): THREE.
 };
 
 
-// Adds a per-vertex isFoliageCard mask + per-card leafSeed + cardUv (copy of uv),
-// used by the tree node material to flutter and carve a leaf/needle silhouette out of a quad.
+// Flags every vertex as a leaf card, with the card's seed: the tree node material flutters it
+// and carves a leaf/needle silhouette out of the quad (by its `uv`).
 const markAsLeafCard = (geometry: THREE.BufferGeometry, seed: number): THREE.BufferGeometry => {
-  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
-  const count = geometry.getAttribute('position').count;
-  geometry.setAttribute('cardUv', new THREE.BufferAttribute(uv ? uv.array.slice() : new Float32Array(count * 2), 2));
-  geometry.setAttribute('isFoliageCard', new THREE.Float32BufferAttribute(new Float32Array(count).fill(1), 1));
-  geometry.setAttribute('leafSeed', new THREE.Float32BufferAttribute(new Float32Array(count).fill(seed), 1));
+  const data = geometry.getAttribute(TREE_FOLIAGE_ATTRIBUTE);
+  for (let i = 0; i < data.count; i++) {
+    data.setZ(i, 1);
+    data.setW(i, seed);
+  }
   return geometry;
 };
 
@@ -178,14 +182,10 @@ const createVine = (attachPoint: [number, number, number], length: number, seed:
   applyVertexColor(geo, '#5a6e3a');
 
   // Sway grows the further the vertex hangs below the attachment point.
-  const wind = new Float32Array(pos.count);
-  const foliage = new Float32Array(pos.count).fill(1);
-  for (let i = 0; i < pos.count; i++) {
+  setFoliageData(geo, (i) => {
     const dropFactor = Math.max(0, (attachPoint[1] - pos.getY(i)) / length);
-    wind[i] = 0.05 + dropFactor * dropFactor * 0.35;
-  }
-  geo.setAttribute('windFactor', new THREE.Float32BufferAttribute(wind, 1));
-  geo.setAttribute('isFoliage', new THREE.Float32BufferAttribute(foliage, 1));
+    return 0.05 + dropFactor * dropFactor * 0.35;
+  }, true);
   return geo;
 };
 

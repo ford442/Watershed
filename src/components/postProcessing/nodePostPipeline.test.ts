@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { qualityToEffects } from '../../systems/settings/settingsDerive';
 import { PARKED_SIZE, createNodePostPipeline, nodePostStructureKey, type NodePostStructure } from './nodePostPipeline';
@@ -10,6 +11,8 @@ const made = vi.hoisted(() => ({
   disposed: 0,
   /** `setSize` widths the passes were asked for: parking. */
   sized: [] as number[],
+  /** False: `BloomNode` as three constructs it, before `setup` has made its blur materials. */
+  bloomBuilt: true,
   passOptions: [] as Array<{ samples?: number } | undefined>,
 }));
 
@@ -35,7 +38,16 @@ vi.mock('three/examples/jsm/tsl/display/SMAANode.js', () => ({
 vi.mock('three/examples/jsm/tsl/display/BloomNode.js', () => ({
   bloom: () => {
     made.bloom += 1;
-    return { rgb: {}, setSize: (width: number) => made.sized.push(width), dispose: () => (made.disposed += 1) };
+    const blurs = made.bloomBuilt ? [{ invSize: {} }] : [];
+    return {
+      rgb: {},
+      _separableBlurMaterials: blurs,
+      setSize: (width: number) => {
+        if (!blurs[0]?.invSize) throw new TypeError("Cannot read properties of undefined (reading 'invSize')");
+        made.sized.push(width);
+      },
+      dispose: () => (made.disposed += 1),
+    };
   },
 }));
 vi.mock('three/examples/jsm/tsl/display/DenoiseNode.js', () => ({
@@ -65,6 +77,7 @@ beforeEach(() => {
   made.smaa = 0;
   made.disposed = 0;
   made.sized.length = 0;
+  made.bloomBuilt = true;
   made.passOptions.length = 0;
 });
 
@@ -98,6 +111,20 @@ describe('createNodePostPipeline', () => {
     post.dispose();
     // Both blooms, the GTAO and its denoise.
     expect(made.disposed).toBe(4);
+  });
+
+  it('parks around a bloom pass three has not built yet, whose setSize would throw', () => {
+    made.bloomBuilt = false;
+    const post = makePipeline();
+    expect(() => post.setStructure({ ...ALL, ssao: false })).not.toThrow();
+    expect(() => post.park()).not.toThrow();
+    expect(made.sized).toEqual([]);
+  });
+
+  it('knows an unbuilt BloomNode by the field three names (r185)', () => {
+    const source = readFileSync('node_modules/three/examples/jsm/tsl/display/BloomNode.js', 'utf8');
+    expect(source).toContain('this._separableBlurMaterials = []');
+    expect(source).toContain('this._separableBlurMaterials[ i ].invSize.value.set(');
   });
 
   it('accepts a frame of shared post params and renders through the pipeline', () => {

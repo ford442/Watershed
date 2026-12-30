@@ -37,35 +37,32 @@ import {
   sin,
   smoothstep,
   uniform,
+  uv,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
+import { TREE_FOLIAGE_ATTRIBUTE } from './foliageOptions';
 import type { RockShaderOptions, TreeShaderOptions, VegetationShaderOptions } from './foliageOptions';
 import { WATER_LEVEL } from '../../constants/game';
 import { valueNoise } from '../tsl/noise';
 import { copyStandard } from '../tsl/copyMaterial';
 import { instanceOrigin, setDiffuseColorPost, setPreInstancePosition } from '../tsl/stageHooks';
-import type { FloatNode, Vec2Node, Vec3Node } from '../tsl/nodeTypes';
+import type { Vec2Node, Vec3Node, Vec4Node } from '../tsl/nodeTypes';
 
 type NodeHandle = ReturnType<typeof float>;
 const nd = (u: { value: unknown }): NodeHandle => u as unknown as NodeHandle;
 const nv = (u: { value: unknown }): Vec3Node => u as unknown as Vec3Node;
 
 /**
- * A float vertex attribute the foliage graphs read unconditionally: a geometry
- * without it reads 0, without the node builder's missing-attribute warning.
+ * The packed tree attribute (`TREE_FOLIAGE_ATTRIBUTE`): wind factor, foliage mask,
+ * leaf-card mask, leaf seed. A geometry without it reads 0, without the node
+ * builder's missing-attribute warning.
  */
-function optionalFloat(name: string): FloatNode {
+function treeFoliageData(): Vec4Node {
   return Fn((builder: NodeBuilder) =>
-    builder.geometry.hasAttribute(name) ? attribute<'float'>(name, 'float') : float(0),
-  )() as unknown as FloatNode;
-}
-
-function optionalVec2(name: string): Vec2Node {
-  return Fn((builder: NodeBuilder) =>
-    builder.geometry.hasAttribute(name) ? attribute<'vec2'>(name, 'vec2') : vec2(0, 0),
-  )() as unknown as Vec2Node;
+    builder.geometry.hasAttribute(TREE_FOLIAGE_ATTRIBUTE) ? attribute<'vec4'>(TREE_FOLIAGE_ATTRIBUTE, 'vec4') : vec4(0, 0, 0, 0),
+  )() as unknown as Vec4Node;
 }
 
 // ---------------------------------------------------------------------------
@@ -86,11 +83,11 @@ export function createTreeNodeMaterial(
   const rustleStrength = uniform(options.rustleStrength ?? 2.5);
   const uPlayerPos = uniform(new THREE.Vector3(1e6, 1e6, 1e6));
 
-  const windFactor = optionalFloat('windFactor');
-  const isFoliage = optionalFloat('isFoliage');
-  const isFoliageCard = optionalFloat('isFoliageCard');
-  const leafSeed = optionalFloat('leafSeed');
-  const cardUv = optionalVec2('cardUv');
+  const foliage = treeFoliageData();
+  const windFactor = foliage.x;
+  const isFoliage = foliage.y;
+  const isFoliageCard = foliage.z;
+  const leafSeed = foliage.w;
 
   const material = copyStandard(source, { side: THREE.DoubleSide });
 
@@ -121,7 +118,7 @@ export function createTreeNodeMaterial(
   setPreInstancePosition(material, sway as unknown as Node);
 
   // Fragment: carve a serrated leaf/needle silhouette out of card quads.
-  const lc = cardUv.sub(0.5);
+  const lc = uv().sub(0.5);
   const angle = atan(lc.y, lc.x);
   const serration = sin(angle.mul(14)).mul(0.05).add(cos(angle.mul(5)).mul(0.03));
   const leafShape = lc.x.mul(lc.x).div(0.22 * 0.22).add(lc.y.mul(lc.y).div(0.5 * 0.5));
