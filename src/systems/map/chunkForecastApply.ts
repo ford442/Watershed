@@ -18,7 +18,6 @@ import {
   resolveGameplayProfile,
 } from './MapSystem';
 import type { GameplayProfile } from '../gameplay/gameplayProfile';
-import { resolveSetPiece, type SetPiece } from './setPiece';
 import {
   applyForecastToSegmentParams,
   resolveForecastState,
@@ -42,11 +41,11 @@ export interface SegmentData {
   wallProfile: TrackBiomeProfile;
   /** What the segment does to the player (flow cap, surface, cold, wind) — MapSystem-resolved (#521 B). */
   gameplay: Readonly<GameplayProfile>;
-  /** What the segment is as a set-piece (#681): presentation, gravity, launch shelf. */
-  setPiece: Readonly<SetPiece>;
   forwardMomentum?: number | undefined;
   meanderStrength?: number | undefined;
   verticalBias?: number | undefined;
+  /** Per-segment gravity scale from level data (undefined = use world default). */
+  gravityMultiplier?: number | undefined;
   /** Pre-calculated spawn data for objects. */
   spawns?: SpawnData[] | undefined;
   /** Forecast-driven washed-out bridge/gap flag. */
@@ -80,7 +79,6 @@ export function baseChunkToSegmentData(
   chunk: BaseMapChunk,
   progression: SegmentProgressionConfig,
   forecastState: string,
-  setPiece: Readonly<SetPiece> = resolveSetPiece((i) => (i === chunk.index ? progression : null), chunk.index),
 ): SegmentData {
   const biomeProfile = getTrackBiomeProfile(progression.biome);
   const hasBridge = Boolean((chunk.config as { hasBridge?: boolean } | undefined)?.hasBridge);
@@ -117,10 +115,10 @@ export function baseChunkToSegmentData(
     segmentState: applied.segmentState,
     wallProfile: biomeProfile,
     gameplay: resolveGameplayProfile(progression),
-    setPiece,
     forwardMomentum: progression.forwardMomentum,
     meanderStrength: progression.meanderStrength,
     verticalBias: progression.verticalBias,
+    gravityMultiplier: progression.gravityMultiplier,
     spawns: chunk.spawns,
     washedOutGap: applied.washedOutGap,
     slipperinessAdd: applied.slipperinessAdd,
@@ -189,6 +187,5 @@ export function createSegmentData(
     initialPoints: INITIAL_TREADMILL_POINTS,
     baseSeed: proceduralBaseSeed,
   });
-  const setPiece = resolveSetPiece((i) => (i === index ? progression : mapManager.getChunkConfig?.(i)), index);
-  return baseChunkToSegmentData(chunk, progression, forecastState, setPiece);
+  return baseChunkToSegmentData(chunk, progression, forecastState);
 }

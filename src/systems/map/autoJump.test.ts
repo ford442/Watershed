@@ -6,8 +6,7 @@ import { AUTO_JUMP_LEAD_M, autoJumpDue, createAutoJumpState } from './autoJump';
 const straight = (z0: number) => ({ getPoint: (t: number) => ({ x: 0, y: 0, z: z0 - 100 * t }) });
 
 describe('authoredGapT', () => {
-  it('reads a shelf rock and an open floor; nothing else is a gap', () => {
-    expect(authoredGapT({ launchShelf: { rockRef: { localZ: 20 } } })).toBeCloseTo(0.7);
+  it('reads an open floor; nothing else is a gap', () => {
     expect(authoredGapT({ openFloor: true })).toBe(0);
     expect(authoredGapT({})).toBeNull();
     expect(authoredGapT(null)).toBeNull();

@@ -51,6 +51,9 @@ export interface FlowerPlacement extends PlacementTransform {
 export interface RockPlacement extends PlacementTransform {
   rockType: RockTypeId;
   color: string;
+  crumbling?: boolean;
+  segmentId?: number;
+  pillarIndex?: number;
 }
 
 export interface SandBarPlacement {
@@ -218,6 +221,7 @@ export interface TrackSegmentProps {
   wallProfile?: TrackBiomeProfile;
   forwardMomentum?: number | undefined;
   meanderStrength?: number | undefined;
+  gravityMultiplier?: number | undefined;
   spawns?: unknown;
   id?: number;
 }

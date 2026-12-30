@@ -26,6 +26,9 @@ import { resolveForecastState } from './flowForecast';
 import { type SegmentData, applyLiveForecast } from './chunkForecastApply';
 import { adaptReachSegment, buildSegment, type ChunkConfigSource } from './chunkConfig';
 import { segmentAtZ, zSpanOf } from './chunkSpans';
+import type { SetPiece } from './setPiece';
+import { getLiveChunkManager, setLiveChunkManager } from './liveChunkManager';
+import { TreadmillSetPieces } from './treadmillSetPieces';
 import type {
   ChunkManagerCallbacks,
   ChunkManagerOptions,
@@ -34,9 +37,9 @@ import type {
 } from './chunkTypes';
 import { spanContainsZ, type ZSpan } from './segmentFrames';
 import { gameEvents } from '../events/GameEvents';
-import { defineRunState } from '../../sim/core/runScope';
 
 export type { SegmentData } from './chunkForecastApply';
+export { getLiveChunkManager };
 
 // =============================================================================
 // CONSTANTS
@@ -52,25 +55,6 @@ const GENERATION_THRESHOLD = GENERATION.THRESHOLD;
  * same frame on every run of a script or replay.
  */
 export const BIOME_DEBOUNCE_SEC = 0.4;
-
-// =============================================================================
-// THE LIVE MANAGER (read by the SimCore chunk-biome system)
-// =============================================================================
-
-const liveChunk = defineRunState('live-chunk-manager', () => ({
-  liveManager: null as ChunkManager | null,
-}));
-
-/** The initialized manager of the mounted treadmill, or null (menu, tests, between runs). */
-export function getLiveChunkManager(): ChunkManager | null {
-  const cm = liveChunk();
-  return cm.liveManager;
-}
-
-function setLiveChunkManager(manager: ChunkManager | null): void {
-  const cm = liveChunk();
-  cm.liveManager = manager;
-}
 
 // =============================================================================
 // CHUNK MANAGER CLASS
@@ -103,6 +87,11 @@ export class ChunkManager {
   private proceduralBaseSeed?: number | undefined;
   private chunkPool = new ChunkPool();
   private readonly spanScratch: ZSpan[] = [];
+  private readonly setPieces = new TreadmillSetPieces(() => ({
+    mapManager: this.mapManager,
+    reachSegments: this.reachSegments,
+    forecastByIndex: this.forecastByIndex,
+  }));
   /** Active segments, refilled in place by the per-frame / per-step paths (#521 D). */
   private readonly updateScratch: SegmentData[] = [];
   private readonly queryScratch: SegmentData[] = [];
@@ -143,7 +132,7 @@ export class ChunkManager {
       const forecastState = resolveForecastState(this.forecastByIndex, index);
       const segment: SegmentData =
         segments && index >= 0 && segments[reachIdx]
-          ? adaptReachSegment(segments[reachIdx], previousSegment, forecastState, segments, reachIdx)
+          ? adaptReachSegment(segments[reachIdx], previousSegment, forecastState)
           : buildSegment(this.configSource(), index, previousSegment);
 
       pool[i] = { slotIndex: i, active: true, segment };
@@ -161,6 +150,7 @@ export class ChunkManager {
     this.pool = pool;
     this.activeOrder = activeOrder;
     this.initialized = true;
+    this.setPieces.clear();
     setLiveChunkManager(this);
     this.seedSpawnBiome(pool[0]?.segment ?? null);
 
@@ -184,13 +174,13 @@ export class ChunkManager {
       segment: null,
     }));
     this.spawnPoints.clear();
+    this.setPieces.clear();
     this.lastEnteredSegment = -1;
   }
 
   dispose(): void {
-    const cm = liveChunk();
     this.clearBiomeDebounce();
-    if (cm.liveManager === this) setLiveChunkManager(null);
+    if (getLiveChunkManager() === this) setLiveChunkManager(null);
     this.initialized = false;
     this.activeOrder = [];
     this.pool = [];
@@ -283,6 +273,8 @@ export class ChunkManager {
     });
 
     this.callbacks.onSegmentGenerated?.(nextIndex);
+    // A segment that finishes a map attaches the next one in that call (#668 C).
+    this.setPieces.clear();
     return true;
   }
 
@@ -463,6 +455,11 @@ export class ChunkManager {
     return this.committedGameplay;
   }
 
+  /** The set-piece segment `index` is in (systems/map/setPiece.ts). */
+  setPieceAt(index: number): SetPiece {
+    return this.setPieces.at(index);
+  }
+
   // ---------------------------------------------------------------------------
   // Internal helpers
   // ---------------------------------------------------------------------------
@@ -480,6 +477,7 @@ export class ChunkManager {
   /** Live forecast updates — re-apply multipliers to the active pool without resetting geometry. */
   setForecastByIndex(forecastByIndex: Map<number, string>): void {
     this.forecastByIndex = forecastByIndex;
+    this.setPieces.clear();
     if (!this.initialized) return;
 
     let changed = false;
@@ -501,6 +499,7 @@ export class ChunkManager {
 
   setReachSegments(reachSegments: NormalizedSegment[] | null): void {
     this.reachSegments = reachSegments ?? null;
+    this.setPieces.clear();
   }
 
   /**
@@ -510,6 +509,7 @@ export class ChunkManager {
    */
   setMapManager(mapManager: MapManager): void {
     this.mapManager = mapManager;
+    this.setPieces.clear();
   }
 
   getMapManager(): MapManager {

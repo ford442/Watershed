@@ -104,6 +104,7 @@ export interface CreateRockPayloadParams {
   isScatter?: boolean;
   nearWall?: boolean;
   rockTypeOverride?: RockTypeId | string | null;
+  crumbling?: boolean;
 }
 
 export const createRockPayload = ({
@@ -116,6 +117,7 @@ export const createRockPayload = ({
   isScatter = false,
   nearWall = false,
   rockTypeOverride = null,
+  crumbling = false,
 }: CreateRockPayloadParams): RockPlacement => {
   let rockType: RockTypeId = 'boulder';
 
@@ -146,6 +148,7 @@ export const createRockPayload = ({
     scale: scaled,
     rockType: (ROCK_TYPES as readonly string[]).includes(rockType) ? rockType : 'boulder',
     color,
+    ...(crumbling ? { crumbling: true as const, segmentId, pillarIndex: instanceIndex } : {}),
   };
 };
 

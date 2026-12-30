@@ -9,8 +9,8 @@
 import React, { useEffect, useState } from 'react';
 import { getAudioManager } from '../systems/audio/AudioSystem';
 import { useGameStore } from '../systems/GameState';
-import { getSetPiece } from '../systems/map/segmentFrames';
-import { audioPhaseOf, type SegmentAudioPhase } from '../systems/map/setPieceEffects';
+import { segmentAudioPhase, type SegmentAudioPhase } from '../hooks/useSegmentAudio';
+import { liveSetPieceAt } from '../systems/map/liveChunkManager';
 
 interface AudioState {
   contextState: string;
@@ -37,7 +37,7 @@ function gatherAudioState(segmentIndex: number): AudioState {
     total: status?.total ?? 23,
     failed: status?.failed ?? [],
     active,
-    phase: audioPhaseOf(getSetPiece(segmentIndex)),
+    phase: segmentAudioPhase(liveSetPieceAt(segmentIndex).kind),
     volumes,
     reverbActive: audioState?.reverbActive ?? false,
     wallTightness: audioState?.wallTightness ?? 0,

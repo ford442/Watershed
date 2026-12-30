@@ -1,5 +1,6 @@
 /**
- * Unit tests for the launch-shelf helper.
+ * Unit tests for the launch-shelf test and impulse. Where a shelf's box sits is
+ * systems/map/launchShelf.ts (launchShelf.test.ts).
  */
 
 import {
@@ -8,32 +9,23 @@ import {
   computeShelfLaunchImpulse,
   tryFireShelfLaunch,
 } from './shelfLaunch';
-import type { ShelfTrigger } from '../../systems/map/shelfTrigger';
 import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
+import type { ShelfTrigger, Vec3 } from '../../systems/map/launchShelf';
 
-const box: ShelfTrigger = {
+const boxAt = (half: number): ShelfTrigger => ({
   center: { x: 0, y: 0, z: 0 },
   xAxis: { x: 1, y: 0, z: 0 },
   yAxis: { x: 0, y: 1, z: 0 },
   zAxis: { x: 0, y: 0, z: 1 },
-  halfWidth: 10,
-  halfHeight: 10,
-  halfLength: 10,
+  halfWidth: half,
+  halfHeight: half,
+  halfLength: half,
   downstream: { x: 0, y: 0, z: -1 },
-};
+});
 
 describe('shelfLaunch', () => {
   describe('isInsideShelfTrigger', () => {
-    const trigger: ShelfTrigger = {
-      center: { x: 0, y: 0, z: 0 },
-      xAxis: { x: 1, y: 0, z: 0 },
-      yAxis: { x: 0, y: 1, z: 0 },
-      zAxis: { x: 0, y: 0, z: 1 },
-      halfWidth: 2,
-      halfHeight: 2,
-      halfLength: 2,
-      downstream: { x: 0, y: 0, z: -1 },
-    };
+    const trigger = boxAt(2);
 
     it('returns true for a point at the center', () => {
       expect(isInsideShelfTrigger({ x: 0, y: 0, z: 0 }, trigger)).toBe(true);
@@ -55,71 +47,76 @@ describe('shelfLaunch', () => {
   });
 
   describe('getShelfDownstreamSpeed', () => {
-    it('returns the positive projection onto the downstream direction', () => {
-      // Downstream direction is horizontal and roughly -Z.
-      const speed = getShelfDownstreamSpeed({ x: 0, y: 10, z: -20 });
-      expect(speed).toBeGreaterThan(0);
+    const trigger = boxAt(2);
+
+    it("returns the positive projection onto the trigger's downstream", () => {
+      expect(getShelfDownstreamSpeed({ x: 0, y: 10, z: -20 }, trigger)).toBe(20);
+      expect(getShelfDownstreamSpeed({ x: 20, y: 0, z: 0 }, { ...trigger, downstream: { x: 1, y: 0, z: 0 } })).toBe(20);
     });
 
     it('returns zero for upstream velocity', () => {
-      const speed = getShelfDownstreamSpeed({ x: 0, y: 0, z: 20 });
-      expect(speed).toBe(0);
+      expect(getShelfDownstreamSpeed({ x: 0, y: 0, z: 20 }, trigger)).toBe(0);
     });
 
     it('returns zero for invalid velocity', () => {
-      expect(getShelfDownstreamSpeed(null as any)).toBe(0);
-      expect(getShelfDownstreamSpeed({ x: NaN, y: 0, z: 0 })).toBe(0);
+      expect(getShelfDownstreamSpeed(null as unknown as Vec3, trigger)).toBe(0);
+      expect(getShelfDownstreamSpeed({ x: NaN, y: 0, z: 0 }, trigger)).toBe(0);
     });
   });
 
   describe('computeShelfLaunchImpulse', () => {
     it('produces a forward+up impulse scaled by vehicle multiplier', () => {
-      const result = computeShelfLaunchImpulse(1.0);
-      expect(result.impulse.z).toBeLessThan(0);
-      expect(result.impulse.y).toBeGreaterThan(0);
-      expect(result.impulse.x).toBeCloseTo(0, 5);
+      const downstream = { x: 0.6, y: 0, z: -0.8 };
+      const result = computeShelfLaunchImpulse(downstream, 1.0);
+      const forward = VEHICLE_TUNING.shelfLaunch.forwardMagnitude;
+      expect(result.impulse.x).toBeCloseTo(0.6 * forward, 5);
+      expect(result.impulse.z).toBeCloseTo(-0.8 * forward, 5);
+      expect(result.impulse.y).toBeCloseTo(VEHICLE_TUNING.shelfLaunch.upMagnitude, 5);
 
-      const scaled = computeShelfLaunchImpulse(0.5);
+      const scaled = computeShelfLaunchImpulse(downstream, 0.5);
       expect(scaled.impulse.y).toBeCloseTo(result.impulse.y * 0.5, 5);
-      expect(Math.abs(scaled.impulse.z)).toBeCloseTo(Math.abs(result.impulse.z) * 0.5, 5);
+      expect(scaled.impulse.z).toBeCloseTo(result.impulse.z * 0.5, 5);
     });
   });
 
   describe('tryFireShelfLaunch', () => {
-    const args = (velocity = { x: 0, y: 0, z: -20 }, position = { x: 0, y: 0, z: 0 }) => ({
-      position,
-      velocity,
-      trigger: box as ShelfTrigger | null,
+    const args = (over: Partial<Parameters<typeof tryFireShelfLaunch>[0]> = {}) => ({
+      position: { x: 0, y: 0, z: 0 },
+      velocity: { x: 0, y: 0, z: -20 },
+      trigger: boxAt(10),
       firedRef: { current: false },
       speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
       vehicleScale: 1,
+      ...over,
     });
 
     it('does nothing on a segment with no shelf', () => {
-      const a = { ...args(), trigger: null };
+      const a = args({ trigger: null });
       expect(tryFireShelfLaunch(a)).toBeNull();
       expect(a.firedRef.current).toBe(false);
     });
 
     it('fires only when speed is above threshold', () => {
-      const a = args({ x: 0, y: 0, z: -2 });
+      const a = args({ velocity: { x: 0, y: 0, z: -2 } });
       expect(tryFireShelfLaunch(a)).toBeNull();
       expect(a.firedRef.current).toBe(false);
     });
 
     it('fires only when inside the trigger box', () => {
-      const a = args(undefined, { x: 100, y: 0, z: 0 });
+      const a = args({ position: { x: 100, y: 0, z: 0 } });
       expect(tryFireShelfLaunch(a)).toBeNull();
       expect(a.firedRef.current).toBe(false);
     });
 
-    it('fires once, and pushes along the shelf downstream', () => {
-      const trigger = { ...box, downstream: { x: -1, y: 0, z: 0 } };
-      const a = { ...args({ x: -20, y: 0, z: 0 }), trigger };
-      const fired = tryFireShelfLaunch(a);
-      expect(fired?.impulse.x).toBeLessThan(0);
-      expect(fired?.impulse.z).toBeCloseTo(0, 6);
+    it('fires and sets the one-shot flag when all conditions are met', () => {
+      const a = args();
+      expect(tryFireShelfLaunch(a)).not.toBeNull();
       expect(a.firedRef.current).toBe(true);
+    });
+
+    it('is one-shot: second call returns null even when still inside and fast', () => {
+      const a = args();
+      expect(tryFireShelfLaunch(a)).not.toBeNull();
       expect(tryFireShelfLaunch(a)).toBeNull();
     });
 

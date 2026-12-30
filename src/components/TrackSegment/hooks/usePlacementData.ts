@@ -174,6 +174,7 @@ export function placementDataFromBuffer(buffer: ArrayBuffer | null, params: Mate
         case 'rocks':
         case 'scatterRocks': {
           const rockType = auxRockType(aux);
+          const authored = (aux & PlacementAux.AUTHORED) !== 0;
           list.push(createRockPayload({
             ...transform,
             biome,
@@ -182,6 +183,8 @@ export function placementDataFromBuffer(buffer: ArrayBuffer | null, params: Mate
             isScatter: category === 'scatterRocks',
             nearWall: (aux & PlacementAux.NEAR_WALL) !== 0,
             rockTypeOverride: rockType === 'auto' ? null : rockType,
+            // Every authored column is breakable (levelWorld planPillars); this tags it for the dust burst.
+            crumbling: authored && rockType === 'column',
           }));
           break;
         }

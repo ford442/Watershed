@@ -138,8 +138,7 @@ interface RaftSessionMount {
 }
 
 /**
- * Mount: start the worker session (when enabled).
- * Returns the unmount cleanup.
+ * Mount: start the worker session (when enabled). Returns the unmount cleanup.
  */
 function mountRaftSession(m: RaftSessionMount): () => void {
   let workerSession: RaftWorkerSession<RapierWorkerProxy> | null = null;
@@ -262,7 +261,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
   // Sounds, shake and collision bursts from the step's cues (#556 A).
   useEffect(() => subscribeRaftCues(collisionParticles), [collisionParticles]);
 
-  // The launch shelf's one-shot flag; its trigger is on the segment frames.
+  // Waterfall launch-shelf: the one-shot flag (the trigger is on the segment's frame).
   const shelfLaunchFiredRef = useRef(false);
 
   // The Rapier worker's half of the step (#577 A.1): one link per worker decision,

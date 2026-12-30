@@ -8,7 +8,6 @@
 import type * as THREE from 'three';
 import { getComfort } from '../../systems/settings/comfortRuntime';
 import { runnerTargetFov } from '../../systems/settings/comfort';
-import { getSetPiece } from '../../systems/map/segmentFrames';
 
 type Vec3 = { x: number; y: number; z: number };
 
@@ -18,7 +17,7 @@ export function updateRunnerFovKick({
   vel,
   dt,
   fovState,
-  currentSegmentIndex,
+  inWaterfall,
 }: {
   camera: THREE.PerspectiveCamera;
   vel: Vec3;
@@ -29,12 +28,12 @@ export function updateRunnerFovKick({
    * (a fresh heap number every step).
    */
   fovState: { fov: number };
-  currentSegmentIndex: number;
+  /** The camera is on a fall (systems/map/setPiece.ts). */
+  inWaterfall: boolean;
 }) {
-  const isWaterfallSeg = getSetPiece(currentSegmentIndex).kind === 'waterfall';
   const hSpeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
   // Base FOV and the kick's strength are the player's comfort settings (#486 D).
-  const targetFov = runnerTargetFov(hSpeed, isWaterfallSeg, getComfort());
+  const targetFov = runnerTargetFov(hSpeed, inWaterfall, getComfort());
   fovState.fov += (targetFov - fovState.fov) * (1 - Math.exp(-dt * 5));
   if (Math.abs(camera.fov - fovState.fov) > 0.05) {
     camera.fov = fovState.fov;

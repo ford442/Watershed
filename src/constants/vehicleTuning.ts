@@ -152,9 +152,16 @@ export const VEHICLE_TUNING = {
   maxSpeedCap: 32.0,
 
   // ===========================================================================
-  // 6. Waterfall launch shelf (where: the segment's authored `launchShelf`)
+  // 6. Waterfall set-piece and its launch shelf
   // ===========================================================================
-  /** One-shot launch impulse when crossing the authored slab shelf on seg 14. */
+  /** What a fall does to gravity where its map authors no multiplier (systems/map/setPiece.ts). */
+  setPiece: {
+    waterfallGravity: 1.45,
+    /** The splash pool hands gravity back. */
+    splashGravity: 1.0,
+  },
+
+  /** One-shot launch impulse when crossing a segment's authored launch shelf. */
   shelfLaunch: {
     /** Minimum downstream speed (m/s) required to trigger the launch. */
     speedThreshold: 12.0,
@@ -164,7 +171,7 @@ export const VEHICLE_TUNING = {
     forwardMagnitude: 85.0,
 
     /** Upward (+Y) impulse magnitude (kg·m/s).
-     *  Combined with forwardMagnitude to arc the player into segment 15. */
+     *  Combined with forwardMagnitude to arc the player into the splash pool. */
     upMagnitude: 65.0,
 
     /** Per-vehicle impulse scale. */
@@ -178,7 +185,7 @@ export const VEHICLE_TUNING = {
     triggerHeight: 6.0,
 
     /** Distance downstream from the shelf center to the trigger plane (m).
-     *  Tuned for the seg-14 slab at localZ = -35, scale = 4.0. */
+     *  Tuned for the Meander's slab at localZ = -35, scale = 4.0. */
     triggerDownstreamOffset: 5.5,
 
     /** Vertical offset applied to the trigger center so it covers the shelf
@@ -187,7 +194,7 @@ export const VEHICLE_TUNING = {
   },
 
   // ===========================================================================
-  // 7. Crumbling pillars (authored columns)
+  // 7. Crumbling slot-canyon pillars (segment 22)
   // ===========================================================================
   pillarCrumble: {
     /** Minimum player speed (m/s) to shatter an authored column pillar. */

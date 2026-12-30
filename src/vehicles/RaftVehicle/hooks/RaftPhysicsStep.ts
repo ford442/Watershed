@@ -23,7 +23,7 @@ import {
   getShelfDownstreamSpeed,
   isInsideShelfTrigger,
 } from '../../utils/shelfLaunch';
-import { getShelfTrigger } from '../../../systems/map/segmentFrames';
+import { getSegmentShelf } from '../../../systems/map/segmentFrames';
 import { tickLaunchScoring, hasActiveLaunch, recordLaunchWallContact } from '../../../systems/score/LaunchScoringSession';
 import { gameEvents } from '../../../systems/events/GameEvents';
 import { recordUprightDistance } from '../../../systems/journey/runSession';
@@ -127,10 +127,10 @@ function applyRaftSteering(a: RaftStepArgs): void {
   }
 }
 
-/** The one-shot launch off the current segment's shelf. */
+/** Waterfall launch-shelf v2: the one-shot launch off a segment's authored shelf. */
 function tryRaftShelfLaunch(a: RaftStepArgs, pos: Vec3Like, vel: Vec3Like, speed: number): void {
   try {
-    const trigger = getShelfTrigger(a.game.state().currentSegmentIndex);
+    const trigger = getSegmentShelf(a.game.state().currentSegmentIndex);
     const launch = tryFireShelfLaunch({
       position: pos,
       velocity: vel,
@@ -146,7 +146,7 @@ function tryRaftShelfLaunch(a: RaftStepArgs, pos: Vec3Like, vel: Vec3Like, speed
       gameEvents.emit('shelfLaunch', {
         bodyHandle: a.body.handle,
         launchPos: pos,
-        downstreamSpeed: getShelfDownstreamSpeed(vel, trigger!.downstream),
+        downstreamSpeed: getShelfDownstreamSpeed(vel, trigger!),
       });
     }
   } catch (_e) {
@@ -238,7 +238,7 @@ function tickRaftLaunchScoring(a: RaftStepArgs, pos: Vec3Like, submergedRatio: n
       contactSurface: submergedRatio >= 0.35 ? 'water' : 'airborne',
       vehicle: 'raft',
     });
-    const trigger = getShelfTrigger(a.game.state().currentSegmentIndex);
+    const trigger = getSegmentShelf(a.game.state().currentSegmentIndex);
     if (!hasActiveLaunch() && trigger && !isInsideShelfTrigger(pos, trigger)) {
       a.shelfLaunchFiredRef.current = false;
     }

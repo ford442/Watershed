@@ -1,11 +1,9 @@
 /**
  * useSegmentAudio — Segment-aware ambient audio manager
  *
- * Manages ambient sound transitions from the set-piece the player is in (#681):
- * the roar fades in on the approach to a fall and peaks on it, calm water after,
- * the rapids' roar in rapids and slot canyons.
- *
- * Uses the global AudioManager singleton for fade in/out.
+ * Ambient sound follows the set-piece the player is in (systems/map/setPiece.ts):
+ * a fall's approach, the fall and its splash pool, ponds, rapids and slots, and
+ * the gentle river everywhere else. Fades go through the AudioManager singleton.
  */
 
 import { useEffect, useRef } from 'react';
@@ -14,25 +12,30 @@ import * as THREE from 'three';
 import { getAudioManager } from '../systems/audio/AudioSystem';
 import { useGameStore } from '../systems/GameState';
 import { gameEvents } from '../systems/events/GameEvents';
-import { getSetPiece } from '../systems/map/segmentFrames';
-import { audioPhaseOf, type SegmentAudioPhase } from '../systems/map/setPieceEffects';
+import type { SetPieceKind } from '../systems/map/setPiece';
+import { useSetPiece } from './useSetPiece';
+
+export type SegmentAudioPhase = 'meander' | 'approach' | 'waterfall' | 'splash' | 'pond' | 'rapids';
+
+export function segmentAudioPhase(kind: SetPieceKind): SegmentAudioPhase {
+  if (kind === 'none') return 'meander';
+  // A slot's walls close over the same fast water.
+  if (kind === 'slot') return 'rapids';
+  return kind;
+}
 
 /**
  * Hook that drives ambient audio based on current segment index.
  * Call this from your main scene component (e.g. Experience.jsx).
  */
 export function useSegmentAudio(currentSegmentIndex: number) {
+  const { kind } = useSetPiece(currentSegmentIndex);
   const lastPhaseRef = useRef<SegmentAudioPhase>('meander');
-  const lastSegmentRef = useRef(-1);
   const flowSpeedRef = useRef(1);
   const volumesRef = useRef({ low: 1, high: 0 });
 
   useEffect(() => {
-    // Debounce: only react when segment index actually changes
-    if (currentSegmentIndex === lastSegmentRef.current) return;
-    lastSegmentRef.current = currentSegmentIndex;
-
-    const phase = audioPhaseOf(getSetPiece(currentSegmentIndex));
+    const phase = segmentAudioPhase(kind);
     if (phase === lastPhaseRef.current) return;
     lastPhaseRef.current = phase;
 
@@ -66,7 +69,7 @@ export function useSegmentAudio(currentSegmentIndex: number) {
         audio.setAmbient('ambient_water', 3000);
         break;
     }
-  }, [currentSegmentIndex]);
+  }, [kind]);
 
   useEffect(() => {
     return gameEvents.on('water-flow-update', (detail) => {

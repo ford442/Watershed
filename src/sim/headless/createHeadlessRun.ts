@@ -33,8 +33,7 @@ import { getMapDefinition } from '../../maps/registry';
 import { setActiveUserRiver, userRiverMapDefinition } from '../../systems/map/userRiverSession';
 import { ProceduralMapManager } from '../../systems/map/MapSystem';
 import { ChunkManager } from '../../systems/map/ChunkManager';
-import { segmentFrameOf, publishSegmentFrames } from '../../systems/map/segmentFrames';
-import { segmentGravity } from '../../systems/map/setPiece';
+import { buildSegmentFrame, authoredGapT, publishSegmentFrames } from '../../systems/map/segmentFrames';
 import { runGameStore } from '../../systems/GameState';
 import { pinRunQuality } from '../../systems/session/sessionStore';
 import {
@@ -65,6 +64,7 @@ import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/run
 import { createVortexSimSystem } from '../../systems/water/vortexSimSystem';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
 import { standAtSegmentStart } from '../../systems/map/respawnPoint';
+import { setPieceGravity } from '../../systems/map/setPiece';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
 import { enterRun, withRun } from '../core/runScope';
@@ -235,7 +235,15 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     }
   };
   const publishFrames = () => {
-    publishSegmentFrames(chunk.getActiveSegments().map((s) => segmentFrameOf(s, mapManager.getChunkConfig?.(s.id))));
+    publishSegmentFrames(
+      chunk.getActiveSegments().map((s) => buildSegmentFrame(
+          s.id,
+          s.segmentPath,
+          mapManager.getChunkConfig?.(s.id)?.safeZone,
+          authoredGapT(mapManager.getChunkConfig?.(s.id)),
+          mapManager.getChunkConfig?.(s.id)?.launchShelf,
+        )),
+    );
   };
 
   const checkJourneyComplete = (index: number) => {
@@ -287,7 +295,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
         events.emit('segment-enter', {
           segmentIndex: index,
           flowSpeed,
-          gravityMultiplier: segmentGravity(entered),
+          gravityMultiplier: entered?.gravityMultiplier,
           slipperiness,
           segmentState: entered?.segmentState ?? 'Normal',
           surviveBonus: entered?.surviveBonus ?? 0,
@@ -308,7 +316,8 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       state.setCurrentSegmentIndex(index);
       const survivalMeta = getMapSurvivalMetadata(options.mapId);
       state.setRespawnSegmentIndex(resolveRespawnSegment(survivalMeta.checkpoints ?? [], index));
-      state.setWaterfallGravityMultiplier(detail.gravityMultiplier);
+      const gravity = setPieceGravity(chunk.setPieceAt(index).kind, detail.gravityMultiplier);
+      if (gravity !== null) state.setWaterfallGravityMultiplier(gravity);
     }),
     events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
       store.getState().setSpawnPoint(segmentIndex, spawnPoint);

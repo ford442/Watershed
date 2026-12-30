@@ -13,6 +13,7 @@ import { syncRunnerCamera } from './RunnerVehicle/runnerCameraSync';
 import { updateRunnerFovKick } from './RunnerVehicle/runnerFovKick';
 import { runSimCore } from '../sim/core/SimCore';
 import { useGameStore } from '../systems/GameState';
+import { liveSetPieceAt } from '../systems/map/liveChunkManager';
 import { VEHICLE_FOLLOW_PRIORITY } from '../constants/framePriority';
 import { gameEvents } from '../systems/events/GameEvents';
 import { queryFlags } from '../config/queryFlags';
@@ -63,7 +64,7 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
   const [particles] = useState(() => new ParticlePool(COLLISION_PARTICLE_CAPACITY));
   useEffect(() => subscribeRunnerCues(particles), [particles]);
 
-  // The launch shelf's one-shot flag; its trigger is on the segment frames.
+  // Waterfall launch-shelf: the one-shot flag (the trigger is on the segment's frame).
   const shelfLaunchFiredRef = useRef(false);
 
   useImperativeHandle(forwardedRef, () => bodyRef.current as RapierRigidBody);
@@ -74,9 +75,7 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
       collisionState.current.currentBiome = biome;
     });
 
-    return () => {
-      offBiomeChange();
-    };
+    return offBiomeChange;
     // collisionState is created once per mount (useRunnerPhysicsState's lazy state).
   }, [collisionState]);
 
@@ -110,7 +109,7 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
     fa.vel = body.linvel();
     fa.dt = delta;
     fa.fovState = state.fovState;
-    fa.currentSegmentIndex = useGameStore.getState().currentSegmentIndex;
+    fa.inWaterfall = liveSetPieceAt(useGameStore.getState().currentSegmentIndex).kind === 'waterfall';
     updateRunnerFovKick(fa);
   }, VEHICLE_FOLLOW_PRIORITY);
 

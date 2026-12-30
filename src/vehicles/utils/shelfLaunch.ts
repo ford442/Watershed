@@ -1,14 +1,13 @@
 /**
- * shelfLaunch.ts — the launch a vehicle gets off a waterfall's shelf.
+ * shelfLaunch.ts — the one-shot launch off a segment's authored `launchShelf`.
  *
- * The trigger box is the current segment's, from its authored `launchShelf`
- * (systems/map/shelfTrigger.ts); this is what being inside it at speed does.
- *
+ * The trigger box is on the segment's frame (systems/map/launchShelf.ts builds
+ * it from the segment's own path); this is the test against it and the impulse.
  * All math is plain object-based so this file is cheap to unit-test.
  */
 
 import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
-import type { ShelfTrigger, Vec3 } from '../../systems/map/shelfTrigger';
+import type { ShelfTrigger, Vec3 } from '../../systems/map/launchShelf';
 
 export interface ShelfLaunchResult {
   impulse: Vec3;
@@ -16,8 +15,6 @@ export interface ShelfLaunchResult {
 }
 
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
-/** Straight downstream: what a shelf with no sideways lean pushes along. */
-const DOWNSTREAM: Vec3 = { x: 0, y: 0, z: -1 };
 
 function dot(a: Vec3, b: Vec3): number {
   return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -59,10 +56,10 @@ export function isInsideShelfTrigger(pos: Vec3, trigger: ShelfTrigger | null): b
 }
 
 /**
- * Compute the launch impulse for a vehicle crossing the shelf trigger.
- * `vehicleScale` is the per-vehicle multiplier (runnerScale / raftScale).
+ * Compute the launch impulse for a vehicle crossing the shelf trigger, along the
+ * trigger's `downstream`. `vehicleScale` is the per-vehicle multiplier (runnerScale / raftScale).
  */
-export function computeShelfLaunchImpulse(vehicleScale: number, downstream: Vec3 = DOWNSTREAM): ShelfLaunchResult {
+export function computeShelfLaunchImpulse(downstream: Vec3, vehicleScale: number): ShelfLaunchResult {
   const impulse = add(
     scale(downstream, VEHICLE_TUNING.shelfLaunch.forwardMagnitude * vehicleScale),
     scale(UP, VEHICLE_TUNING.shelfLaunch.upMagnitude * vehicleScale),
@@ -73,14 +70,14 @@ export function computeShelfLaunchImpulse(vehicleScale: number, downstream: Vec3
 /**
  * Convenience: downstream speed along the launch direction.
  */
-export function getShelfDownstreamSpeed(velocity: Vec3, downstream: Vec3 = DOWNSTREAM): number {
+export function getShelfDownstreamSpeed(velocity: Vec3, trigger: ShelfTrigger): number {
   if (!isFiniteVec3(velocity)) return 0;
-  return Math.max(0, dot(velocity, downstream));
+  return Math.max(0, dot(velocity, trigger.downstream));
 }
 
 /**
- * Convenience: check if the launch should fire this frame. `trigger` is the current
- * segment's (null where there is no shelf, which re-arms). Mutates the fired flag.
+ * Check if the launch should fire this frame; `trigger` is the shelf of the
+ * segment the vehicle is on (null: none, which re-arms). Mutates the fired flag.
  */
 export function tryFireShelfLaunch(args: {
   position: Vec3;
@@ -96,12 +93,13 @@ export function tryFireShelfLaunch(args: {
     firedRef.current = false;
     return null;
   }
+
   if (firedRef.current) return null;
 
-  const downstreamSpeed = getShelfDownstreamSpeed(velocity, trigger.downstream);
+  const downstreamSpeed = getShelfDownstreamSpeed(velocity, trigger);
   if (downstreamSpeed < speedThreshold) return null;
   if (!isInsideShelfTrigger(position, trigger)) return null;
 
   firedRef.current = true;
-  return computeShelfLaunchImpulse(vehicleScale, trigger.downstream);
+  return computeShelfLaunchImpulse(trigger.downstream, vehicleScale);
 }

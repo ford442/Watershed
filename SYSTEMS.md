@@ -304,6 +304,30 @@ plus stubs `lumberFlume` / `hydroDam`. Legacy kebab/track aliases
 
 ---
 
+### `src/systems/map/setPiece.ts` — what a segment is (#681)
+
+**Purpose:** the one description of the set-piece a segment is in: `approach` / `waterfall` / `splash` /
+`slot` / `pond` / `rapids` / `none`, with `intensity` (bloom, god rays, roar) and `cameraShake`
+(the fall's authored `effects.cameraShake`, plus the forecast's). A fall is `type: 'waterfall'`; its
+neighbours are the approach and the splash pool; a slot is a narrow `slotCanyon`-biome segment.
+(The authored hazards of `hazards[]` are a different thing, below.)
+
+**Runs in:** pure, no React or three. The page reads `liveSetPieceAt(index)` (`liveChunkManager.ts`) or the
+`useSetPiece(index)` hook; headless reads `chunk.setPieceAt(index)`. Both resolve continuations and
+hand-offs by global index (`treadmillSetPieces.ts`, cached).
+
+**Consumed by:** `SceneLighting` / `setPieceFx.ts`, the post chain, the FOV kick, `useSegmentAudio`,
+`ReactiveAudio`, `EnhancedSky`, the lifecycle (waterfall gravity and the splash-pool bonus), headless.
+
+**Beside it:** `launchShelf.ts` turns a segment's `launchShelf` into a trigger box on its published frame
+(`getSegmentShelf`); the runner and raft steps test it (`vehicles/utils/shelfLaunch.ts`). The kayak has none.
+
+**Boundaries (Do NOT):**
+- Do NOT compare a segment index with a number (`scripts/check-segment-literals.mjs`, in `pnpm typecheck`).
+  Ask `setPieceAt`, or author the fact on the map.
+
+---
+
 ### `src/systems/gameplay/` — `GameplayProfile` (#521 B)
 
 **Purpose:** What a segment does to the player, apart from how it looks. One profile per segment:
@@ -340,33 +364,6 @@ for the HUD, audio and the runner), and the vehicles' `processCollision` materia
 **Boundaries (Do NOT):**
 - Do NOT write the active profile outside the `gameplay-profile` system (`publishActiveGameplayProfile`).
 - Do NOT key gameplay off `BiomePalette` or the biome cross-fade; add a profile field instead.
-
----
-
-### `src/systems/map/setPiece.ts` — what a segment is as a set-piece (#681)
-
-**Purpose:** a fall, a slot or a pond gets its treatment from the map's data, on whichever map and
-segment it is. No code asks for a segment by number.
-
-**Contract:**
-- `SetPiece` = `{ kind, intensity, gravity, launchShelf }`, resolved once per segment, from its own
-  config and its neighbours', when its `SegmentData` is built (treadmill, reach and headless alike).
-  `kind`, by precedence: `waterfall` (`type: 'waterfall'`), `approach` (before one), `splash` (after
-  one), `slot` (a `slotCanyon` no wider than 26), `pond`, `rapids`, `none`. `intensity` is 1 for a fall
-  authored with `effects.cameraShake` 0.5, √(shake / 0.5) otherwise.
-- `gravity` is definite: `physics.gravityMultiplier` if the segment authors one, else 1. A
-  segment-enter carries it (`segmentGravity`), on the page and headless; nothing persists from
-  the segment before. Procedural segments past a map's end author their own.
-- Published on the segment frames with the launch shelf's trigger box (`shelfTrigger.ts`: on the
-  segment's own path at the authored rock; `legacyFrame` keeps the meander's tuned frame).
-  Read with `getSetPiece(index)` / `useSetPiece(index)` and `getShelfTrigger(index)`.
-- Presentation numbers (rumble, shake, spray, audio phase) are `setPieceEffects.ts`. The sim's
-  one constant, `SET_PIECE_TUNING`, is in `SIM_FINGERPRINT`.
-
-**Boundaries (Do NOT):**
-- Do NOT compare, switch on or index with a segment number (`scripts/check-segment-index.mjs`,
-  in `pnpm typecheck`); add what you need to the profile.
-- Do NOT let an effect or a gravity value outlive its segment.
 
 ---
 

@@ -701,7 +701,8 @@
               "cameraShake": {
                 "type": "number",
                 "minimum": 0,
-                "maximum": 1
+                "maximum": 1,
+                "description": "Read on a waterfall segment: scales the camera rumble and shake of the fall, its approach and its splash pool. 0.5 is full strength and what an unauthored fall gets; 0 stills it."
               },
               "fogDensity": {
                 "type": "number",
@@ -761,8 +762,7 @@
               "triggerHalfLength": { "type": "number", "minimum": 0.5 },
               "triggerHeight": { "type": "number", "minimum": 0.5 },
               "triggerDownstreamOffset": { "type": "number" },
-              "triggerYOffset": { "type": "number" },
-              "legacyFrame": { "type": "boolean", "default": false, "description": "Keep the meander's tuned frame: a fixed fall tangent and a 100 m length estimate" }
+              "triggerYOffset": { "type": "number" }
             }
           }
         }

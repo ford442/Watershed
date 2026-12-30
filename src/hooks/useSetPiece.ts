@@ -1,8 +1,12 @@
 import { useSyncExternalStore } from 'react';
-import { getSetPiece, subscribeSegmentFrames } from '../systems/map/segmentFrames';
+import { liveSetPieceAt } from '../systems/map/liveChunkManager';
+import { subscribeSegmentFrames } from '../systems/map/segmentFrames';
 import type { SetPiece } from '../systems/map/setPiece';
 
-/** Segment `index`'s set-piece, following the treadmill (#681). */
-export function useSetPiece(index: number): Readonly<SetPiece> {
-  return useSyncExternalStore(subscribeSegmentFrames, () => getSetPiece(index));
+/**
+ * The set-piece of segment `segmentIndex`, re-read when the treadmill republishes
+ * its frames (a map swap or a seamless hand-off changes what an index answers).
+ */
+export function useSetPiece(segmentIndex: number): SetPiece {
+  return useSyncExternalStore(subscribeSegmentFrames, () => liveSetPieceAt(segmentIndex));
 }

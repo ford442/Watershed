@@ -129,8 +129,7 @@
         "triggerHalfLength": 7.0,
         "triggerHeight": 6.0,
         "triggerDownstreamOffset": 5.5,
-        "triggerYOffset": 1.0,
-        "legacyFrame": true
+        "triggerYOffset": 1.0
       }
     },
     {

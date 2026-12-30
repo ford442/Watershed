@@ -26,9 +26,8 @@
  * (per frame, 10 Hz) — no Zustand writes.
  */
 
-import type { SafeZoneConfig } from './MapSystem.types';
-import { NO_SET_PIECE, type SetPiece } from './setPiece';
-import { buildShelfTrigger, shelfPathT, type ShelfPath, type ShelfTrigger } from './shelfTrigger';
+import type { LaunchShelfConfig, SafeZoneConfig } from './MapSystem.types';
+import { buildShelfTrigger, shelfRockT, type ShelfTrigger } from './launchShelf';
 import { defineRunState } from '../../sim/core/runScope';
 
 type Vec3Tuple = readonly [number, number, number];
@@ -57,21 +56,13 @@ export interface SegmentFrame extends ZSpan {
    * (#558 D.1) jumps there. Absent on a segment with no authored gap.
    */
   gapT?: number;
-  /** What the segment is as a set-piece (#681). */
-  setPiece?: Readonly<SetPiece>;
-  /** The launch shelf's trigger box, on a segment that authors one. */
+  /** The waterfall launch shelf's trigger box, on a segment that authors one. */
   shelf?: ShelfTrigger;
 }
 
-/** The take-off t of a segment's authored gap, or null (see SegmentFrame.gapT). */
-export function authoredGapT(
-  config: { openFloor?: boolean | undefined; launchShelf?: Parameters<typeof shelfPathT>[0] | undefined } | null | undefined,
-  pathLength = 100,
-): number | null {
-  if (!config) return null;
-  if (config.launchShelf) return shelfPathT(config.launchShelf, pathLength);
-  if (config.openFloor) return 0;
-  return null;
+/** The take-off t of an open floor's lip, or null. A shelf's take-off is its rock (`buildSegmentFrame`). */
+export function authoredGapT(config: { openFloor?: boolean | undefined } | null | undefined): number | null {
+  return config?.openFloor ? 0 : null;
 }
 
 /** Anything with a Catmull-Rom style `getPoint(t)` — THREE.Curve satisfies it. */
@@ -84,17 +75,21 @@ export function buildSegmentFrame(
   curve: CurveLike,
   safeZone?: SafeZoneConfig | null,
   gapT?: number | null,
-  setPiece?: Readonly<SetPiece>,
+  launchShelf?: LaunchShelfConfig | null,
 ): SegmentFrame {
   const samples: Vec3Tuple[] = [];
   let pathYMin = Infinity;
   let pathYMax = -Infinity;
+  let length = 0;
   for (let i = 0; i <= FRAME_SAMPLES; i += 1) {
     const p = curve.getPoint(i / FRAME_SAMPLES);
+    const last = samples[i - 1];
+    if (last) length += Math.hypot(p.x - last[0], p.y - last[1], p.z - last[2]);
     samples.push([p.x, p.y, p.z]);
     pathYMin = Math.min(pathYMin, p.y);
     pathYMax = Math.max(pathYMax, p.y);
   }
+  const takeOff = launchShelf ? shelfRockT(launchShelf, length) : gapT;
   return {
     index,
     zStart: samples[0][2],
@@ -103,35 +98,9 @@ export function buildSegmentFrame(
     pathYMax,
     samples,
     ...(safeZone ? { safeZone } : {}),
-    ...(gapT !== null && gapT !== undefined ? { gapT } : {}),
-    ...(setPiece ? { setPiece } : {}),
+    ...(takeOff !== null && takeOff !== undefined ? { gapT: takeOff } : {}),
+    ...(launchShelf ? { shelf: buildShelfTrigger(curve, length, launchShelf) } : {}),
   };
-}
-
-/** What a mounted segment's frame is built from (`SegmentData` has all of it). */
-export interface FrameSegment {
-  id: number;
-  segmentPath: ShelfPath;
-  width: number;
-  waterWidth: number;
-  wallProfile: { id: string; canyonWidth: number };
-  setPiece: Readonly<SetPiece>;
-}
-
-/** A mounted segment's frame, with its authored envelope and gap, its set-piece and its shelf. */
-export function segmentFrameOf(
-  segment: FrameSegment,
-  config: Parameters<typeof authoredGapT>[0] & { safeZone?: SafeZoneConfig | undefined },
-): SegmentFrame {
-  const { segmentPath, setPiece, wallProfile } = segment;
-  const gapT = authoredGapT(config, config?.launchShelf ? segmentPath.getLength() : undefined);
-  const frame = buildSegmentFrame(segment.id, segmentPath, config?.safeZone, gapT, setPiece);
-  if (setPiece.launchShelf) {
-    // The width the segment's rocks are placed in (segmentWorld / TrackSegment).
-    const canyonWidth = wallProfile.id === 'slotCanyon' ? wallProfile.canyonWidth : segment.width;
-    frame.shelf = buildShelfTrigger(setPiece.launchShelf, segmentPath, canyonWidth, segment.waterWidth);
-  }
-  return frame;
 }
 
 /**
@@ -383,20 +352,11 @@ export function getSegmentFrame(index: number): SegmentFrame | null {
   return frameRegistry().frames.find((frame) => frame.index === index) ?? null;
 }
 
-/** Segment `index`'s set-piece while it is on the treadmill. Allocates nothing. */
-export function getSetPiece(index: number): Readonly<SetPiece> {
+/** The launch shelf of segment `index`, or null. A loop, not `find`: the vehicle steps ask every step (#521 D). */
+export function getSegmentShelf(index: number): ShelfTrigger | null {
   const { frames } = frameRegistry();
   for (let i = 0; i < frames.length; i += 1) {
-    if (frames[i]!.index === index) return frames[i]!.setPiece ?? NO_SET_PIECE;
-  }
-  return NO_SET_PIECE;
-}
-
-/** Segment `index`'s launch shelf while it is on the treadmill, else null. Allocates nothing. */
-export function getShelfTrigger(index: number): ShelfTrigger | null {
-  const { frames } = frameRegistry();
-  for (let i = 0; i < frames.length; i += 1) {
-    if (frames[i]!.index === index) return frames[i]!.shelf ?? null;
+    if (frames[i].index === index) return frames[i].shelf ?? null;
   }
   return null;
 }

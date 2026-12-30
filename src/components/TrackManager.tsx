@@ -28,11 +28,11 @@ import { ChunkManager } from '../systems/map/ChunkManager';
 import { EMPTY_POOL, snapshotPool, type PoolSnapshot } from './trackPoolSnapshot';
 import { useTrackRockMaterial } from '../hooks/useTrackRockMaterial';
 import {
-  segmentFrameOf,
+  buildSegmentFrame,
+  authoredGapT,
   clearSegmentFrames,
   publishSegmentFrames,
 } from '../systems/map/segmentFrames';
-import { segmentGravity } from '../systems/map/setPiece';
 import { POSITION_SANE, resolveActiveEnvelopeInto } from '../vehicles/RunnerVehicle/hooks/runnerAirControl';
 import type { SegmentEnvelope } from '../systems/map/segmentFrames';
 
@@ -279,7 +279,15 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
     const publishFrames = () => {
       const segments = chunkManagerRef.current?.getActiveSegments?.() ?? [];
       publishSegmentFrames(
-        segments.map((segment) => segmentFrameOf(segment, mapManagerRef.current?.getChunkConfig?.(segment.id))),
+        segments.map((segment) =>
+          buildSegmentFrame(
+            segment.id,
+            segment.segmentPath,
+            mapManagerRef.current?.getChunkConfig?.(segment.id)?.safeZone,
+            authoredGapT(mapManagerRef.current?.getChunkConfig?.(segment.id)),
+            mapManagerRef.current?.getChunkConfig?.(segment.id)?.launchShelf,
+          ),
+        ),
       );
     };
 
@@ -295,7 +303,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
         const activeSegments = chunkManagerRef.current?.getActiveSegments?.() ?? [];
         const entered = activeSegments.find((s) => s.id === index);
         const flowSpeed = entered?.flowSpeed ?? 1.0;
-        const gravityMultiplier = segmentGravity(entered);
+        const gravityMultiplier = entered?.gravityMultiplier;
         // slipperiness is stored on the config, not the live SegmentData — read from map manager
         const segCfg = mapManagerRef.current?.getChunkConfig?.(index);
         const slipperiness =

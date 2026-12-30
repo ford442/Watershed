@@ -6,6 +6,7 @@ import { SUN_DISTANCE, useSunPosition } from '../systems/lighting/SunPositionSys
 import { getSkyClock } from '../systems/sky/skyClock';
 import { BiomePalettes } from '../configs/BiomePalettes';
 import { useGameStore } from '../systems/GameState';
+import { useSetPiece } from '../hooks/useSetPiece';
 import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import {
   createCloudMaterial,
@@ -17,7 +18,6 @@ import { materialUniformBag } from '../materials/materialUniformBag';
 import { sinHash } from '../math/hash';
 import { SKY_VARIANTS } from '../systems/journey/skyVariants';
 import { getEquippedCosmetic } from '../systems/journey/cosmeticsRuntime';
-import { useSetPiece } from '../hooks/useSetPiece';
 
 interface StarFieldOptions {
   radiusMin: number;

@@ -14,7 +14,6 @@ import ExperienceUI from './ExperienceUI';
 import HeadlessSkySphere from './HeadlessSkySphere';
 import SceneLighting from './SceneLighting';
 import { useSetPiece } from '../hooks/useSetPiece';
-import { waterfallFxIntensity } from '../systems/map/setPieceEffects';
 import VehicleMount from './VehicleMount';
 import LevelFragments from '../components/LevelFragments';
 import PillarDustVFX from '../components/Obstacles/PillarDustVFX';
@@ -92,6 +91,8 @@ export default function InnerExperience({
   const conditions = getActiveConditions();
   const scriptHasWeather = weatherScriptHasWeather(conditions.weatherScript);
   const setPiece = useSetPiece(state.currentSegmentIndex);
+  const isTightCanyon = setPiece.kind === 'slot';
+  const waterfallFxIntensity = setPiece.intensity;
   // A clocked run's frames come from its own clock (#660 C, #671). Loaded before such a run can start (useGamePhase).
   const clockedFor = clockedRunOwner();
   const RunStage = clockedFor && runStageFor(clockedFor);
@@ -261,8 +262,8 @@ export default function InnerExperience({
           <PostProcessingPipeline
             quality={state.quality}
             vehicleRef={state.vehicleRef}
-            isTightCanyon={setPiece.kind === 'slot'}
-            waterfallIntensity={waterfallFxIntensity(setPiece)}
+            isTightCanyon={isTightCanyon}
+            waterfallIntensity={waterfallFxIntensity}
           />
         </>
       )}

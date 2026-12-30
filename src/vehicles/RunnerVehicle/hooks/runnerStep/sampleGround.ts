@@ -7,7 +7,7 @@ import { WATER_LEVEL } from '../../../../constants/game';
 import { isFloatingPlatform } from '../../../../systems/pools/FloatingObjectRegistry';
 import { tickLaunchScoring, hasActiveLaunch } from '../../../../systems/score/LaunchScoringSession';
 import { isInsideShelfTrigger } from '../../../utils/shelfLaunch';
-import { getShelfTrigger } from '../../../../systems/map/segmentFrames';
+import { getSegmentShelf } from '../../../../systems/map/segmentFrames';
 import { JUMP_CONFIG } from '../../constants';
 import { sampleSlope } from '../RunnerPhysicsHelpers';
 import { hasTerrainBelow, resolvePlayerGroundRayInto, isTerrainGroundHit } from '../runnerGroundRay';
@@ -68,7 +68,7 @@ export function sampleGround(f: StepFrame): void {
     la.position = pos;
     la.contactSurface = f.isGrounded ? 'terrain' : pos.y < WATER_LEVEL + 0.55 ? 'water' : 'airborne';
     tickLaunchScoring(la);
-    const shelf = getShelfTrigger(args.game.state().currentSegmentIndex);
+    const shelf = getSegmentShelf(args.game.state().currentSegmentIndex);
     if (!hasActiveLaunch() && shelf && !isInsideShelfTrigger(pos, shelf)) {
       shelfLaunchFiredRef.current = false;
     }

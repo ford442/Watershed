@@ -2,7 +2,6 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { LIFECYCLE_FRAME_PRIORITY } from '../../constants/framePriority';
 import { useSegmentAudio } from '../../hooks/useSegmentAudio';
-import { getSetPiece } from '../../systems/map/segmentFrames';
 import { useCanyonAcoustics } from '../../hooks/useCanyonAcoustics';
 import { initAudio, getAudioManager } from '../../systems/audio/AudioSystem';
 import {
@@ -34,6 +33,8 @@ import { useStageActions, type DebugStageController } from '../../debug/debugSta
 import type { VehicleRigidBodyRef } from '../types';
 import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
 import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
+import { liveSetPieceAt } from '../../systems/map/liveChunkManager';
+import { setPieceGravity } from '../../systems/map/setPiece';
 import { debugTapsEnabled, setDebugTap } from '../../debug/debugTaps';
 import { VEHICLES } from '../../vehicles/registry';
 
@@ -211,10 +212,12 @@ export function useExperienceLifecycle({
         const respawnSegment = resolveRespawnSegment(survivalMeta.checkpoints ?? [], index);
         setRespawnSegmentIndex(respawnSegment);
 
-        setWaterfallGravityMultiplier(detail.gravityMultiplier);
+        const { kind } = liveSetPieceAt(index);
+        const gravity = setPieceGravity(kind, detail.gravityMultiplier);
+        if (gravity !== null) setWaterfallGravityMultiplier(gravity);
 
-        // The bonus for making it down a fall, on the pool below it.
-        if (getSetPiece(index).kind === 'splash' && !awardedWaterfallSegmentsRef.current?.has(index)) {
+        // Paid on landing in the pool below a fall, once per fall.
+        if (kind === 'splash' && !awardedWaterfallSegmentsRef.current?.has(index)) {
           awardedWaterfallSegmentsRef.current?.add(index);
           awardWaterfallBonus();
         }

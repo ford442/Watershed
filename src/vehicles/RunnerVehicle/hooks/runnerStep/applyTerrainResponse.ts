@@ -1,20 +1,20 @@
 /**
  * Stage 3 — applyTerrainResponse (#559 C, from `RunnerPhysicsStep.ts`): slope
  * speed multiplier, bank assist, the waterfall gravity multiplier, the
- * segment-14 launch shelf.
+ * waterfall launch shelf.
  */
 import * as THREE from 'three';
 import { PHYSICS } from '../../../../constants/game';
 import { VEHICLE_TUNING } from '../../../../constants/vehicleTuning';
 import { gameEvents } from '../../../../systems/events/GameEvents';
 import { tryFireShelfLaunch, getShelfDownstreamSpeed } from '../../../utils/shelfLaunch';
-import { getShelfTrigger } from '../../../../systems/map/segmentFrames';
+import { getSegmentShelf } from '../../../../systems/map/segmentFrames';
 import { SMOOTHING_FACTOR, BANK_CONFIG } from '../../constants';
 import { calculateSlopeMultiplier } from '../RunnerPhysicsHelpers';
 import { isFiniteVec3 } from '../runnerAirControl';
 import { bankT, type StepFrame } from './stepFrame';
 
-/** Slope speed multiplier, bank assist, the waterfall gravity multiplier, the segment-14 launch shelf. */
+/** Slope speed multiplier, bank assist, the waterfall gravity multiplier, the waterfall launch shelf. */
 export function applyTerrainResponse(f: StepFrame): void {
   const { args, s, dt, vel, pos, isGrounded } = f;
   const { body, world, vehicleState, shelfLaunchFiredRef } = args;
@@ -79,13 +79,13 @@ export function applyTerrainResponse(f: StepFrame): void {
     world.gravity.z = 0;
   }
 
-  // === WATERFALL LAUNCH SHELF ===
+  // === WATERFALL LAUNCH-SHELF v2 ===
   // One-shot launch when crossing the authored slab shelf at speed.
   try {
     const sa = shelfArgs;
     sa.position = pos;
     sa.velocity = vel;
-    sa.trigger = getShelfTrigger(args.game.state().currentSegmentIndex);
+    sa.trigger = getSegmentShelf(args.game.state().currentSegmentIndex);
     sa.firedRef = shelfLaunchFiredRef;
     const launch = tryFireShelfLaunch(sa);
     if (launch) {
@@ -95,7 +95,7 @@ export function applyTerrainResponse(f: StepFrame): void {
       gameEvents.emit('shelfLaunch', {
         bodyHandle: body.handle,
         launchPos: pos,
-        downstreamSpeed: getShelfDownstreamSpeed(vel, sa.trigger!.downstream),
+        downstreamSpeed: getShelfDownstreamSpeed(vel, sa.trigger!),
       });
     }
   } catch (_e) {

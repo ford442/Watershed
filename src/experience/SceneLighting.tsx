@@ -8,8 +8,7 @@ import { BIOME_LIGHTING } from './constants';
 import { SceneLightPool } from '../rendering/sceneLightPool';
 import { gameEvents } from '../systems/events/GameEvents';
 import { useSetPiece } from '../hooks/useSetPiece';
-import { getSetPiece } from '../systems/map/segmentFrames';
-import { fallEntry, waterfallRumble } from '../systems/map/setPieceEffects';
+import { setPieceEntryShake, setPieceRumble } from './setPieceFx';
 
 const KEY_LIGHT_USER_DATA = { keyLight: true } as const;
 /** Key light's distance from the point it aims at (inside the shadow camera's near/far). */
@@ -100,7 +99,7 @@ export default function SceneLighting({
   const lastWaterfallRumbleRef = useRef(-1);
   useFrame(() => {
     const speed = playerVelocityRef.current ?? 0;
-    const rumble = waterfallRumble(setPiece, speed);
+    const rumble = setPieceRumble(setPiece, speed);
 
     if (Math.abs(rumble - lastWaterfallRumbleRef.current) > 0.01) {
       lastWaterfallRumbleRef.current = rumble;
@@ -113,12 +112,15 @@ export default function SceneLighting({
     entrySpeedRef.current = playerVelocityRef.current ?? 0;
   }, [currentSegmentIndex, playerVelocityRef]);
 
+  // Once per segment entered: a forecast that changes the fall's shake mid-segment does not replay it.
+  const setPieceRef = useRef(setPiece);
+  setPieceRef.current = setPiece;
   useEffect(() => {
-    const entry = fallEntry(getSetPiece(currentSegmentIndex), entrySpeedRef.current);
-    if (!entry) return;
-    gameEvents.emit('camera-shake', entry.shake);
-    if (entry.boost) gameEvents.emit('boost-triggered', entry.boost);
-  }, [currentSegmentIndex]);
+    const speed = entrySpeedRef.current;
+    const shake = setPieceEntryShake(setPieceRef.current, speed);
+    if (shake) gameEvents.emit('camera-shake', shake);
+    if (setPiece.kind === 'waterfall') gameEvents.emit('boost-triggered', { intensity: 1.1, duration: 1.0 });
+  }, [currentSegmentIndex, setPiece.kind]);
 
   if (!enabled) return null;
 

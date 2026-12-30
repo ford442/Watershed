@@ -1,19 +1,23 @@
 /**
- * shelfLaunch.campaign.test.ts — every authored launch shelf launches (#681).
+ * shelfLaunch.campaign.test.ts — the authored launch shelf fires wherever it is
+ * authored: glacial 12, lumber 10, and the Meander's when the run reaches it by
+ * seamless hand-off (its global index is not 14).
  *
- * No pilot gets low enough on a fall to cross a shelf, so the vehicle is put in the box of the
- * segment it has entered, moving downstream, and stepped.
+ * The vehicle is put in the shelf's trigger box at speed and stepped once: the
+ * test is that the run's own shelf is there, and that the vehicle step reads it.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
 import type { MapRegistryId } from '../../maps/registry';
-import { useGameStore } from '../../systems/GameState';
-import { getShelfTrigger } from '../../systems/map/segmentFrames';
-import { createCampaignRun, enterSegment } from './walkRiver';
-import type { VehicleKind } from '../../vehicles/vehicleKind';
+import { performSeamlessMapHandoff } from '../../experience/hooks/seamlessMapHandoff';
+import type { TrackManagerRef } from '../../components/TrackManager';
+import { runEvents } from '../../systems/events/GameEvents';
+import { getSegmentShelf } from '../../systems/map/segmentFrames';
 import { createHeadlessRun, type HeadlessRun } from './createHeadlessRun';
-import { centrelinePilot } from './pilots/centreline';
 import { stepHeadless } from './stepHeadless';
+import { centrelinePilot } from './pilots/centreline';
+import { createNamedPilot } from './pilots/registry';
+import { runUntil } from './pilots/runUntil';
+import { REPORT_DEFAULTS } from './report/runReport';
 
 let run: HeadlessRun | null = null;
 afterEach(() => {
@@ -21,51 +25,72 @@ afterEach(() => {
   run = null;
 });
 
-/** Enters `segment`, puts the vehicle in its shelf's box moving downstream, and counts launches. */
-function crossShelf(live: HeadlessRun, segment: number): number {
-  for (let index = useGameStore.getState().currentSegmentIndex; index <= segment; index += 1) enterSegment(live, index);
+async function start(mapId: MapRegistryId, vehicle: 'runner' | 'raft' = 'runner') {
+  const trackManagerRef = { current: null as TrackManagerRef | null };
+  const seamlessHandoffRef = { current: false };
+  run = await createHeadlessRun({
+    mapId,
+    vehicle,
+    launchHour: REPORT_DEFAULTS.launchHour,
+    conditions: REPORT_DEFAULTS.conditions,
+    onSeamlessHandoff: ({ segmentIndex, fromMapId }) => {
+      performSeamlessMapHandoff(
+        {
+          trackManagerRef,
+          seamlessHandoffRef,
+          resetDefaultMapRun: () => {},
+          setBiomeContext: () => {},
+          setActiveDefaultMapId: () => {},
+        },
+        fromMapId,
+        segmentIndex,
+      );
+    },
+  });
+  trackManagerRef.current = run as unknown as TrackManagerRef;
+  // Past the boot hold, which keeps the vehicle at spawn until there is ground under it.
+  runUntil(run, createNamedPilot('cautious', run, 0), { maxFrames: 180, batch: 30 });
+  return run;
+}
+
+/** Walk the treadmill to segment `index`, then cross its shelf; how many times it launched. */
+function crossShelf(live: HeadlessRun, index: number): number {
+  while (live.chunk.getNextSegmentId() <= index + 1) expect(live.chunk.appendForHarness()).toBe(true);
+  live.chunk.synthesizeSegmentEnter(index);
   live.commit();
-  const trigger = getShelfTrigger(segment);
-  expect(trigger, `segment ${segment} has a shelf`).not.toBeNull();
+  const shelf = getSegmentShelf(index);
+  expect(shelf, `segment ${index} has a shelf`).not.toBeNull();
+
   let launches = 0;
-  const off = live.ctx.events.on('shelfLaunch', () => {
+  const off = runEvents(live.ctx.run).on('shelfLaunch', () => {
     launches += 1;
   });
-  const speed = VEHICLE_TUNING.shelfLaunch.speedThreshold + 6;
-  live.body.setTranslation(trigger!.center, true);
-  live.body.setLinvel({ x: trigger!.downstream.x * speed, y: 0, z: trigger!.downstream.z * speed }, true);
+  const { center, downstream } = shelf!;
+  live.body.setTranslation(center, true);
+  live.body.setLinvel({ x: downstream.x * 16, y: 0, z: downstream.z * 16 }, true);
   stepHeadless(live, 3, centrelinePilot(live));
   off();
   return launches;
 }
 
-const day = { launchHour: 18, conditions: { temperature: 0, snowpackIndex: 0.3 } };
-
-describe('launch shelves', () => {
-  const cases: ReadonlyArray<[MapRegistryId, number, VehicleKind]> = [
-    ['glacial', 12, 'runner'],
-    ['glacial', 12, 'raft'],
-    ['lumber', 10, 'runner'],
-    ['meander', 14, 'runner'],
-  ];
-  for (const [mapId, segment, vehicle] of cases) {
-    it(`${mapId} ${segment} launches the ${vehicle}, once`, async () => {
-      run = await createHeadlessRun({ mapId, vehicle, ...day });
-      expect(crossShelf(run, segment)).toBe(1);
-    });
-  }
-
-  it('the meander reached by hand-off launches at its global segment', async () => {
-    run = await createCampaignRun(day);
-    // The meander starts at global segment 34, so its segment 14 is 48 (handoffChain).
-    expect(crossShelf(run, 48)).toBe(1);
-    expect(run.activeMapId).toBe('meander');
+describe('the launch shelf, on the segment that authors it', () => {
+  it.each<[MapRegistryId, number]>([
+    ['glacial', 12],
+    ['lumber', 10],
+    ['meander', 14],
+  ])('%s segment %i', async (mapId, index) => {
+    expect(crossShelf(await start(mapId), index)).toBe(1);
   });
 
-  it('no shelf launches where none is authored', async () => {
-    run = await createHeadlessRun({ mapId: 'hydro', ...day });
-    enterSegment(run, 7);
-    run.commit();
-    expect(getShelfTrigger(7)).toBeNull();
+  it('fires under the raft too', async () => {
+    expect(crossShelf(await start('glacial', 'raft'), 12)).toBe(1);
+  });
+
+  it('the Meander reached by hand-off: its fall is not segment 14 there', async () => {
+    const live = await start('lumber');
+    // Lumber's 16 segments, then the Meander's from its segment 0: its 14 is global 30.
+    expect(crossShelf(live, 30)).toBe(1);
+    expect(live.activeMapId).toBe('meander');
+    expect(getSegmentShelf(14)).toBeNull();
   });
 });
