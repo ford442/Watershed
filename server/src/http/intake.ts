@@ -82,15 +82,24 @@ export async function acceptSubmission({ sql, blobs, registry, limits, now }: In
   }
 
   const digest = runDigest(body);
-  const [before] = await sql<{ id: string; device_id: string }[]>`select id, device_id from league.submissions where digest = ${digest}`;
-  if (before) {
-    // Sent twice (the reply was lost, or the worker and the page both flushed): the same answer.
-    if (before.device_id === deviceId) return { id: before.id, fresh: false };
+  // Sent twice (the reply was lost, or the worker and the page both flushed): the same answer.
+  // Copies can arrive together, and one can get in at any point after the first lookup, so it is
+  // asked again before anything that copy's row could cause is refused.
+  const sentAlready = async (): Promise<Accepted | null> => {
+    const [row] = await sql<{ id: string; device_id: string }[]>`select id, device_id from league.submissions where digest = ${digest}`;
+    if (!row) return null;
+    if (row.device_id === deviceId) return { id: row.id, fresh: false };
     throw new LeagueError(409, 'already_submitted');
-  }
+  };
+  const before = await sentAlready();
+  if (before) return before;
   // A place outlives its submission's row (maintenance.ts): the same run does not take a second one.
   const [placed] = await sql`select 1 from league.entries where digest = ${digest} limit 1`;
-  if (placed) throw new LeagueError(409, 'already_submitted');
+  if (placed) {
+    const first = await sentAlready();
+    if (first) return first;
+    throw new LeagueError(409, 'already_submitted');
+  }
 
   if (registry.candidates(build).length === 0) {
     const [known] = await sql`select 1 from league.builds where abi = ${build.abi} and wasm = ${build.wasm} and sim = ${build.sim} limit 1`;
@@ -108,11 +117,23 @@ export async function acceptSubmission({ sql, blobs, registry, limits, now }: In
       from league.submissions where device_id = ${deviceId}`,
     sql<{ queued: number }[]>`select count(*)::int as queued from league.submissions where state in ('queued', 'running')`,
   ]);
-  if (mine!.overlap) throw new LeagueError(422, 'overlapping_run');
-  if (mine!.hour >= limits.submissionsPerHour) throw new LeagueError(429, 'too_many_submissions', HOUR_SEC / 4);
-  if (mine!.queued >= limits.queuedPerDevice) throw new LeagueError(429, 'too_many_waiting', 60);
-  if (mine!.cpu_ms >= limits.cpuPerDeviceDayMs) throw new LeagueError(429, 'allowance_spent', HOUR_SEC);
-  if (queue!.queued >= limits.queuedTotal) throw new LeagueError(503, 'busy', 5 * 60);
+  const refusal = mine!.overlap
+    ? new LeagueError(422, 'overlapping_run')
+    : mine!.hour >= limits.submissionsPerHour
+      ? new LeagueError(429, 'too_many_submissions', HOUR_SEC / 4)
+      : mine!.queued >= limits.queuedPerDevice
+        ? new LeagueError(429, 'too_many_waiting', 60)
+        : mine!.cpu_ms >= limits.cpuPerDeviceDayMs
+          ? new LeagueError(429, 'allowance_spent', HOUR_SEC)
+          : queue!.queued >= limits.queuedTotal
+            ? new LeagueError(503, 'busy', 5 * 60)
+            : null;
+  if (refusal) {
+    // The counts may hold this very run, got in by another copy since the lookup.
+    const first = await sentAlready();
+    if (first) return first;
+    throw refusal;
+  }
 
   const id = randomUUID();
   const recordBlob = `runs/${id}.wsrun`;
@@ -125,10 +146,10 @@ export async function acceptSubmission({ sql, blobs, registry, limits, now }: In
               ${build.abi}, ${build.wasm}, ${build.sim}, ${setup.quality}, ${recordBlob}, ${setup.river})`;
   } catch (error) {
     await blobs.remove([recordBlob]);
-    // Two copies of one request raced past the digest check: the first one's row is the answer.
+    // Two copies of one request raced to the insert: the first one's row is the answer.
     if ((error as { code?: string }).code !== '23505') throw error;
-    const [first] = await sql<{ id: string; device_id: string }[]>`select id, device_id from league.submissions where digest = ${digest}`;
-    if (first?.device_id === deviceId) return { id: first.id, fresh: false };
+    const first = await sentAlready();
+    if (first) return first;
     throw new LeagueError(409, 'already_submitted');
   }
   return { id, fresh: true };
