@@ -122,11 +122,13 @@ export function RaceHud({ paused }: { paused: boolean }) {
   const status = statusText(t, state);
   return (
     <div className="race-hud" data-testid="race-hud" data-phase={phase}>
-      {phase === 'loading' && <LoadingLine />}
       {phase === 'racing' && startAt !== null && <Countdown startAt={startAt} />}
-      {phase === 'racing' && <Gap />}
-      {status && <p className="race-status" role="status" data-testid="race-status">{status}</p>}
-      {!paused && <LookHint />}
+      <div className="race-slot">
+        {phase === 'loading' && <LoadingLine />}
+        {phase === 'racing' && <Gap />}
+        {status && <p className="race-status" role="status" data-testid="race-status">{status}</p>}
+        {!paused && <LookHint />}
+      </div>
     </div>
   );
 }
