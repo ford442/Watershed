@@ -53,6 +53,7 @@ import { loadLessonRuntime } from '../../systems/lessons/lessonSimSystem';
 import { CLEAR_WEATHER } from '../../systems/GameState';
 import { createSimSystems } from '../../experience/simSystems';
 import { listenForSegmentEntry } from '../../experience/segmentEntry';
+import { listenForRunRewards } from '../../experience/runRewards';
 import { attachHandoffContinuation, type HandoffPlan } from '../../systems/journey/journeyContinuity';
 import type { MapRegistryId } from '../../maps/registry';
 import { createPhysicsHost, disposePhysicsHost } from '../../physics/createPhysicsHost';
@@ -308,6 +309,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
 
   const offs = [
     listenForSegmentEntry(ctx.run),
+    listenForRunRewards(ctx.run),
     events.on('watershed-run-reset', () => sim.reset()),
     // The page's useLessonHost: a taught reach carries the player back, and finishes on its last beat.
     events.on('lesson-rewind', ({ segmentIndex }) => {

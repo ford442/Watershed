@@ -5,9 +5,6 @@ import { useSegmentAudio } from '../../hooks/useSegmentAudio';
 import { useCanyonAcoustics } from '../../hooks/useCanyonAcoustics';
 import { initAudio, getAudioManager } from '../../systems/audio/AudioSystem';
 import {
-  awardDodgeBonus,
-  awardWaterfallBonus,
-  awardFloodSurviveBonus,
   awardCacheRetrievalBonus,
   applyCacheLostPenalty,
   applyPortageFailPenalty,
@@ -15,7 +12,6 @@ import {
 } from '../../systems/score/ScoreSystem';
 import { useGameStore } from '../../systems/GameState';
 import { publishVehicleReadout } from '../vehicleReadout';
-import { isElevatedRisk } from '../../systems/map/flowForecast';
 import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
 import {
   countLostCaches,
@@ -26,21 +22,18 @@ import { dispatchPortageCacheEvent, getRunSession } from '../../systems/journey/
 import { useStageActions, type DebugStageController } from '../../debug/debugStages';
 import type { VehicleRigidBodyRef } from '../types';
 import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
-import { liveSetPieceAt } from '../../systems/map/liveChunkManager';
 import { debugTapsEnabled, setDebugTap } from '../../debug/debugTaps';
 
 interface UseExperienceLifecycleOptions {
   debug: DebugStageController;
   vehicleRef: RefObject<VehicleRigidBodyRef | null>;
   playerVelocityRef: RefObject<number>;
-  awardedWaterfallSegmentsRef: RefObject<Set<number>>;
 }
 
 export function useExperienceLifecycle({
   debug: controller,
   vehicleRef,
   playerVelocityRef,
-  awardedWaterfallSegmentsRef,
 }: UseExperienceLifecycleOptions) {
   const debug = useStageActions(controller);
   const { camera } = useThree();
@@ -53,7 +46,6 @@ export function useExperienceLifecycle({
   const previousRiskRef = useRef<{
     segmentIndex: number;
     state: string;
-    surviveBonus: number;
     requiresPortage: boolean;
   } | null>(null);
 
@@ -138,7 +130,6 @@ export function useExperienceLifecycle({
       const handleSegmentEnter = (detail: SegmentEnterDetail) => {
         const index = detail.segmentIndex;
         const segmentState = detail.segmentState;
-        const surviveBonus = detail.surviveBonus;
         const session = getRunSession();
         const survivalMeta = session ? getMapSurvivalMetadata(session.mapId) : {};
         const requiresPortage = requiresPortageForSegment(
@@ -147,17 +138,7 @@ export function useExperienceLifecycle({
           segmentState,
         );
 
-        // Award flood-survive bonus when cleanly exiting an elevated-risk segment.
         const previous = previousRiskRef.current;
-        if (
-          previous &&
-          previous.segmentIndex !== index &&
-          isElevatedRisk(previous.state) &&
-          previous.surviveBonus > 0 &&
-          !useGameStore.getState().isWipeout
-        ) {
-          awardFloodSurviveBonus(previous.surviveBonus, previous.state);
-        }
         if (previous && previous.segmentIndex !== index) {
           const afterExit = dispatchPortageCacheEvent({
             type: 'EXIT_SEGMENT',
@@ -187,17 +168,8 @@ export function useExperienceLifecycle({
         previousRiskRef.current = {
           segmentIndex: index,
           state: segmentState,
-          surviveBonus,
           requiresPortage,
         };
-
-        const { kind } = liveSetPieceAt(index);
-
-        // Paid on landing in the pool below a fall, once per fall.
-        if (kind === 'splash' && !awardedWaterfallSegmentsRef.current?.has(index)) {
-          awardedWaterfallSegmentsRef.current?.add(index);
-          awardWaterfallBonus();
-        }
       };
 
       const off = gameEvents.on('segment-enter', handleSegmentEnter);
@@ -207,13 +179,7 @@ export function useExperienceLifecycle({
       debug.setStageFailure('stateManagement', error);
       return undefined;
     }
-  }, [awardedWaterfallSegmentsRef, debug]);
-
-  useEffect(() => {
-    return gameEvents.on('player-near-miss', () => {
-      if (!useGameStore.getState().isWipeout) awardDodgeBonus();
-    });
-  }, []);
+  }, [debug]);
 
   // Collision audio (#503 C): VehicleSystem.processCollision and pillar breaks
   // emitted this for months with nothing listening. One `collide_<material>`
