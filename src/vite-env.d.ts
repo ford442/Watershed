@@ -71,6 +71,7 @@ interface Window {
       speed: number;
       segmentIndex: number;
       isWipeout: boolean;
+      score: number;
       /** Vertical OOB envelope of the segment frame under the runner. */
       envelope: { segmentIndex: number | null; yMin: number; yMax: number } | null;
       simTimeSec: number;

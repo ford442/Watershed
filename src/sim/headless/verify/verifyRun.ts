@@ -43,6 +43,7 @@ import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { telemetryNowMs } from '../../../utils/wallClock';
 import { assistsFromBits, sanitizeAssistBits } from '../../../systems/settings/access';
 import { getLiveAssists, setLiveAssists } from '../../../systems/settings/accessRuntime';
+import { runGameStore } from '../../../systems/GameState';
 import { userRiverMapDefinition, type UserRiver } from '../../../systems/map/userRiverSession';
 import { createHeadlessRun, type HeadlessRun } from '../createHeadlessRun';
 import { respawnHeadless } from '../respawnHeadless';
@@ -59,6 +60,11 @@ export interface RunVerification {
   file: WsRunFile | null;
   /** What the re-simulation found (null when refused). */
   verified: RunOutcome | null;
+  /**
+   * The re-simulated run's score after its last step (null when refused). Not in the claim: the page's
+   * own number is what `pnpm test:input-smoke` holds it to (#682).
+   */
+  score: number | null;
   /** The build the verifier runs. */
   verifier: RunRecordBuild;
   /** Wall time of the re-simulation, ms (0 when refused). */
@@ -99,7 +105,7 @@ export function refusalsFor(file: WsRunFile, here: RunRecordBuild, river?: UserR
 export async function verifyRunRecord(file: WsRunFile, steps: RunStepLog, options: VerifyOptions = {}): Promise<RunVerification> {
   const verifier = currentRunRecordBuild(simFingerprint());
   const refusals = refusalsFor(file, verifier, options.river);
-  if (refusals.length > 0) return { verdict: 'refused', reasons: refusals, file, verified: null, verifier, wallMs: 0 };
+  if (refusals.length > 0) return { verdict: 'refused', reasons: refusals, file, verified: null, score: null, verifier, wallMs: 0 };
   const { setup } = file;
   const mapId = setup.mapId;
   if (!isMapRegistryId(mapId)) throw new Error('unreachable: refusalsFor checks the map');
@@ -154,6 +160,7 @@ export async function verifyRunRecord(file: WsRunFile, steps: RunStepLog, option
       reasons: diffs,
       file,
       verified,
+      score: runGameStore(run.ctx.run).hook.getState().score,
       verifier,
       wallMs: Math.round(telemetryNowMs() - started),
     };
@@ -167,7 +174,7 @@ export async function verifyRunRecord(file: WsRunFile, steps: RunStepLog, option
 export async function verifyRunText(text: string, options: VerifyOptions = {}): Promise<RunVerification> {
   const parsed = parseWsRun(text);
   if (!parsed.ok) {
-    return { verdict: 'refused', reasons: [`${parsed.reason}: ${parsed.message}`], file: null, verified: null, verifier: currentRunRecordBuild(simFingerprint()), wallMs: 0 };
+    return { verdict: 'refused', reasons: [`${parsed.reason}: ${parsed.message}`], file: null, verified: null, score: null, verifier: currentRunRecordBuild(simFingerprint()), wallMs: 0 };
   }
   return verifyRunRecord(parsed.file, parsed.steps, options);
 }
