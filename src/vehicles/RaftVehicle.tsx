@@ -29,8 +29,6 @@ import type { TippingState } from './RaftVehicle/constants';
 import { useRaftControls } from './RaftVehicle/hooks/useRaftControls';
 import type { RaftWorkerLink } from './RaftVehicle/raftSimSystem';
 import { subscribeRaftCues } from './RaftVehicle/raftCues';
-import { computeShelfTrigger } from './utils/shelfLaunch';
-import { gameEvents } from '../systems/events/GameEvents';
 import { setDebugTap } from '../debug/debugTaps';
 import { useAssetInstance } from '../assets/useAssetInstance';
 import { requestAsset } from '../assets/AssetRegistry';
@@ -128,7 +126,7 @@ function stepRaftWorker(refs: RaftWorkerStepRefs, body: RapierBody, delta: numbe
   });
 }
 
-/** What the mount effect wires: the body, the worker refs, and the shelf / biome listeners' targets. */
+/** What the mount effect wires: the body and the worker refs. */
 interface RaftSessionMount {
   bodyRef: { current: RapierBody | null };
   level: LevelPhysicsWorld;
@@ -137,13 +135,10 @@ interface RaftSessionMount {
   workerReadyRef: { current: boolean };
   workerStepPendingRef: { current: boolean };
   tippingState: { current: TippingState };
-  shelfSpawnPointRef: { current: { x: number; y: number; z: number } | null };
-  shelfTriggerRef: { current: ReturnType<typeof computeShelfTrigger> };
 }
 
 /**
- * Mount: start the worker session (when enabled) and
- * the biome / shelf listeners. Returns the unmount cleanup.
+ * Mount: start the worker session (when enabled). Returns the unmount cleanup.
  */
 function mountRaftSession(m: RaftSessionMount): () => void {
   let workerSession: RaftWorkerSession<RapierWorkerProxy> | null = null;
@@ -184,15 +179,7 @@ function mountRaftSession(m: RaftSessionMount): () => void {
     m.tippingState.current.lastSafePosition.copy(m.bodyRef.current.translation());
   }
 
-  const offSegmentSpawn = gameEvents.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
-    if (segmentIndex === 14) {
-      m.shelfSpawnPointRef.current = spawnPoint;
-      m.shelfTriggerRef.current = computeShelfTrigger(spawnPoint);
-    }
-  });
-
   return () => {
-    offSegmentSpawn();
     if (workerSession) {
       workerSession.stop();
       if (m.workerProxyRef.current === workerSession.proxy) m.workerProxyRef.current = null;
@@ -274,10 +261,8 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
   // Sounds, shake and collision bursts from the step's cues (#556 A).
   useEffect(() => subscribeRaftCues(collisionParticles), [collisionParticles]);
 
-  // Waterfall launch-shelf v2: cache segment-14 spawn point and one-shot flag.
-  const shelfSpawnPointRef = useRef<{ x: number; y: number; z: number } | null>(null);
+  // Waterfall launch-shelf: the one-shot flag (the trigger is on the segment's frame).
   const shelfLaunchFiredRef = useRef(false);
-  const shelfTriggerRef = useRef<ReturnType<typeof computeShelfTrigger>>(null);
 
   // The Rapier worker's half of the step (#577 A.1): one link per worker decision,
   // so the SimCore system is registered once per session, not per render.
@@ -296,7 +281,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
   const tippingState = mount.physics.tippingState;
   useEffect(() => mountRaftSession({
     bodyRef, level, useWorkerPhysics, workerProxyRef, workerReadyRef, workerStepPendingRef,
-    tippingState, shelfSpawnPointRef, shelfTriggerRef,
+    tippingState,
     // tippingState is the mount's step state: stable for the mount, so the
     // session still restarts only on a worker decision change.
   }), [useWorkerPhysics, tippingState, level]);
@@ -308,7 +293,6 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
     worker,
     hullTintRef,
     shelfLaunchFiredRef,
-    shelfTriggerRef,
   });
 
   return (

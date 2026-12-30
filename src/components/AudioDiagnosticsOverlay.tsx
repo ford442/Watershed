@@ -9,23 +9,8 @@
 import React, { useEffect, useState } from 'react';
 import { getAudioManager } from '../systems/audio/AudioSystem';
 import { useGameStore } from '../systems/GameState';
-
-export type SegmentAudioPhase = 'meander' | 'approach' | 'waterfall' | 'splash' | 'pond' | 'rapids';
-
-const PHASE_MAP: Record<number, SegmentAudioPhase> = {
-  13: 'approach',
-  14: 'waterfall',
-  15: 'splash',
-  16: 'pond',
-  17: 'pond',
-  18: 'pond',
-};
-
-function getPhase(segmentIndex: number): SegmentAudioPhase {
-  if (segmentIndex <= 12) return 'meander';
-  if (segmentIndex >= 19) return 'rapids';
-  return PHASE_MAP[segmentIndex] ?? 'meander';
-}
+import { segmentAudioPhase, type SegmentAudioPhase } from '../hooks/useSegmentAudio';
+import { liveSetPieceAt } from '../systems/map/liveChunkManager';
 
 interface AudioState {
   contextState: string;
@@ -52,7 +37,7 @@ function gatherAudioState(segmentIndex: number): AudioState {
     total: status?.total ?? 23,
     failed: status?.failed ?? [],
     active,
-    phase: getPhase(segmentIndex),
+    phase: segmentAudioPhase(liveSetPieceAt(segmentIndex).kind),
     volumes,
     reverbActive: audioState?.reverbActive ?? false,
     wallTightness: audioState?.wallTightness ?? 0,

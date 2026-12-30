@@ -82,7 +82,6 @@ function setup() {
       camera,
       vehicleState: state,
       shelfLaunchFiredRef: { current: false },
-      shelfTriggerRef: { current: null },
     }),
   );
   return { core, game, input, body, camera, state, order };
@@ -141,7 +140,7 @@ describe('vehicle-runner on SimCore', () => {
     empty.register(
       createRunnerSimSystem({
         world, rapier, getBody: () => null, camera: new THREE.PerspectiveCamera(), vehicleState: state,
-        shelfLaunchFiredRef: { current: false }, shelfTriggerRef: { current: null },
+        shelfLaunchFiredRef: { current: false },
       }),
     );
     expect(() => empty.step()).not.toThrow();

@@ -6,6 +6,7 @@ import { SUN_DISTANCE, useSunPosition } from '../systems/lighting/SunPositionSys
 import { getSkyClock } from '../systems/sky/skyClock';
 import { BiomePalettes } from '../configs/BiomePalettes';
 import { useGameStore } from '../systems/GameState';
+import { useSetPiece } from '../hooks/useSetPiece';
 import { createParticleGeometry, createParticleObject } from '../materials/particles';
 import {
   createCloudMaterial,
@@ -146,7 +147,7 @@ export default function EnhancedSky() {
     });
     const { sunDirection } = useSunPosition();
     const currentSegmentIndex = useGameStore((s) => s.currentSegmentIndex);
-    const isSlotCanyon = currentSegmentIndex >= 20 && currentSegmentIndex <= 22;
+    const isSlotCanyon = useSetPiece(currentSegmentIndex).kind === 'slot';
     const weatherType = useGameStore((s) => s.weather.type);
 
     const fogObjRef = useRef<THREE.Fog | null>(null);

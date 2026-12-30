@@ -1,13 +1,9 @@
 /**
  * useSegmentAudio — Segment-aware ambient audio manager
  *
- * Manages ambient sound transitions based on player segment position:
- * - Segments 0-12: ambient_water (gentle river)
- * - Segment 13: waterfall sound fades in
- * - Segment 14: waterfall sound at peak
- * - Segment 15+: ambient pond sounds
- *
- * Uses the global AudioManager singleton for fade in/out.
+ * Ambient sound follows the set-piece the player is in (systems/map/setPiece.ts):
+ * a fall's approach, the fall and its splash pool, ponds, rapids and slots, and
+ * the gentle river everywhere else. Fades go through the AudioManager singleton.
  */
 
 import { useEffect, useRef } from 'react';
@@ -16,22 +12,16 @@ import * as THREE from 'three';
 import { getAudioManager } from '../systems/audio/AudioSystem';
 import { useGameStore } from '../systems/GameState';
 import { gameEvents } from '../systems/events/GameEvents';
+import type { SetPieceKind } from '../systems/map/setPiece';
+import { useSetPiece } from './useSetPiece';
 
 export type SegmentAudioPhase = 'meander' | 'approach' | 'waterfall' | 'splash' | 'pond' | 'rapids';
 
-const PHASE_MAP: Record<number, SegmentAudioPhase> = {
-  13: 'approach',
-  14: 'waterfall',
-  15: 'splash',
-  16: 'pond',
-  17: 'pond',
-  18: 'pond',
-};
-
-function getPhase(segmentIndex: number): SegmentAudioPhase {
-  if (segmentIndex <= 12) return 'meander';
-  if (segmentIndex >= 19) return 'rapids';
-  return PHASE_MAP[segmentIndex] ?? 'meander';
+export function segmentAudioPhase(kind: SetPieceKind): SegmentAudioPhase {
+  if (kind === 'none') return 'meander';
+  // A slot's walls close over the same fast water.
+  if (kind === 'slot') return 'rapids';
+  return kind;
 }
 
 /**
@@ -39,17 +29,13 @@ function getPhase(segmentIndex: number): SegmentAudioPhase {
  * Call this from your main scene component (e.g. Experience.jsx).
  */
 export function useSegmentAudio(currentSegmentIndex: number) {
+  const { kind } = useSetPiece(currentSegmentIndex);
   const lastPhaseRef = useRef<SegmentAudioPhase>('meander');
-  const lastSegmentRef = useRef(-1);
   const flowSpeedRef = useRef(1);
   const volumesRef = useRef({ low: 1, high: 0 });
 
   useEffect(() => {
-    // Debounce: only react when segment index actually changes
-    if (currentSegmentIndex === lastSegmentRef.current) return;
-    lastSegmentRef.current = currentSegmentIndex;
-
-    const phase = getPhase(currentSegmentIndex);
+    const phase = segmentAudioPhase(kind);
     if (phase === lastPhaseRef.current) return;
     lastPhaseRef.current = phase;
 
@@ -83,7 +69,7 @@ export function useSegmentAudio(currentSegmentIndex: number) {
         audio.setAmbient('ambient_water', 3000);
         break;
     }
-  }, [currentSegmentIndex]);
+  }, [kind]);
 
   useEffect(() => {
     return gameEvents.on('water-flow-update', (detail) => {

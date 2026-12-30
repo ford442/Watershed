@@ -7,6 +7,7 @@ import { WATER_LEVEL } from '../../../../constants/game';
 import { isFloatingPlatform } from '../../../../systems/pools/FloatingObjectRegistry';
 import { tickLaunchScoring, hasActiveLaunch } from '../../../../systems/score/LaunchScoringSession';
 import { isInsideShelfTrigger } from '../../../utils/shelfLaunch';
+import { getSegmentShelf } from '../../../../systems/map/segmentFrames';
 import { JUMP_CONFIG } from '../../constants';
 import { sampleSlope } from '../RunnerPhysicsHelpers';
 import { hasTerrainBelow, resolvePlayerGroundRayInto, isTerrainGroundHit } from '../runnerGroundRay';
@@ -15,7 +16,7 @@ import { holdAtSpawn, type StepFrame } from './stepFrame';
 /** Slope, ground ray, terrain readiness (the boot hold), grounded hysteresis, launch scoring, platforms. */
 export function sampleGround(f: StepFrame): void {
   const { args, s, pos } = f;
-  const { body, world, rapier, vehicleState, shelfTriggerRef, shelfLaunchFiredRef } = args;
+  const { body, world, rapier, vehicleState, shelfLaunchFiredRef } = args;
   const { slopeState, ungroundedFramesRef, platformState } = vehicleState;
 
   const sl = slopeArgs;
@@ -67,7 +68,8 @@ export function sampleGround(f: StepFrame): void {
     la.position = pos;
     la.contactSurface = f.isGrounded ? 'terrain' : pos.y < WATER_LEVEL + 0.55 ? 'water' : 'airborne';
     tickLaunchScoring(la);
-    if (!hasActiveLaunch() && shelfTriggerRef.current && !isInsideShelfTrigger(pos, shelfTriggerRef.current)) {
+    const shelf = getSegmentShelf(args.game.state().currentSegmentIndex);
+    if (!hasActiveLaunch() && shelf && !isInsideShelfTrigger(pos, shelf)) {
       shelfLaunchFiredRef.current = false;
     }
   } catch (_e) {

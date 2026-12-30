@@ -64,7 +64,7 @@ import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/run
 import { createVortexSimSystem } from '../../systems/water/vortexSimSystem';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
 import { standAtSegmentStart } from '../../systems/map/respawnPoint';
-import { computeShelfTrigger, type ShelfTrigger } from '../../vehicles/utils/shelfLaunch';
+import { setPieceGravity } from '../../systems/map/setPiece';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
 import { enterRun, withRun } from '../core/runScope';
@@ -212,7 +212,6 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   level.trackPlayer(body);
   const camera = createCamera();
   const runnerState = createRunnerPhysicsState();
-  const shelfTriggerRef: { current: ShelfTrigger | null } = { current: null };
   const segmentWorld = new SegmentWorld();
 
   // --- The treadmill ------------------------------------------------------
@@ -242,6 +241,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
           s.segmentPath,
           mapManager.getChunkConfig?.(s.id)?.safeZone,
           authoredGapT(mapManager.getChunkConfig?.(s.id)),
+          mapManager.getChunkConfig?.(s.id)?.launchShelf,
         )),
     );
   };
@@ -316,11 +316,8 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       state.setCurrentSegmentIndex(index);
       const survivalMeta = getMapSurvivalMetadata(options.mapId);
       state.setRespawnSegmentIndex(resolveRespawnSegment(survivalMeta.checkpoints ?? [], index));
-      if (detail.gravityMultiplier !== undefined) state.setWaterfallGravityMultiplier(detail.gravityMultiplier);
-      else if (index === 14) state.setWaterfallGravityMultiplier(1.45);
-      else if (index === 15) state.setWaterfallGravityMultiplier(1.0);
-      else if (index >= 23 && index <= 29) state.setWaterfallGravityMultiplier(1.2);
-      else if (index === 30) state.setWaterfallGravityMultiplier(1.0);
+      const gravity = setPieceGravity(chunk.setPieceAt(index).kind, detail.gravityMultiplier);
+      if (gravity !== null) state.setWaterfallGravityMultiplier(gravity);
     }),
     events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
       store.getState().setSpawnPoint(segmentIndex, spawnPoint);
@@ -337,10 +334,6 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       if (store.getState().isJourneyComplete) return;
       finish = { segmentIndex: store.getState().currentSegmentIndex, stepIndex: sim.ctx.stepIndex };
       store.getState().setJourneyComplete();
-    }),
-    // RunnerVehicle's and RaftVehicle's mounts: the waterfall shelf's trigger from segment 14's spawn point.
-    events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
-      if (segmentIndex === 14) shelfTriggerRef.current = computeShelfTrigger(spawnPoint);
     }),
   ];
   initSplitRecordingListener();
@@ -363,7 +356,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   sim.register(createRapierWorldSimSystem(physics));
   sim.register(createPhysicsEventsSimSystem(level));
   // One vehicle is mounted at a time (VehicleMount).
-  const rig = mountHeadlessVehicle(vehicle, { sim, world, rapier, body, camera, native, runnerState, shelfTriggerRef });
+  const rig = mountHeadlessVehicle(vehicle, { sim, world, rapier, body, camera, native, runnerState });
   // TrackManager's `useVehicleTunerSim` (#577 A.2): the tuner right after the vehicle step.
   sim.register(
     createVehicleTunerSimSystem({

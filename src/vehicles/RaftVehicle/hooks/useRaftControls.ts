@@ -15,7 +15,6 @@ import { runSimCore } from '../../../sim/core/SimCore';
 import { getComfort } from '../../../systems/settings/comfortRuntime';
 import { usePhysics } from '../../../physics/PhysicsStage';
 import type { RapierBody } from '../../../physics/rapierTypes';
-import type { ShelfTrigger } from '../../utils/shelfLaunch';
 import { VEHICLE_FOLLOW_PRIORITY } from '../../../constants/framePriority';
 import { createRaftSimSystem, type RaftWorkerLink } from '../raftSimSystem';
 import { createSwimmerSimSystem, poseRaftBody, type SwimmerSimSystem } from '../../swimmer/swimmerSimSystem';
@@ -32,7 +31,6 @@ export interface UseRaftControlsParams {
   /** The hull material the wet tint drives and its dry colour (authored mesh or primitive). */
   hullTintRef: { current: { material: THREE.MeshStandardMaterial; dryColor: THREE.Color } | null };
   shelfLaunchFiredRef: { current: boolean };
-  shelfTriggerRef: { current: ShelfTrigger | null };
 }
 
 /** Darken the hull with how wet it is (submersion + spray at speed). */
@@ -65,7 +63,7 @@ function useSwimmerSystem(bodyRef: { current: RapierBody | null }, worker: RaftW
 /** Registers the raft and its swimmer; returns the swimmer system (the figure draws from it). */
 export function useRaftControls(params: UseRaftControlsParams): SwimmerSimSystem {
   const [cameraState] = useState(createRaftCameraState);
-  const { bodyRef, mount, worker, shelfLaunchFiredRef, shelfTriggerRef } = params;
+  const { bodyRef, mount, worker, shelfLaunchFiredRef } = params;
   const swimmer = useSwimmerSystem(bodyRef, worker);
 
   useEffect(
@@ -77,11 +75,10 @@ export function useRaftControls(params: UseRaftControlsParams): SwimmerSimSystem
           foamParticles: mount.foamParticles,
           shedParticles: mount.shedParticles,
           shelfLaunchFiredRef,
-          shelfTriggerRef,
           worker,
         }),
       ),
-    [bodyRef, mount, worker, shelfLaunchFiredRef, shelfTriggerRef],
+    [bodyRef, mount, worker, shelfLaunchFiredRef],
   );
 
   useEffect(() => {

@@ -82,7 +82,6 @@ describe('updateRunnerPhysics state machine', () => {
       controls: { getControls: () => controls },
       vehicleState,
       shelfLaunchFiredRef: { current: false },
-      shelfTriggerRef: { current: null },
     });
 
   beforeEach(() => {
