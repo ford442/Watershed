@@ -152,7 +152,7 @@ export const VEHICLE_TUNING = {
   maxSpeedCap: 32.0,
 
   // ===========================================================================
-  // 6. Waterfall Launch-Shelf (segment 14)
+  // 6. Waterfall launch shelf (where: the segment's authored `launchShelf`)
   // ===========================================================================
   /** One-shot launch impulse when crossing the authored slab shelf on seg 14. */
   shelfLaunch: {

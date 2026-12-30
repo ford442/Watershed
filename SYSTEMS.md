@@ -343,6 +343,33 @@ for the HUD, audio and the runner), and the vehicles' `processCollision` materia
 
 ---
 
+### `src/systems/map/setPiece.ts` — what a segment is as a set-piece (#681)
+
+**Purpose:** a fall, a slot or a pond gets its treatment from the map's data, on whichever map and
+segment it is. No code asks for a segment by number.
+
+**Contract:**
+- `SetPiece` = `{ kind, intensity, gravity, launchShelf }`, resolved once per segment, from its own
+  config and its neighbours', when its `SegmentData` is built (treadmill, reach and headless alike).
+  `kind`, by precedence: `waterfall` (`type: 'waterfall'`), `approach` (before one), `splash` (after
+  one), `slot` (a `slotCanyon` no wider than 26), `pond`, `rapids`, `none`. `intensity` is 1 for a fall
+  authored with `effects.cameraShake` 0.5, √(shake / 0.5) otherwise.
+- `gravity` is definite: `physics.gravityMultiplier` if the segment authors one, else 1. A
+  segment-enter carries it (`segmentGravity`), on the page and headless; nothing persists from
+  the segment before. Procedural segments past a map's end author their own.
+- Published on the segment frames with the launch shelf's trigger box (`shelfTrigger.ts`: on the
+  segment's own path at the authored rock; `legacyFrame` keeps the meander's tuned frame).
+  Read with `getSetPiece(index)` / `useSetPiece(index)` and `getShelfTrigger(index)`.
+- Presentation numbers (rumble, shake, spray, audio phase) are `setPieceEffects.ts`. The sim's
+  one constant, `SET_PIECE_TUNING`, is in `SIM_FINGERPRINT`.
+
+**Boundaries (Do NOT):**
+- Do NOT compare, switch on or index with a segment number (`scripts/check-segment-index.mjs`,
+  in `pnpm typecheck`); add what you need to the profile.
+- Do NOT let an effect or a gravity value outlive its segment.
+
+---
+
 ### `src/systems/lod/LODManager.tsx`
 
 **Purpose:** Adaptive quality scaling — measures FPS over a 60-frame window and holds

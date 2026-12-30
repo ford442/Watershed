@@ -41,7 +41,6 @@ export interface HeadlessVehicleDeps {
   camera: THREE.PerspectiveCamera;
   native: WatershedNativeModule;
   runnerState: ReturnType<typeof createRunnerPhysicsState>;
-  /** The waterfall shelf's trigger (the runner's and the raft's launch), set as segment 14 spawns. */
 }
 
 export interface HeadlessVehicle {
