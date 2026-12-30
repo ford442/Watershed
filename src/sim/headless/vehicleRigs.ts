@@ -19,7 +19,6 @@ import { createKayakCameraState, syncKayakCamera } from '../../vehicles/KayakVeh
 import { kayakRunState } from '../../vehicles/KayakVehicle/kayakState';
 import { swimmerWorldBinding } from '../../vehicles/swimmer/swimmerBody';
 import { createSwimmerSimSystem, type SwimmerSimSystem } from '../../vehicles/swimmer/swimmerSimSystem';
-import type { ShelfTrigger } from '../../vehicles/utils/shelfLaunch';
 import { getComfort } from '../../systems/settings/comfortRuntime';
 import type { SimCore } from '../core/SimCore';
 import type { Rapier, RapierPhysicsWorld, RapierRigidBody } from '../../physics/rapierModule';
@@ -42,8 +41,6 @@ export interface HeadlessVehicleDeps {
   camera: THREE.PerspectiveCamera;
   native: WatershedNativeModule;
   runnerState: ReturnType<typeof createRunnerPhysicsState>;
-  /** The waterfall shelf's trigger (the runner's and the raft's launch), set as segment 14 spawns. */
-  shelfTriggerRef: { current: ShelfTrigger | null };
 }
 
 export interface HeadlessVehicle {
@@ -66,7 +63,6 @@ function mountRunner(d: HeadlessVehicleDeps): HeadlessVehicle {
       camera: d.camera,
       vehicleState: d.runnerState,
       shelfLaunchFiredRef: { current: false },
-      shelfTriggerRef: d.shelfTriggerRef,
     }),
   );
   return {
@@ -86,7 +82,6 @@ function mountRaft(d: HeadlessVehicleDeps): HeadlessVehicle {
   const raft = createRaftSimSystem({
     getBody: () => body,
     shelfLaunchFiredRef: { current: false },
-    shelfTriggerRef: d.shelfTriggerRef,
     worker: null,
   });
   // mountRaftSession: the tipping reset's first safe position is the spawn.

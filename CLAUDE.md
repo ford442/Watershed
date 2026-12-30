@@ -14,7 +14,7 @@ pnpm test:perf     # wall-time / heap budgets (*.perf.test.ts), its own CI step
 pnpm test:campaign # whole runs through SimCore in Node, no browser (src/sim/headless, #556 B), its own CI job
 pnpm campaign      # the balance lab (#577): maps × vehicles × pilots × hours over worker threads → finish / time / deaths table; --baselines is the CI gate (docs/reference/BALANCE.md); --verify <file.wsrun> re-simulates a recorded run and checks its claim (docs/reference/RUN_RECORD.md)
 pnpm lint          # ESLint (flat config, TS + react-hooks + R3F rules)
-pnpm typecheck     # tsc --noEmit + the strict-buffers ratchet + the layout/dependency-direction/no-GLSL/typecheck-surface/orphan/tracked-junk guards + knip (unused files / exports / deps)
+pnpm typecheck     # tsc --noEmit + the strict-buffers ratchet + the layout/dependency-direction/no-GLSL/segment-literal/typecheck-surface/orphan/tracked-junk guards + knip (unused files / exports / deps)
 pnpm typecheck:native # emscripten/build tree + compile DB match the pinned emcc and CMake's Release flags (clean checkout: nothing to check)
 pnpm typecheck:test  # tsc over the tests too (tsconfig.test.json; tsconfig.json has no vitest globals)
 pnpm build         # production build → build/ (hidden sourcemaps → build-sourcemaps/); no emcc needed — ships the committed WASM pair
@@ -114,6 +114,7 @@ src/
 │
 ├── systems/                     # Core game systems (see SYSTEMS.md)
 │   ├── map/MapSystem.ts         # ★ JSON maps, chunk config, procedural fallback
+│   ├── map/setPiece.ts          # ★ `setPieceAt(index)`: approach / waterfall / splash / slot / pond / rapids, from the map's own segments (#681); shake, FX, audio, gravity and score ask it, never a segment number
 │   ├── map/ChunkManager.ts      # Segment pool / treadmill
 │   ├── reach/ReachStreamer.ts   # Reach manifest streaming (ReachManager host: experience/)
 │   ├── events/GameEvents.ts     # The one typed event bus (gameEvents.emit / on) — no window CustomEvents
@@ -197,7 +198,9 @@ extended docs in **[`docs/reference/DOCUMENTATION_INDEX.md`](./docs/reference/DO
 - Each segment is 4 CatmullRom control points (~90–120 units long)
 - `MapSystem`'s `getChunkConfig(id)` maps segment IDs to the active map's authored progression (procedural past its end)
 
-**Level script:**
+**Set-pieces (#681).** What a segment is comes from the map: `setPieceAt` (`systems/map/setPiece.ts`, live: `liveSetPieceAt` / `useSetPiece`). A fall is `type: 'waterfall'`; its neighbours are the approach and splash pool; `effects.cameraShake` on the fall scales their rumble (0.5 = full); a `launchShelf` works on any segment (`systems/map/launchShelf.ts`, on the published segment frame; runner and raft, not the kayak). `scripts/check-segment-literals.mjs` fails on `segmentIndex === 14`.
+
+**Level script (the Meander, by its own segment numbers):**
 
 | Segment | Phase | Notes |
 |---------|-------|-------|

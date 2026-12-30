@@ -34,7 +34,6 @@ import type { SimGamePort } from '../../../sim/core/simGame';
 import type { SimDebugSink } from '../../../sim/core/SimCore';
 import type { RapierBody, RapierNamespace, RapierWorld } from '../../../physics/rapierTypes';
 import type { PlayerControls } from '../../../input/playerControls';
-import type { ShelfTrigger } from '../../utils/shelfLaunch';
 import type { RunnerPhysicsState } from './runnerPhysicsState';
 import { frameFor } from './runnerStep/stepFrame';
 import { checkBodySanity } from './runnerStep/checkBodySanity';
@@ -58,7 +57,6 @@ export interface RunnerPhysicsStepArgs {
   controls: { getControls: () => PlayerControls };
   vehicleState: RunnerPhysicsState;
   shelfLaunchFiredRef: { current: boolean };
-  shelfTriggerRef: { current: ShelfTrigger | null };
 }
 
 export function updateRunnerPhysics(args: RunnerPhysicsStepArgs): void {

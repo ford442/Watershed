@@ -36,6 +36,7 @@ import { parsePresentation, presentPose, type PresentedPose } from '../sim/threa
 import { SimThreadLink, type SimThreadPort } from '../sim/thread/simThreadLink';
 import { SimThreadField as F, SimThreadFlag, type SimThreadConfig } from '../sim/thread/simThreadProtocol';
 import { isGhostRecording } from '../systems/ghost/GhostRecorder';
+import { liveSetPieceAt } from '../systems/map/liveChunkManager';
 import { useGameStore } from '../systems/GameState';
 import { getActiveConditions, getActiveLaunchHour, getActiveLoadoutId, getRunSession } from '../systems/journey/runSession';
 import { getActiveUserRiver } from '../systems/map/userRiverSession';
@@ -209,7 +210,7 @@ const SimThreadRunner = forwardRef<VehicleRigidBodyRef>((_props, ref) => {
       vel: session.body.velocity,
       dt: delta,
       fovState: state.fovState,
-      currentSegmentIndex: useGameStore.getState().currentSegmentIndex,
+      inWaterfall: liveSetPieceAt(useGameStore.getState().currentSegmentIndex).kind === 'waterfall',
     });
   });
 

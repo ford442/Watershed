@@ -1,0 +1,54 @@
+import { buildShelfTrigger, shelfRockT } from './launchShelf';
+import { buildSegmentFrame, clearSegmentFrames, getSegmentShelf, publishSegmentFrames } from './segmentFrames';
+import type { LaunchShelfConfig } from './MapSystem.types';
+
+const SHELF: LaunchShelfConfig = {
+  rockRef: { localX: -10, localZ: -25, scale: 4 },
+  triggerHalfWidth: 3,
+  triggerHalfLength: 4,
+  triggerHeight: 5,
+  triggerDownstreamOffset: 1,
+  triggerYOffset: 2,
+};
+
+/** A straight 100 m segment dropping 100 m, running downstream (−z) from the origin. */
+const fall = { getPoint: (t: number) => ({ x: 0, y: -100 * t, z: -100 * t }) };
+
+describe('launch shelf on the segment frame', () => {
+  afterEach(() => clearSegmentFrames());
+
+  it("puts the rock where the segment's own length puts it", () => {
+    expect(shelfRockT(SHELF, 100)).toBeCloseTo(0.25);
+    expect(shelfRockT(SHELF, 200)).toBeCloseTo(0.375);
+    expect(shelfRockT(SHELF, 10)).toBe(0);
+  });
+
+  it('places the box on the path: the rock side, past the rock, above it', () => {
+    const trigger = buildShelfTrigger(fall, 100, SHELF);
+    const d = Math.SQRT1_2;
+    expect(trigger.zAxis.y).toBeCloseTo(-d);
+    expect(trigger.center.x).toBeCloseTo(-10);
+    expect(trigger.center.y).toBeCloseTo(-25 - d + 2);
+    expect(trigger.center.z).toBeCloseTo(-25 - d);
+    expect(trigger.halfWidth).toBe(3);
+    expect(trigger.downstream).toEqual({ x: expect.closeTo(0), y: 0, z: expect.closeTo(-1) });
+  });
+
+  it('launches toward the end of a fall that turns', () => {
+    const turning = { getPoint: (t: number) => ({ x: 40 * t * t, y: -90 * t, z: -40 * t }) };
+    const { downstream } = buildShelfTrigger(turning, 110, SHELF);
+    expect(downstream.x).toBeGreaterThan(0.6);
+    expect(downstream.z).toBeLessThan(0);
+    expect(Math.hypot(downstream.x, downstream.z)).toBeCloseTo(1);
+  });
+
+  it('publishes the trigger, and the rock as the take-off, on the frame of a segment that authors one', () => {
+    publishSegmentFrames([
+      buildSegmentFrame(9, fall),
+      buildSegmentFrame(10, fall, null, null, SHELF),
+    ]);
+    expect(getSegmentShelf(9)).toBeNull();
+    expect(getSegmentShelf(10)?.halfLength).toBe(4);
+    expect(getSegmentShelf(11)).toBeNull();
+  });
+});

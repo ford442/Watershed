@@ -304,6 +304,30 @@ plus stubs `lumberFlume` / `hydroDam`. Legacy kebab/track aliases
 
 ---
 
+### `src/systems/map/setPiece.ts` — what a segment is (#681)
+
+**Purpose:** the one description of the set-piece a segment is in: `approach` / `waterfall` / `splash` /
+`slot` / `pond` / `rapids` / `none`, with `intensity` (bloom, god rays, roar) and `cameraShake`
+(the fall's authored `effects.cameraShake`, plus the forecast's). A fall is `type: 'waterfall'`; its
+neighbours are the approach and the splash pool; a slot is a narrow `slotCanyon`-biome segment.
+(The authored hazards of `hazards[]` are a different thing, below.)
+
+**Runs in:** pure, no React or three. The page reads `liveSetPieceAt(index)` (`liveChunkManager.ts`) or the
+`useSetPiece(index)` hook; headless reads `chunk.setPieceAt(index)`. Both resolve continuations and
+hand-offs by global index (`treadmillSetPieces.ts`, cached).
+
+**Consumed by:** `SceneLighting` / `setPieceFx.ts`, the post chain, the FOV kick, `useSegmentAudio`,
+`ReactiveAudio`, `EnhancedSky`, the lifecycle (waterfall gravity and the splash-pool bonus), headless.
+
+**Beside it:** `launchShelf.ts` turns a segment's `launchShelf` into a trigger box on its published frame
+(`getSegmentShelf`); the runner and raft steps test it (`vehicles/utils/shelfLaunch.ts`). The kayak has none.
+
+**Boundaries (Do NOT):**
+- Do NOT compare a segment index with a number (`scripts/check-segment-literals.mjs`, in `pnpm typecheck`).
+  Ask `setPieceAt`, or author the fact on the map.
+
+---
+
 ### `src/systems/gameplay/` — `GameplayProfile` (#521 B)
 
 **Purpose:** What a segment does to the player, apart from how it looks. One profile per segment:

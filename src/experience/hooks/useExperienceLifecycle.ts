@@ -33,6 +33,8 @@ import { useStageActions, type DebugStageController } from '../../debug/debugSta
 import type { VehicleRigidBodyRef } from '../types';
 import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
 import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
+import { liveSetPieceAt } from '../../systems/map/liveChunkManager';
+import { setPieceGravity } from '../../systems/map/setPiece';
 import { debugTapsEnabled, setDebugTap } from '../../debug/debugTaps';
 import { VEHICLES } from '../../vehicles/registry';
 
@@ -210,40 +212,14 @@ export function useExperienceLifecycle({
         const respawnSegment = resolveRespawnSegment(survivalMeta.checkpoints ?? [], index);
         setRespawnSegmentIndex(respawnSegment);
 
-        if (detail?.gravityMultiplier !== undefined) {
-          setWaterfallGravityMultiplier(detail.gravityMultiplier);
-        } else if (index === 14) {
-          setWaterfallGravityMultiplier(1.45);
-        } else if (index === 15) {
-          setWaterfallGravityMultiplier(1.0);
-        } else if (index >= 23 && index <= 29) {
-          setWaterfallGravityMultiplier(1.2);
-        } else if (index === 30) {
-          setWaterfallGravityMultiplier(1.0);
-        }
+        const { kind } = liveSetPieceAt(index);
+        const gravity = setPieceGravity(kind, detail.gravityMultiplier);
+        if (gravity !== null) setWaterfallGravityMultiplier(gravity);
 
-        if (
-          (index === 15 || index === 30) &&
-          !awardedWaterfallSegmentsRef.current?.has(index)
-        ) {
+        // Paid on landing in the pool below a fall, once per fall.
+        if (kind === 'splash' && !awardedWaterfallSegmentsRef.current?.has(index)) {
           awardedWaterfallSegmentsRef.current?.add(index);
           awardWaterfallBonus();
-        }
-
-        const audio = getAudioManager();
-        if (audio) {
-          if (index >= 23 && index <= 27) {
-            audio.setAmbient('ambient_water', 1500);
-          } else if (index === 28) {
-            audio.playSound('rapids_roar', 0.8);
-            audio.playSound('water_crash', 0.3);
-          } else if (index === 29) {
-            audio.playSound('water_crash', 1.0);
-            // (Dispatched without a duration before #503 C typed it — NaN shake.)
-            gameEvents.emit('camera-shake', { intensity: 0.7, duration: 0.3 });
-          } else if (index === 30) {
-            audio.setAmbient('ambient_water', 1500);
-          }
         }
       };
 

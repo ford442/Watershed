@@ -285,6 +285,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
             segment.segmentPath,
             mapManagerRef.current?.getChunkConfig?.(segment.id)?.safeZone,
             authoredGapT(mapManagerRef.current?.getChunkConfig?.(segment.id)),
+            mapManagerRef.current?.getChunkConfig?.(segment.id)?.launchShelf,
           ),
         ),
       );

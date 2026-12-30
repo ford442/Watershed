@@ -24,6 +24,8 @@ import { useGameStore } from '../systems/GameState';
 import { getActiveSurvivalModifiers } from '../systems/journey/runSession';
 import { useLOD } from '../systems/lod/LODManager';
 import { gameEvents } from '../systems/events/GameEvents';
+import { liveSetPieceAt } from '../systems/map/liveChunkManager';
+import type { SetPieceKind } from '../systems/map/setPiece';
 import {
   createReactiveMixFrame,
   createReactiveMixState,
@@ -50,6 +52,17 @@ interface ReactiveAudioProps {
 
 /** Player position for the positional-transition fade, rewritten each frame (#521 F). */
 const _playerPos = new THREE.Vector3();
+
+/** How loud the positional transition stem is in each set-piece. */
+const TRANSITION_BOOST: Record<SetPieceKind, number> = {
+  approach: 0.75,
+  waterfall: 1.0,
+  splash: 0.5,
+  pond: 0.5,
+  rapids: 0.5,
+  slot: 0.5,
+  none: 0.25,
+};
 /** The mix step's argument and result, rewritten each frame (#521 D). */
 const mixInputs = {} as ReactiveMixInputs;
 const mixFrame = createReactiveMixFrame();
@@ -365,10 +378,7 @@ export default function ReactiveAudio({
           1,
           distance / AUDIO_CONFIG.positional.transitionFadeDistance
         );
-      const phaseBoost =
-        currentSegmentIndex === 13 ? 0.75 :
-        currentSegmentIndex === 14 ? 1.0 :
-        currentSegmentIndex >= 15 ? 0.5 : 0.25;
+      const phaseBoost = TRANSITION_BOOST[liveSetPieceAt(currentSegmentIndex).kind];
       const targetTransition = fade * AUDIO_CONFIG.positional.transitionMaxVolume * phaseBoost;
       v.transition += (targetTransition - v.transition) * lerp;
       
