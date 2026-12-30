@@ -1085,3 +1085,18 @@ interleaved against their solo runs before proceeding to B.
 **Not run:** perf-trace, warm-up report, preset walk, director, gamepad and lesson smokes.
 
 **Next step:** the owner decides between this branch and #689. If this one: fix the red test, then open the PR.
+
+## [2026-12-30 17:07] #681 follow-up to #689 — PR from set-pieces-681
+
+#689 merged first and closed #681; main was merged into the branch taking main's tree (`0d20511`), which supersedes the entry above.
+
+| item | Commit | Path |
+|---|---|---|
+| Meander shelf as before #681 (`legacyFrame`) | `18e671e` | `src/systems/map/launchShelf.ts`, `src/maps/meander_to_waterfall.json` |
+| Gravity 1.0 unless authored | `18e671e` | `src/systems/map/setPiece.ts` |
+
+**Passed at `18e671e`:** typecheck, typecheck:test, lint, `pnpm test` (3513), build and budget, test:perf, test:campaign (109), route input smokes, replay smoke. 99 baselines unchanged; `SIM_FINGERPRINT` 74a92b6f.
+
+**Red on main, not touched:** `node scripts/board.mjs --check` (BOARD.md not regenerated when #681 closed).
+
+**Next step:** the owner reviews the PR; playtest the Meander's shelf.
