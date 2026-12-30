@@ -8,6 +8,7 @@
   <body>
     <pre id="out">running…</pre>
     <script type="module">
+      import '/src/maps/levelsSync.ts'; // the routed-edge case reads the campaign's levels
       import { getWasm } from '/src/systems/water/wasmLoader.ts';
       import { runSweParitySuite } from '/src/systems/water/sweParity.ts';
 
