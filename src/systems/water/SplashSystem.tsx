@@ -5,10 +5,12 @@
  * and raft bow-wave. On a node renderer that can run compute (#595 A.1 — every
  * production session) the particles are GPU fields (`createSplashGpu`,
  * rendering/compute/particleRecipes.ts): a spawn is one burst, and nothing is
- * integrated or uploaded per particle. Every gameplay decision — which frames
- * splash, the SWE disturbances, the foam gate's two draws — is made here, the
- * same on both paths. Without compute (a test double) spawn and integrate stay
- * in JS ParticlePool objects. Caps from LOD.
+ * integrated or uploaded per particle. Without compute (a test double) spawn and
+ * integrate stay in JS ParticlePool objects. Caps from LOD.
+ *
+ * It draws; it decides nothing the hull can feel. When a body entered or left
+ * the water or shed foam is SimCore's `splash` (splashSimSystem.ts, registered
+ * here), which disturbs the field and says so with `water-contact`.
  */
 
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
@@ -17,17 +19,18 @@ import { useFrame } from '@react-three/fiber';
 import { SPLASH_FRAME_PRIORITY } from '../../constants/framePriority';
 import { ParticlePool, VFXParticle, FoamParticle, MistParticle } from '../pools/ParticlePool';
 import { useBiomeSelector } from '../biome/BiomeSystem';
-import { injectSWEDisturbance } from './SWEHeightField';
 import { useLOD } from '../lod/LODManager';
 import {
   CRUISE_COOLDOWN,
   CRUISE_MIN_SPEED,
+  cruiseSplashCount,
   entryExitSplashCount,
   foamTrailCount,
   mistSpawnCount,
   raftSubmergedRatio,
-  resolveSplashFrameEvents,
 } from './splashSpawnMath';
+import { createSplashSimSystem } from './splashSimSystem';
+import { gameEvents } from '../events/GameEvents';
 import { materialUniformBag } from '../../materials/materialUniformBag';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
 import { RaftBowWave } from './RaftBowWave';
@@ -45,22 +48,11 @@ import type { VehicleRigidBodyRef } from '../../experience/types';
 const _spawnAt = new THREE.Vector3();
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
-// run-state: session — a visual-only stream (particle counts); the foam gate draws from the run's
+// run-state: session — a visual-only stream (particle counts)
 const random = createRng(0xdb562dbf);
-/**
- * The foam gate draws from the run's stream (`runSimCore().ctx.rng`, #521 A; the active run's, #593): it
- * decides SWE disturbances (gameplay), so its draws must not depend on how many
- * visual particles the LOD density spawned from `random` — adaptive LOD follows
- * frame time, i.e. wall time. The stream is reseeded on every run reset, so a
- * restart disturbs the field exactly as the first run did (this module's own
- * stream used to run on across restarts).
- */
-const foamRandom = (): number => runSimCore().ctx.rng();
-
 interface SplashSystemProps {
   playerRef: React.RefObject<VehicleRigidBodyRef | null>;
   waterLevel?: number;
-  waterWidth?: number;
   flowDirection?: THREE.Vector3;
   /** Surface-flow override for the VFX; unset = the biome palette's (visual) flowSpeed. */
   flowSpeed?: number;
@@ -78,7 +70,6 @@ const PROXIMITY = 1.0;
 export const SplashSystem: React.FC<SplashSystemProps> = ({
   playerRef,
   waterLevel = WATER_LEVEL,
-  waterWidth = 12,
   flowDirection = new THREE.Vector3(0, 0, -1),
   flowSpeed: flowSpeedProp,
   isRaft = false,
@@ -102,7 +93,8 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
   const bowWaveMeshRef = useRef<THREE.Mesh | null>(null);
   const dummy = useRef(new THREE.Object3D());
   const timeRef = useRef(0);
-  const wasInWaterRef = useRef(false);
+  /** Entry and exit win the frame they land in: no cruise splash on top of the arc. */
+  const edgeThisFrameRef = useRef(false);
   const cruiseCooldownRef = useRef(0);
   const forwardScratch = useRef(new THREE.Vector3());
   const quatScratch = useRef(new THREE.Quaternion());
@@ -278,6 +270,23 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
     [splashGpu],
   );
 
+  useEffect(() => runSimCore().register(createSplashSimSystem({ getBody: () => playerRef.current })), [playerRef]);
+
+  useEffect(
+    () =>
+      gameEvents.on('water-contact', ({ kind, x, z }) => {
+        const at = _spawnAt.set(x, waterLevel, z);
+        if (kind === 'foam') {
+          spawnFoam(at);
+          return;
+        }
+        edgeThisFrameRef.current = true;
+        spawnSplashArc(at, kind === 'entry' ? 1.0 : 0.5);
+        if (kind === 'entry') pulse('impact', 0.45); // gamepad: a splash entry is a soft thump
+      }),
+    [spawnFoam, spawnSplashArc, waterLevel],
+  );
+
   const updateBowWave = useCallback(
     (speed: number) => {
       const mesh = bowWaveMeshRef.current;
@@ -323,53 +332,17 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
       : { x: 0, y: 0, z: 0 };
     const speed = Math.sqrt(vel.x ** 2 + vel.z ** 2);
 
-    const isInWater =
-      playerPos.y < waterLevel && Math.abs(playerPos.x) < waterWidth / 2;
     const distFromWater = Math.abs(playerPos.y - waterLevel);
     const isNearWater = distFromWater < PROXIMITY;
 
-    const events = resolveSplashFrameEvents(
-      wasInWaterRef.current,
-      isInWater,
-      isNearWater,
-      speed,
-      maxVelocity,
-      flowSpeed,
-      particleDensity,
-      cruiseCooldownRef.current,
-    );
-
-    if (events.entrySplash) {
-      const entryPos = _spawnAt.set(playerPos.x, waterLevel, playerPos.z);
-      spawnSplashArc(entryPos, 1.0);
-      injectSWEDisturbance(playerPos.x, playerPos.z, 2.2, 0.55);
-      pulse('impact', 0.45); // gamepad: a splash entry is a soft thump
-    } else if (events.exitSplash) {
-      const exitPos = _spawnAt.set(playerPos.x, waterLevel, playerPos.z);
-      spawnSplashArc(exitPos, 0.5);
-      injectSWEDisturbance(playerPos.x, playerPos.z, 1.4, 0.28);
-    }
-
-    if (events.cruiseCount > 0) {
-      spawnCruiseSplash(
-        _spawnAt.set(playerPos.x, waterLevel, playerPos.z),
-        vel,
-        speed,
-        events.cruiseCount,
-      );
+    const cruiseCount =
+      !edgeThisFrameRef.current && isNearWater && cruiseCooldownRef.current <= 0
+        ? cruiseSplashCount(speed, maxVelocity, flowSpeed, particleDensity)
+        : 0;
+    edgeThisFrameRef.current = false;
+    if (cruiseCount > 0) {
+      spawnCruiseSplash(_spawnAt.set(playerPos.x, waterLevel, playerPos.z), vel, speed, cruiseCount);
       cruiseCooldownRef.current = CRUISE_COOLDOWN;
-    }
-
-    if (events.foamEligible) {
-      // Two draws every eligible frame, whatever happens, so the stream stays aligned.
-      const foamRoll = foamRandom();
-      const disturbRoll = foamRandom();
-      if (foamRoll < 0.1 * speed) {
-        spawnFoam(_spawnAt.set(playerPos.x, waterLevel, playerPos.z));
-        if (disturbRoll < 0.15) {
-          injectSWEDisturbance(playerPos.x, playerPos.z, 0.9, 0.08);
-        }
-      }
     }
 
     if (isRaft) {
@@ -405,8 +378,6 @@ export const SplashSystem: React.FC<SplashSystemProps> = ({
         );
       }
     }
-
-    wasInWaterRef.current = isInWater;
 
     if (gpu && splashGpu) {
       splashGpu.step(gpu.renderer, delta, waterLevel, isRaft);

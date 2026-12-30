@@ -11,9 +11,9 @@
 
 /** Every vehicle's camera follow: the water window, the splash and the treadmill read where it went. */
 export const VEHICLE_FOLLOW_PRIORITY = -50;
-/** The water: field and forces. */
+/** The water's textures, from the field SimCore's `water` stepped. */
 export const WATER_FRAME_PRIORITY = -40;
-/** The splash disturbances the next frame's field takes. */
+/** The splash particles, on the camera's frame. */
 export const SPLASH_FRAME_PRIORITY = -39;
 /** The treadmill, on the camera the follow just moved. */
 export const TREADMILL_FRAME_PRIORITY = -30;

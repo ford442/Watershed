@@ -10,7 +10,6 @@ import {
   detectWaterContactEdge,
   entryExitSplashCount,
   mistSpawnCount,
-  resolveSplashFrameEvents,
   raftSubmergedRatio,
   CRUISE_MIN_SPEED,
   MIST_MIN_SPEED,
@@ -71,71 +70,6 @@ describe('SplashSystem consolidation', () => {
       expect(mistSpawnCount(true, MIST_MIN_SUBMERGED - 0.1, 10, 1, 1)).toBe(0);
       expect(mistSpawnCount(true, 1, MIST_MIN_SPEED, 1, 1)).toBe(0);
       expect(mistSpawnCount(true, 1, 7, 1, 1)).toBeGreaterThan(0);
-    });
-  });
-
-  describe('resolveSplashFrameEvents — no double-spawn on edge', () => {
-    it('fires entry splash and suppresses cruise on the same frame', () => {
-      const events = resolveSplashFrameEvents(
-        false, // wasInWater
-        true, // isInWater — entry edge
-        true, // isNearWater
-        10, // speed high enough for cruise
-        15,
-        1,
-        1,
-        0, // cooldown ready
-      );
-      expect(events.entrySplash).toBe(true);
-      expect(events.exitSplash).toBe(false);
-      expect(events.cruiseCount).toBe(0);
-      expect(events.foamEligible).toBe(false);
-    });
-
-    it('fires exit splash and suppresses cruise on the same frame', () => {
-      const events = resolveSplashFrameEvents(
-        true,
-        false,
-        true,
-        10,
-        15,
-        1,
-        1,
-        0,
-      );
-      expect(events.exitSplash).toBe(true);
-      expect(events.entrySplash).toBe(false);
-      expect(events.cruiseCount).toBe(0);
-    });
-
-    it('allows cruise when near water with no edge and cooldown ready', () => {
-      const events = resolveSplashFrameEvents(
-        true,
-        true,
-        true,
-        8,
-        15,
-        1,
-        1,
-        0,
-      );
-      expect(events.edge).toBe('none');
-      expect(events.cruiseCount).toBeGreaterThan(0);
-      expect(events.foamEligible).toBe(true);
-    });
-
-    it('suppresses cruise while cooldown remains', () => {
-      const events = resolveSplashFrameEvents(
-        true,
-        true,
-        true,
-        8,
-        15,
-        1,
-        1,
-        0.05,
-      );
-      expect(events.cruiseCount).toBe(0);
     });
   });
 

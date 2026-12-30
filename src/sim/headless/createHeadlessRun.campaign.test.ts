@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('createHeadlessRun', () => {
-  it('registers the page\'s systems, the world step, the runner, the tuner, the whirlpool and the water, in the page\'s order', async () => {
+  it('registers the page\'s systems, the world step, the runner, the tuner, the whirlpool, the water and its splashes, in the page\'s order', async () => {
     live = await createHeadlessRun({ mapId: 'meander' });
     expect(live.ctx.sim.getSystemIds()).toEqual([
       'weather-director',
@@ -34,6 +34,7 @@ describe('createHeadlessRun', () => {
       'vehicle-tuner',
       'vortex',
       'water',
+      'splash',
     ]);
   });
 

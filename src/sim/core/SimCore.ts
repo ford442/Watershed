@@ -24,7 +24,7 @@
  *   10 weather · 20 sky clock · 30 chunk/biome · 35 gameplay profile (#521 B) ·
  *   40 survival · 45 hazards (#522) · 46 lessons · 90 scoring / splits / ghost ·
  *   95 the vehicle step (#556 A; registered by the vehicle's host) · 96 its tuner · 97 whirlpools ·
- *   100 the water, field and forces (#682 B1).
+ *   100 the water, field and forces · 101 its splashes (#682 B1).
  */
 
 import { createRng, type Rng } from '../../math/random';

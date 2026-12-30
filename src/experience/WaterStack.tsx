@@ -76,7 +76,6 @@ export function WaterPhysicsEffects({
       <SplashSystem
         playerRef={vehicleRef}
         waterLevel={WATER_LEVEL}
-        waterWidth={12}
         isRaft={VEHICLES[vehicleType].floats}
         maxVelocity={15}
       />

@@ -1,5 +1,6 @@
 /**
- * Pure spawn-gate helpers for SplashSystem — unit-testable without R3F.
+ * Pure gates and counts of the splash: what splashSimSystem.ts decides on, and what
+ * SplashSystem.tsx draws. Unit-testable without R3F.
  */
 
 import { createRng } from '../../math/random';
@@ -64,40 +65,9 @@ export function mistSpawnCount(
   return Math.floor(opacity * 2 * flowSpeed * particleDensity);
 }
 
-/**
- * Which VFX events fire this frame.
- * On entry/exit edges, cruise is suppressed so the same contact does not double-spawn.
- */
-export function resolveSplashFrameEvents(
-  wasInWater: boolean,
-  isInWater: boolean,
-  isNearWater: boolean,
-  speed: number,
-  maxVelocity: number,
-  flowSpeed: number,
-  particleDensity: number,
-  cruiseCooldownRemaining: number,
-): {
-  edge: WaterContactEdge;
-  entrySplash: boolean;
-  exitSplash: boolean;
-  cruiseCount: number;
-  foamEligible: boolean;
-} {
-  const edge = detectWaterContactEdge(wasInWater, isInWater);
-  const entrySplash = edge === 'entry';
-  const exitSplash = edge === 'exit';
-
-  // Entry/exit win the frame — skip continuous cruise to avoid stacked VFX.
-  let cruiseCount = 0;
-  if (edge === 'none' && isNearWater && cruiseCooldownRemaining <= 0) {
-    cruiseCount = cruiseSplashCount(speed, maxVelocity, flowSpeed, particleDensity);
-  }
-
-  const foamEligible =
-    isInWater && speed > FOAM_MIN_SPEED && edge === 'none';
-
-  return { edge, entrySplash, exitSplash, cruiseCount, foamEligible };
+/** A body moving through the water it is in leaves foam behind it. */
+export function isFoamEligible(inWater: boolean, speed: number): boolean {
+  return inWater && speed > FOAM_MIN_SPEED;
 }
 
 /** Raft submerged ratio from body Y relative to water surface. */
