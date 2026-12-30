@@ -93,6 +93,12 @@ describe('map registry contract — (b) menu metadata completeness', () => {
       expect(resolveMapRegistryId(id)).toBe(id);
     }
   });
+
+  it('`taught` says exactly which levels have lessons (run keys read it without the level)', () => {
+    for (const id of mapRegistryIds()) {
+      expect(MAP_REGISTRY[id].taught ?? false, id).toBe(Boolean(MAP_REGISTRY[id].levelData.lessons?.length));
+    }
+  });
 });
 
 describe('map registry contract — (c) resolveMapRegistryId round-trips', () => {

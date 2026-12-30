@@ -14,7 +14,7 @@
  * effects (persistence, settings rehydration, the boot clamps) run on every
  * page, as they always have.
  */
-import React, { useEffect } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import Experience from './Experience';
 import ErrorBoundary from './components/ErrorBoundary';
 import GraphicsUnsupported from './components/GraphicsUnsupported';
@@ -29,6 +29,7 @@ import { MenuShell, TouchLayer, preloadOverlays } from './ui/MenuShell';
 import { useGamePhase } from './ui/useGamePhase';
 import { useDevToggles } from './harness/useDevToggles';
 import { useHarnessAutostart } from './harness/useHarnessAutostart';
+import { levelsReady, subscribeLevels } from './maps/levelStore';
 import './style.css';
 
 export type { GraphicsBoot } from './boot/useRendererBoot';
@@ -66,9 +67,12 @@ function App({ graphicsBoot }: AppProps = {}) {
   useEffect(startLeagueAtIdle, []);
   // Boot first: its quality clamps run before the session rehydrates settings.
   const boot = useRendererBoot(graphicsBoot);
-  const game = useGamePhase(debug, boot.bootReady);
+  // Nothing starts a run before the renderer has drawn and the levels are in (maps/levelStore.ts).
+  const levelsIn = useSyncExternalStore(subscribeLevels, levelsReady);
+  const bootReady = boot.bootReady && levelsIn;
+  const game = useGamePhase(debug, bootReady);
   const dev = useDevToggles(debug);
-  useHarnessAutostart(game.handleStart, game.selectedMapId, boot.bootReady);
+  useHarnessAutostart(game.handleStart, game.selectedMapId, bootReady);
 
   // No WebGL2 by any attempt: render static DOM and mount nothing. R3F, Rapier's
   // WASM world, the treadmill, and audio all assume a renderer exists, and
@@ -116,7 +120,7 @@ function App({ graphicsBoot }: AppProps = {}) {
             overlaysEnabled={debug.isStageEnabled('uiOverlay')}
             skipLoader={dev.skipLoader}
             canvasReady={boot.canvasReady}
-            bootReady={boot.bootReady}
+            bootReady={bootReady}
           />
           {(dev.sweDebug || debug.debugEnabled) && (
             <React.Suspense fallback={null}>

@@ -19,6 +19,8 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
+// The templates are the bundled rivers, and this chunk opens at any time (`?editor=1` at boot).
+import '../maps/levelsSync';
 import { EDITOR_ONLY, WorkshopOrbitControls } from './viewportPrimitives';
 import { CameraMemory } from './CameraMemory';
 import { DifficultyLegend } from './DifficultyLegend';
@@ -46,6 +48,7 @@ import { selectSegments, useWorkshop, useWorkshopHistory, workshopStore } from '
 import { useHistoryInput } from './useHistoryInput';
 import { createBlankRiver, levelFromCampaignMap, listStartFromMaps } from './workshopTemplates';
 import { RiverTimeline } from './timeline/RiverTimeline';
+import { LaunchHourAxis } from './timeline/LaunchHourAxis';
 import { setSegmentValue } from './schemaForm/segmentPatch';
 import { greenVerify, useVerifyRiver } from './verify/useVerifyRiver';
 import { VerifyRibbon } from './verify/VerifyRibbon';
@@ -485,6 +488,7 @@ export default function Workshop({ seed, onClose, onTestRun }: WorkshopProps) {
             selectedIndex={selectedSegmentIndex}
             verify={lastVerify && { result: lastVerify.result, stale: lastVerify.level !== level }}
           />
+          <LaunchHourAxis level={level} />
 
           {showErrors && (
             <div className="workshop-errors">

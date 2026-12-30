@@ -6,11 +6,16 @@ import { isGpuLossDebugEnabled } from './rendering/gpuLossRecovery';
 import { startNativeWasmPrefetch } from './systems/water/wasmLoader';
 import { bootStore } from './systems/persistence/store';
 import { captureInstallPrompt } from './platform/installPrompt';
+import { loadLevels } from './maps/levelStore';
 
 // watershed_native.wasm: index.html preloads it; this one fetch consumes the
 // preload and holds the bytes for whichever owner loads the module — transferred
 // to the sim worker in INIT, so the session downloads it once (#554 B.4).
 startNativeWasmPrefetch();
+
+// The bundled levels are their own chunk (#680 D). Asked for now; the menu draws without it, and
+// no run starts before it (App's bootReady).
+loadLevels().catch((error: unknown) => console.error('[index] the level chunk failed to load', error));
 
 // The browser may offer install before React mounts (#597 E.3): keep the event for the menu.
 captureInstallPrompt();

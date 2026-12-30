@@ -27,6 +27,8 @@
  * only when no module is given, so a browser bundle never evaluates it.
  */
 import * as THREE from 'three';
+// Node and workers have no boot to wait for: the levels are there from the start.
+import '../../maps/levelsSync';
 import { getMapDefinition } from '../../maps/registry';
 import { setActiveUserRiver, userRiverMapDefinition } from '../../systems/map/userRiverSession';
 import { ProceduralMapManager } from '../../systems/map/MapSystem';

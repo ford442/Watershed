@@ -110,7 +110,7 @@ export function getActiveRunKey(
   const { ghostClass } = VEHICLES[vehicle];
   // A player's river keeps its own bests, keyed by its content hash.
   const river = getActiveUserRiver();
-  const taught = (river ? river.level : MAP_REGISTRY[mapId].levelData).lessons?.length;
+  const taught = river ? river.level.lessons?.length : MAP_REGISTRY[mapId].taught;
   const tag = assistRunKeyTag(getRunAssistBits()) + (ghostClass ? `~${ghostClass}` : '') + (taught ? '~lesson' : '');
   if (river) return buildRunKey(`${userRiverRunKeyId(river)}${tag}`, getProceduralBaseSeed());
   const dailyKey = getRunSession()?.conditions.dailyKey;

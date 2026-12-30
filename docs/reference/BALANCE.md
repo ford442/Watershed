@@ -385,5 +385,6 @@ node scripts/pack-rivals.mjs /tmp/rivals     # → public/rivals/<map>-<vehicle>
 
 `bundledRival.ts` loads it per map × vehicle; `judgeStoredRival` judges it like any ghost, so a
 different launch hour, hydro set, conditions or assists withholds it with the usual banner (the
-files are recorded unassisted at hour 6). The ghost recorder keeps 5 minutes, so the delta raft
-run (518 s) has no bundled rival; `pack-rivals` skips any run that long.
+files are recorded unassisted at hour 6). The ghost recorder keeps 5 minutes (`GHOST_MAX_SAMPLES`), so the
+delta raft run (463 s) has no bundled rival; `pack-rivals` skips any run that long. The page reads a run's time
+and splits from the same recorder, so **any run past 5 minutes is recorded as 5:00** (open, #680).

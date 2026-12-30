@@ -12,6 +12,7 @@
  *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
+import '../../../maps/levelsSync';
 import { mapRegistryIds, MAP_REGISTRY, type MapRegistryId } from '../../../maps/registry';
 import { VEHICLES } from '../../../vehicles/registry';
 import { VEHICLE_KINDS, type VehicleKind } from '../../../vehicles/vehicleKind';
