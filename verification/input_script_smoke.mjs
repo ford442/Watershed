@@ -40,8 +40,7 @@
  * device's bindings, and the record (respawn included) verified headless.
  *
  * `pnpm test:input-smoke:raft` (#668 C, part of `pnpm test:input-smoke`) is the delta raft's
- * headless ↔ browser pin: the main-thread raft (`physicsWorker=0`, the one the scripted clock
- * steps) down the delta's first reach, its `.wsrun` re-simulated in Node to the same splits and
+ * headless ↔ browser pin: the raft down the delta's first reach, its `.wsrun` re-simulated in Node to the same splits and
  * SWE checksums.
  *
  * Usage:
@@ -54,7 +53,7 @@
  *                              (default /verification/fixtures/input/meander_run.json)
  *   INPUT_SMOKE_MAP            Map to run (default meander)
  *   INPUT_SMOKE_QUALITY        `?quality=` (default: the page's own)
- *   INPUT_SMOKE_QUERY          Extra query, e.g. `vehicle=raft&physicsWorker=0`
+ *   INPUT_SMOKE_QUERY          Extra query, e.g. `vehicle=raft`
  *   INPUT_SMOKE_BREAKS         1 requires a broken trestle plank (default 0)
  *   INPUT_SMOKE_SECONDS        Sim seconds to run (default 40)
  *   INPUT_SMOKE_SPLIT_SEGMENT  Segment whose split must land (default 3)

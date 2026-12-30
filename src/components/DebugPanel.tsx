@@ -13,7 +13,7 @@ import { getPerfMetrics, subscribePerfMetrics } from '../debug/perfMetrics';
 import type { RendererPreference } from '../rendering/types';
 import { Divider } from './debugPanel/primitives';
 import { GpuSection } from './debugPanel/GpuSection';
-import { PhysicsWorkerSection } from './debugPanel/PhysicsWorkerSection';
+import { WaterFieldSection } from './debugPanel/WaterFieldSection';
 import { RendererSection } from './debugPanel/RendererSection';
 import { PhysicsDebugSection } from './debugPanel/PhysicsDebugSection';
 import { PhysicsStepSection } from './debugPanel/PhysicsStepSection';
@@ -125,7 +125,7 @@ export function DebugPanel({
         <>
           <GpuSection metrics={metrics} />
           <Divider />
-          <PhysicsWorkerSection />
+          <WaterFieldSection />
           <Divider />
           <RendererSection
             metrics={metrics}

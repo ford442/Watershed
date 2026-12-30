@@ -87,12 +87,7 @@ import { getSessionGpuDevice } from '../../rendering/gpuChores/device';
 import { createWgslSweSim } from './WgslSweSim';
 import { bindChoreWasm, bindHeightfieldChoreWorker } from '../../rendering/gpuChores';
 import { getSWEHeightFieldSnapshot } from './SWEHeightField';
-import {
-  getPhysicsWorkerStatus,
-  getPhysicsWorkerTickParams,
-  resetPhysicsWorkerRegistry,
-  setPhysicsWorkerActive,
-} from '../../physics/physicsWorkerRegistry';
+import { getSWEStatus, setSWEStatus } from './sweStatus';
 import { clearFloatingWaterBodies, registerFloatingWaterBody } from './WaterForceRegistry';
 import { SimWorkerProxy, getSimWorkerProxy } from '../../sim/createSimWorkerProxy';
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
@@ -223,7 +218,7 @@ afterEach(() => {
   useGameStore.setState({ currentBiome: 'canyonSummer' });
   freshRun();
   clearFloatingWaterBodies();
-  resetPhysicsWorkerRegistry();
+  setSWEStatus(false, null);
 });
 
 /** Every main-module export on the SWE / router / force path. */
@@ -266,7 +261,7 @@ describe('WaterForceSystem on the wasm-worker backend', () => {
     vi.mocked(getSimWorkerProxy).mockResolvedValue(proxy);
 
     const unmount = await mount(main);
-    expect(getPhysicsWorkerStatus().sweGrid).toMatch(/wasm-worker$/);
+    expect(getSWEStatus().grid).toMatch(/wasm-worker$/);
 
     for (let i = 0; i < 5; i += 1) {
       frame();
@@ -347,39 +342,23 @@ describe('WaterForceSystem on the wasm-worker backend', () => {
     unmount();
   });
 
-  it('leaves a Rapier-owned hull to the hull link and posts only the authored tick params', async () => {
-    const main = stubModule(1);
+  it('reads the flow cap from the active gameplay profile, per frame', async () => {
     const inWorker = stubModule(7);
     const { worker, pump } = fakeWorker(inWorker);
-    vi.mocked(getSimWorkerProxy).mockResolvedValue(new SimWorkerProxy(worker));
-    setPhysicsWorkerActive(true);
-    const hull = vehicle();
-    vi.mocked(getWasm).mockResolvedValue(main);
-    let unmount = () => {};
-    await act(async () => {
-      unmount = render(<WaterForceSystem vehicleRef={hull as never} />).unmount;
-      await Promise.resolve();
-    });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    const proxy = new SimWorkerProxy(worker);
+    vi.mocked(getSimWorkerProxy).mockResolvedValue(proxy);
+    const request = vi.spyOn(proxy, 'requestForces');
+    const unmount = await mount(stubModule(1));
+    // Slot 6 of a force sample is the authored flow speed (simForces.ts).
+    const postedCap = () => request.mock.calls.at(-1)![3][6];
 
-    for (let i = 0; i < 3; i += 1) {
-      frame();
-      pump();
-    }
-    expect(hull.current.applyImpulse).not.toHaveBeenCalled();
-    // No debris and the hull is the Rapier worker's: nothing to batch here.
-    expect(inWorker.computeWaterForcesBatch).not.toHaveBeenCalled();
-    // The flow cap is the active gameplay profile's (canyonSummer 1.0), read per frame.
-    expect(getPhysicsWorkerTickParams()).toMatchObject({ simFlow: true, flowSpeed: 1.0, flowDirX: 0, flowDirZ: -1 });
-
+    frame();
+    expect(postedCap()).toBe(1.0); // canyonSummer
+    pump();
     // A profile change (published by the SimCore gameplay-profile system) moves the cap on the next frame.
     publishActiveGameplayProfile(gameplayProfileForBiome('glacier'));
     frame();
-    pump();
-    expect(getPhysicsWorkerTickParams()).toMatchObject({ flowSpeed: 1.4 });
+    expect(postedCap()).toBe(1.4);
     unmount();
   });
 
@@ -396,13 +375,12 @@ describe('WaterForceSystem on the wasm-worker backend', () => {
       expect.any(Error),
     );
     expect(demoteSweSimBackendToWasmMain).toHaveBeenCalled();
-    expect(getPhysicsWorkerStatus().sweGrid).toMatch(/wasm-main$/);
+    expect(getSWEStatus().grid).toMatch(/wasm-main$/);
     expect(main.stepShallowWater.mock.calls.length + main.stepShallowWaterInflow.mock.calls.length).toBeGreaterThan(0);
     // The main module steps the field and routes the edge; forces are the TS
     // mirror (#467: forces.cpp runs only in the sim worker).
     expect(getDebugTap('waterForce')?.forcesIn).toBe('ts-mirror');
     expect(main.routeReachSteady).toHaveBeenCalled();
-    expect(getPhysicsWorkerTickParams().simFlow).toBe(false);
     // The main module loads only once the worker is known to be unavailable.
     expect(getWasm).toHaveBeenCalledTimes(1);
     expect(bindChoreWasm).toHaveBeenCalledWith(main);
@@ -422,12 +400,11 @@ describe('WaterForceSystem on the wasm-worker backend', () => {
     act(() => deliver({ type: 'ERROR', error: 'RuntimeError: memory access out of bounds', fatal: true }));
 
     expect(getSWEHeightFieldSnapshot().enabled).toBe(false);
-    expect(getPhysicsWorkerStatus().sweEnabled).toBe(false);
+    expect(getSWEStatus().enabled).toBe(false);
     frame();
     expect(main.stepShallowWater).not.toHaveBeenCalled();
     // Forces fail open to the TS math on this thread, not to the main module.
     expect(getDebugTap('waterForce')?.forcesIn).toBe('ts-mirror');
-    expect(getPhysicsWorkerTickParams().simFlow).toBe(false);
     // The worker's death does not start a second module here either.
     expect(getWasm).not.toHaveBeenCalled();
     expect(bindHeightfieldChoreWorker).toHaveBeenLastCalledWith(null);
@@ -477,7 +454,7 @@ describe('WaterForceSystem on the wgsl backend', () => {
 
       expect(demoteSweSimBackendToWasm).toHaveBeenCalledTimes(1);
       expect(getWasm).toHaveBeenCalledTimes(1);
-      expect(getPhysicsWorkerStatus().sweGrid).toMatch(/wasm-main$/);
+      expect(getSWEStatus().grid).toMatch(/wasm-main$/);
       expect(main.stepShallowWater.mock.calls.length + main.stepShallowWaterInflow.mock.calls.length).toBeGreaterThan(0);
       unmount();
     } finally {

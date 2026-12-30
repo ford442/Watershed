@@ -1,8 +1,8 @@
 /**
  * raft_probe_trace.mjs — record the page's delta raft, for the headless raft pin (#577 B.1, #617 A).
  *
- * `src/sim/headless/raft.campaign.test.ts` holds the headless raft to the page's main-thread raft
- * (`?physicsWorker=0`) under a fixed script: within a centimetre, second by second. This is how the
+ * `src/sim/headless/raft.campaign.test.ts` holds the headless raft to the page's raft
+ * under a fixed script: within a centimetre, second by second. This is how the
  * page's side was recorded, and how it is re-recorded when the raft's gameplay legitimately changes:
  *
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173
@@ -27,7 +27,7 @@ const SCRIPT_URL = '/verification/__raft_probe_script.json';
 const probe = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 // The free water before the bank (raft.campaign.test.ts): the fixture keeps its row count.
 const SECONDS = probe.page.length;
-const QUERY = `map=delta&cleanTest=1&renderer=webgl&screenshot=1&quality=medium&physicsWorker=0&input=script:${SCRIPT_URL}`;
+const QUERY = `map=delta&cleanTest=1&renderer=webgl&screenshot=1&quality=medium&input=script:${SCRIPT_URL}`;
 
 const CHROME_ARGS = [
   '--no-sandbox',

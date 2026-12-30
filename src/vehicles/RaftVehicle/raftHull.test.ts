@@ -25,7 +25,7 @@ describe('raft hull', () => {
     dispose();
   });
 
-  it('keeps the 2 × 0.3 × 3 m hull box the worker body and the water forces use', () => {
+  it('keeps the 2 × 0.3 × 3 m hull box the water forces use', () => {
     expect(RAFT_HULL_COLLIDERS[0]).toEqual({ halfExtents: [1, 0.15, 1.5], position: [0, 0, 0] });
   });
 

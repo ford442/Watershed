@@ -47,7 +47,7 @@ import {
   setSweReadiness,
   setWaterForceSystemActive,
 } from './WaterForceRegistry';
-import { getPhysicsWorkerDiagnostics, isPhysicsWorkerActive, setSWEStatus } from '../../physics/physicsWorkerRegistry';
+import { setSWEStatus } from './sweStatus';
 import { bindChoreWasm, bindHeightfieldChoreWorker } from '../../rendering/gpuChores';
 import {
   FALLBACK_FLOW_DIR,
@@ -349,10 +349,8 @@ export function WaterForceSystem({
     // one step whatever the speed (the run clock takes fewer of them), so the field takes one too.
     const dt = Math.min(delta, 0.05) * (runSimCore().isScripted() ? 1 : getLiveAssists().gameSpeed);
     const timeSeconds = state.clock.elapsedTime;
-    const workerOwnsVehicleForces = isPhysicsWorkerActive();
     // Snow thickens the water the hull is in (#464): a lower flow cap on every
-    // force path (main, sim worker, Rapier worker), more drag where the config
-    // is built here. Identity for any other weather.
+    // force path, and more drag. Identity for any other weather.
     const hull = weatherHullScale(getActiveWeather());
     const baseFlowSpeed = flowSpeed ?? getActiveGameplayProfile().flowCap;
     const hullFlowSpeed = baseFlowSpeed * hull.flowCapScale;
@@ -369,7 +367,6 @@ export function WaterForceSystem({
       bodies,
       vehicleBody,
       vehicleType,
-      workerOwnsVehicleForces,
       anchor,
       grid: hostRef.current.grid,
       originX,
@@ -396,7 +393,6 @@ export function WaterForceSystem({
         origin: originRef.current,
         sampleCount: bodies.length,
         sweBudget: budget,
-        workerOwnsVehicleForces,
         forcesIn: owner,
         forcesInFlight: requests?.inFlight ?? 0,
         sampledDir: [vehicleFlow.dirX, vehicleFlow.dirZ],
@@ -406,7 +402,6 @@ export function WaterForceSystem({
         fallbackDir: [FALLBACK_FLOW_DIR.x, FALLBACK_FLOW_DIR.z],
         source: vehicleFlow.source,
         wet: vehicleFlow.wet,
-        workerDiagnostics: workerOwnsVehicleForces ? getPhysicsWorkerDiagnostics() : undefined,
       });
     }
   }, WATER_FRAME_PRIORITY);

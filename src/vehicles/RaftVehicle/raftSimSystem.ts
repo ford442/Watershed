@@ -8,33 +8,23 @@
  * `ctx.input` and `ctx.game` as every other system. Only one vehicle is
  * mounted at a time, so `vehicle-runner` and `vehicle-raft` never both step.
  *
- * The host (RaftVehicle, or a headless run) supplies the body, the particle
- * sinks and — in the browser — the Rapier worker's step. Game speed (#558 D.1)
- * is SimCore's step rate; the step itself always takes `SIM_DT`.
+ * The host (RaftVehicle, or a headless run) supplies the body and the particle
+ * sinks. Game speed (#558 D.1) is SimCore's step rate; the step itself always
+ * takes `SIM_DT`.
  */
 import type { SimSystem } from '../../sim/core/SimCore';
 import { createPlayerControls, fillPlayerControls, type PlayerControls } from '../../input/playerControls';
 import { createInputFrame } from '../../input/InputFrame';
 import { getVehicleMode } from '../vehicleModeRun';
 import { createCollisionTracker, type CollisionTracker } from '../../systems/vehicle/VehicleSystem';
-import type { QuatLike, RapierBody, Vec3Like } from '../../physics/rapierTypes';
+import type { RapierBody } from '../../physics/rapierTypes';
 import { createRaftPhysicsRuntime, type RaftPhysicsRuntime } from './hooks/raftPhysicsRuntime';
-import { NO_RAFT_PARTICLES, type RaftImpulse, type RaftParticleSink } from './hooks/raftRuntimeCtx';
+import { NO_RAFT_PARTICLES, type RaftParticleSink } from './hooks/raftRuntimeCtx';
 import { stepRaft, type RaftStepArgs } from './hooks/RaftPhysicsStep';
 import { createRaftPhysicsState, resetRaftPhysicsState, type RaftPhysicsState } from './raftPhysicsState';
 
 export const RAFT_SIM_ORDER = 95;
 export const RAFT_SIM_ID = 'vehicle-raft';
-
-/** The Rapier worker's half (browser only): who owns the body, and how to post a step. */
-export interface RaftWorkerLink {
-  /** True once the worker session is ready and owns the body. */
-  ownsBody(): boolean;
-  /** Post one step's paddle impulses (one in flight at a time; the host drops the rest). */
-  step(body: RapierBody, delta: number, impulses: RaftImpulse[]): void;
-  /** Put the worker's raft at a pose, still (#624 A: capsize, reboard, portage). */
-  setPose?(position: Vec3Like, rotation: QuatLike): void;
-}
 
 export interface RaftSimBinding {
   /** The raft's body, or null before it exists (the step is skipped). */
@@ -44,7 +34,6 @@ export interface RaftSimBinding {
   foamParticles?: RaftParticleSink;
   shedParticles?: RaftParticleSink;
   shelfLaunchFiredRef?: { current: boolean };
-  worker?: RaftWorkerLink | null;
   /** The staged water level over the raft (tests); defaults to vehicleWaterDatum's. */
   sampleWaterLevel?: () => number | null;
 }
@@ -55,15 +44,12 @@ export interface RaftSimSystem extends SimSystem {
   readonly collisions: CollisionTracker;
 }
 
-const NO_WORKER_STEP = (): void => undefined;
-
 export function createRaftSimSystem(binding: RaftSimBinding): RaftSimSystem {
   const state = binding.state ?? createRaftPhysicsState();
   const controls: PlayerControls = createPlayerControls();
   /** All inputs at rest: the raft's frame while nobody is aboard. */
   const idleFrame = createInputFrame();
   const collisions = createCollisionTracker();
-  const worker = binding.worker ?? null;
   // The step's run state, read through the binding the system holds this step.
   let game: RaftStepArgs['game'] | null = null;
   const runtime = createRaftPhysicsRuntime({
@@ -76,7 +62,6 @@ export function createRaftSimSystem(binding: RaftSimBinding): RaftSimSystem {
     foamParticles: binding.foamParticles ?? NO_RAFT_PARTICLES,
     shedParticles: binding.shedParticles ?? NO_RAFT_PARTICLES,
     controls: { getControls: () => controls },
-    stepWorkerProxy: worker ? (body, delta, impulses = []) => worker.step(body, delta, impulses) : NO_WORKER_STEP,
     currentBiome: () => game?.state().currentBiome ?? '',
     ...(binding.sampleWaterLevel ? { sampleWaterLevel: binding.sampleWaterLevel } : {}),
   });
@@ -110,7 +95,6 @@ export function createRaftSimSystem(binding: RaftSimBinding): RaftSimSystem {
       args.state = state;
       args.runtime = runtime;
       args.collisions = collisions;
-      args.workerOwnsBody = worker?.ownsBody() ?? false;
       args.mode = mode;
       stepRaft(args);
     },

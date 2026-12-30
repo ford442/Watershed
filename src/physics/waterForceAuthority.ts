@@ -1,27 +1,21 @@
 /**
  * waterForceAuthority.ts — two water-force paths, one owner per body per tick (#467).
  *
- *   'sim-worker'  forces.cpp in the sim worker, sampling the SWE field it steps:
- *                 debris and a main-thread vehicle through WaterForceSystem's
- *                 batch (simForces.ts), the Rapier worker's raft through the
- *                 hull link (hullLinkProtocol.ts).
+ *   'sim-worker'  forces.cpp in the sim worker, sampling the SWE field it steps
+ *                 (WaterForceSystem's batch, simForces.ts).
  *   'ts-mirror'   calculateWaterForceFallback (waterForceFallback.ts) on the
- *                 main thread: `?simWorker=0`, native-WebGPU / no-WASM boots, a
- *                 sim worker that never came up or died, and the hull's first
- *                 ticks before the link answers.
+ *                 main thread: scripted, replayed and clocked runs, `?simWorker=0`,
+ *                 native-WebGPU / no-WASM boots, and a sim worker that never came
+ *                 up or died.
  *
  * There is no third path. The main thread no longer calls forces.cpp itself
- * (its module, when it has one, only steps the SWE field), the raft no longer
- * applies its own force, and the Rapier worker computes nothing: it applies the
- * hull link's force when that is fresh and otherwise the mirror force the main
- * thread computed for the same state and sent with the step (pickHullForce).
+ * (its module, when it has one, only steps the SWE field), and no vehicle on the
+ * bridge applies its own force.
  *
  * The segment-spline current model (WaterFlowForces) is gone: SWE u,w is the
  * raft's one water model. Vortex *impulses* remain until a hydroEvent vortex
  * owns that segment's SWE sink.
  */
-
-import type { WaterForceDiagnostics } from './rapierWorkerProtocol';
 
 export type WaterForceOwner = 'sim-worker' | 'ts-mirror';
 
@@ -30,25 +24,11 @@ export const WATER_FORCE_IMPULSE_SCALE = 0.001;
 
 /**
  * Who computes this frame's forces for the bodies WaterForceSystem owns
- * (debris, and the vehicle while the main thread holds it): the sim worker
+ * (the vehicle and debris): the sim worker
  * while it is up and answering, otherwise the TS mirror.
  */
 export function resolveWaterForceOwner(opts: { simWorkerForces: boolean }): WaterForceOwner {
   return opts.simWorkerForces ? 'sim-worker' : 'ts-mirror';
-}
-
-/**
- * The Rapier worker's raft force for one tick: the sim worker's (hull link),
- * when it has a fresh one, else the mirror force the main thread sent with the
- * step. Exactly one is applied; null means neither exists (water forces off).
- */
-export function pickHullForce(
-  fromSim: WaterForceDiagnostics | null,
-  mirror: WaterForceDiagnostics | null | undefined,
-): { owner: WaterForceOwner; force: WaterForceDiagnostics } | null {
-  if (fromSim) return { owner: 'sim-worker', force: fromSim };
-  if (mirror) return { owner: 'ts-mirror', force: mirror };
-  return null;
 }
 
 /**

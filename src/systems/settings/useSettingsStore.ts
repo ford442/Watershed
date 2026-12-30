@@ -35,7 +35,6 @@ import {
   type SettingsQuality,
   type VolumeChannel,
 } from './settingsDerive';
-import type { PhysicsWorkerPreference } from '../../utils/physicsWorkerFlag';
 import { FOV_DEFAULT, FOV_MAX, FOV_MIN, type ReducedMotionPref } from './comfort';
 import { isLocaleId, type LocalePref } from '../../i18n/types';
 import {
@@ -51,9 +50,10 @@ import {
 /**
  * Persisted shape version. v2 (#486 D) adds the comfort / haptics / gamepad / touch
  * fields; v3 (#566) adds `locale`; v4 (#558) the UI scale, colour vision,
- * captions and the assists.
+ * captions and the assists; v5 drops `physicsWorker` (the raft steps in the
+ * page's world like every other vehicle).
  */
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 import { clamp } from '../../math/scalar';
 import { STORE_KEYS, isStoreKey, storeGet, storeRemove, storeSet } from '../persistence/store';
 
@@ -71,12 +71,6 @@ export interface SettingsState {
   mouseSensitivity: number;
   invertY: boolean;
   quality: SettingsQuality;
-  /**
-   * Physics-worker preference. 'auto' means "on wherever the browser supports
-   * Worker + WebAssembly" — see resolvePhysicsWorker. 'off' is the in-game kill
-   * switch that mirrors `?physicsWorker=0`.
-   */
-  physicsWorker: PhysicsWorkerPreference;
   bindings: Bindings;
   /** Gamepad table (`gamepad-button` / `gamepad-axis` kinds only). */
   padBindings: Bindings;
@@ -146,7 +140,6 @@ export interface SettingsActions {
   setSensitivity: (value: number) => void;
   setInvertY: (value: boolean) => void;
   setQuality: (quality: SettingsQuality) => void;
-  setPhysicsWorker: (preference: PhysicsWorkerPreference) => void;
   /**
    * Bind a physical input to an action. Performs conflict detection: if the
    * input is already bound to another action, the two are SWAPPED rather than
@@ -198,7 +191,6 @@ export const DEFAULT_SETTINGS: SettingsState = {
   mouseSensitivity: 1.0,
   invertY: false,
   quality: 'high',
-  physicsWorker: 'auto',
   bindings: { ...DEFAULT_BINDINGS },
   padBindings: { ...DEFAULT_PAD_BINDINGS },
   fov: FOV_DEFAULT,
@@ -309,10 +301,6 @@ export function migrateSettings(
       p.quality === 'low' || p.quality === 'med' || p.quality === 'high'
         ? p.quality
         : base.quality,
-    physicsWorker:
-      p.physicsWorker === 'auto' || p.physicsWorker === 'on' || p.physicsWorker === 'off'
-        ? p.physicsWorker
-        : base.physicsWorker,
     bindings: mergedBindings,
     padBindings: mergedPadBindings,
     fov: num(p.fov, FOV_MIN, FOV_MAX, base.fov),
@@ -375,8 +363,6 @@ export const useSettingsStore = create<SettingsStore>()(
       setInvertY: (value) => set({ invertY: value }),
 
       setQuality: (quality) => set({ quality }),
-
-      setPhysicsWorker: (preference) => set({ physicsWorker: preference }),
 
       bindAction: (action, binding) =>
         set((state) => {

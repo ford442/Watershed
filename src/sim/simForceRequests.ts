@@ -6,8 +6,8 @@
  * STEP and posts them; the worker samples the stepped field, runs the batch and
  * sends the buffer back holding the results. They land between frames and are
  * applied at the top of the next frame, with the dt of the frame that sampled
- * them, to the bodies that are still registered — so debris forces trail the
- * field by one frame, as the Rapier worker's hull force does (hullLinkProtocol.ts).
+ * them, to the bodies that are still registered — so forces trail the
+ * field by one frame.
  *
  * Buffers cycle: a landed result's buffer is reused for a later request, so the
  * steady state allocates nothing.

@@ -308,9 +308,9 @@ export function sweHostFrame(
       if (remote) {
         const route = { chainIndex };
         if (state.window === null) {
-          remote.scrollRouted(grid.width, 0, route, true, originX, originZ);
+          remote.scrollRouted(grid.width, 0, route, true);
         } else if (advance.shiftX !== 0 || advance.shiftZ !== 0) {
-          remote.scrollRouted(advance.shiftX, advance.shiftZ, route, false, originX, originZ);
+          remote.scrollRouted(advance.shiftX, advance.shiftZ, route, false);
         }
       } else if (state.window === null && routed) {
         // A fresh window starts as the river it sits in, so the routed stage
@@ -321,7 +321,6 @@ export function sweHostFrame(
       }
       state.window = advance.window;
     }
-    remote?.setOrigin(originX, originZ);
 
     refreshBed(grid, originX, originZ, budget, state.bed);
 

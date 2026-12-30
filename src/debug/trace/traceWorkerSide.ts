@@ -1,7 +1,7 @@
 /**
  * traceWorkerSide — a worker's end of the trace port (#559 D).
  *
- * Loaded by the sim worker and the Rapier worker on `TRACE_CONNECT` (a dynamic
+ * Loaded by the sim worker on `TRACE_CONNECT` (a dynamic
  * import, so a session that never records never loads it). Answers the clock
  * handshake straight away, installs this thread's ring on START, and sends the
  * ring back on FLUSH.

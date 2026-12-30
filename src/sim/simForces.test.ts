@@ -4,8 +4,7 @@
  * The stub's `computeWaterForcesBatch` is the TS twin of forces.cpp reading and
  * writing the stub heap, so these pin the wiring: which config reaches which
  * sample, runs of equal configs share one native call, and the heap views
- * follow the batch's blocks when it grows (the old
- * physicsWorkerWaterForces.heap test, moved with the batch). Bit parity against the real binary: simWorker.integration.test.ts.
+ * follow the batch's blocks when it grows. Bit parity against the real binary: simWorker.integration.test.ts.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { WATER_FORCE_INPUT_STRIDE, WATER_FORCE_OUTPUT_STRIDE, WasmHeapExhaustedError, type NativeWaterForceConfig, type WatershedNativeModule } from '../systems/water/wasmAbi';

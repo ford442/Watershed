@@ -10,8 +10,7 @@
  * kind and a routed edge — and must agree bit for bit after every step.
  *
  * Phase B: the router moves into the worker (ROUTER + chain index on SCROLL /
- * STEP) and forces are computed there on the stepped field (FORCES, and HULL
- * over a real MessageChannel as the Rapier worker sends it). Both must equal
+ * STEP) and forces are computed there on the stepped field (FORCES). Both must equal
  * what the main thread computes on its own stepper's field — the router via
  * createRiverRouter on the main module, forces via sampleSWEFlow +
  * computeWaterForcesBatch (the wasm-main loop; ABI 15 has no single-body
@@ -45,7 +44,6 @@ import {
   writeForceSample,
 } from './simForces';
 import type { SimForceResult } from './simWorkerProtocol';
-import { createHullLinkClient, type RapierHullPort } from '../physics/hullLinkClient';
 import { SimWorkerProxy } from './createSimWorkerProxy';
 import { createSimWorkerCore } from './simWorkerCore';
 import type { SimWorkerCommand, SimWorkerLike, SimWorkerResponse } from './simWorkerProtocol';
@@ -373,7 +371,7 @@ describeIntegration('sim worker (wasm-worker) vs main-thread stepper (wasm-main)
         if (frame === 0) {
           // A freshly placed window: filled only when a routed state exists.
           if (routed) main.scroll(width, 0, fill);
-          viaWorker.scrollRouted(width, 0, { chainIndex }, true, originX, originZ);
+          viaWorker.scrollRouted(width, 0, { chainIndex }, true);
           rasterize();
         } else if (frame % 7 === 3) {
           const shiftX = Math.floor(rand() * 5) - 2;
@@ -381,10 +379,9 @@ describeIntegration('sim worker (wasm-worker) vs main-thread stepper (wasm-main)
           originX -= shiftX * dx;
           originZ -= shiftZ * dx;
           main.scroll(shiftX, shiftZ, fill);
-          viaWorker.scrollRouted(shiftX, shiftZ, { chainIndex }, false, originX, originZ);
+          viaWorker.scrollRouted(shiftX, shiftZ, { chainIndex }, false);
           rasterize();
         }
-        viaWorker.setOrigin(originX, originZ);
 
         const splash = Math.floor(rand() * width * height);
         main.addSurface(splash, 0.08);
@@ -438,70 +435,6 @@ describeIntegration('sim worker (wasm-worker) vs main-thread stepper (wasm-main)
       main.dispose();
       mainRouter.dispose();
       proxy.post({ type: 'DISPOSE_ROUTER' });
-      pump();
-    });
-
-    it('answers the Rapier worker\'s hull over a MessageChannel with the main-thread force', async () => {
-      const { worker, pump } = fakeWorker(wasmWorker);
-      const proxy = new SimWorkerProxy(worker);
-      const main = createWasmSweSim(wasmMain, width, height, dx);
-      const viaWorker = createWorkerSweSim(proxy, width, height, dx);
-      const originX = 3;
-      const originZ = -20;
-      for (let i = 0; i < width * height; i += 1) {
-        const bed = (i % width) > 40 ? 1.3 : 0.05 * Math.sin(i);
-        main.b[i] = bed;
-        viaWorker.b[i] = bed;
-      }
-      main.commitBed();
-      viaWorker.commitBed();
-      viaWorker.setOrigin(originX, originZ);
-      for (let frame = 0; frame < 12; frame += 1) {
-        const events: SweEventCall[] = [{ kind: 0, cx: originX + 10, cz: originZ + 6, radius: 3, strength: 0.8, dt: 1 / 60 }];
-        const input = { dt: 1 / 60, g, H, originX, originZ, events, edgeEta: 0.04 };
-        main.step(input);
-        viaWorker.step(input);
-      }
-
-      const channel = new MessageChannel();
-      proxy.connectPhysics(channel.port1);
-      pump();
-      const client = createHullLinkClient(channel.port2 as unknown as RapierHullPort);
-      const state = {
-        position: [originX + 9.37, 0.31, originZ + 7.11] as [number, number, number],
-        rotation: [0, 0, 0, 1] as [number, number, number, number],
-        velocity: [0.4, -0.05, -1.7] as [number, number, number],
-        angularVelocity: [0, 0, 0] as [number, number, number],
-      };
-      const tick = {
-        enabled: true, flowSpeed: 1.5, waterLevel: 0.5, raftMass: 150, raftVolume: 1.2, dragCoefficient: 0.47,
-        frontalArea: 1.05, sideArea: 0.7, timeSeconds: 7.25, turbulenceStrength: 0.1, turbulenceFrequency: 2.4,
-        flowDirX: 0, flowDirZ: -1, simFlow: true,
-      };
-      client.postHull(state, tick);
-      for (let i = 0; i < 200 && !client.latestForce(); i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-      }
-      const got = client.latestForce();
-      expect(got?.source).toBe('wasm');
-
-      const want = mainThreadForces(wasmMain, flowGridOf(main, originX, originZ), {
-        position: { x: state.position[0], y: state.position[1], z: state.position[2] },
-        velocity: { x: state.velocity[0], y: state.velocity[1], z: state.velocity[2] },
-        config: { ...tick },
-        flowScale: 1,
-        timeSeconds: tick.timeSeconds,
-        flowSpeed: tick.flowSpeed,
-      });
-      expect(want.flow.source).toBe('swe');
-      const { source: _s, computeMicros: _c, sampledFlow, ...force } = got!;
-      expectSameForce(force, want.batched, 'hull');
-      expect(sampledFlow).toEqual(want.flow);
-
-      client.close();
-      channel.port1.close();
-      viaWorker.dispose();
-      main.dispose();
       pump();
     });
   });

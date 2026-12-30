@@ -117,7 +117,7 @@ Output stride is 8 floats per sample:
 
 v1 uses postMessage orchestration plus persistent WASM heap buffers:
 
-1. The main thread or Rapier worker lazy-loads `watershed_native.js`.
+1. The main thread or sim worker lazy-loads `watershed_native.js`.
 2. It allocates one input and one output float buffer with `createWaterForceBatch`.
 3. Each frame, it writes compact raft samples into the input buffer.
 4. C++ fills the output buffer.

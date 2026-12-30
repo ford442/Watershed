@@ -40,8 +40,6 @@ export function bodyQuaternion(body: RapierBody): THREE.Quaternion {
 /** A hull more than this fraction under the surface is floating (survival `inWater`). */
 export const FLOATING_SUBMERGED_RATIO = 0.1;
 
-export type RaftImpulse = [number, number, number];
-
 /**
  * A particle the step spawns (the shape of `components/particlePool`'s
  * `ParticleSpawn`; the sim may not import a component). The host passes its
@@ -80,7 +78,6 @@ export interface RaftPhysicsRuntimeDeps {
   foamParticles: RaftParticleSink;
   shedParticles: RaftParticleSink;
   controls: { getControls: () => PlayerControls };
-  stepWorkerProxy: (body: RapierBody, delta: number, impulses?: RaftImpulse[]) => void;
   /** The run's biome (`ctx.game`): the delta's calm water tips and wobbles less. Default: never calm. */
   currentBiome?: () => string;
   /**

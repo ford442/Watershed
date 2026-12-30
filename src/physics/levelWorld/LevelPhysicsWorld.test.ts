@@ -1,13 +1,10 @@
-/** The level in a world: its window, what breaks it, the floor swap, and a mirror that follows it. */
-import { FLOATING_OBJECT, PHYSICS } from '../../constants/game';
+/** The level in a world: its window, what breaks it, and the floor swap. */
+import { FLOATING_OBJECT } from '../../constants/game';
 import { collectWaterForceBodies } from '../../systems/water/WaterForceRegistry';
 import { createPhysicsHost, disposePhysicsHost } from '../createPhysicsHost';
 import { loadRapier, type Rapier } from '../rapierModule';
 import type { PhysicsHost } from '../rapierWorldSimSystem';
-import { attachLevelMirror } from '../levelMirror';
-import type { LevelMirrorCommand } from '../rapierWorkerProtocol';
 import { HullShape } from './hullShapes';
-import { addSegmentBodies, writeDebrisStates, type SegmentBodies } from './levelBodies';
 import { LEVEL_WINDOW_AHEAD, LEVEL_WINDOW_BEHIND } from './LevelPhysicsWorld';
 import { publishedPlans, publishLevelFloor, publishLevelPlan, withdrawLevelPlan } from './levelPlans';
 import { PILLAR_CRACK_SECONDS, PILLAR_FRAGMENT_LIFETIME_S } from './pillarBreak';
@@ -191,39 +188,5 @@ describe('LevelPhysicsWorld', () => {
     step(0);
     expect(host.level.body(plan, 0)!.isKinematic()).toBe(true);
     expect(host.level.events).toEqual([]);
-  });
-
-  it('a mirror follows it: every segment, floor and break, and the debris where it floats', () => {
-    const plan = publish(0, [plank(0), log(0)]);
-    publish(1);
-    step(0);
-    const mirrorWorld = new rapier.World({ x: 0, y: PHYSICS.GRAVITY, z: 0 });
-    const mirror = new Map<number, SegmentBodies>();
-    const seen: string[] = [];
-    const attachment = attachLevelMirror(host.level, {
-      applyLevelChange: async (change: LevelMirrorCommand) => {
-        seen.push(change.type);
-        if (change.type !== 'add') return;
-        const copy = readPlan(change.plan)!;
-        expect(copy.buffer).not.toBe(plan.buffer);
-        mirror.set(copy.segmentId, addSegmentBodies(rapier, mirrorWorld, copy, change.floor));
-      },
-    });
-    expect(seen).toEqual(['add', 'add']);
-    ball([0, 5, 0], [0, -12, 0]);
-    step(0, 20);
-    publishLevelFloor(0, floorAt(0, -0.5));
-    step(0);
-    expect(seen).toEqual(['add', 'add', 'drop', 'floor']);
-
-    writeDebrisStates(mirror, host.level.debrisStates()!);
-    const at = host.level.body(plan, 1)!.translation();
-    const copied = mirror.get(0)!.bodies[1]!.translation();
-    expect([copied.x, copied.y, copied.z]).toEqual([at.x, at.y, at.z]);
-
-    attachment.detach();
-    step(LEVEL_WINDOW_BEHIND + 1);
-    expect(seen).toHaveLength(4);
-    mirrorWorld.free();
   });
 });

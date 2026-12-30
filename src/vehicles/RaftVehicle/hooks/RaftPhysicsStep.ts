@@ -62,8 +62,6 @@ export interface RaftStepArgs {
   /** Impact events on the raft's own sim clock. */
   collisions: CollisionTracker;
   shelfLaunchFiredRef: { current: boolean };
-  /** The Rapier worker owns the body this step (it is ready): post impulses, apply none. */
-  workerOwnsBody: boolean;
   /**
    * The vehicle mode (#624 A). Aboard ('raft') the whole step runs; otherwise the hull only
    * floats: no paddler, no righting, no impacts, and a capsize is the mode's, not a teleport.
@@ -262,17 +260,9 @@ export function stepRaft(a: RaftStepArgs): void {
 
   tickRaftEconomy(a);
 
-  // Floating reads the staged surface the hull force reads (one datum), on
-  // either physics path — survival's `inWater` comes from it.
+  // Floating reads the staged surface the hull force reads (one datum); survival's
+  // `inWater` comes from it. WaterForceSystem applies the water's force (#467).
   const submergedRatio = runtime.updateBuoyancy(pos.y);
-
-  // The Rapier worker owns the body once it is ready; until then the
-  // main-thread body does, and WaterForceSystem applies its water force
-  // (waterForceAuthority.ts — the raft never applies its own, #467).
-  if (a.workerOwnsBody) {
-    runtime.updateWorkerPhysicsFrame(body, delta);
-    return;
-  }
 
   runtime.applyTurbulence(body, state.time, delta);
   if (!aboard) {

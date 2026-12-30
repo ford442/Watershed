@@ -13,7 +13,7 @@ import { createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
 import { fakePhysicsHost } from '../../physics/__tests__/fakePhysicsHost';
 import { gameEvents } from '../../systems/events/GameEvents';
 import type { QuatLike, RapierBody, Vec3Like } from '../../physics/rapierTypes';
-import { createRaftSimSystem, RAFT_SIM_ID, type RaftWorkerLink } from './raftSimSystem';
+import { createRaftSimSystem, RAFT_SIM_ID } from './raftSimSystem';
 import { STAMINA } from './constants';
 
 class RaftBody implements RapierBody {
@@ -46,7 +46,7 @@ class RaftBody implements RapierBody {
 /** The sheet the hull straddles (vehicleWaterDatum in the game). */
 const SHEET = -10.1;
 
-function setup(worker: RaftWorkerLink | null = null) {
+function setup() {
   const core = new SimCore();
   const game = createPlainSimGame();
   core.ctx.game = game;
@@ -55,7 +55,7 @@ function setup(worker: RaftWorkerLink | null = null) {
   const body = new RaftBody();
   const order: string[] = [];
   core.register(createRapierWorldSimSystem(fakePhysicsHost(() => order.push('world'))));
-  const raft = createRaftSimSystem({ getBody: () => body, worker, sampleWaterLevel: () => SHEET });
+  const raft = createRaftSimSystem({ getBody: () => body, sampleWaterLevel: () => SHEET });
   core.register(raft);
   return { core, game, input, body, raft, order };
 }
@@ -112,17 +112,6 @@ describe('vehicle-raft on SimCore', () => {
     expect(raft.state.staminaState.current.current).toBe(STAMINA.MAX);
     expect(raft.state.forwardBiasState.current).toBe(0);
     expect(raft.state.time).toBe(0);
-  });
-
-  it('hands the stroke to the Rapier worker once it owns the body, and applies none itself', () => {
-    const posted: number[][][] = [];
-    const worker: RaftWorkerLink = { ownsBody: () => true, step: (_b, _dt, impulses) => posted.push(impulses) };
-    const { core, input, body } = setup(worker);
-    input.moveY = 1;
-    core.step();
-    expect(posted).toHaveLength(1);
-    expect(posted[0]!.length).toBeGreaterThan(0);
-    expect(body.impulses).toHaveLength(0);
   });
 
   it('emits a paddle cue for a one-sided stroke (the host plays it)', () => {

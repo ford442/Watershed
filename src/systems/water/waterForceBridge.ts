@@ -7,13 +7,10 @@
  *
  * - 'sim-worker': forces.cpp runs in the sim worker on the field it steps
  *   (simForces.ts). This frame's bodies are posted; the results land a frame
- *   later and are applied with the dt of the frame that sampled them. The
- *   Rapier worker's raft takes its force over the hull link instead
- *   (hullLinkProtocol.ts), so only the authored tick params go to it.
+ *   later and are applied with the dt of the frame that sampled them.
  * - 'ts-mirror': calculateWaterForceFallback on this thread, sampling the
- *   field's CPU mirror — `?simWorker=0`, a native-WebGPU boot, or a sim worker
- *   that died (SWE is off then). A Rapier-worker raft gets the same mirror from
- *   RaftVehicle, sent with its step (hullMirrorForce.ts).
+ *   field's CPU mirror — a scripted, replayed or clocked run, `?simWorker=0`, a
+ *   native-WebGPU boot, or a sim worker that died (SWE is off then).
  *
  * Water level: a body's still level is the sheet over it — the covering
  * segment's path y plus the authored offset (`waterLevel`, WATER_LEVEL), from
@@ -39,10 +36,8 @@ import {
 } from '../../sim/simForces';
 import type { SimForceRequests } from '../../sim/simForceRequests';
 import type { WaterForceBody } from './WaterForceRegistry';
-import { getPhysicsWorkerDiagnostics, setPhysicsWorkerTickParams } from '../../physics/physicsWorkerRegistry';
 import {
   sampleSWEFlow,
-  FALLBACK_FLOW_DIR,
   SWE_STAGE_SPEED_BOOST,
   stagedWaterLevel,
   type SWEFlowSample,
@@ -143,15 +138,12 @@ export type ForceTarget = { vehicle: object } | { body: WaterForceBody };
 
 /**
  * Apply force results that landed from the sim worker since the last frame,
- * with the dt of the frame that sampled them, to bodies still registered. The
- * vehicle takes its result only while this thread (not the Rapier worker) owns
- * its force — the one-owner rule of waterForceAuthority.ts, checked at apply.
+ * with the dt of the frame that sampled them, to bodies still registered.
  */
 function applyWorkerForces(
   requests: SimForceRequests<ForceTarget>,
   bodies: readonly WaterForceBody[],
   vehicleBody: object | null,
-  workerOwnsVehicleForces: boolean,
   vehicleFlowRef: { current: SWEFlowSample | null },
   vehicleType: VehicleKind,
 ): void {
@@ -164,7 +156,7 @@ function applyWorkerForces(
       let body: WaterForceBody | null = null;
       const isVehicle = 'vehicle' in target;
       if (isVehicle) {
-        if (workerOwnsVehicleForces || target.vehicle !== vehicleBody) continue;
+        if (target.vehicle !== vehicleBody) continue;
         body = bodies[0] ?? null;
         vehicleFlowRef.current = readForceFlow(batch.results, i);
       } else if (registered.has(target.body)) {
@@ -195,7 +187,6 @@ interface WorkerForceFrame {
   bodies: readonly WaterForceBody[];
   vehicleBody: object | null;
   vehicleType: VehicleKind;
-  workerOwnsVehicleForces: boolean;
   gridId: number;
   originX: number;
   originZ: number;
@@ -224,8 +215,6 @@ function postWorkerForces(requests: SimForceRequests<ForceTarget>, frame: Worker
       const vel = body.linvel();
       if (!pos || !vel) continue;
       const isVehicle = i === 0 && vehicleBody != null;
-      // A Rapier-worker raft takes its force over the hull link instead.
-      if (isVehicle && frame.workerOwnsVehicleForces) continue;
       // A vehicle that reads the water itself takes nothing from the bridge.
       if (isVehicle && VEHICLES[frame.vehicleType].waterForces === 'own') continue;
       const sheet = sampleWaterSheetY(pos.x, pos.z, frame.waterLevel);
@@ -284,8 +273,6 @@ export interface WaterForceFrame {
   bodies: readonly WaterForceBody[];
   vehicleBody: object | null;
   vehicleType: VehicleKind;
-  /** The Rapier worker owns the vehicle body (its force arrives over the hull link or with its step). */
-  workerOwnsVehicleForces: boolean;
   anchor: { x: number; z: number };
   grid: SweSim | null;
   originX: number;
@@ -307,35 +294,23 @@ export interface WaterForceFrame {
 }
 
 /**
- * Apply this frame's water forces on whichever of the two paths owns them,
- * and publish the tick params the Rapier worker reads. Returns the owner and
- * the vehicle's flow for the debug readout.
+ * Apply this frame's water forces on whichever of the two paths owns them.
+ * Returns the owner and the vehicle's flow for the debug readout.
  */
 export function applyWaterForces(frame: WaterForceFrame): {
   owner: WaterForceOwner;
   vehicleFlow: SWEFlowSample;
 } {
-  const { bodies, vehicleBody, workerOwnsVehicleForces, anchor, grid, originX, originZ } = frame;
+  const { bodies, vehicleBody, anchor, grid, originX, originZ } = frame;
   const requests = frame.simProxy && !frame.simProxy.failed ? frame.requests : null;
   const owner = resolveWaterForceOwner({ simWorkerForces: requests !== null });
 
   if (requests) {
-    applyWorkerForces(requests, bodies, vehicleBody, workerOwnsVehicleForces, frame.vehicleFlowRef, frame.vehicleType);
-    // The Rapier worker samples the sim worker itself (hull link): authored values only.
-    setPhysicsWorkerTickParams({
-      flowSpeed: frame.flowSpeed,
-      waterLevel: frame.waterLevel,
-      turbulenceStrength: frame.turbulenceStrength,
-      turbulenceFrequency: frame.turbulenceFrequency,
-      flowDirX: FALLBACK_FLOW_DIR.x,
-      flowDirZ: FALLBACK_FLOW_DIR.z,
-      simFlow: true,
-    });
+    applyWorkerForces(requests, bodies, vehicleBody, frame.vehicleFlowRef, frame.vehicleType);
     postWorkerForces(requests, {
       bodies,
       vehicleBody,
       vehicleType: frame.vehicleType,
-      workerOwnsVehicleForces,
       gridId: isWorkerSweSim(grid) ? grid.gridId : -1,
       originX,
       originZ,
@@ -348,7 +323,7 @@ export function applyWaterForces(frame: WaterForceFrame): {
       dragScale: frame.dragScale,
     });
     const vehicleFlow =
-      (workerOwnsVehicleForces ? getPhysicsWorkerDiagnostics()?.sampledFlow : frame.vehicleFlowRef.current) ??
+      frame.vehicleFlowRef.current ??
       sampleSWEFlow({ worldX: anchor.x, worldZ: anchor.z, flowSpeed: frame.flowSpeed, grid: null, enabled: false });
     publishVehicleDatum(anchor, frame.waterLevel, vehicleFlow);
     return { owner, vehicleFlow };
@@ -366,15 +341,6 @@ export function applyWaterForces(frame: WaterForceFrame): {
     stageSpeedBoost: SWE_STAGE_SPEED_BOOST,
   });
   publishVehicleDatum(anchor, frame.waterLevel, vehicleFlow);
-  setPhysicsWorkerTickParams({
-    flowSpeed: vehicleFlow.speed,
-    waterLevel: stagedWaterLevel(frame.waterLevel, vehicleFlow),
-    turbulenceStrength: frame.turbulenceStrength,
-    turbulenceFrequency: frame.turbulenceFrequency,
-    flowDirX: vehicleFlow.dirX,
-    flowDirZ: vehicleFlow.dirZ,
-    simFlow: false,
-  });
 
   for (let i = 0; i < bodies.length; i += 1) {
     const body = bodies[i];
@@ -384,9 +350,6 @@ export function applyWaterForces(frame: WaterForceFrame): {
       if (!pos || !vel) continue;
 
       const isVehicle = i === 0 && vehicleBody != null;
-      // A Rapier-worker raft gets this same mirror from RaftVehicle, which
-      // sends it with the step (hullMirrorForce.ts).
-      if (isVehicle && workerOwnsVehicleForces) continue;
       if (isVehicle && VEHICLES[frame.vehicleType].waterForces === 'own') continue;
       const sheet = sampleWaterSheetY(pos.x, pos.z, frame.waterLevel);
       if (sheet === null) continue;

@@ -386,7 +386,7 @@ console.log('WebAssembly:', typeof WebAssembly !== 'undefined' ? 'Supported' : '
 Open the game with `?debug=1` and press F3 → **Record 10 s trace** (or Shift+F3),
 or open it with `?trace=1` to record from boot. The download opens in
 [ui.perfetto.dev](https://ui.perfetto.dev). It has main-thread frame phases, every
-SimSystem, the post passes, segment mounts, the sim and Rapier workers on the same
+SimSystem, the post passes, segment mounts, the sim worker on the same
 clock, GPU frame time and the JS heap. See [`TRACE.md`](./TRACE.md).
 
 `pnpm test:perf-trace` (CI job "Perf trace baseline", needs `pnpm preview`) records the

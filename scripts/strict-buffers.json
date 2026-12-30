@@ -55,8 +55,6 @@
   "src/sim/headless/verify/recordRoute.ts",
   "src/sim/headless/verify/recordedInput.ts",
   "src/sim/headless/verify/verifyRun.ts",
-  "src/sim/hullLinkProtocol.ts",
-  "src/sim/linkPhysicsToSim.ts",
   "src/sim/linkVoiceToSim.ts",
   "src/sim/mainVoiceFrames.ts",
   "src/sim/nativeOwner.ts",

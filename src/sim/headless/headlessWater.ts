@@ -47,7 +47,6 @@ import {
   type SweHostState,
 } from '../../systems/water/sweHost';
 import { applyWaterForces } from '../../systems/water/waterForceBridge';
-import { isPhysicsWorkerActive } from '../../physics/physicsWorkerRegistry';
 import { getActiveGameplayProfile } from '../../systems/gameplay/activeGameplayProfile';
 import { getActiveWeather } from '../../systems/journey/runSession';
 import { weatherHullScale } from '../../systems/map/weatherInflow';
@@ -153,7 +152,6 @@ export function createHeadlessWater(
         bodies,
         vehicleBody: body,
         vehicleType,
-        workerOwnsVehicleForces: isPhysicsWorkerActive(),
         anchor,
         grid: host.grid,
         originX: field.originX,

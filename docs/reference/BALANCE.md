@@ -231,7 +231,7 @@ What these say:
   than about 1 m per m kills), cutting the inside of gentle bends and the tuner's boost on the flat;
   cut corners and boosts over steep water threw the racer off lumber's flume intake.
 - **The delta raft floats, drifts and finishes** (#617 A). It never left segment 0 before, on the
-  page as here, for six stacked reasons, each fixed in shared code (page, Rapier worker, headless):
+  page as here, for six stacked reasons, each fixed in shared code (page and headless):
   1. *The force was scaled for the wrong body.* The page's hull is two density-1 cuboids, 2.568 kg
      (its declared 150 kg never reached Rapier), and the water force
      (forces.cpp, for a 150 kg raft) reached it through `WATER_FORCE_IMPULSE_SCALE` 0.001: buoyancy
@@ -272,7 +272,7 @@ The headless level is now the page's own (`LevelPhysicsPlan`, SYSTEMS.md, *Level
 it used to leave out, and `SIM_FINGERPRINT` moved: it also hashes the plan format (`PLAN_VERSION`) and the Rapier
 build (`RAPIER_BUILD`). Every baseline and rival was re-recorded. What moved the numbers:
 
-- **Floating debris** is in the headless world and on the Rapier worker. It is most of the change on the raft. The raft
+- **Floating debris** is in the headless world too. It is most of the change on the raft. The raft
   pilots see it as a player does and steer round it (`steerClear`, `pilots/raft.ts`).
 - **Every solid rock** counts. The page kept 16 obstacle colliders at a time; that cap is gone.
 - **Seams are closed.** A floor starts with a collar (`floorCollar.ts`), so a runner beside a glacial tube's mouth
@@ -346,19 +346,16 @@ map): no stat changes, so the baselines do not move.
 
 ## The browser raft (#617 A.3, #668 C)
 
-The main-thread raft (`?physicsWorker=0`) is pinned to this harness exactly:
+The page has one raft since #682 (an ordinary run used to step it in a Rapier worker), and it is pinned to
+this harness exactly:
 `pnpm test:input-smoke:raft` runs it down the delta's first reach and re-simulates the page's
 `.wsrun` in Node to the same splits and SWE checksums. `pnpm test:replay-smoke` replays its ghost
 too. That replay once parted after 12 s; it has not reproduced since, and the cause was never found.
 
 ## What it does not cover yet
 
-- **The worker raft.** The harness runs the raft's main-thread physics (`?physicsWorker=0`); the
-  page's default puts the raft body on the Rapier worker. It now shares the body's mass, damping and
-  contact constants, and its TS mirror force floats the hull on the surface over it, not on the
-  authored y = 0.5 (which, read as a world Y, drowned the hull 6 m down and lifted it into the
-  sky). Its behaviour in real-time play is not measured: the harness steps the page in batches,
-  and the worker takes one step per round trip.
+- **Water latency.** In an ordinary run the water force lands a frame after it was sampled (the sim
+  worker computes it); here, and in every scripted, league or race run, it lands the same frame.
 - **Wall distances in the pilot's view.** Segment frames carry the centreline, not the banks.
 - **Rival ghosts from the racer** (#577 F).
 

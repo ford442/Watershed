@@ -2,7 +2,7 @@
  * raftBody.ts — the raft's Rapier body: the hull's two cuboids (raftHull.ts) at density 1
  * (`WATER_PHYSICS.RAFT_BODY_MASS`, ~2.6 kg — the water force is scaled to it, #617 A) with the
  * hull's restitution and slick, `Min`-combined friction. The page and a headless run make it here
- * (#657 C); the raft's Rapier worker has its own one-box copy (rapier.worker.ts).
+ * (#657 C).
  */
 import { PLAYER_SPAWN, RAFT } from '../../constants/game';
 import { WATER_PHYSICS } from '../../constants/waterPhysics';

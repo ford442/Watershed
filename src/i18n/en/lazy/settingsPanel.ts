@@ -65,11 +65,6 @@ export const settingsPanel = {
   'settings.graphics.note':
     'Effect toggles apply immediately. Resolution changes apply on next map load. Water surface displacement is off on Low.',
 
-  'settings.physics.section': 'Physics',
-  'settings.physics.worker': 'Physics worker',
-  'settings.physics.note':
-    'Auto runs Rapier and the native water forces in a worker wherever the browser supports it. Turn it off if the raft feels wrong; applies on next map load.',
-
   'settings.comfort.section': 'Comfort',
   'settings.comfort.fov': 'Field of view',
   'settings.comfort.fovKick': 'Sprint FOV kick',

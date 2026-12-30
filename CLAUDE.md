@@ -152,9 +152,9 @@ src/
 │   └── tsl/                     # Shared TSL noise helpers
 ├── rendering/                   # createRenderer, gpuChores, WireframeDebug, rendererConfig
 │   └── compute/                 # GPU particle fields (#595 A): one TSL kernel (emit / integrate / collide / die / spray gate), bursts + CPU reference, draw materials; the visual water field (#595 C); node renderer only
-├── physics/                     # PhysicsStage (the page's world), rapierModule, the raft's Rapier worker + levelMirror
-│   └── levelWorld/              # ★ LevelPhysicsPlan (#657): a segment's solid things as one buffer, applied by page, Rapier worker and headless alike
-├── sim/                         # Sim worker (#455): SWE step, river router, water forces — proxy, protocol, SimFrame, hull link
+├── physics/                     # PhysicsStage (the page's one world), rapierModule, waterForceAuthority
+│   └── levelWorld/              # ★ LevelPhysicsPlan (#657): a segment's solid things as one buffer, applied by page and headless alike
+├── sim/                         # Sim worker (#455): SWE step, river router, water forces — proxy, protocol, SimFrame
 │   ├── core/SimCore.ts          # ★ The one fixed-step gameplay clock + system registry (#521 A); ticked by experience/SimCoreTick
 │   ├── thread/                  # The one-sim-thread spike (#661 A, `?simThread=1`, off by default): a whole headless run in the sim worker, drawn by experience/SimThreadRunner — docs/reference/ADR_SIM_THREAD.md
 │   ├── core/runScope.ts         # ★ A run as a value (#593): `defineRunState` slots, `withRun`; the page holds one run, headless N (RUN_CONTEXT.md)
@@ -386,7 +386,7 @@ pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / 
 pnpm test:sim-thread              # today's page vs ?simThread=1 (#661 A): input-to-photon latency and thread times, reported; the scripted run on the sim thread must be the pinned one (needs `pnpm preview`)
 ```
 
-**One timeline** (#559 D, [`docs/reference/TRACE.md`](./docs/reference/TRACE.md)): `?trace=1` records from boot, and on `?debug=1` F3 → **Record 10 s trace** (Shift+F3) downloads `watershed-<build>.trace.json` for ui.perfetto.dev. It covers main-thread frame phases, every SimSystem, the post passes, segment mounts, and the sim / Rapier workers aligned to one clock, plus GPU and heap counters. Instrument with `traceName` / `traceStart` / `traceEnd` from `src/debug/trace/traceProbe.ts`. Intern the name at module scope; when not recording, a probe is a null check.
+**One timeline** (#559 D, [`docs/reference/TRACE.md`](./docs/reference/TRACE.md)): `?trace=1` records from boot, and on `?debug=1` F3 → **Record 10 s trace** (Shift+F3) downloads `watershed-<build>.trace.json` for ui.perfetto.dev. It covers main-thread frame phases, every SimSystem, the post passes, segment mounts, and the sim worker aligned to one clock, plus GPU and heap counters. Instrument with `traceName` / `traceStart` / `traceEnd` from `src/debug/trace/traceProbe.ts`. Intern the name at module scope; when not recording, a probe is a null check.
 
 **Sim time.** Gameplay under `src/systems`, `src/vehicles`, `src/physics`, `src/sim` and `src/components/Obstacles` runs on the frame delta / R3F clock, never the wall clock — ESLint bans `setTimeout`, `setInterval`, `requestAnimationFrame`, `performance.now` and `Date.now` there (allowlist with reasons in `eslint.config.js`; metadata stamps and telemetry use `src/utils/wallClock.ts`). That is what keeps the input / replay smokes identical under load. A per-frame hook that touches the sim takes a named priority from `src/constants/framePriority.ts` (#660): mount order differs between a map, a player river and a headless run.
 

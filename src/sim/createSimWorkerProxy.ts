@@ -256,11 +256,6 @@ export class SimWorkerProxy {
     });
   }
 
-  /** Hand the worker its end of the Rapier worker's hull link (hullLinkProtocol.ts). */
-  connectPhysics(port: MessagePort): void {
-    this.post({ type: 'CONNECT_PHYSICS', port }, [port]);
-  }
-
   /**
    * Hand the worker its end of the river voice's frame channel; the other end is
    * the AudioWorklet's (riverVoiceWorklet.ts). VoiceFrames then go worker → audio

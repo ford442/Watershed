@@ -26,7 +26,6 @@ export interface WaterForceTap {
   origin: { x: number; z: number } | null;
   sampleCount: number;
   sweBudget: unknown;
-  workerOwnsVehicleForces: boolean;
   forcesIn: string;
   forcesInFlight: number;
   sampledDir: [number, number];
@@ -36,13 +35,6 @@ export interface WaterForceTap {
   fallbackDir: [number, number];
   source: string;
   wet: boolean;
-  workerDiagnostics: unknown;
-}
-
-export interface PhysicsWorkerTap {
-  simLinked: boolean;
-  waterForce: unknown;
-  tickOrder: string[];
 }
 
 /** The boot shader warm-up and what the run still compiled after it (#555 A.3). */
@@ -77,8 +69,6 @@ export interface DebugTaps {
   physicsPerf?: unknown;
   /** WaterForceSystem's per-frame readout (the debug overlay's flow arrows). */
   waterForce?: WaterForceTap;
-  /** The raft's physics-worker water-force diagnostics (dev builds). */
-  physicsWorker?: PhysicsWorkerTap;
   /** The run on the sim worker, while `?simThread=` has one. */
   simThread?: SimThreadTap | undefined;
   /** The camera pose at the end of the last frame (NaN-guard diagnostics). */

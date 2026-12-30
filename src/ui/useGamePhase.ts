@@ -21,10 +21,8 @@ import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { resolveInitialVehicle } from '../experience/hooks/useInnerExperience';
 import { prefetchRaftVehicle } from '../vehicles/raftVehicleChunk';
 import { prefetchKayakVehicle } from '../vehicles/kayakVehicleChunk';
-import { VEHICLES } from '../vehicles/registry';
 import { assertNever } from '../utils/assertNever';
 import { rehydrateSettings } from '../systems/settings/useSettingsStore';
-import { lazyModule } from '../utils/lazyModule';
 import { isScriptedInputMode } from '../input/scriptedRun';
 import { LEAGUE_URL } from '../config/league';
 import { isClockedRun, isRaceRun, setRunClock, type RunClockOwner } from '../input/fixedClock';
@@ -38,16 +36,6 @@ import { currentHash, queryFlags } from '../config/queryFlags';
 import { restartBrowserRun } from '../sim/core/browserRestart';
 import type { LevelData } from '../systems/map/MapSystem.types';
 import type { VehicleKind } from '../vehicles/vehicleKind';
-
-/** Spawns a raft run's Rapier worker thread at Start (rapierWorkerSpawn.ts); lazy, preloaded with the raft. */
-const raftWorkerSpawn = lazyModule(() => import('../physics/rapierWorkerSpawn'));
-
-/** A raft run's worker thread starts now, while the menu is idle: spawned at the mount it would wait out the world mount. */
-function prewarmRaftWorker(): void {
-  const spawn = raftWorkerSpawn.get();
-  if (spawn) spawn.prewarmRaftWorker();
-  else void raftWorkerSpawn.load().then((m) => m.prewarmRaftWorker(), () => {});
-}
 
 /** Game phase determines which overlays are visible */
 export type GamePhase = 'menu' | 'playing' | 'paused';
@@ -134,7 +122,6 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
         return;
       case 'raft':
         prefetchRaftVehicle();
-        void raftWorkerSpawn.load().catch(() => {});
         return;
       case 'kayak':
         prefetchKayakVehicle();
@@ -295,9 +282,6 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
       hydrateStoreForRun(getActiveRunKey(mapId, resolveInitialVehicle(mapId)));
       setActiveLaunchHour(options?.launchHour ?? getLaunchHour());
       setPhase('playing');
-      // Only the raft steps in the Rapier worker.
-      const initial = resolveInitialVehicle(mapId);
-      if (VEHICLES[initial].floats && VEHICLES[initial].waterForces === 'bridge') prewarmRaftWorker();
       if (isTouchInputMode()) void import('../input/handheld').then((m) => m.tryLockLandscape());
       // Defer world mount by two frames so StartMenu can unmount and paint
       // before Rapier + 7 track segments block the main thread.

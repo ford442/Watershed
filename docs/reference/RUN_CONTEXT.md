@@ -115,7 +115,7 @@ declared, one of:
 
 | Annotation | Means | Examples |
 |------------|-------|----------|
-| `// run-state: session — …` | Outlives every run: one per page / process | Settings (`useSettingsStore`, `accessRuntime`, `comfortRuntime`), persistence, the WASM module and loaders, the page's sim / physics workers, worker-local globals, audio, debug readouts, `runScope` itself |
+| `// run-state: session — …` | Outlives every run: one per page / process | Settings (`useSettingsStore`, `accessRuntime`, `comfortRuntime`), persistence, the WASM module and loaders, the page's sim worker, worker-local globals, audio, debug readouts, `runScope` itself |
 | `// run-state: cache — …` | A memo of a pure function, keyed so any run reads a right answer | `routingReach` chains, `sweHost` hydro-event parse, per-object `WeakMap`s |
 | `// run-state: scratch — …` | Reused inside one call, never read before it is written | `THREE.Vector3` temporaries, reused argument records |
 | `// run-state: #<issue> — …` | Per-run state not yet in a slot: **debt**, the list only shrinks | None at present |

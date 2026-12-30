@@ -53,7 +53,7 @@
     "test:input-smoke": "pnpm test:input-smoke:routes && pnpm test:input-smoke:lesson",
     "test:input-smoke:routes": "node verification/input_script_smoke.mjs && pnpm test:input-smoke:lumber && pnpm test:input-smoke:raft",
     "test:input-smoke:lesson": "for d in keyboard gamepad touch; do INPUT_SMOKE_LESSON=$d INPUT_SMOKE_QUALITY=medium INPUT_SCRIPT=/verification/fixtures/input/first_descent_$d.json INPUT_SMOKE_SECONDS=90 INPUT_SMOKE_RUNS=1 node verification/input_script_smoke.mjs || exit 1; done",
-    "test:input-smoke:raft": "INPUT_SMOKE_MAP=delta INPUT_SMOKE_QUALITY=medium INPUT_SMOKE_QUERY='vehicle=raft&physicsWorker=0' INPUT_SCRIPT=/verification/fixtures/input/delta_raft_run.json INPUT_SMOKE_SECONDS=60 INPUT_SMOKE_SPLIT_SEGMENT=1 node verification/input_script_smoke.mjs",
+    "test:input-smoke:raft": "INPUT_SMOKE_MAP=delta INPUT_SMOKE_QUALITY=medium INPUT_SMOKE_QUERY=vehicle=raft INPUT_SCRIPT=/verification/fixtures/input/delta_raft_run.json INPUT_SMOKE_SECONDS=60 INPUT_SMOKE_SPLIT_SEGMENT=1 node verification/input_script_smoke.mjs",
     "test:input-smoke:lumber": "INPUT_SMOKE_MAP=lumber INPUT_SMOKE_QUALITY=medium INPUT_SCRIPT=/verification/fixtures/input/lumber_trestle_run.json INPUT_SMOKE_SECONDS=115 INPUT_SMOKE_SPLIT_SEGMENT=11 INPUT_SMOKE_BREAKS=1 INPUT_SMOKE_RUNS=1 node verification/input_script_smoke.mjs",
     "test:input-smoke:gamepad": "INPUT_SCRIPT=/verification/fixtures/input/meander_run_gamepad.json node verification/input_script_smoke.mjs",
     "test:replay-smoke": "node verification/replay_smoke.mjs",

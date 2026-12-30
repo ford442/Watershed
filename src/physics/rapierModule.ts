@@ -1,7 +1,7 @@
 /**
  * rapierModule.ts — the one place `src/` names the Rapier package (#657).
  *
- * The page, the raft's Rapier worker, a headless run and the tests all take the module from
+ * The page, a headless run (Node or a worker) and the tests all take the module from
  * here, so they cannot end up on two builds of the solver. It is the *deterministic* build: the
  * same steps give the same bits on every machine, which is what lets one computer verify a
  * `.wsrun` another recorded (docs/reference/RUN_RECORD.md). How its wasm is loaded in a page, a

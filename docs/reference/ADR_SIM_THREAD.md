@@ -1,7 +1,8 @@
 # ADR: One sim thread
 
-Status: **proposed** (#661, Phase A). The spike is in the tree behind `?simThread=1`, off by
-default; nothing a player sees has changed. Phases B–D wait on this document.
+Status: **B0 done** (#682); the spike (#661, Phase A) is in the tree behind `?simThread=1`, off by
+default. Phases B2–D wait on an owner decision (COOP / COEP, *Protocol*). The sections below describe
+the tree as the spike found it; *Migration* says what has changed since.
 
 ## Context
 
@@ -252,7 +253,7 @@ authority and verifiability; if smoother frames are the goal, the mounts are the
   survival, hazards and score still run, fed by the drawn pose, for the HUD and the ghost.
 - The page's debris, planks and pillars stand still: the world that moves them is in the worker.
 - Assists other than game speed are not sent.
-- The raft was not measured. Its Rapier worker already adds a round trip, so its baseline differs.
+- The raft was not measured: it still had its own worker then.
 - If the run cannot start within 30 s the ordinary runner mounts; if it fails later, it stops.
 
 ## Reproducing

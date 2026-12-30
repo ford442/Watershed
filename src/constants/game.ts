@@ -71,14 +71,14 @@ export const RAFT = {
     /** Vertical velocity a hull in the water loses per second (#617 A; raftPhysicsRuntime's heave). */
     HEAVE_DAMPING: 30,
     /**
-     * Rapier damping on the raft's body (page, Rapier worker and headless alike). Water drag
+     * Rapier damping on the raft's body (page and headless alike). Water drag
      * (forces.cpp) is the raft's real resistance; this is only a settle. At 2.0 it ate the current
      * and every stroke within a second, and the hull never left the delta's spawn (#617 A).
      */
     LINEAR_DAMPING: 0.05,
     ANGULAR_DAMPING: 2.5,
     /**
-     * The hull's contact response, on every physics path (#617 A). Friction 0 combined by `Min`:
+     * The hull's contact response (#617 A). Friction 0 combined by `Min`:
      * a raft skids over the gravel of a riffle instead of gripping it — the delta's riffles carry
      * 0–0.3 m of water at its low hours, and a gripping hull stopped dead on the first one.
      */

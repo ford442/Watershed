@@ -36,7 +36,7 @@ App.tsx
             └─ PostProcessingPipeline.tsx
 ```
 
-Player movement lives in **`src/vehicles/`**, not a top-level `Player` component. Post-processing live path is **`PostProcessingPipeline.tsx`**. Water forces live in **`WaterForceSystem`** (`src/systems/water/`) (the SWE field is the one water model; the segment-spline `WaterFlowForces.tsx` was deleted), and in the sim worker on the `wasm-worker` backend (`physicsWorkerWaterForces.ts`).
+Player movement lives in **`src/vehicles/`**, not a top-level `Player` component. Post-processing live path is **`PostProcessingPipeline.tsx`**. Water forces live in **`WaterForceSystem`** (`src/systems/water/`) (the SWE field is the one water model; the segment-spline `WaterFlowForces.tsx` was deleted), and in the sim worker on the `wasm-worker` backend (`src/sim/simForces.ts`).
 
 CI path check: `node scripts/validate-markdown-paths.js` (living markdown only; bans renamed/deleted dual stems — see the script).
 
@@ -123,7 +123,7 @@ src/
 │   ├── water/SplashSystem.tsx / water/WaterForceSystem.tsx / audio/AudioSystem.ts
 │   └── …
 │
-├── physics/                     # Rapier worker proxy, collider registry, water-force tick
+├── physics/                     # The page's one Rapier world, level bodies, water-force authority
 ├── maps/                        # Authored JSON + registry.ts
 ├── assets/                      # Authored glTF packs: manifest validator, loadPack, AssetRegistry, useAssetInstance (#536)
 ├── configs/ / constants/ / hooks/ / materials/ / rendering/
@@ -215,7 +215,7 @@ HUD/minimap helpers (`grid-reduce`, `luma-histogram`, `downsample-2d`, blur) liv
 | `src/systems/map/MapSystem.ts` | Maps, chunks, spawn |
 | `src/systems/biome/BiomeSystem.tsx` | Biome context (`useBiome`) |
 | `src/systems/audio/AudioSystem.ts` | Three.js audio |
-| `src/physics/physicsWorkerWaterForces.ts` | Worker water-force tick (TS fallback) |
+| `src/sim/simForces.ts` | Sim-worker water-force batch (TS mirror: `systems/water/waterForceFallback.ts`) |
 | `vite.config.ts` | Vite build |
 
 ---

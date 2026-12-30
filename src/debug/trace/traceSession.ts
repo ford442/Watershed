@@ -8,8 +8,8 @@
  *   2. connects every registered worker (`traceWorkers.ts`) over a fresh
  *      MessageChannel, measures its clock offset with a SYNC ping-pong (best
  *      of `SYNC_ROUNDS` by round trip), then tells it to START — and does the
- *      same for any worker created while it records (the Rapier worker of a
- *      raft run, the sim worker under `?trace=1`, which records from boot);
+ *      same for any worker created while it records (the sim worker under
+ *      `?trace=1`, which records from boot);
  *   3. watches `longtask` entries (Chromium) and samples the JS heap
  *      (`performance.memory`, Chromium) as a counter: a heap drop is a GC —
  *      the page has no GC event to observe, only DevTools does.

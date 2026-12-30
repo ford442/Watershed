@@ -691,9 +691,7 @@ by TrackManager through `hooks/useVehicleTunerSim`; #577 A.2; it acts only while
 **The kayak (#659):** `vehicle-kayak` takes the same vehicle slot (95) with `vehicle-swimmer` behind it,
 registered by `useKayakControls` and by `createHeadlessRun` (`vehicleRigs.ts`). Eddies are not
 scripted: `kayakWater.ts` reads the SWE surface velocity under each keel point (the TS twin of the
-water-force kernel), so a difference across the hull turns it and slack water stops it. It steps on
-the SimCore thread only, never in the Rapier worker: the worker answers a step per round trip, and a
-run has to replay step for step. The tuner does not shape it (`registry.tuned: false`). Its boulders
+water-force kernel), so a difference across the hull turns it and slack water stops it. The tuner does not shape it (`registry.tuned: false`). Its boulders
 are solid in the hull's world and raised in the SWE bed (`sweObstacles.ts`), so the eddies behind
 them are the solver's. Low quality has no SWE field, so it has no eddies.
 
@@ -701,8 +699,7 @@ them are the solver's. Low quality has no SWE field, so it has no eddies.
 vehicle reads the stepped body and its impulses ride the next world step; everything after the sim
 step this frame (camera follow, lifecycle, water forces) reads the tuned body. The raft's step
 (`RaftPhysicsStep.ts` over `raftPhysicsRuntime.ts`, state in `raftPhysicsState.ts`) reads the biome
-through `ctx.game` and hands its paddle impulses to the Rapier worker once that owns the body; its
-particles go to sinks the host passes (none headless), its camera follow and FOV are the host's
+through `ctx.game`; its particles go to sinks the host passes (none headless), its camera follow and FOV are the host's
 `syncRaftCamera` (`raftCameraSync.ts`), its wet-hull tint a per-frame host effect. The step reads the run
 through `args.game` and calls no presentation: sounds, camera shake and collision bursts go out as
 `vehicle-*` cues on `gameEvents` (`runnerCues.ts` / `raftCues.ts` subscribe them in the vehicle's
@@ -1008,12 +1005,12 @@ time from the race and gives it steps; nothing else crosses.
 
 ## Level Physics (#657)
 
-### `src/physics/levelWorld/` — one description, three worlds
+### `src/physics/levelWorld/` — one description, one way in
 
 **Purpose:** what is solid in a segment is one value, the **`LevelPhysicsPlan`**: a single transferable
 buffer (`planFormat.ts`: a `Uint32` header, `Float32` body records, the floor trimesh) that is a pure
-function of the segment's tile, placement buffer and seed. No three, no React. Browser page, the raft's
-Rapier worker and a headless run all build their bodies from it, so they cannot disagree about the level.
+function of the segment's tile, placement buffer and seed. No three, no React. The page
+and a headless run both build their bodies from it, so they cannot disagree about the level.
 
 | File | Holds |
 |------|-------|
@@ -1054,85 +1051,30 @@ steps give the same bits on every machine, which the `campaign-cross-arch` CI jo
 
 ---
 
-## Physics Worker (ADR v1)
+## Physics Worker (retired, #682)
 
-### `src/physics/rapier.worker.ts` + `RapierWorkerProxy`
+There is one physics world. The raft used to step in a Rapier worker of its own, over a mirror of
+the level, in an ordinary run, and in the page's world in every scripted, league, race and headless
+run: the raft a player drove was not the raft that was tested, balanced or verified. The worker, its
+level mirror and the hull link are deleted. `RaftVehicle` makes one body in the page's world, as
+`KayakVehicle` does, and `vehicle-raft` steps it on SimCore. `?physicsWorker` and `?raftWorker` are
+ignored, and settings v5 drops the saved choice.
 
-**Purpose:** Step the raft's Rapier rigid body off the render thread. **Default on** wherever
-the browser exposes `Worker` + `WebAssembly`. Kill switches, in precedence order:
-`?physicsWorker=0` (legacy alias `?raftWorker=0`) > capability detection > `?physicsWorker=1` >
-Settings → Physics > default on. The decision is made once per vehicle mount by
-`resolvePhysicsWorker` (`src/utils/physicsWorkerFlag.ts`); switching mid-session would strand
-the Rapier body between two authorities.
+**The water's force on a body has one owner a frame (#467, `waterForceAuthority.ts`):**
 
-**The worker's world is the level (#465 C2, #657 C.2).** There is no authored floor.
-`attachLevelMirror` (`src/physics/levelMirror.ts`) follows the page's `LevelPhysicsWorld`: each
-segment that goes live is sent whole, as its `LevelPhysicsPlan` buffer (`LEVEL` command), and the
-worker builds the same bodies from it with the same `levelBodies.ts`; a floor swap, a broken plank
-or a segment leaving the window is one more change. Floating debris is mirrored too: the page's
-debris states ride every `STEP`, and the worker's copies are set to them before it steps.
-`raftWorkerSession.ts` waits until the level is live (`whenLevelLive`), `INIT`s the worker at the
-raft's current pose, attaches the mirror (ACKed), then hands the proxy to `RaftVehicle`; until then
-the main-thread path owns the raft, and the worker takes over from wherever the page's raft is at that
-moment. Once it owns the hull, a `setTranslation` through the vehicle ref (respawn, restart, the
-harness's teleport) poses the worker's raft too (`raftHandle.ts`). The worker runs commands in arrival order, so a change posted
-during `INIT` waits for it. Not mirrored: a shattered pillar's fragments.
-Breaks (pillar cracks, trestle planks) are decided on the page's world, against the main-thread
-body the worker's state overwrites each step.
+- `'sim-worker'`: forces.cpp in the sim worker, on the field it steps (`FORCES`, next section). An
+  ordinary run. The force lands a frame after it was sampled.
+- `'ts-mirror'`: `calculateWaterForceFallback` on the main thread, the same frame. Scripted, replayed
+  and clocked runs, headless runs, `?simWorker=0`, `?swe=wgsl`, and a sim worker that died.
 
-**Who owns the raft's water force (#455 Phase B):** the **sim worker**. The Rapier worker does
-not load `watershed_native` (no `workerWasm.ts` in its module graph —
-`rapierWorkerGraph.test.ts`); its old native path resolved `public/` against its own script URL
-and never loaded anyway. On the `wasm-worker` SWE backend `RaftVehicle` hands both workers one
-end of a `MessageChannel` (`linkPhysicsToSim` → `CONNECT_SIM` / `CONNECT_PHYSICS`), so hull
-state and force travel worker-to-worker (`src/sim/hullLinkProtocol.ts`,
-`src/physics/hullLinkClient.ts`).
+`waterForceBridge.ts` applies either; `sweHost.ts` is the field. The main thread never calls
+forces.cpp, even on `wasm-main` (its module only steps the field). Parity of the TS twin with the C++
+path is pinned by `src/physics/__tests__/waterForceParity.test.ts`. So an ordinary run and a headless
+run step the same raft with the same code and differ in one thing, that frame of water latency; it goes
+when the whole run moves to one thread ([`ADR_SIM_THREAD.md`](./docs/reference/ADR_SIM_THREAD.md), B2).
 
-**Tick order (Rapier tick N, linked):**
-
-```txt
-1. Take the latest HULL_FORCE (from the state posted after tick N−1, computed on the sim
-   worker's live field) — none yet, or older than HULL_FORCE_MAX_AGE (3) ticks → TS fallback
-2. Apply water-force impulses (force × dt × 0.001)
-3. Apply external impulses (paddle, etc.)
-4. world.step()
-5. Post HULL (post-step state + authored config) to the sim worker
-6. postMessage body snapshot + force diagnostics to render thread
-```
-
-So forces computed on sim tick N are applied on Rapier tick N+1 — the state they were computed
-for is the one tick N+1 starts from. Before Phase B the force came from a flow sample of the
-main-thread *mirror* (already a message old), re-sampled and relayed through `STEP`.
-
-**Data boundary:** hull sample = one `simForces.ts` sample (Float64, 17 values: position,
-velocity, authored flow cap, flow scale, authored water level, mass/volume/drag/areas, time,
-turbulence); result = the 8-float native output `[forceXYZ, buoyancy, drag, flow, turbulence,
-submergedRatio]` + the flow sample used `[dirX, dirZ, speed, surfaceOffset, depth, flags]`.
-`STEP`'s `waterForce.simFlow` tells the worker the tick params are authored (sim-sampled).
-
-**Fallback (#467):** the Rapier worker computes no force. With no fresh link force (`wasm-main` /
-`wgsl` backends, `?simWorker=0`, failed handshake, the first ticks, a stalled sim worker) it
-applies the TS mirror force `RaftVehicle` computed on the main thread for the state that step
-starts from (`hullMirrorForce.ts`, sent as `waterForce.mirror`) — the same
-`calculateWaterForceFallback` on the same tick params and state that used to run inside the
-worker; `waterForceAuthority.ts` `pickHullForce` takes exactly one. Parity of the TS twin with the
-C++ path is pinned by `src/physics/__tests__/waterForceParity.test.ts`. Worker init failure or
-an explicit off → the main-thread `WaterForceSystem` + Rapier path.
-
-**Two force paths (#467, `waterForceAuthority.ts`):** `'sim-worker'` (forces.cpp in the sim
-worker: debris + main-thread vehicle via `FORCES`, the Rapier raft via the hull link) or
-`'ts-mirror'` (`calculateWaterForceFallback` on the main thread). `WaterForceSystem` is split into
-`sweHost.ts` (the field) and `waterForceBridge.ts` (the forces); the main thread never calls
-forces.cpp, even on `wasm-main` (its module only steps the field).
-
-**Phase 2 protocol (collider registration):** `ADD_STATIC_COLLIDER`, `REMOVE_STATIC_COLLIDER`,
-`CLEAR_STATIC_COLLIDERS` — segment treadmill meshes can be streamed without a second worker.
-
-**Debug:** DebugPanel (`?debug=1`) has a *Physics worker* section: worker state + the reason
-it resolved that way, active force path (`wasm` = from the sim worker / `fallback`), last
-force-batch cost in µs, and the live SWE grid. `window.__watershed.physicsWorker` (dev) exposes
-raw `waterForce` diagnostics (with `sampledFlow` when the sim worker computed it), `simLinked`
-and the tick order.
+**Debug:** DebugPanel (`?debug=1`), *Water field*: the live SWE grid, its backend and its height thumb
+(`sweStatus.ts`).
 
 ## Sim Worker (#455)
 
@@ -1141,8 +1083,8 @@ and the tick order.
 **Purpose:** Run the SWE field — and everything that only feeds or reads it — off the render
 thread, in one dedicated worker that owns its own `watershed_native` instance. Phase A: the
 SWE step. **Phase B (shipped):** the river router and the water forces. Later: HUD chores (C;
-the particle commands are gone — splash / mist / waterfall run as GPU compute) and an opt-in Atomics/SharedArrayBuffer fast path (D). Rapier stays in its own
-worker: two workers, one for rigid bodies, one for the field.
+the particle commands are gone — splash / mist / waterfall run as GPU compute) and an opt-in Atomics/SharedArrayBuffer fast path (D). Rigid bodies
+are not here: they step on the main thread, in SimCore (`physics-world`).
 
 **Backend (`sweBackend.ts`, once per session):** `wasm-worker` (default, on every renderer
 backend), or `wasm-main` (`?simWorker=0`, no `Worker`, a scripted / replay run, or a failed
@@ -1175,7 +1117,7 @@ state exists; the epoch advances either way. The router survives quality changes
 rebuilds) and is freed by `DISPOSE_ROUTER` on unmount.
 
 **Forces (Phase B, `simForces.ts`):** after the frame's `STEP`, `WaterForceSystem` posts
-`FORCES {seq, gridId, origin, samples}` for the vehicle (unless the Rapier worker owns it) and
+`FORCES {seq, gridId, origin, samples}` for the vehicle and
 every debris body — authored flow cap and water level, flow-independent config. The worker
 samples the flow on its live grid (`sampleSWEFlow`, same function), stages the level
 (`stagedWaterLevel`) and runs `computeWaterForcesBatch`, one native call per run of samples
@@ -1183,10 +1125,7 @@ whose configs are equal at float32 — the ABI takes one config per call, and ea
 own sampled speed and stage; one call for all bodies needs a per-sample-config export (ABI
 bump). Results come back in the request's buffer and are applied at the top of the next frame,
 with the sampling frame's dt, to bodies still registered (`simForceRequests.ts`). Bit-identical
-to a one-body-batch-per-body loop on the main thread over the same field (integration test). The
-Rapier worker's hull arrives over its `MessagePort` (`HULL` → `HULL_FORCE`, see Physics
-Worker); the worker tracks the window origin (`ORIGIN`, and on every `SCROLL`) so a hull lookup
-never pairs the new index frame with the old origin.
+to a one-body-batch-per-body loop on the main thread over the same field (integration test).
 
 **Segment meshes (#487 Phase B, `src/terrain/segmentMeshBuild.ts`):** a segment the treadmill
 appends ahead of the camera (`SegmentData.buildAhead`, set by `ChunkManager.appendSegment`) asks
@@ -1201,8 +1140,7 @@ three by `meshMath.test.ts`), so the worker chunk carries no three.js and the ma
 the very same code; `geometryBuilders.ts` only wraps their buffers. The boot and
 restart pools (the ground under the player), sessions without a live sim worker, and a `TILE`
 without meshes (the build threw) or a dead worker all build on the main thread, as before.
-Worker meshes equal the main-thread build, every float and index (`terrainParity.test.ts`). The collision buffer still reaches the raft's Rapier worker through
-the main thread (`useWorkerStaticCollider`): the main world needs it anyway, and it is ~10 KB.
+Worker meshes equal the main-thread build, every float and index (`terrainParity.test.ts`).
 
 **Main thread on `wasm-worker`, steady state:** no `computeWaterForcesBatch`, `routeReach*`,
 `routedEdgeState`, `stepShallowWater*`, `applySWEEvent` or `scrollShallowWater` calls
@@ -1210,10 +1148,10 @@ the main thread (`useWorkerStaticCollider`): the main world needs it anyway, and
 until Phase C. **Instances per session on WebGL2: two** (main + sim worker).
 
 **Protocol (`simWorkerProtocol.ts`):** `INIT` (page-resolved glue/wasm URLs — a worker's own
-location is its script, not the page) → `READY {abi}`; `CONFIGURE`, `COMMIT_BED`, `ORIGIN`,
+location is its script, not the page) → `READY {abi}`; `CONFIGURE`, `COMMIT_BED`,
 `SCROLL {fill: inflow | routed}`, `STEP {route?}` (queued `addSurface` ops ride along, applied
 one by one), `DISPOSE_GRID`; `ROUTER`, `DISPOSE_ROUTER`; `FORCES` ↔ `FORCES` result;
-`CONNECT_PHYSICS {port}`; `FRAME {gridId, frameIndex, epoch, computeMicros, inflow, buffer}` ↔
+`FRAME {gridId, frameIndex, epoch, computeMicros, inflow, buffer}` ↔
 `RETURN_FRAME`; `BUILD_TILE {seq, spec}` ↔ `TILE {seq, meshes, buildMicros}` (#487 B).
 
 **Frames (`SimFrame.ts`):** η | u | w | b in one transferred `ArrayBuffer`. The main thread
@@ -1231,15 +1169,14 @@ replaces the whole mirror (cosmetic only).
 older epoch is discarded, so the mirror never pairs a field with a window or bed it was not
 computed on (same rule as the WGSL readback). Force results are world-space and always computed
 on a consistent (grid, origin) pair inside the worker, so they are applied, not dropped, across
-a scroll. Debris forces trail the field by one frame; the raft's by one Rapier tick.
+a scroll. Forces trail the field by one frame.
 
 **Failure:** `Worker` construction throws, the module fails to load in the worker, a worker
 script error, or no `READY` within the WASM init deadline + 2 s (`?wasmInitTimeout=`) → the
 handshake rejects (memoized — never retried into a second worker) and `WaterForceSystem`
 falls back to `wasm-main` with a console warning — forces and router included. A worker that
 dies *after* its field has stepped turns SWE off (`fail-open`) and forces fall back to the TS
-math on the main thread; the Rapier worker drops the stale hull force after
-`HULL_FORCE_MAX_AGE` ticks. No JS stepper or force loop in the worker.
+math on the main thread. No JS stepper or force loop in the worker.
 
 **Worker bundle:** `simWorkerGraph.test.ts` keeps the map registry, React and THREE out
 (the reach arrives as data; `SWE_MEAN_DEPTH` and the default forecast live in leaf modules).

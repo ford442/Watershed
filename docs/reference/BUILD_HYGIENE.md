@@ -546,7 +546,7 @@ raw / 1,014 kB gzip. The entry is **12 kB larger raw than after B and 32 kB smal
   `build-budget.json`. `build.chunkSizeWarningLimit` is read from the same file, so a local build
   and CI agree. Wasm is counted once by content. The Basis transcoder ships once, as KTX2Loader's own hashed
   asset (the `public/basis/` copy is gone, #466 audit D). Rapier's wasm must exist exactly once.
-- `src/physics/rapierWorkerGraph.test.ts` inspects `build/`: one `.wasm`, byte-equal to the package,
+- `src/physics/rapierWasmAsset.test.ts` inspects `build/`: one `.wasm`, byte-equal to the package,
   no Rapier-sized base64 literal in any chunk.
 - `public/.htaccess` cache section: `immutable` for `-<8 hash chars>.(js|css|wasm)` and for the
   stamped `watershed_native.{js,wasm}?v=<16 hex>` URL the loader fetches (not preloaded: the sim

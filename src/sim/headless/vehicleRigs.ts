@@ -82,9 +82,8 @@ function mountRaft(d: HeadlessVehicleDeps): HeadlessVehicle {
   const raft = createRaftSimSystem({
     getBody: () => body,
     shelfLaunchFiredRef: { current: false },
-    worker: null,
   });
-  // mountRaftSession: the tipping reset's first safe position is the spawn.
+  // As RaftVehicle's mount: the tipping reset's first safe position is the spawn.
   raft.state.tippingState.current.lastSafePosition.copy(d.body.translation());
   d.sim.register(raft);
   const swimmer = createSwimmerSimSystem(swimmerWorldBinding(d.rapier, d.world, () => body));

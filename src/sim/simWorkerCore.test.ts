@@ -90,7 +90,7 @@ describe('simWorkerCore routing (Phase B)', () => {
 
     c.handle({
       type: 'SCROLL', gridId: 1, surface: [], shiftX: 8, shiftZ: 0,
-      fill: { kind: 'routed', route: { chainIndex: 1 }, requireRouted: true }, origin: { x: 2, z: 3 },
+      fill: { kind: 'routed', route: { chainIndex: 1 }, requireRouted: true },
     });
     c.handle({ type: 'STEP', gridId: 1, surface: [], input: STEP, route: { chainIndex: 1 } });
 

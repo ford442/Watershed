@@ -149,7 +149,7 @@ describe('SimWorkerProxy frames', () => {
   });
 });
 
-describe('SimWorkerProxy forces and the hull link (Phase B)', () => {
+describe('SimWorkerProxy forces (Phase B)', () => {
   it('transfers the sample buffer, numbers requests, and hands results to the one listener', async () => {
     const stub = stubWorker();
     const proxy = new SimWorkerProxy(stub.worker);
@@ -174,14 +174,6 @@ describe('SimWorkerProxy forces and the hull link (Phase B)', () => {
     stub.reply({ type: 'ERROR', error: 'gone', fatal: true });
     await Promise.resolve();
     expect(proxy.requestForces(1, 0, 0, new Float64Array(17), 1)).toBeNull();
-  });
-
-  it('transfers its end of the hull link', () => {
-    const stub = stubWorker();
-    const proxy = new SimWorkerProxy(stub.worker);
-    const port = {} as MessagePort;
-    proxy.connectPhysics(port);
-    expect(stub.posted.at(-1)).toEqual({ command: { type: 'CONNECT_PHYSICS', port }, transfer: [port] });
   });
 });
 

@@ -1,11 +1,14 @@
 # ADR: Rapier and C++ WASM Water-Force Coupling
 
-Status: accepted for v1; worker path default-on since the productization pass.
-**Superseded in part by #455 Phase B:** the C++ force is no longer computed in the Rapier
-worker. The sim worker (which steps the SWE field the force samples) computes it and answers
-the Rapier worker over a `MessageChannel`; forces from sim tick N apply on Rapier tick N+1.
-The rigid-body side of this ADR stands. Current contract: `SYSTEMS.md` → Physics Worker /
-Sim Worker.
+Status: **superseded** by #682 (phase B0 of [`ADR_SIM_THREAD.md`](./ADR_SIM_THREAD.md)). Kept for
+its reasoning; nothing below describes the tree.
+
+- There is no Rapier worker. Every vehicle is one body in the page's world, stepped by SimCore.
+- The C++ force runs in the sim worker, which steps the field the force samples (#455 Phase B);
+  scripted, clocked and headless runs use its TypeScript twin on the main thread (#467).
+- `?physicsWorker` / `?raftWorker` and the setting no longer exist.
+
+Current contract: `SYSTEMS.md` → Physics Worker (retired) and Sim Worker.
 
 ## Context
 
