@@ -8,6 +8,7 @@
 import type * as THREE from 'three';
 import { getComfort } from '../../systems/settings/comfortRuntime';
 import { runnerTargetFov } from '../../systems/settings/comfort';
+import { getSetPiece } from '../../systems/map/segmentFrames';
 
 type Vec3 = { x: number; y: number; z: number };
 
@@ -30,7 +31,7 @@ export function updateRunnerFovKick({
   fovState: { fov: number };
   currentSegmentIndex: number;
 }) {
-  const isWaterfallSeg = currentSegmentIndex === 14 || currentSegmentIndex === 29;
+  const isWaterfallSeg = getSetPiece(currentSegmentIndex).kind === 'waterfall';
   const hSpeed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
   // Base FOV and the kick's strength are the player's comfort settings (#486 D).
   const targetFov = runnerTargetFov(hSpeed, isWaterfallSeg, getComfort());

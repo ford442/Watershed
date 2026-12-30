@@ -7,6 +7,9 @@ import { deriveRendererContextOptions } from '../rendering/deriveRendererContext
 import { BIOME_LIGHTING } from './constants';
 import { SceneLightPool } from '../rendering/sceneLightPool';
 import { gameEvents } from '../systems/events/GameEvents';
+import { useSetPiece } from '../hooks/useSetPiece';
+import { getSetPiece } from '../systems/map/segmentFrames';
+import { fallEntry, waterfallRumble } from '../systems/map/setPieceEffects';
 
 const KEY_LIGHT_USER_DATA = { keyLight: true } as const;
 /** Key light's distance from the point it aims at (inside the shadow camera's near/far). */
@@ -27,25 +30,6 @@ interface SceneLightingProps {
   currentSegmentIndex: number;
   playerVelocityRef: RefObject<number>;
   enabled: boolean;
-}
-
-function waterfallRumbleIntensity(segmentIndex: number, speed: number): number {
-  switch (segmentIndex) {
-    case 13:
-      return 0.05 + Math.min(0.08, speed * 0.002);
-    case 14:
-      return 0.16 + Math.min(0.16, speed * 0.004);
-    case 15:
-      return 0.06;
-    case 28:
-      return 0.08 + Math.min(0.1, speed * 0.003);
-    case 29:
-      return 0.18 + Math.min(0.18, speed * 0.004);
-    case 30:
-      return 0.06;
-    default:
-      return 0;
-  }
 }
 
 export default function SceneLighting({
@@ -88,8 +72,8 @@ export default function SceneLighting({
   }, [shadowMapSize, castShadows]);
 
   const L = BIOME_LIGHTING[biome] ?? BIOME_LIGHTING['canyonSummer'];
-  const isTightCanyon = currentSegmentIndex >= 20 && currentSegmentIndex <= 22;
-  const isSlotCanyonLighting = biome === 'slotCanyon' || isTightCanyon;
+  const setPiece = useSetPiece(currentSegmentIndex);
+  const isSlotCanyonLighting = biome === 'slotCanyon' || setPiece.kind === 'slot';
   const ambientIntensity = isSlotCanyonLighting ? Math.min(L.ambientIntensity, 0.18) : L.ambientIntensity;
   const hemiIntensity = isSlotCanyonLighting ? Math.min(L.hemiIntensity, 0.25) : L.hemiIntensity;
   const hemiSkyColor = isSlotCanyonLighting ? '#1a120a' : L.hemiSky;
@@ -116,7 +100,7 @@ export default function SceneLighting({
   const lastWaterfallRumbleRef = useRef(-1);
   useFrame(() => {
     const speed = playerVelocityRef.current ?? 0;
-    const rumble = waterfallRumbleIntensity(currentSegmentIndex, speed);
+    const rumble = waterfallRumble(setPiece, speed);
 
     if (Math.abs(rumble - lastWaterfallRumbleRef.current) > 0.01) {
       lastWaterfallRumbleRef.current = rumble;
@@ -130,20 +114,10 @@ export default function SceneLighting({
   }, [currentSegmentIndex, playerVelocityRef]);
 
   useEffect(() => {
-    const speed = entrySpeedRef.current;
-    if (currentSegmentIndex === 13) {
-      gameEvents.emit('camera-shake', { intensity: 0.22, duration: 2.2, frequency: 14, angular: 0.012 });
-    } else if (currentSegmentIndex === 14) {
-      const speedBonus = Math.min(0.45, speed * 0.022);
-      gameEvents.emit('camera-shake', { intensity: 0.75 + speedBonus, duration: 2.8, frequency: 8, angular: 0.04 });
-      gameEvents.emit('boost-triggered', { intensity: 1.1, duration: 1.0 });
-    } else if (currentSegmentIndex === 15) {
-      gameEvents.emit('camera-shake', { intensity: 0.28, duration: 1.4, frequency: 16, angular: 0.008 });
-    } else if (currentSegmentIndex === 29) {
-      const speedBonus = Math.min(0.5, speed * 0.025);
-      gameEvents.emit('camera-shake', { intensity: 0.8 + speedBonus, duration: 3.0, frequency: 8, angular: 0.045 });
-      gameEvents.emit('boost-triggered', { intensity: 1.2, duration: 1.2 });
-    }
+    const entry = fallEntry(getSetPiece(currentSegmentIndex), entrySpeedRef.current);
+    if (!entry) return;
+    gameEvents.emit('camera-shake', entry.shake);
+    if (entry.boost) gameEvents.emit('boost-triggered', entry.boost);
   }, [currentSegmentIndex]);
 
   if (!enabled) return null;
@@ -177,27 +151,4 @@ export default function SceneLighting({
       <SceneLightPool />
     </>
   );
-}
-
-export function waterfallFxIntensityForSegment(segmentIndex: number): number {
-  switch (segmentIndex) {
-    case 13:
-      return 0.45;
-    case 14:
-      return 1.0;
-    case 15:
-      return 0.55;
-    case 28:
-      return 0.6;
-    case 29:
-      return 1.0;
-    case 30:
-      return 0.45;
-    default:
-      return 0;
-  }
-}
-
-export function isTightCanyonSegment(segmentIndex: number): boolean {
-  return segmentIndex >= 20 && segmentIndex <= 22;
 }

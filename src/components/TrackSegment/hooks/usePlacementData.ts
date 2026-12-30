@@ -174,7 +174,6 @@ export function placementDataFromBuffer(buffer: ArrayBuffer | null, params: Mate
         case 'rocks':
         case 'scatterRocks': {
           const rockType = auxRockType(aux);
-          const authored = (aux & PlacementAux.AUTHORED) !== 0;
           list.push(createRockPayload({
             ...transform,
             biome,
@@ -183,7 +182,6 @@ export function placementDataFromBuffer(buffer: ArrayBuffer | null, params: Mate
             isScatter: category === 'scatterRocks',
             nearWall: (aux & PlacementAux.NEAR_WALL) !== 0,
             rockTypeOverride: rockType === 'auto' ? null : rockType,
-            crumbling: authored && segmentId === 22 && rockType === 'column',
           }));
           break;
         }

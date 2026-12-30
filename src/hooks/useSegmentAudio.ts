@@ -1,11 +1,9 @@
 /**
  * useSegmentAudio — Segment-aware ambient audio manager
  *
- * Manages ambient sound transitions based on player segment position:
- * - Segments 0-12: ambient_water (gentle river)
- * - Segment 13: waterfall sound fades in
- * - Segment 14: waterfall sound at peak
- * - Segment 15+: ambient pond sounds
+ * Manages ambient sound transitions from the set-piece the player is in (#681):
+ * the roar fades in on the approach to a fall and peaks on it, calm water after,
+ * the rapids' roar in rapids and slot canyons.
  *
  * Uses the global AudioManager singleton for fade in/out.
  */
@@ -16,23 +14,8 @@ import * as THREE from 'three';
 import { getAudioManager } from '../systems/audio/AudioSystem';
 import { useGameStore } from '../systems/GameState';
 import { gameEvents } from '../systems/events/GameEvents';
-
-export type SegmentAudioPhase = 'meander' | 'approach' | 'waterfall' | 'splash' | 'pond' | 'rapids';
-
-const PHASE_MAP: Record<number, SegmentAudioPhase> = {
-  13: 'approach',
-  14: 'waterfall',
-  15: 'splash',
-  16: 'pond',
-  17: 'pond',
-  18: 'pond',
-};
-
-function getPhase(segmentIndex: number): SegmentAudioPhase {
-  if (segmentIndex <= 12) return 'meander';
-  if (segmentIndex >= 19) return 'rapids';
-  return PHASE_MAP[segmentIndex] ?? 'meander';
-}
+import { getSetPiece } from '../systems/map/segmentFrames';
+import { audioPhaseOf, type SegmentAudioPhase } from '../systems/map/setPieceEffects';
 
 /**
  * Hook that drives ambient audio based on current segment index.
@@ -49,7 +32,7 @@ export function useSegmentAudio(currentSegmentIndex: number) {
     if (currentSegmentIndex === lastSegmentRef.current) return;
     lastSegmentRef.current = currentSegmentIndex;
 
-    const phase = getPhase(currentSegmentIndex);
+    const phase = audioPhaseOf(getSetPiece(currentSegmentIndex));
     if (phase === lastPhaseRef.current) return;
     lastPhaseRef.current = phase;
 

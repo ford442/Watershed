@@ -17,6 +17,7 @@ import { materialUniformBag } from '../materials/materialUniformBag';
 import { sinHash } from '../math/hash';
 import { SKY_VARIANTS } from '../systems/journey/skyVariants';
 import { getEquippedCosmetic } from '../systems/journey/cosmeticsRuntime';
+import { useSetPiece } from '../hooks/useSetPiece';
 
 interface StarFieldOptions {
   radiusMin: number;
@@ -146,7 +147,7 @@ export default function EnhancedSky() {
     });
     const { sunDirection } = useSunPosition();
     const currentSegmentIndex = useGameStore((s) => s.currentSegmentIndex);
-    const isSlotCanyon = currentSegmentIndex >= 20 && currentSegmentIndex <= 22;
+    const isSlotCanyon = useSetPiece(currentSegmentIndex).kind === 'slot';
     const weatherType = useGameStore((s) => s.weather.type);
 
     const fogObjRef = useRef<THREE.Fog | null>(null);

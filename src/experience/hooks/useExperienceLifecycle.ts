@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { LIFECYCLE_FRAME_PRIORITY } from '../../constants/framePriority';
 import { useSegmentAudio } from '../../hooks/useSegmentAudio';
+import { getSetPiece } from '../../systems/map/segmentFrames';
 import { useCanyonAcoustics } from '../../hooks/useCanyonAcoustics';
 import { initAudio, getAudioManager } from '../../systems/audio/AudioSystem';
 import {
@@ -212,28 +213,10 @@ export function useExperienceLifecycle({
 
         setWaterfallGravityMultiplier(detail.gravityMultiplier);
 
-        if (
-          (index === 15 || index === 30) &&
-          !awardedWaterfallSegmentsRef.current?.has(index)
-        ) {
+        // The bonus for making it down a fall, on the pool below it.
+        if (getSetPiece(index).kind === 'splash' && !awardedWaterfallSegmentsRef.current?.has(index)) {
           awardedWaterfallSegmentsRef.current?.add(index);
           awardWaterfallBonus();
-        }
-
-        const audio = getAudioManager();
-        if (audio) {
-          if (index >= 23 && index <= 27) {
-            audio.setAmbient('ambient_water', 1500);
-          } else if (index === 28) {
-            audio.playSound('rapids_roar', 0.8);
-            audio.playSound('water_crash', 0.3);
-          } else if (index === 29) {
-            audio.playSound('water_crash', 1.0);
-            // (Dispatched without a duration before #503 C typed it — NaN shake.)
-            gameEvents.emit('camera-shake', { intensity: 0.7, duration: 0.3 });
-          } else if (index === 30) {
-            audio.setAmbient('ambient_water', 1500);
-          }
         }
       };
 

@@ -36,6 +36,8 @@ import RiverVoiceAudio from './RiverVoiceAudio';
 import type { ReachManifest } from '../systems/reach/reachTypes';
 import type { NormalizedSegment } from '../systems/reach/ReachNormalizer';
 import type { VehicleRigidBodyRef } from '../experience/types';
+import { getSetPiece } from '../systems/map/segmentFrames';
+import { transitionAudioBoost } from '../systems/map/setPieceEffects';
 
 interface ReactiveAudioProps {
   /** Vehicle rigid body ref */
@@ -365,10 +367,7 @@ export default function ReactiveAudio({
           1,
           distance / AUDIO_CONFIG.positional.transitionFadeDistance
         );
-      const phaseBoost =
-        currentSegmentIndex === 13 ? 0.75 :
-        currentSegmentIndex === 14 ? 1.0 :
-        currentSegmentIndex >= 15 ? 0.5 : 0.25;
+      const phaseBoost = transitionAudioBoost(getSetPiece(currentSegmentIndex));
       const targetTransition = fade * AUDIO_CONFIG.positional.transitionMaxVolume * phaseBoost;
       v.transition += (targetTransition - v.transition) * lerp;
       

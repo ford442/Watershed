@@ -12,7 +12,9 @@ import { PhysicsStage } from '../physics/PhysicsStage';
 import { DAM_RELEASE_SCHEDULE, NOOP_DEBUG } from './constants';
 import ExperienceUI from './ExperienceUI';
 import HeadlessSkySphere from './HeadlessSkySphere';
-import SceneLighting, { isTightCanyonSegment, waterfallFxIntensityForSegment } from './SceneLighting';
+import SceneLighting from './SceneLighting';
+import { useSetPiece } from '../hooks/useSetPiece';
+import { waterfallFxIntensity } from '../systems/map/setPieceEffects';
 import VehicleMount from './VehicleMount';
 import LevelFragments from '../components/LevelFragments';
 import PillarDustVFX from '../components/Obstacles/PillarDustVFX';
@@ -89,8 +91,7 @@ export default function InnerExperience({
   // The day's conditions are fixed at launch with the hour; the director steps the weather script.
   const conditions = getActiveConditions();
   const scriptHasWeather = weatherScriptHasWeather(conditions.weatherScript);
-  const isTightCanyon = isTightCanyonSegment(state.currentSegmentIndex);
-  const waterfallFxIntensity = waterfallFxIntensityForSegment(state.currentSegmentIndex);
+  const setPiece = useSetPiece(state.currentSegmentIndex);
   // A clocked run's frames come from its own clock (#660 C, #671). Loaded before such a run can start (useGamePhase).
   const clockedFor = clockedRunOwner();
   const RunStage = clockedFor && runStageFor(clockedFor);
@@ -260,8 +261,8 @@ export default function InnerExperience({
           <PostProcessingPipeline
             quality={state.quality}
             vehicleRef={state.vehicleRef}
-            isTightCanyon={isTightCanyon}
-            waterfallIntensity={waterfallFxIntensity}
+            isTightCanyon={setPiece.kind === 'slot'}
+            waterfallIntensity={waterfallFxIntensity(setPiece)}
           />
         </>
       )}

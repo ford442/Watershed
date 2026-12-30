@@ -187,7 +187,7 @@ export const VEHICLE_TUNING = {
   },
 
   // ===========================================================================
-  // 7. Crumbling slot-canyon pillars (segment 22)
+  // 7. Crumbling pillars (authored columns)
   // ===========================================================================
   pillarCrumble: {
     /** Minimum player speed (m/s) to shatter an authored column pillar. */
