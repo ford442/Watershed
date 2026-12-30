@@ -47,8 +47,6 @@ export interface SegmentData {
   forwardMomentum?: number | undefined;
   meanderStrength?: number | undefined;
   verticalBias?: number | undefined;
-  /** Per-segment gravity scale from level data (undefined = use world default). */
-  gravityMultiplier?: number | undefined;
   /** Pre-calculated spawn data for objects. */
   spawns?: SpawnData[] | undefined;
   /** Forecast-driven washed-out bridge/gap flag. */
@@ -123,7 +121,6 @@ export function baseChunkToSegmentData(
     forwardMomentum: progression.forwardMomentum,
     meanderStrength: progression.meanderStrength,
     verticalBias: progression.verticalBias,
-    gravityMultiplier: progression.gravityMultiplier,
     spawns: chunk.spawns,
     washedOutGap: applied.washedOutGap,
     slipperinessAdd: applied.slipperinessAdd,

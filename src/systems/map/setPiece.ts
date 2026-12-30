@@ -92,3 +92,11 @@ export function resolveSetPiece(
   if (kind === 'none' && gravity === 1 && !launchShelf) return NO_SET_PIECE;
   return Object.freeze({ kind, intensity, gravity, launchShelf });
 }
+
+/**
+ * The gravity multiplier a segment-enter puts in force, for the page's event and the headless
+ * run's alike. A segment the treadmill no longer holds (a teleport's skipped ones) is at 1.
+ */
+export function segmentGravity(segment: { readonly setPiece: Readonly<SetPiece> } | undefined): number {
+  return segment?.setPiece.gravity ?? 1;
+}

@@ -29,6 +29,7 @@ export const MEANDER_FALLBACK_PROGRESSION: SegmentRange[] = [
       verticalBias: -1.5,
       meanderStrength: 0.6,
       flowSpeed: 1.4,
+      gravityMultiplier: 1.2,
       treeDensity: 0.6,
       rockDensity: 'high',
     },
@@ -44,6 +45,7 @@ export const MEANDER_FALLBACK_PROGRESSION: SegmentRange[] = [
       verticalBias: -2.2,
       meanderStrength: 0.1,
       flowSpeed: 1.5,
+      gravityMultiplier: 1.2,
       rockDensity: 'high',
       cameraShake: 0.2,
     },
@@ -62,6 +64,7 @@ export const MEANDER_FALLBACK_PROGRESSION: SegmentRange[] = [
       particleCount: 600,
       cameraShake: 0.7,
       flowSpeed: 2.0,
+      gravityMultiplier: 1.2,
     },
   },
   {

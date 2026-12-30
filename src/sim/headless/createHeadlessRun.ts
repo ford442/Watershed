@@ -34,6 +34,7 @@ import { setActiveUserRiver, userRiverMapDefinition } from '../../systems/map/us
 import { ProceduralMapManager } from '../../systems/map/MapSystem';
 import { ChunkManager } from '../../systems/map/ChunkManager';
 import { buildSegmentFrame, authoredGapT, publishSegmentFrames } from '../../systems/map/segmentFrames';
+import { segmentGravity } from '../../systems/map/setPiece';
 import { runGameStore } from '../../systems/GameState';
 import { pinRunQuality } from '../../systems/session/sessionStore';
 import {
@@ -296,7 +297,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
         events.emit('segment-enter', {
           segmentIndex: index,
           flowSpeed,
-          gravityMultiplier: entered?.gravityMultiplier,
+          gravityMultiplier: segmentGravity(entered),
           slipperiness,
           segmentState: entered?.segmentState ?? 'Normal',
           surviveBonus: entered?.surviveBonus ?? 0,
@@ -317,11 +318,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       state.setCurrentSegmentIndex(index);
       const survivalMeta = getMapSurvivalMetadata(options.mapId);
       state.setRespawnSegmentIndex(resolveRespawnSegment(survivalMeta.checkpoints ?? [], index));
-      if (detail.gravityMultiplier !== undefined) state.setWaterfallGravityMultiplier(detail.gravityMultiplier);
-      else if (index === 14) state.setWaterfallGravityMultiplier(1.45);
-      else if (index === 15) state.setWaterfallGravityMultiplier(1.0);
-      else if (index >= 23 && index <= 29) state.setWaterfallGravityMultiplier(1.2);
-      else if (index === 30) state.setWaterfallGravityMultiplier(1.0);
+      state.setWaterfallGravityMultiplier(detail.gravityMultiplier);
     }),
     events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
       store.getState().setSpawnPoint(segmentIndex, spawnPoint);

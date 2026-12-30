@@ -37,7 +37,8 @@ export interface CameraShakeDetail {
 export interface SegmentEnterDetail {
   segmentIndex: number;
   flowSpeed: number;
-  gravityMultiplier?: number | undefined;
+  /** Gravity in force in this segment: 1 unless the level authors one. */
+  gravityMultiplier: number;
   slipperiness: number;
   segmentState: string;
   surviveBonus: number;

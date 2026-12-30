@@ -62,21 +62,19 @@ const MAPS: ReadonlyArray<[MapRegistryId, from: number, to: number]> = [
   ['first_descent', 0, 6],
 ];
 
+/** 1 everywhere a segment authors nothing; the meander's own multipliers are where they always were. */
 const EXPECTED: Record<MapRegistryId, string[]> = {
-  // Today's behaviour (#681): an authored value stays in force until something resets it, and
-  // segment 14 is 1.45 on every map.
-  glacial: ['0..11: 1', '12..13: 1.35', '14: 1.45', '15..17: 1'],
-  lumber: ['0..9: 1', '10: 1.3', '11..13: 1', '14: 1.45', '15: 1'],
+  glacial: ['0..11: 1', '12: 1.35', '13..17: 1'],
+  lumber: ['0..9: 1', '10: 1.3', '11..15: 1'],
   meander: ['-3..13: 1', '14: 1.45', '15..22: 1', '23..29: 1.2', '30..38: 1'],
-  hydro: ['0..5: 1', '6: 1.15', '7..13: 1.35', '14: 1.45', '15: 1'],
-  delta: ['0..13: 1', '14: 1.45', '15..21: 1'],
+  hydro: ['0..5: 1', '6: 1.15', '7: 1.35', '8..15: 1'],
+  delta: ['0..21: 1'],
   first_descent: ['0..6: 1'],
 };
 
-/** The delta runs at hydro 7's gravity to the end: no segment after it says otherwise. */
 const EXPECTED_CHAIN = [
-  '0..11: 1', '12..13: 1.35', '14: 1.45', '15..22: 1', '23..27: 1.2', '28: 1.3',
-  '29..47: 1', '48: 1.45', '49..78: 1', '79: 1.15', '80..110: 1.35',
+  '0..11: 1', '12: 1.35', '13..27: 1', '28: 1.3', '29..47: 1', '48: 1.45', '49..56: 1',
+  '57..63: 1.2', '64..78: 1', '79: 1.15', '80: 1.35', '81..110: 1',
 ];
 
 /** Kinds come from the map's own data: a fall (and its approach and splash) is wherever it is authored. */

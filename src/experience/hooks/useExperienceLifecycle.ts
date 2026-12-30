@@ -210,17 +210,7 @@ export function useExperienceLifecycle({
         const respawnSegment = resolveRespawnSegment(survivalMeta.checkpoints ?? [], index);
         setRespawnSegmentIndex(respawnSegment);
 
-        if (detail?.gravityMultiplier !== undefined) {
-          setWaterfallGravityMultiplier(detail.gravityMultiplier);
-        } else if (index === 14) {
-          setWaterfallGravityMultiplier(1.45);
-        } else if (index === 15) {
-          setWaterfallGravityMultiplier(1.0);
-        } else if (index >= 23 && index <= 29) {
-          setWaterfallGravityMultiplier(1.2);
-        } else if (index === 30) {
-          setWaterfallGravityMultiplier(1.0);
-        }
+        setWaterfallGravityMultiplier(detail.gravityMultiplier);
 
         if (
           (index === 15 || index === 30) &&

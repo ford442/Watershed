@@ -33,6 +33,7 @@ import {
   clearSegmentFrames,
   publishSegmentFrames,
 } from '../systems/map/segmentFrames';
+import { segmentGravity } from '../systems/map/setPiece';
 import { POSITION_SANE, resolveActiveEnvelopeInto } from '../vehicles/RunnerVehicle/hooks/runnerAirControl';
 import type { SegmentEnvelope } from '../systems/map/segmentFrames';
 
@@ -303,7 +304,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
         const activeSegments = chunkManagerRef.current?.getActiveSegments?.() ?? [];
         const entered = activeSegments.find((s) => s.id === index);
         const flowSpeed = entered?.flowSpeed ?? 1.0;
-        const gravityMultiplier = entered?.gravityMultiplier;
+        const gravityMultiplier = segmentGravity(entered);
         // slipperiness is stored on the config, not the live SegmentData — read from map manager
         const segCfg = mapManagerRef.current?.getChunkConfig?.(index);
         const slipperiness =
