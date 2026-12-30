@@ -54,20 +54,13 @@ export default function SceneLighting({
   const castShadows = shadowContract.shadowMode !== 'off';
   const shadowMapSize = shadowContract.shadowMapSize ?? lodConfig.shadowMapSize;
 
-  // Quality can now change mid-run without remounting the Canvas, so the sun's
-  // shadow map has to be resized in place. `shadow.mapSize` alone is inert once
-  // the render target exists — three allocates it on the first shadow pass and
-  // never reallocates. Dispose it and let the next pass rebuild at the new size.
+  // Quality can change mid-run without remounting the Canvas. A shadow map resized in place, by
+  // hand or by three's own `ShadowNode`, leaves materials bound to the destroyed depth texture, and
+  // native WebGPU rejects every later frame ("Destroyed texture … used in a submit"). So the sun
+  // below is keyed by its map size: a new size is a new light, and every material rebinds.
   const sunRef = useRef<THREE.DirectionalLight>(null);
   useEffect(() => {
-    const sun = sunRef.current;
-    if (!sun) return;
-    const map = sun.shadow.map;
-    if (map && (map.width !== shadowMapSize || map.height !== shadowMapSize)) {
-      map.dispose();
-      sun.shadow.map = null as unknown as typeof sun.shadow.map;
-    }
-    sun.shadow.needsUpdate = true;
+    if (sunRef.current) sunRef.current.shadow.needsUpdate = true;
   }, [shadowMapSize, castShadows]);
 
   const L = BIOME_LIGHTING[biome] ?? BIOME_LIGHTING['canyonSummer'];
@@ -130,6 +123,7 @@ export default function SceneLighting({
       <hemisphereLight color={hemiSkyColor} groundColor={hemiGroundColor} intensity={hemiIntensity} />
       <primitive object={keyTarget} />
       <directionalLight
+        key={shadowMapSize}
         ref={sunRef}
         // WeatherSystem strobes the key light, and only it, on a lightning strike (#464).
         userData={KEY_LIGHT_USER_DATA}

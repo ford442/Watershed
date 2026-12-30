@@ -115,9 +115,16 @@ interface PostVariant {
 /** Side of an inactive pass's targets: small, and still non-zero after GTAO's half scale and bloom's five mips. */
 export const PARKED_SIZE = 32;
 
-/** Give an inactive pass's targets back; `BloomNode`, `GTAONode`, `SMAANode` and `RTTNode` resize in `updateBefore`. */
+/**
+ * Give an inactive pass's targets back; `BloomNode`, `GTAONode`, `SMAANode` and `RTTNode` resize in
+ * `updateBefore`. A `BloomNode` three has not built yet is left alone: its `setSize` writes to blur
+ * materials that only `setup` creates, so it threw, and the driver then retried it on every frame.
+ * Unbuilt, its targets are still 1×1, so there is nothing to give back.
+ */
 function parkNode(node: Node): void {
-  (node as Node & { setSize?(width: number, height: number): void }).setSize?.(PARKED_SIZE, PARKED_SIZE);
+  const pass = node as Node & { setSize?(width: number, height: number): void; _separableBlurMaterials?: unknown[] };
+  if (pass._separableBlurMaterials?.length === 0) return;
+  pass.setSize?.(PARKED_SIZE, PARKED_SIZE);
 }
 
 export function createNodePostPipeline(
