@@ -324,6 +324,11 @@ export interface LaunchShelfConfig {
   triggerDownstreamOffset: number;
   /** Vertical offset of the trigger center above the path surface. */
   triggerYOffset: number;
+  /**
+   * Place the box as before #681: a fixed fall tangent from the segment's start over a
+   * nominal 100 m, launching straight down -Z. The Meander's was tuned that way.
+   */
+  legacyFrame?: boolean;
 }
 
 export interface SegmentProgressionConfig {

@@ -82,13 +82,10 @@ export function setPieceAt(source: SetPieceSource, index: number): SetPiece {
 }
 
 /**
- * The waterfall gravity multiplier on entering a segment, or null to leave it as
- * it is: the segment's authored `physics.gravityMultiplier`, else a fall pulls
- * harder and its splash pool hands gravity back.
+ * A segment's gravity multiplier: its authored `physics.gravityMultiplier`, else 1.
+ * Every segment has a value of its own, so one never carries into the next and no
+ * kind of set-piece implies one.
  */
-export function setPieceGravity(kind: SetPieceKind, authored: number | undefined): number | null {
-  if (authored !== undefined) return authored;
-  if (kind === 'waterfall') return VEHICLE_TUNING.setPiece.waterfallGravity;
-  if (kind === 'splash') return VEHICLE_TUNING.setPiece.splashGravity;
-  return null;
+export function segmentGravity(authored: number | undefined): number {
+  return authored ?? VEHICLE_TUNING.setPiece.defaultGravity;
 }

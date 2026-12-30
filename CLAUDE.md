@@ -114,7 +114,7 @@ src/
 │
 ├── systems/                     # Core game systems (see SYSTEMS.md)
 │   ├── map/MapSystem.ts         # ★ JSON maps, chunk config, procedural fallback
-│   ├── map/setPiece.ts          # ★ `setPieceAt(index)`: approach / waterfall / splash / slot / pond / rapids, from the map's own segments (#681); shake, FX, audio, gravity and score ask it, never a segment number
+│   ├── map/setPiece.ts          # ★ `setPieceAt(index)`: approach / waterfall / splash / slot / pond / rapids, from the map's own segments (#681); shake, FX, audio and score ask it, never a segment number
 │   ├── map/ChunkManager.ts      # Segment pool / treadmill
 │   ├── reach/ReachStreamer.ts   # Reach manifest streaming (ReachManager host: experience/)
 │   ├── events/GameEvents.ts     # The one typed event bus (gameEvents.emit / on) — no window CustomEvents
@@ -198,7 +198,7 @@ extended docs in **[`docs/reference/DOCUMENTATION_INDEX.md`](./docs/reference/DO
 - Each segment is 4 CatmullRom control points (~90–120 units long)
 - `MapSystem`'s `getChunkConfig(id)` maps segment IDs to the active map's authored progression (procedural past its end)
 
-**Set-pieces (#681).** What a segment is comes from the map: `setPieceAt` (`systems/map/setPiece.ts`, live: `liveSetPieceAt` / `useSetPiece`). A fall is `type: 'waterfall'`; its neighbours are the approach and splash pool; `effects.cameraShake` on the fall scales their rumble (0.5 = full); a `launchShelf` works on any segment (`systems/map/launchShelf.ts`, on the published segment frame; runner and raft, not the kayak). `scripts/check-segment-literals.mjs` fails on `segmentIndex === 14`.
+**Set-pieces (#681).** What a segment is comes from the map: `setPieceAt` (`systems/map/setPiece.ts`, live: `liveSetPieceAt` / `useSetPiece`). A fall is `type: 'waterfall'`; its neighbours are the approach and splash pool; `effects.cameraShake` on the fall scales their rumble (0.5 = full); a `launchShelf` works on any segment (`systems/map/launchShelf.ts`, on the published segment frame; runner and raft, not the kayak; `legacyFrame` keeps the Meander's pre-#681 box). Gravity is the segment's authored `physics.gravityMultiplier`, else 1. `scripts/check-segment-literals.mjs` fails on `segmentIndex === 14`.
 
 **Level script (the Meander, by its own segment numbers):**
 

@@ -64,7 +64,7 @@ import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/run
 import { createVortexSimSystem } from '../../systems/water/vortexSimSystem';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
 import { standAtSegmentStart } from '../../systems/map/respawnPoint';
-import { setPieceGravity } from '../../systems/map/setPiece';
+import { segmentGravity } from '../../systems/map/setPiece';
 import { setProceduralSeedOverride, getProceduralBaseSeed, setVehicleOverride } from '../../utils/runContext';
 import { createRunContext, disposeRunContext, type RunContext } from '../core/RunContext';
 import { enterRun, withRun } from '../core/runScope';
@@ -316,8 +316,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       state.setCurrentSegmentIndex(index);
       const survivalMeta = getMapSurvivalMetadata(options.mapId);
       state.setRespawnSegmentIndex(resolveRespawnSegment(survivalMeta.checkpoints ?? [], index));
-      const gravity = setPieceGravity(chunk.setPieceAt(index).kind, detail.gravityMultiplier);
-      if (gravity !== null) state.setWaterfallGravityMultiplier(gravity);
+      state.setWaterfallGravityMultiplier(segmentGravity(detail.gravityMultiplier));
     }),
     events.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
       store.getState().setSpawnPoint(segmentIndex, spawnPoint);

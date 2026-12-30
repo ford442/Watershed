@@ -5,11 +5,11 @@
     "identity": "headless",
     "abi": 20,
     "wasm": "05bbf51d848b4f12",
-    "sim": "3160bde1"
+    "sim": "74a92b6f"
   },
   "setup": {
     "mapId": "lumber",
-    "mapRevision": "ed892e68",
+    "mapRevision": "6c1ccfa0",
     "vehicle": "runner",
     "launchHour": 6,
     "seed": 12345,

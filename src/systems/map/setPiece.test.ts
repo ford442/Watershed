@@ -6,8 +6,7 @@ import '../../maps/levelsSync';
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
 import { attachHandoffContinuation, planMapHandoff } from '../journey/journeyContinuity';
 import { ProceduralMapManager } from './MapSystem';
-import { setPieceAt, setPieceGravity, type SetPieceConfig, type SetPieceSource } from './setPiece';
-import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
+import { segmentGravity, setPieceAt, type SetPieceConfig, type SetPieceSource } from './setPiece';
 
 function mapManager(id: MapRegistryId): ProceduralMapManager {
   const map = getMapDefinition(id);
@@ -78,6 +77,34 @@ describe('set-pieces along each map', () => {
   });
 });
 
+/** Every run of segments with gravity other than 1, `first-last multiplier`. */
+function heavy(manager: ProceduralMapManager, from: number, to: number): string[] {
+  const found: { from: number; to: number; gravity: number }[] = [];
+  for (let index = from; index <= to; index += 1) {
+    const gravity = segmentGravity(manager.getChunkConfig(index).gravityMultiplier);
+    if (gravity === 1) continue;
+    const last = found.at(-1);
+    if (last && last.gravity === gravity && last.to === index - 1) last.to = index;
+    else found.push({ from: index, to: index, gravity });
+  }
+  return found.map((run) => `${run.from === run.to ? run.from : `${run.from}-${run.to}`} ${run.gravity}`);
+}
+
+describe('gravity along each map', () => {
+  // Past each map's authored end too: the Meander's procedural 23-29 author their own, and
+  // glacial and lumber run on into the next map's fall (global 28 and 30).
+  it.each<[MapRegistryId, string[]]>([
+    ['glacial', ['12 1.35', '28 1.3']],
+    ['lumber', ['10 1.3', '30 1.45']],
+    ['meander', ['14 1.45', '23-29 1.2']],
+    ['hydro', ['6 1.15', '7 1.35']],
+    ['delta', []],
+    ['first_descent', []],
+  ])('%s', (id, expected) => {
+    expect(heavy(mapManager(id), -3, 40)).toEqual(expected);
+  });
+});
+
 describe('setPieceAt', () => {
   const plain: SetPieceConfig = { type: 'normal', biome: 'canyonSummer', width: 35, rockDensity: 'low' };
   const river = (...configs: Partial<SetPieceConfig>[]): SetPieceSource => ({
@@ -106,10 +133,8 @@ describe('setPieceAt', () => {
     expect(setPieceAt(source, 2).cameraShake).toBe(0);
   });
 
-  it('gravity: authored first, then the fall and its pool', () => {
-    expect(setPieceGravity('waterfall', 1.35)).toBe(1.35);
-    expect(setPieceGravity('waterfall', undefined)).toBe(VEHICLE_TUNING.setPiece.waterfallGravity);
-    expect(setPieceGravity('splash', undefined)).toBe(VEHICLE_TUNING.setPiece.splashGravity);
-    expect(setPieceGravity('pond', undefined)).toBeNull();
+  it('gravity: what the segment authors, else 1', () => {
+    expect(segmentGravity(1.35)).toBe(1.35);
+    expect(segmentGravity(undefined)).toBe(1);
   });
 });

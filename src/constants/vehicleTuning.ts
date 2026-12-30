@@ -154,11 +154,9 @@ export const VEHICLE_TUNING = {
   // ===========================================================================
   // 6. Waterfall set-piece and its launch shelf
   // ===========================================================================
-  /** What a fall does to gravity where its map authors no multiplier (systems/map/setPiece.ts). */
+  /** A segment's gravity multiplier where its map authors none (systems/map/setPiece.ts). */
   setPiece: {
-    waterfallGravity: 1.45,
-    /** The splash pool hands gravity back. */
-    splashGravity: 1.0,
+    defaultGravity: 1.0,
   },
 
   /** One-shot launch impulse when crossing a segment's authored launch shelf. */
