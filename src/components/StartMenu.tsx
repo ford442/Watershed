@@ -32,6 +32,7 @@ import LoadoutPicker from './LoadoutPicker';
 import { DEFAULT_MAX_CACHE_PLACEMENTS } from '../systems/survival/portageCache';
 import { DEFAULT_LOADOUT_ID, type LoadoutId } from '../systems/survival';
 import type { JourneyMode } from '../systems/journey/runSessionTypes';
+import { withLevels } from '../maps/levelStore';
 import { lazyComponent } from '../utils/lazyComponent';
 import type { LevelData } from '../systems/map/MapSystem.types';
 import { useT } from '../i18n/useT';
@@ -44,7 +45,7 @@ import { leagueChunks } from '../ui/league/leagueChunks';
 import type { StartRun } from '../ui/useGamePhase';
 
 // Today's River pulls in the day generator; it loads after the menu paints.
-const TodaysRiverChunk = lazyComponent(() => import('./TodaysRiverCard'));
+const TodaysRiverChunk = lazyComponent(() => withLevels(import('./TodaysRiverCard')));
 // Player rivers carry the level validator; same deal.
 const UserRiverChunk = lazyComponent(() => import('./UserRiverPanel'));
 // A friend's challenge (#578 D.2): the link / file decoder and its validators, same deal.

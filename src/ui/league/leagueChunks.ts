@@ -3,6 +3,7 @@
  * nothing of them is in it (#660 C, config/league.ts).
  */
 import { LEAGUE_URL } from '../../config/league';
+import { withLevels } from '../../maps/levelStore';
 import { lazyComponent } from '../../utils/lazyComponent';
 
 export const leagueChunks =
@@ -12,7 +13,7 @@ export const leagueChunks =
         Options: lazyComponent(() => import('./LeagueSection')),
         /** The start menu's button for the boards. */
         MenuButton: lazyComponent(() => import('./MenuButton')),
-        Boards: lazyComponent(() => import('./LeaguePanel')),
+        Boards: lazyComponent(() => withLevels(import('./LeaguePanel'))),
         /** "Race for the board" beside a river's own start button. */
         RaceButton: lazyComponent(() => import('./RaceButton')),
         /** "Also for the board" in the race lobby (#671). */

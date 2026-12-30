@@ -1,7 +1,10 @@
 /** The HTTP surface, the queue and the boards, on Postgres, with a pretend verifier (support.ts). */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LeagueBoardReply } from '../../src/systems/runRecord/leagueContract.ts';
-import { connect, migrate } from '../src/db/database.ts';
+import { BuildRegistry } from '../src/builds/registry.ts';
+import { DEFAULT_LIMITS } from '../src/config.ts';
+import { connect, migrate, type Db } from '../src/db/database.ts';
+import { acceptSubmission, type Accepted } from '../src/http/intake.ts';
 import { eraseDevice, forgetOld, removeEntry } from '../src/maintenance.ts';
 import { admitBuilds } from '../src/seasons/seasons.ts';
 import { VerificationTimeout } from '../src/verify/pool.ts';
@@ -28,6 +31,19 @@ let nth = 0;
 const run = (inputs: string) => {
   nth += 1;
   return stubSubmission(inputs, { startedAt: NOW - nth * 200_000, finishedAt: NOW - nth * 200_000 + 105_000 });
+};
+
+/** `sql`, with `first` run to its end before the first query whose text holds `marker`. */
+const beforeQuery = (sql: Db, marker: string, first: () => Promise<void>): Db => {
+  let waiting = true;
+  return ((strings: TemplateStringsArray, ...values: never[]) => {
+    if (!waiting || !strings.join('?').includes(marker)) return sql(strings, ...values);
+    waiting = false;
+    return (async () => {
+      await first();
+      return sql(strings, ...values);
+    })();
+  }) as unknown as Db;
 };
 
 beforeEach(async () => {
@@ -128,6 +144,29 @@ describe('a submission', () => {
     const body = run('race');
     const replies = await Promise.all(Array.from({ length: 3 }, () => ann.submit(body)));
     expect(new Set(replies.map((r) => r.body.id)).size).toBe(1);
+    expect(await rig.sql`select 1 from league.submissions`).toHaveLength(1);
+  });
+
+  it.each([
+    ['the overlap check', {}],
+    ['the hour’s count', { submissionsPerHour: 1 }],
+    ['the device’s queue', { queuedPerDevice: 1 }],
+  ])('a copy that gets in just before %s is the answer, not a refusal', async (_, limits) => {
+    await Player.join(rig.app, 'Ann');
+    const [device] = await rig.sql<{ id: string }[]>`select id from league.devices`;
+    const body = run('interleaved');
+    const registry = new BuildRegistry([build('new', 1)]);
+    const accept = (sql: Db) =>
+      acceptSubmission({ sql, blobs: rig.blobs, registry, limits: { ...DEFAULT_LIMITS, ...limits }, now: () => rig.clock.now }, device!.id, body);
+    // Forced, not by luck: the second copy has found nothing under its digest when the first runs to the end.
+    let first: Accepted | undefined;
+    const second = await accept(
+      beforeQuery(rig.sql, 'bool_or(', async () => {
+        first = await accept(rig.sql);
+      }),
+    );
+    expect(first).toMatchObject({ fresh: true });
+    expect(second).toEqual({ id: first!.id, fresh: false });
     expect(await rig.sql`select 1 from league.submissions`).toHaveLength(1);
   });
 

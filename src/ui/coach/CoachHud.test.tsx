@@ -53,6 +53,17 @@ describe('CoachHud', () => {
     expect(prompt.querySelector('kbd')?.textContent).toBe('J');
   });
 
+  it('puts a lesson up when the run says so, with no frame drawn', async () => {
+    render(<CoachHud />);
+    Object.assign(writableLessonView(), {
+      lesson: { id: 'jump', segment: 1, prompt: 'jump', controls: ['jump'], complete: { hurdle: 0 } },
+      index: 1,
+      total: 5,
+    });
+    act(() => gameEvents.emit('lesson-view', undefined));
+    expect(screen.getByTestId('coach-prompt').dataset['lesson']).toBe('jump');
+  });
+
   it(`shows a tip ${TIP_LIMIT} times, then stays quiet`, async () => {
     render(<CoachHud />);
     const prompt = screen.getByTestId('coach-prompt');

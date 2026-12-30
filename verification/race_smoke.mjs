@@ -19,12 +19,11 @@
  *   5. each page drew the friend's boat to where the friend's record ends, and what the readouts
  *      said is the difference of the two records: at every split, and at the finish to the
  *      millisecond;
- *   6. a rematch on the same line; the guest's browser is killed in the middle of it, and the
- *      host is told, keeps the boat as a ghost, and its own run goes on.
+ *   6. a rematch on the same line; the guest's browser is killed early in it, and the host is
+ *      told, keeps the boat as a ghost, and its own run goes on (further, or all the way).
  *
- * The pages' GL draw calls are stubbed out: a software rasterizer draws a frame or two a second,
- * and the run clock (at most five steps a frame) would play in slow motion. Nothing the sim reads
- * comes back from the GPU.
+ * The players are race_players.mjs: a browser each, with the GL draw calls stubbed out (the run
+ * clock takes at most five steps a frame, and a software rasterizer draws too few of them).
  * Writes verification/output/race-smoke/ (both records, screenshots).
  */
 import { spawn } from 'node:child_process';
@@ -32,8 +31,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AxePuppeteer } from '@axe-core/puppeteer';
-import puppeteer from 'puppeteer';
 import { preview } from 'vite';
+import { openPlayer, sleep, until } from './race_players.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(ROOT, 'verification/output/race-smoke');
@@ -44,113 +43,18 @@ const QUERY = '?renderer=webgl&quality=medium&vehicle=runner';
 const RUN_MS = Number(process.env.RACE_SMOKE_RUN_SECONDS ?? 240) * 1000;
 /** The guest brakes for this long after GO, then goes. */
 const GUEST_LATE_MS = 6_000;
-/** The friend's body while the line is up (src/race/RaceStage.tsx), as three writes it. */
-const FRIEND_COLOR = 'ff9ecb';
+/** How far into the rematch the guest's browser is killed: early, the line takes ~20 s to be declared lost. */
+const KILL_AFTER_MS = 2_000;
 /** A record's splits are on the ghost clock's 10 Hz; the race's are to the step. */
 const SPLIT_GRAIN_MS = 100;
 
 const river = JSON.parse(fs.readFileSync(RIVER_FILE, 'utf8'));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now();
 const pass = (step, detail = '') => console.log(`  ✓ ${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s ${step}${detail ? `  (${detail})` : ''}`);
 const check = (ok, step, detail = '') => {
   if (!ok) throw new Error(`${step}${detail ? `: ${detail}` : ''}`);
   pass(step, detail);
 };
-
-function chromePath() {
-  if (process.env.PUPPETEER_EXECUTABLE_PATH) return process.env.PUPPETEER_EXECUTABLE_PATH;
-  return ['/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(
-    (file) => fs.existsSync(file) && fs.statSync(file).isFile(),
-  );
-}
-
-async function until(what, ask, ms = 30_000) {
-  let last = null;
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
-    const answer = await ask().catch((error) => void (last = error));
-    if (answer) return answer;
-  }
-  throw new Error(`timed out waiting for: ${what}${last ? ` (${last.message})` : ''}`);
-}
-
-/** One player: a browser of its own and the page it plays in. */
-async function openPlayer(name, savedRivers) {
-  const browser = await puppeteer.launch({
-    headless: true,
-    executablePath: chromePath(),
-    protocolTimeout: 120_000,
-    args: [
-      '--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage',
-      // Loopback addresses as they are: a CI box answers no multicast DNS for the names that would hide them.
-      '--disable-features=WebRtcHideLocalIpsWithMdns',
-    ],
-  });
-  const errors = [];
-  const newPage = async () => {
-    const page = await browser.newPage();
-    await page.setViewport({ width: 960, height: 600 });
-    page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
-    await page.evaluateOnNewDocument((saved) => {
-      for (const call of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) {
-        WebGL2RenderingContext.prototype[call] = () => {};
-      }
-      // three announces its scenes to its devtools: that is where the friend's boat is looked for.
-      window.scenes = [];
-      window.__THREE_DEVTOOLS__ = new EventTarget();
-      window.__THREE_DEVTOOLS__.addEventListener('observe', ({ detail }) => detail.isScene && window.scenes.push(detail));
-      // SAVE RUN RECORD hands the browser a file; keep what is in it.
-      const createObjectURL = URL.createObjectURL.bind(URL);
-      URL.createObjectURL = (blob) => {
-        if (blob instanceof Blob && blob.type === 'application/json') void blob.text().then((text) => (window.savedFile = text));
-        return createObjectURL(blob);
-      };
-      if (saved && !localStorage.getItem('race-smoke')) {
-        localStorage.setItem('race-smoke', '1');
-        localStorage.setItem('watershed.userLevels', saved);
-      }
-    }, savedRivers && JSON.stringify(savedRivers));
-    return page;
-  };
-  const page = await newPage();
-  const press = (text, scope = 'body') =>
-    page.evaluate(
-      ([s, t]) => {
-        const button = [...document.querySelectorAll(`${s} button`)].find((b) => b.innerText.replace(/^✓\s*/, '').trim() === t);
-        if (!button || button.disabled) return false;
-        button.click();
-        return true;
-      },
-      [scope, text],
-    );
-  return {
-    name,
-    browser,
-    page,
-    errors,
-    newPage,
-    press,
-    pressed: (text, scope) => until(`${name}: the button "${text}"`, () => press(text, scope), 60_000),
-    /** The value of the element with this test id's data attribute. */
-    data: (id, key) => page.evaluate(([i, k]) => document.querySelector(`[data-testid="${i}"]`)?.dataset[k] ?? null, [id, key]),
-    text: (id) => page.evaluate((i) => document.querySelector(`[data-testid="${i}"]`)?.textContent ?? '', id),
-    lobby: () => page.evaluate(() => document.querySelector('.race-lobby')?.dataset.phase ?? null),
-    link: (label) => until(`${name}: the ${label.toLowerCase()}`, () => page.evaluate((l) => document.querySelector(`input[aria-label="${l}"]`)?.value, label)),
-    /** Where this page draws the friend's boat ([x, y, z]), or null while it draws none. */
-    friendsBoat: () =>
-      page.evaluate((color) => {
-        let at = null;
-        for (const scene of window.scenes) {
-          scene.traverse((it) => {
-            if (it.isMesh && it.material?.color?.getHexString?.() === color && it.parent.visible) at = it.parent.position.toArray();
-          });
-        }
-        return at;
-      }, FRIEND_COLOR),
-    distance: () => page.evaluate(() => Number.parseFloat(document.querySelector('.hud-readout__distance')?.innerText ?? '0')),
-    shot: (file) => page.screenshot({ path: path.join(OUT_DIR, `${file}-${name}.png`) }),
-  };
-}
 
 async function openMenu(player, hash = '') {
   await player.page.goto(`${PAGE}/${QUERY}${hash}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -253,8 +157,8 @@ async function main() {
   try {
     web = await preview({ root: ROOT, preview: { port: PAGE_PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' });
     const [host, guest] = await Promise.all([
-      openPlayer('host', [{ id: 'straight-run', savedAt: 1, level: river }]),
-      openPlayer('guest', null),
+      openPlayer('host', [{ id: 'straight-run', savedAt: 1, level: river }], OUT_DIR),
+      openPlayer('guest', null, OUT_DIR),
     ]);
     players.push(host, guest);
 
@@ -343,17 +247,22 @@ async function main() {
     await readyUp(players, 2);
     pass('a rematch on the same line');
     const last = players.map((player) => pilot(player));
-    await sleep(8_000);
+    await until('GO of race 2', async () => !/^[1-9]/.test(await host.text('race-countdown')), 15_000);
+    await sleep(KILL_AFTER_MS);
     guest.browser.process().kill('SIGKILL');
     await until('the lost line', async () => (await host.text('race-status')).startsWith('Connection lost'), 45_000);
     await host.shot('6-lost');
     pass('the guest is gone: the host is told');
+    // The river may end first: the HUD (and its distance) goes with the run, and the results say it
+    // finished. Either is the run going on after the friend was gone.
+    const finished = () => host.data('race-results', 'gapMs').then((gap) => gap !== null);
     const before = await host.distance();
-    const after = await until('the host’s run going on', async () => {
+    const went = await until('the host’s run going on', async () => {
+      if (await finished()) return 'to the finish';
       const km = await host.distance();
-      return km > before + 0.01 && km;
+      return km > before + 0.01 && `${before} → ${km} km`;
     });
-    check((await host.data('race-hud', 'phase')) === 'racing', 'the host’s run goes on', `${before} → ${after} km`);
+    check((await finished()) || (await host.data('race-hud', 'phase')) === 'racing', 'the host’s run goes on', went);
     await last[0]();
     (await verdicts).forEach(({ ok, out }, i) => check(ok, `the ${players[i].name}'s .wsrun verifies headless`, ok ? out.match(/^run .*$/m)?.[0] : `\n${out}`));
     check(players.every((p) => p.errors.length === 0), 'no page errors', players.flatMap((p) => p.errors).slice(0, 3).join(' | '));

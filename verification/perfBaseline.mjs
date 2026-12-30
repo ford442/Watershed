@@ -37,6 +37,33 @@ export function quantile(values, q) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo);
 }
 
+/**
+ * A span too short for the clock to time, as sums over consecutive windows of samples (#680): the
+ * browser coarsens `performance.now()` to 0.1 ms, about a twelfth of one sim step, and a fraction of
+ * a percent of 60 of them. A last window that is not full is dropped, so every sum is comparable.
+ */
+export const WINDOWED = Object.freeze({ 'main/sim-step': { key: 'main/sim-step x60', size: 60 } });
+
+export function windowSums(values, size) {
+  const sums = [];
+  for (let from = 0; from + size <= values.length; from += size) {
+    let sum = 0;
+    for (let i = from; i < from + size; i += 1) sum += values[i];
+    sums.push(sum);
+  }
+  return sums;
+}
+
+/** `durations` (key → ms, in time order) with each WINDOWED key's window sums added beside it. */
+export function withWindows(durations) {
+  const out = new Map(durations);
+  for (const [from, { key, size }] of Object.entries(WINDOWED)) {
+    const sums = windowSums(durations.get(from) ?? [], size);
+    if (sums.length > 0) out.set(key, sums);
+  }
+  return out;
+}
+
 export const round = (v, d = 4) => (v === null || v === undefined ? null : Math.round(v * 10 ** d) / 10 ** d);
 
 /**

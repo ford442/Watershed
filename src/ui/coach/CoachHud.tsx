@@ -88,7 +88,9 @@ export default function CoachHud(): React.ReactElement | null {
       tipTimer.current = window.setTimeout(() => setTip(null), TIP_SHOW_MS);
     };
 
-    const poll = () => {
+    // Run on `lesson-view`, so a beat comes up without waiting for a frame, and on each
+    // frame for the progress bar.
+    const followLesson = () => {
       const view = getLessonView();
       lessonUp = view.lesson !== null;
       const step = Math.round(view.progress * 20);
@@ -97,6 +99,10 @@ export default function CoachHud(): React.ReactElement | null {
           ? prev
           : { lesson: view.lesson, index: view.index, total: view.total, step },
       );
+    };
+
+    const poll = () => {
+      followLesson();
       const mode = vehicleModeRun();
       const next: TipWatch = {
         canClimb: mode.machine.mode === 'swimming' && mode.near,
@@ -108,8 +114,11 @@ export default function CoachHud(): React.ReactElement | null {
       raf = window.requestAnimationFrame(poll);
     };
     raf = window.requestAnimationFrame(poll);
+    // The beat may have come up before this chunk mounted.
+    followLesson();
 
     const offs = [
+      gameEvents.on('lesson-view', followLesson),
       gameEvents.on('lesson-done', ({ skipped }) => say(skipped ? 'lesson.skipped' : 'lesson.done')),
       gameEvents.on('lesson-rewind', () => say('lesson.retry')),
       gameEvents.on('lessons-finished', () => say('lesson.complete')),

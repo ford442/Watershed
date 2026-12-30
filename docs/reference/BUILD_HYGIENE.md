@@ -646,8 +646,7 @@ the segment. In the normal menu → START flow they are preloaded before the pla
 
 - **Per-biome decoration loading.** The biome-exclusive decorations are ~38 kB pre-minify in total, so they ride in
   `extras` with the fauna rather than adding a request per biome; nothing here depends on the biome transition.
-- **Maps.** The bundled map JSON (~43 kB) stays in the entry: `maps/registry.ts` is read synchronously by
-  `MapSystem`, the campaign routing, the StartMenu and persistence.
+- **Maps.** Done in #680: see below.
 - **Total JS ≤ 3,500 kB.** Not reached and no longer the metric: each lazy split adds a few kB, and the remaining gap is
   ~53 kB of code that would have to be deleted. The gate now enforces **boot JS** (`bootJsMaxBytes`) and keeps the all-chunks
   number as a growth guard (`totalJsMaxBytes`). The gate computes boot JS from the `modulepreload` list in `index.html`, which is
@@ -655,6 +654,21 @@ the segment. In the normal menu → START flow they are preloaded before the pla
 
 `pnpm build:analyze` plus a dominator walk of `build-analyze/stats.json` is how to find the next candidate: the
 remaining weight is the scene itself (`TrackManager` → `TrackSegment` ≈ 390 kB pre-minify, water ≈ 90 kB), which the first frame needs.
+
+**The bundled levels (#680).** The six maps' level JSON is one chunk (`maps/levels.ts`, 39 kB), read through
+`maps/levelStore.ts`; `maps/registry.ts` keeps what the menu needs and answers `levelData` from the store.
+`index.tsx` asks for the chunk at boot, App's `bootReady` waits for it (so no run starts without it), the sim tick
+skips the menu frames before it, and a menu chunk that reads levels loads with `withLevels`. Node entries and the
+Workshop import `maps/levelsSync.ts`. To check a new menu-time reader, hold `assets/levels-*.js` back in a browser
+(Playwright `page.route`) and watch the console.
+
+| | Entry | Boot JS | Total JS | Precache |
+|---|---|---|---|---|
+| Build after #680 | 661,993 | 1,964,633 | 5,766,278 | 7,029,126 |
+| Ceiling | 693,000 | 1,995,000 | 5,790,000 | 7,050,000 |
+| Room | 31,007 | 30,367 | 23,722 | 20,874 |
+
+Boot JS does not count the level chunk (it is not modulepreloaded), though a run waits for it.
 
 ---
 

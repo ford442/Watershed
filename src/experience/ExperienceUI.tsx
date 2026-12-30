@@ -109,12 +109,14 @@ export default function ExperienceUI({
   // as a stand-in and read the session inside the memo).
   const runMapId = getRunMapId();
   const hydroEvents = useMemo(() => {
+    // The HUD is off until a run is up, and a run waits for the levels (App's bootReady).
+    if (!enabled) return [];
     try {
       return parseHydroEvents(resolveRunMap(runMapId, userRiver).levelData.hydroEvents);
     } catch {
       return [];
     }
-  }, [runMapId, userRiver]);
+  }, [enabled, runMapId, userRiver]);
   const lastSplitDelta = useGameStore((s) => s.lastSplitDelta);
   // The forecast strip is a lazy chunk: fetched while the level loads, so the run's first frame has it.
   useEffect(() => ForecastHudChunk.preload(), []);

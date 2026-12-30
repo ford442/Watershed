@@ -1,5 +1,5 @@
 {
-  "$comment": "#559 E — the gate must fail a >= 20 % p95 rise (acceptance) yet pass run-to-run noise: three local runs moved segment-build -2..+12 %, mount up to +10 %, sim-step one 0.1 ms clock step (~8 %; the timer is coarsened without cross-origin isolation, hence its floor). perfBaseline.mjs. A gated metric fails when its calibration-normalised p95 rises more than maxRegression above the baseline AND its raw p95 grew by more than floorMs. Metrics not listed are reported only (render / post spans: SwiftShader numbers are not GPU numbers). Refresh a baseline from CI's perf-trace artifact (<suite>.candidate.json) when the runner changes.",
+  "$comment": "#559 E — the gate must fail a >= 20 % p95 rise (acceptance) yet pass run-to-run noise: three local runs moved segment-build -2..+12 %, mount up to +10 %, one sim step is ~1 ms on a clock coarsened to 0.1 ms without cross-origin isolation, so the step is gated as sums of 60 (#680; README.md). perfBaseline.mjs. A gated metric fails when its calibration-normalised p95 rises more than maxRegression above the baseline AND its raw p95 grew by more than floorMs. Metrics not listed are reported only (render / post spans: SwiftShader numbers are not GPU numbers). Refresh a baseline from CI's perf-trace artifact (<suite>.candidate.json) when the runner changes.",
   "default": {
     "maxRegression": 0.18,
     "floorMs": 0.1
@@ -8,7 +8,7 @@
     "meander": {
       "$comment": "#620 C.1 / #668 B presetMaxCompiles: the programs perf_trace_smoke.mjs's second walk through the quality presets may compile. 0 on every map: a preset change keeps its post graph and GPU resources (RENDERER.md, Changing preset). Never raise it without a reason here.",
       "gated": {
-        "main/sim-step": {
+        "main/sim-step x60": {
           "floorMs": 0.15
         },
         "main: segments/segment-mount": {
@@ -32,7 +32,7 @@
     "glacial": {
       "$comment": "#620 A.1: the meander's gates on this map's scripted run, against perf-baselines/glacial.json (#668 B; how coarse each gate is: README.md).",
       "gated": {
-        "main/sim-step": {
+        "main/sim-step x60": {
           "floorMs": 0.15
         },
         "main: segments/segment-mount": {
@@ -51,7 +51,7 @@
     "lumber": {
       "$comment": "#620 A.1: the meander's gates on this map's scripted run, against perf-baselines/lumber.json (#668 B; how coarse each gate is: README.md).",
       "gated": {
-        "main/sim-step": {
+        "main/sim-step x60": {
           "floorMs": 0.15
         },
         "main: segments/segment-mount": {
@@ -70,7 +70,7 @@
     "hydro": {
       "$comment": "#620 A.1: the meander's gates on this map's scripted run, against perf-baselines/hydro.json (#668 B; how coarse each gate is: README.md).",
       "gated": {
-        "main/sim-step": {
+        "main/sim-step x60": {
           "floorMs": 0.15
         },
         "main: segments/segment-mount": {
@@ -89,7 +89,7 @@
     "delta": {
       "$comment": "#620 A.1: the meander's gates on this map's scripted run, against perf-baselines/delta.json (#668 B; how coarse each gate is: README.md).",
       "gated": {
-        "main/sim-step": {
+        "main/sim-step x60": {
           "floorMs": 0.15
         },
         "main: segments/segment-mount": {

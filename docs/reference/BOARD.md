@@ -22,6 +22,7 @@ Status lives in the issues. Only the remainder table below is hand-written.
 | #682 | P1 | One world for the raft: delete the Rapier worker and turn the last gameplay hooks into SimSystems (sim-thread ADR, B0 and B1) | architecture, physics, raft |
 | #683 | P1 | Graphics: a benchmark that reports from real GPUs, then cascaded shadows and HDR / P3 output (#669 B and C) | enhancement, graphics, performance |
 | #684 | P2 | Expedition: an endless generated river with a choice of channel, proven finishable by the headless pilots | enhancement, gameplay, level-design |
+| #686 | — | Upgrade Emscripten pin from 4.0.23 to emsdk 7.x | enhancement, wasm |
 
 <!-- board:issues:end -->
 
@@ -40,13 +41,16 @@ table above. The 2026-12-09 walk is [`BOARD_AUDIT.md`](./BOARD_AUDIT.md), now su
 
 | From | Remainder | Now owned by |
 |---|---|---|
-| #577 · #596 | a bundled delta raft rival | #680 |
-| #597 | 24 h launch-hour timeline axis | #680 |
 | #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)); the waterfall's ≥ 55 FPS target is unverified: `test:perf-trace` reports its frame time and does not gate it (CI has no GPU) | #683 |
 | #659 | adding a vehicle still needs cases outside the registry and its own folder (`VehicleMount.tsx`, `useGamePhase.ts`, `waterForceBridge.ts`, `sim/headless/vehicleRigs.ts`) | #682 |
 | #661 | phases B2–D (the whole run on the sim worker): need COOP / COEP on the live site, an owner decision ([`ADR_SIM_THREAD.md`](./ADR_SIM_THREAD.md)) | none; after #682 |
 | #671 | stage B: shared-water lockstep and the tandem raft; waits for #661's phases | none; after #682 |
 | #660 | hosting the league service and setting `VITE_LEAGUE_URL` ([`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md)) | the owner |
+
+#680 settled the two rows that had no issue of their own. The Workshop now has the 24 h launch-hour axis
+(read-only; hours are edited in the inspector). The bundled delta raft rival is **dropped**: the racer needs
+7:43 and the ghost recorder holds 5:00 ([`BALANCE.md`](./BALANCE.md#bundled-racer-rivals-b1)). The same limit
+stops the run clock: **a run longer than 5 minutes is recorded as 5:00** and its later splits are lost. No issue owns that yet.
 
 ## Ratchets on `main`
 

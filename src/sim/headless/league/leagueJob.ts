@@ -18,6 +18,7 @@
  *
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
+import '../../../maps/levelsSync';
 import { assertLevelData } from '../../../maps/assertLevelData';
 import { currentRunRecordBuild } from '../../../experience/runRecordFile';
 import { simFingerprint } from '../../../experience/simTunables';

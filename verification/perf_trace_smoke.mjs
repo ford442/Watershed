@@ -120,6 +120,7 @@ import {
   reportComparison,
   round,
   writeBaseline,
+  withWindows,
   BASELINE_DIR,
 } from './perfBaseline.mjs';
 
@@ -707,7 +708,7 @@ export function gateMetrics(map, runs, note) {
   const failures = [];
   // Smallest p95 / p50 per metric across runs; the smallest calibration likewise.
   const perRun = runs.map((r) =>
-    metricsOf(spanDurations(r.trace, r.fromUs), counterValues(r.trace, r.fromUs, r.steppedToUs)),
+    metricsOf(withWindows(spanDurations(r.trace, r.fromUs)), counterValues(r.trace, r.fromUs, r.steppedToUs)),
   );
   const metrics = {};
   for (const key of new Set(perRun.flatMap((m) => Object.keys(m)))) {

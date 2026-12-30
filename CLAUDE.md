@@ -141,7 +141,7 @@ src/
 │   ├── vehicle/VehicleSystem.ts # Friction table, impact tracker, raft steer (the old class hierarchy is gone)
 │   └── …
 │
-├── maps/                        # Authored map JSON + registry.ts
+├── maps/                        # Authored map JSON + registry.ts (menu metadata; `levelData` comes from the lazy levels.ts chunk via levelStore.ts — Node entries and the Workshop import levelsSync.ts)
 ├── configs/                     # biomes.ts (BiomeId, WATER_PROFILES, HUD labels), BiomePalettes.ts, TrackBiomes.ts
 ├── constants/                   # game.ts, weather.ts, waterFlow.ts, …
 ├── hooks/                       # useVehicleTunerSim, … (no barrel)
@@ -377,7 +377,7 @@ pnpm test:wgsl                    # WGSL SWE twin vs C++ WASM parity (headless C
 pnpm test:particle-compute        # GPU particle kernel + the visual water field's drivers on WebGPU + the WebGL2 node backend vs their CPU references, every particle material drawn (headless Chromium)
 pnpm test:temporal-aa             # temporal AA on both backends: motion vectors vs CPU rays, resolved frames vs supersampled ones, ghosts (headless Chromium)
 pnpm test:race-smoke              # two Chromium processes over loopback WebRTC: invite, lobby, race, both `.wsrun`s verified headless, gap readouts = the records' difference, rematch, a friend who vanishes (needs a build)
-pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale (needs `pnpm preview`)
+pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale, and the race HUD over a two-browser race (nothing may lie over it) (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
 pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles, the waterfall pose; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop to pick (needs `pnpm preview`)
 pnpm test:sim-thread              # today's page vs ?simThread=1 (#661 A): input-to-photon latency and thread times, reported; the scripted run on the sim thread must be the pinned one (needs `pnpm preview`)
@@ -465,9 +465,10 @@ The league service is its own deploy (`server/Dockerfile`), before the site's on
 | `src/components/postProcessing/temporal/` | Temporal AA + upscaling (#669 A): jitter, the scene pass's `motion` output, the resolve, RCAS. Off under `?screenshot=1` and reduced motion (`?taa=1` / `?taa=0`). An opaque material that animates without moving its object needs `setMotionReactive` (RENDERER.md, *Temporal AA*) |
 | `src/systems/map/MapSystem.ts` | Chunk interfaces, JSON maps, spawn calc |
 | `src/maps/registry.ts` | Active map switch point |
+| `src/maps/levelStore.ts` | The bundled levels as one lazy chunk (#680): App's `bootReady` waits for it; a menu chunk that reads a level loads with `withLevels` (BUILD_HYGIENE.md) |
 | `src/systems/map/riverLayout.ts` | A level's river for anything that draws it without running it (Workshop viewport, share card), built by the treadmill's own builder — never lay one out along `waypoints` (#668 D) |
 | `src/workshop/Workshop.tsx` / `workshopStore.ts` | River Workshop (player river editor): one lazy chunk (`workshopMaxBytes`), undo/redo store |
-| `src/workshop/timeline/RiverTimeline.tsx` / `timelineOps.ts` | Workshop timeline: one column per segment, rows per track, pointer drag + Alt+Arrow reorder; ops remap hazards / hydro events / checkpoints / respawn on move, add, duplicate, delete |
+| `src/workshop/timeline/RiverTimeline.tsx` / `timelineOps.ts` | Workshop timeline: one column per segment, rows per track, pointer drag + Alt+Arrow reorder; ops remap hazards / hydro events / checkpoints / respawn on move, add, duplicate, delete. `LaunchHourAxis.tsx`: the 24 launch hours, what is live in each (read-only) |
 | `src/workshop/schemaForm/` | Inspector fields generated from `level.schema.json` (the precompiled validator exports its schema; `scripts/compile-validators.mjs`), errors mapped per field |
 | `src/workshop/verify/verifyRiver.worker.ts` | Verify river: `runReport` (novice) on the edited river in a lazy, non-precached worker — the one page module that imports `sim/headless/` |
 | `src/workshop/preview/previewSession.ts` | Live reach preview (#658 B): a scoped run (`withRun`) with SWE, router and hazards, no vehicle; an edit is debounced 250 ms, rebuilds only the tiles whose build key changed and warm-restarts the window. May not import `sim/headless/`. `PERF_TRACE_MAPS=workshop pnpm test:perf-trace` gates edit → flood line at 1 s |

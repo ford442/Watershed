@@ -124,6 +124,15 @@
 .ws-tl-col.is-selected { background: #13253a; }
 .ws-tl-col.is-dragging { opacity: 0.5; }
 .ws-tl-col.is-drop-target { box-shadow: inset 0.1875rem 0 0 #4a9eff; }
+.ws-hours { border-top: 1px solid #1d1d1d; }
+.ws-hours > summary { padding: 0.4rem 0.75rem; cursor: pointer; }
+.ws-hours > p { margin: 0; padding: 0 0.75rem 0.5rem; }
+.ws-hours-scroll { overflow: auto; max-height: 10rem; }
+.ws-hours-table { border-collapse: separate; border-spacing: 0; }
+.ws-hours-table { font-size: 0.75rem; }
+.ws-hours-table th, .ws-hours-table td { padding: 0.1rem 0.2rem; border-bottom: 1px solid #1d1d1d; text-align: center; white-space: nowrap; }
+.ws-hours-table tbody th { text-align: left; }
+.ws-hours-table td.is-live { background: #13253a; color: #7cc4ff; }
 .ws-tl-head {
   display: flex;
   align-items: center;

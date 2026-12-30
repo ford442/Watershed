@@ -13,14 +13,18 @@
  * timeline, schema-driven inspector and live preview bar, before and after its Verify
  * run, its Share dialog and the card a shared link opens on (#611 B, #658; scoped to
  * those parts), and, in a build with a league, its Options section, race button and boards
- * over a stubbed service (#660). Each at 100 % and, for the start menu, Journey, Options, League
- * and touch layout, at 200 % UI scale (`?uiScale=2`). A serious or critical axe
- * violation fails the run.
+ * over a stubbed service (#660), and the HUD of a live race between two browsers (#671). Each at
+ * 100 % and, for the start menu, Journey, Options, League, touch layout and race HUD, at 200 % UI
+ * scale (`?uiScale=2`). A serious or critical axe violation fails the run.
  *
  * Clip check: at every scale, every visible button / tab / input on the screen
  * must sit inside the viewport or inside a scroll container that can reach it
  * (an overlay that scrolls is fine; a control cut off by `overflow: hidden` or
  * off-screen with no scroll is not).
+ *
+ * The race HUD has no controls, so it has a check of its own: each of its texts inside the
+ * viewport and clear of the run's other panels (flow forecast, readout, map name, multiplier,
+ * FLOW STATE flash, hazard banner), at several sizes. A race that cannot be set up fails the run.
  *
  * The in-run screens (pause, wipeout, touch) need a booted run, which SwiftShader
  * on a shared runner sometimes cannot give (the visual smoke's F-8); those are
@@ -37,6 +41,7 @@ import { AxePuppeteer } from '@axe-core/puppeteer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openPlayer, until } from './race_players.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.join(__dirname, 'output', 'a11y');
@@ -427,6 +432,113 @@ async function workshopScreens(browser) {
   await page.close();
 }
 
+/** What the race HUD may not lie over, and the texts it puts up. */
+const RUN_PANELS = ['.forecast-hud__card', '.hud-readout', '.hud-biome', '.hud-multiplier', '.hud-combo', '.hazard-banner', '.hud-best', '.hud-native'];
+const RACE_TEXTS = ['.race-countdown', '.race-gap', '.race-status', '.race-look'];
+/** The wide layout at both UI scales, the size the fault was seen at, and a narrow portrait one. */
+const RACE_VIEWS = [
+  { width: 960, height: 600, scale: 1 },
+  { width: 1280, height: 720, scale: 1 },
+  { width: 1280, height: 720, scale: 1.5 },
+  { width: 1280, height: 720, scale: 2 },
+  { width: 390, height: 844, scale: 1 },
+];
+/** The panels that come and go in a run, put up as stand-ins when this moment has none. */
+const STAND_INS = [
+  ['hud-multiplier', '×8', 'font-size: 3rem'],
+  ['hud-combo', 'FLOW STATE', ''],
+  ['hazard-banner', '⚠ Dam release incoming', ''],
+];
+
+async function raceHudOverlaps(page) {
+  return page.evaluate(
+    (texts, panels, standIns) => {
+      for (const [name, text, style] of standIns) {
+        if (document.querySelector(`.${name}`)) continue;
+        const el = document.createElement('div');
+        Object.assign(el, { className: name, textContent: text });
+        el.style.cssText = style;
+        document.body.append(el);
+      }
+      const boxes = (selectors) =>
+        selectors.flatMap((sel) => [...document.querySelectorAll(sel)].map((el) => ({ sel, box: el.getBoundingClientRect() })).filter(({ box }) => box.width > 0 && box.height > 0));
+      const out = [];
+      const mine = boxes(texts);
+      for (const { sel, box } of mine) {
+        if (box.left < -1 || box.top < -1 || box.right > window.innerWidth + 1 || box.bottom > window.innerHeight + 1) out.push(`${sel} off the screen`);
+        for (const other of boxes(panels)) {
+          const b = other.box;
+          if (box.left < b.right - 1 && box.right > b.left + 1 && box.top < b.bottom - 1 && box.bottom > b.top + 1) out.push(`${sel} over ${other.sel}`);
+        }
+      }
+      return { shown: [...new Set(mine.map((m) => m.sel))], out };
+    },
+    RACE_TEXTS,
+    RUN_PANELS,
+    STAND_INS,
+  );
+}
+
+/** Lay the race HUD out at every size and report what lies over what. */
+async function checkRaceViews(page, label, needs) {
+  for (const { width, height, scale } of RACE_VIEWS) {
+    await page.setViewport({ width, height });
+    await page.evaluate((s) => document.documentElement.style.setProperty('--ui-scale', String(s)), scale);
+    await sleep(300);
+    const tag = `${label}@${Math.round(scale * 100)}_${width}x${height}`;
+    const { shown, out } = await raceHudOverlaps(page);
+    const missing = needs.filter((sel) => !shown.includes(sel));
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(OUT_DIR, `${tag}.png`) }).catch(() => {});
+    report.screens.push({ label: tag, violations: [], clipped: out });
+    for (const problem of [...missing.map((sel) => `${sel} not shown`), ...out]) {
+      console.error(`  ✗ ${tag}: ${problem}`);
+      report.failures.push(`${tag}: ${problem}`);
+    }
+    if (missing.length === 0 && out.length === 0) console.log(`  ✓ ${tag}`);
+  }
+}
+
+/** A race between two browsers, to the countdown, the gap, and the line for a friend who is gone. */
+async function raceScreens() {
+  const query = '?renderer=webgl&quality=medium&vehicle=runner';
+  const open = (player, hash = '') => player.page.goto(`${BASE_URL}/${query}${hash}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  const players = [];
+  try {
+    const [host, guest] = await Promise.all([openPlayer('host', null, OUT_DIR), openPlayer('guest', null, OUT_DIR)]);
+    players.push(host, guest);
+    await open(host);
+    await host.pressed('RACE A FRIEND');
+    await host.pressed('MAKE AN INVITE');
+    await open(guest, new URL(await host.link('Invite link')).hash);
+    await guest.pressed('JOIN THE RACE');
+    const answer = await guest.link('Answer link');
+    const tab = await host.newPage();
+    await tab.goto(`${BASE_URL}/${query}${new URL(answer).hash}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await until('the hand-over', () => tab.evaluate(() => document.body.innerText.includes('has this answer now')), 90_000);
+    await tab.close();
+    await host.page.bringToFront();
+    await Promise.all(players.map((p) => until(`${p.name}: the lobby`, async () => (await p.lobby()) === 'lobby')));
+    for (const player of players) await player.pressed('READY', '.race-lobby');
+    await until('the countdown', () => host.page.$('.race-countdown'), 90_000);
+    await host.page.setViewport({ width: 960, height: 600 });
+    const countdown = await raceHudOverlaps(host.page);
+    for (const problem of countdown.out) report.failures.push(`race countdown: ${problem}`);
+    console.log(countdown.out.length ? `  ✗ race countdown: ${countdown.out.join(', ')}` : '  ✓ race countdown@100_960x600');
+    await until('the gap readout', () => host.page.$('.race-gap'), 30_000);
+    await until('GO to clear', async () => !(await host.page.$('.race-countdown')), 15_000);
+    guest.browser.process().kill('SIGKILL');
+    await until('the lost line', async () => (await host.text('race-status')).startsWith('Connection lost'), 60_000);
+    await audit(host.page, 'race_hud', { include: '.race-hud' });
+    await checkRaceViews(host.page, 'race_hud', ['.race-gap', '.race-status']);
+  } catch (err) {
+    report.failures.push(`race HUD: ${err.message}`);
+    console.error(`  ✗ race HUD: ${err.message}`);
+  } finally {
+    await Promise.all(players.map((p) => p.browser.close().catch(() => {})));
+  }
+}
+
 /** A league of three, for a build that has one (`VITE_LEAGUE_URL`): the screens are the page's, the answers are here. */
 const LEAGUE_ENTRIES = [
   { id: 'a', rank: 1, name: 'Ann', timeMs: 61_234, at: 0, ghost: true, mine: false },
@@ -516,6 +628,10 @@ async function main() {
     if (!only || only === 'workshop') {
       console.log('\n[workshop]');
       await workshopScreens(browser);
+    }
+    if (!only || only === 'race') {
+      console.log('\n[race HUD]');
+      await raceScreens();
     }
     for (const scale of only && only !== 'league' ? [] : [1, 2]) {
       console.log(`\n[league @ ${scale * 100} %]`);

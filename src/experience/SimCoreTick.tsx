@@ -32,6 +32,7 @@ import { storeSimGame, tapSimDebug } from './simGameBinding';
 import { sampleSimContext, type SimSampleInputs } from './simContextSample';
 import { getLiveAssists } from '../systems/settings/accessRuntime';
 import { traceEnd, traceName, traceStart } from '../debug/trace/traceProbe';
+import { levelsReady } from '../maps/levelStore';
 import { VEHICLES } from '../vehicles/registry';
 
 /** The tick as a whole; each system's step is its own child span (SimCore.ts). */
@@ -72,6 +73,9 @@ export function SimCoreTick({ debug, vehicleRef }: SimCoreTickProps): null {
   }, [run, isStageEnabled, setStageFailure]);
 
   useFrame((state, delta) => {
+    // The step reads the run map's level. Until its chunk lands there is no run to step (App's
+    // bootReady), only the menu's frames.
+    if (!levelsReady()) return;
     const traced = traceStart();
     const store = useGameStore.getState();
     sample.input = run.input.readFrame();

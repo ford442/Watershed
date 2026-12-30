@@ -37,6 +37,42 @@ baseline's shape. Copy it over `meander.json` and say why in the PR. Recording
 locally with `UPDATE_PERF_BASELINE=1` is for before/after comparisons on one box.
 Don't commit that result.
 
+## Decision: the sim step gates over windows of 60 (#680, 2026-12-30)
+
+`main/sim-step` failed two of five `main` runs. One step is about 1 ms and the
+browser clock is coarsened to 0.1 ms, so the p95 of single steps moved in clock
+ticks: CI's values were 0.8, 1.1, 1.2, 1.5, 1.5, 1.7 and 1.9 ms against a
+1.2 ms baseline with an 18 % limit.
+
+**What changed:** the harness adds `main/sim-step x60`, the sum of each 60
+consecutive steps (one sim second), and every map gates that instead. One clock
+tick is under 0.2 % of a window. `main/sim-step` is still traced and printed.
+`maxRegression` and `floorMs` are unchanged.
+
+**The window does not remove the runner's own spread.** Sixteen CI runs'
+traces (the `perf-trace` artifacts from e4864e5 to f716866, and their branch
+runs) still differ by about 1.5x after calibration, whatever the statistic:
+the calibration loop does not track the sim on every runner. So, as below, each
+baseline is from the slow end: the slowest run's normalised window p95 divided
+by 1.15, written in the file's own calibration units. Every run of the sixteen
+passes, except one single-run tail on lumber (80a67d9, 1.26x the next).
+
+| Suite | Normalised window p95, range (median) | Fails above the median run by |
+|---|---|---|
+| meander | 5.87–8.87 (7.24) | 26 % |
+| glacial | 5.26–9.12 (6.60) | 42 % |
+| lumber | 6.17–9.98 (8.20) | 25 % |
+| hydro | 3.80–7.99 (5.49) | 49 % |
+| delta | 2.27–4.80 (4.17) | 18 % |
+
+Those traces are each job's first run; the gate takes the smallest of three, so
+CI's numbers sit at or under these. **What the gate does not catch:** a
+regression smaller than the last column, on a median runner.
+
+**What would change it:** a failure on an unchanged tree. Then take the failing
+run's candidate as the slow end, or move that key to report only, and say so
+here.
+
 ## Decision: the four other maps and the Workshop gate (#668 B, 2026-12-28)
 
 Seven CI runs' candidates were compared, each in turn as the baseline for the

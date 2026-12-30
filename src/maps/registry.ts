@@ -7,12 +7,6 @@
 
 import type { LevelData, SegmentRange } from '../systems/map/MapSystem';
 import type { BiomeId } from '../configs/biomes';
-import glacialLevel from './glacial_source.json';
-import meanderLevel from './meander_to_waterfall.json';
-import deltaLevel from './delta_rapids.json';
-import lumberLevel from './lumber_flume.json';
-import hydroLevel from './hydro_dam.json';
-import firstDescentLevel from './first_descent.json';
 import { FIRST_DESCENT_FALLBACK_PROGRESSION } from './first_descent';
 import {
   GLACIER_START_INDEX,
@@ -37,6 +31,7 @@ import {
 } from './hydro_dam';
 import { VEHICLE_KINDS, type VehicleKind } from '../vehicles/vehicleKind';
 import { VEHICLES } from '../vehicles/registry';
+import { bundledLevel } from './levelStore';
 
 /** Stable registry keys — declared early so MapDefinition can reference them. */
 export type MapRegistryId = 'glacial' | 'lumber' | 'meander' | 'hydro' | 'delta' | 'first_descent';
@@ -58,6 +53,7 @@ export interface MapDefinition {
    * Absent on a player's river, whose `label` is the player's own text.
    */
   labelKey?: `map.${MapRegistryId}`;
+  /** A bundled map's comes from the level chunk (levelStore.ts): readable once it has loaded. */
   levelData: LevelData;
   fallbackProgression: SegmentRange[];
   startIndex: number;
@@ -95,21 +91,18 @@ export interface MapDefinition {
    * glacial → meander → delta chain).
    */
   menuHidden?: boolean;
+  /** The level has `lessons[]`: known to the menu (run keys) without the level. */
+  taught?: boolean;
 }
-
-/**
- * Bundled map JSON is schema-checked by `registry.contract.test.ts` (every entry, continuations
- * included) rather than at import: validating here put the precompiled level validator on the
- * boot path (#485). User-authored levels still go through `assertLevelData`.
- */
-const bundledLevel = (raw: unknown): LevelData => raw as LevelData;
 
 export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
   glacial: {
     id: 'glacial',
     labelKey: 'map.glacial',
     label: 'Glacial Source',
-    levelData: bundledLevel(glacialLevel),
+    get levelData() {
+      return bundledLevel('glacial');
+    },
     fallbackProgression: GLACIAL_SOURCE_FALLBACK_PROGRESSION,
     startIndex: GLACIAL_SOURCE_START_INDEX,
     initialBiome: 'glacialMelt',
@@ -119,7 +112,9 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     nextMapId: 'lumber',
     continuation: {
       mapId: 'lumber',
-      levelData: bundledLevel(lumberLevel),
+      get levelData() {
+        return bundledLevel('lumber');
+      },
       startIndex: 0,
     },
   },
@@ -127,7 +122,9 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     id: 'lumber',
     labelKey: 'map.lumber',
     label: 'Lumber Flume',
-    levelData: bundledLevel(lumberLevel),
+    get levelData() {
+      return bundledLevel('lumber');
+    },
     fallbackProgression: LUMBER_FLUME_FALLBACK_PROGRESSION,
     startIndex: LUMBER_FLUME_START_INDEX,
     initialBiome: 'lumberFlume',
@@ -137,7 +134,9 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     nextMapId: 'meander',
     continuation: {
       mapId: 'meander',
-      levelData: bundledLevel(meanderLevel),
+      get levelData() {
+        return bundledLevel('meander');
+      },
       startIndex: 0,
     },
   },
@@ -145,7 +144,9 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     id: 'meander',
     labelKey: 'map.meander',
     label: 'Meander to Waterfall',
-    levelData: bundledLevel(meanderLevel),
+    get levelData() {
+      return bundledLevel('meander');
+    },
     fallbackProgression: MEANDER_FALLBACK_PROGRESSION,
     startIndex: GLACIER_START_INDEX,
     initialBiome: 'canyonSummer',
@@ -158,7 +159,9 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     id: 'hydro',
     labelKey: 'map.hydro',
     label: 'Hydro-Dam',
-    levelData: bundledLevel(hydroLevel),
+    get levelData() {
+      return bundledLevel('hydro');
+    },
     fallbackProgression: HYDRO_DAM_FALLBACK_PROGRESSION,
     startIndex: HYDRO_DAM_START_INDEX,
     initialBiome: 'hydroDam',
@@ -168,7 +171,9 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     nextMapId: 'delta',
     continuation: {
       mapId: 'delta',
-      levelData: bundledLevel(deltaLevel),
+      get levelData() {
+        return bundledLevel('delta');
+      },
       startIndex: DELTA_RAPIDS_CONTINUED_START_INDEX,
     },
   },
@@ -176,7 +181,9 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     id: 'delta',
     labelKey: 'map.delta',
     label: 'River Delta',
-    levelData: bundledLevel(deltaLevel),
+    get levelData() {
+      return bundledLevel('delta');
+    },
     fallbackProgression: DELTA_RAPIDS_FALLBACK_PROGRESSION,
     startIndex: DELTA_RAPIDS_START_INDEX,
     initialBiome: 'delta',
@@ -191,13 +198,16 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     id: 'first_descent',
     labelKey: 'map.first_descent',
     label: 'First Descent',
-    levelData: bundledLevel(firstDescentLevel),
+    get levelData() {
+      return bundledLevel('first_descent');
+    },
     fallbackProgression: FIRST_DESCENT_FALLBACK_PROGRESSION,
     startIndex: 0,
     initialBiome: 'canyonSummer',
     difficulty: 'beginner',
     estimatedDurationSec: 90,
     menuHidden: true,
+    taught: true,
   },
 };
 

@@ -44,9 +44,18 @@ describe('the league service is checked with what a browser recorded, on both ar
     expect(body).toMatch(/^ {4}needs: determinism$/m);
     expect(body).toContain('os: [ubuntu-24.04, ubuntu-24.04-arm]');
     expect(body).toMatch(/download-artifact@v\d+\n\s+with:\n\s+name: recorded-runs\n\s+path: recorded-runs/);
-    expect(body).toContain('LEAGUE_BROWSER_RUNS: ${{ github.workspace }}/recorded-runs');
+    expect(body).toContain("format('{0}/recorded-runs', github.workspace)");
     expect(body).toContain('run: pnpm test:league');
     expect(body).toContain('image: postgres:');
+  });
+
+  it('tests the service when determinism fails; only the browser’s recordings wait on it', () => {
+    const body = jobs.get('league') ?? '';
+    expect(body).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) \}\}$/m);
+    expect(body).toMatch(/id: recorded\n\s+continue-on-error: true\n\s+uses: actions\/download-artifact/);
+    // The missing recordings are still a red job, after the tests have run.
+    expect(body).toMatch(/steps\.recorded\.outcome != 'success'[\s\S]*exit 1/);
+    expect(jobs.get('determinism')).toMatch(/name: Upload the recorded runs\n\s+if: success\(\) \|\| failure\(\)/);
   });
 
   it('plays a league run in a page that has one; the page everyone gets has none', () => {
