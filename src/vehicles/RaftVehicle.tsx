@@ -1,7 +1,5 @@
-import React, { useRef, useEffect, useLayoutEffect, forwardRef } from 'react';
+import { useRef, useEffect, forwardRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { usePhysics } from '../physics/PhysicsStage';
-import type { RapierRigidBody } from '../physics/rapierModule';
 import * as THREE from 'three';
 import { ParticlePoolMesh } from '../components/CollisionParticles';
 import { PLAYER_SPAWN } from '../constants/game';
@@ -14,27 +12,15 @@ import { createRaftBody } from './RaftVehicle/raftBody';
 import { buildRaftHullPrimitive } from './RaftVehicle/raftHull';
 import { RaftPaddles, useRaftHullDryColor } from './RaftVehicle/RaftCosmetics';
 import { SwimmerFigure } from './swimmer/SwimmerFigure';
+import { useVehicleBody } from './useVehicleHost';
 
-/** Start the authored hull's pack load (raftVehicleChunk calls it when this chunk lands). */
-export function prefetchRaftHull(): void {
+/** Start the authored hull's pack load (vehicleChunks.ts calls it when this chunk lands). */
+export function prefetchHull(): void {
   requestAsset('raft.hull.default');
 }
 
 const RaftVehicle = forwardRef((props, forwardedRef) => {
-  const bodyRef = useRef<RapierRigidBody>(null);
-  const { world, rapier, level } = usePhysics();
-  // Before every effect that reads the ref: the body is this mount's, made at spawn.
-  useLayoutEffect(() => {
-    const body = createRaftBody(rapier, world);
-    bodyRef.current = body;
-    const release = level.trackPlayer(body);
-    return () => {
-      release();
-      bodyRef.current = null;
-      world.removeRigidBody(body);
-    };
-  }, [rapier, world, level]);
-  React.useImperativeHandle(forwardedRef, () => bodyRef.current as RapierRigidBody);
+  const bodyRef = useVehicleBody(createRaftBody, forwardedRef);
 
   const visualRef = useRef<THREE.Group>(null);
   // The hull onto its body, right after SimCore (−90) stepped it.
@@ -59,21 +45,7 @@ const RaftVehicle = forwardRef((props, forwardedRef) => {
   // Sounds, shake and collision bursts from the step's cues (#556 A).
   useEffect(() => subscribeRaftCues(collisionParticles), [collisionParticles]);
 
-  // Waterfall launch-shelf: the one-shot flag (the trigger is on the segment's frame).
-  const shelfLaunchFiredRef = useRef(false);
-
-  const { tippingState } = mount.physics;
-  useEffect(() => {
-    if (bodyRef.current) tippingState.current.lastSafePosition.copy(bodyRef.current.translation());
-  }, [tippingState, world]);
-
-  const swimmer = useRaftControls({
-    bodyRef,
-    camera,
-    mount,
-    hullTintRef,
-    shelfLaunchFiredRef,
-  });
+  const swimmer = useRaftControls({ bodyRef, camera, mount, hullTintRef });
 
   return (
     <group>

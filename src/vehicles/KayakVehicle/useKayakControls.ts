@@ -1,57 +1,25 @@
 /**
- * useKayakControls — the kayak's host half: registers `vehicle-kayak` and its `vehicle-swimmer`
- * (#624) for the mount, on the page's Rapier world, and follows the hull with the camera once a
- * frame. No `useFrame` here steps gameplay.
+ * useKayakControls — the kayak's host half: its rig (kayakRig.ts) on the page's SimCore, and the
+ * camera on the hull once a frame. No `useFrame` here steps gameplay.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { runSimCore } from '../../sim/core/SimCore';
-import { usePhysics } from '../../physics/PhysicsStage';
-import { getComfort } from '../../systems/settings/comfortRuntime';
-import { createSwimmerSimSystem, type SwimmerSimSystem } from '../swimmer/swimmerSimSystem';
-import { swimmerWorldBinding } from '../swimmer/swimmerBody';
 import { VEHICLE_FOLLOW_PRIORITY } from '../../constants/framePriority';
-import { createKayakSimSystem, type KayakRapierBody, type KayakSimSystem } from './kayakSimSystem';
-import { createKayakCameraState, syncKayakCamera } from './kayakCameraSync';
-import { kayakBoulderSolid } from './kayakBody';
-import { kayakRunState } from './kayakState';
+import { usePhysics } from '../../physics/PhysicsStage';
+import type { RapierRigidBody } from '../../physics/rapierModule';
+import { useVehicleRig } from '../useVehicleHost';
+import { createKayakRig, type KayakRig } from './kayakRig';
 
-export function useKayakControls(
-  bodyRef: { current: KayakRapierBody | null },
-  camera: THREE.Camera,
-): { kayak: KayakSimSystem; swimmer: SwimmerSimSystem } {
+export function useKayakControls(bodyRef: RefObject<RapierRigidBody | null>, camera: THREE.Camera): KayakRig {
   const { world, rapier } = usePhysics();
-  const [cameraState] = useState(createKayakCameraState);
-  const systems = useMemo(() => {
-    const kayak = createKayakSimSystem({
-      getBody: () => bodyRef.current,
-      addBoulder: (boulder) => kayakBoulderSolid(rapier, world, boulder),
-    });
-    const swimmer = createSwimmerSimSystem({
-      ...swimmerWorldBinding(rapier, world, () => bodyRef.current),
-      takeOverboard: () => kayak.takeOverboard(),
-    });
-    return { kayak, swimmer };
-  }, [bodyRef, world, rapier]);
-
-  useEffect(() => {
-    const offKayak = runSimCore().register(systems.kayak);
-    const offSwimmer = runSimCore().register(systems.swimmer);
-    return () => {
-      offKayak();
-      offSwimmer();
-      systems.kayak.dispose();
-      systems.swimmer.dispose();
-    };
-  }, [systems]);
-
+  const rig = useMemo(
+    () => createKayakRig({ world, rapier, getBody: () => bodyRef.current }),
+    [bodyRef, world, rapier],
+  );
+  useVehicleRig(rig);
   useFrame(() => {
-    const body = bodyRef.current;
-    if (!body) return;
-    const swimming = systems.swimmer.swimmer();
-    syncKayakCamera(camera, swimming ?? body, cameraState, swimming ? null : kayakRunState(), getComfort());
+    rig.follow(camera as THREE.PerspectiveCamera);
   }, VEHICLE_FOLLOW_PRIORITY);
-
-  return systems;
+  return rig;
 }

@@ -19,9 +19,7 @@ import { setLastMapId, getLaunchHour } from '../systems/persistence/PersistenceS
 import { initRunSession } from '../systems/journey/runSession';
 import type { RunConditions } from '../systems/journey/runSessionTypes';
 import { resolveInitialVehicle } from '../experience/hooks/useInnerExperience';
-import { prefetchRaftVehicle } from '../vehicles/raftVehicleChunk';
-import { prefetchKayakVehicle } from '../vehicles/kayakVehicleChunk';
-import { assertNever } from '../utils/assertNever';
+import { VEHICLE_CHUNKS } from '../vehicles/vehicleChunks';
 import { rehydrateSettings } from '../systems/settings/useSettingsStore';
 import { isScriptedInputMode } from '../input/scriptedRun';
 import { LEAGUE_URL } from '../config/league';
@@ -116,19 +114,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const listedMapRef = useRef<MapRegistryId>(MAP_REGISTRY[bootMapId].menuHidden ? 'meander' : bootMapId);
   // The boats are their own chunks: a map that starts on one fetches it while the menu is up.
   useEffect(() => {
-    const vehicle = resolveInitialVehicle(selectedMapId);
-    switch (vehicle) {
-      case 'runner':
-        return;
-      case 'raft':
-        prefetchRaftVehicle();
-        return;
-      case 'kayak':
-        prefetchKayakVehicle();
-        return;
-      default:
-        assertNever(vehicle, 'VehicleKind');
-    }
+    VEHICLE_CHUNKS[resolveInitialVehicle(selectedMapId)]?.preload();
   }, [selectedMapId]);
   const [activeLaunchHour, setActiveLaunchHour] = useState(() => getLaunchHour());
   // The River Workshop (src/workshop/, lazy): `?editor=1` opens it at boot.

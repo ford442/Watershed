@@ -22,7 +22,6 @@
  */
 
 import { FLOATING_OBJECT } from '../../constants/game';
-import { WATER_PHYSICS } from '../../constants/waterPhysics';
 import type { NativeWaterForceConfig } from './wasmAbi';
 import { calculateWaterForceFallback } from './waterForceFallback';
 import type { SweSim } from './sweSim';
@@ -47,52 +46,29 @@ import { sampleWaterSheetY } from './bathymetrySampler';
 import { publishVehicleWaterLevel } from './vehicleWaterDatum';
 import { resolveWaterForceOwner, WATER_FORCE_IMPULSE_SCALE, type WaterForceOwner } from '../../physics/waterForceAuthority';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
-import { VEHICLES } from '../../vehicles/registry';
-import { assertNever } from '../../utils/assertNever';
+import { VEHICLES, type VehicleWaterHull } from '../../vehicles/registry';
 
-export function vehicleForceConfig(
-  vehicleType: VehicleKind,
+function vehicleForceConfig(
+  hull: VehicleWaterHull,
   flowSpeed: number,
   waterLevel: number,
   timeSeconds: number,
   turbulenceStrength: number,
   turbulenceFrequency: number,
-  dragScale = 1,
-): NativeWaterForceConfig | null {
-  switch (vehicleType) {
-    case 'raft':
-      return {
-        flowSpeed,
-        waterLevel,
-        raftMass: WATER_PHYSICS.RAFT_MASS,
-        raftVolume: WATER_PHYSICS.RAFT_VOLUME,
-        dragCoefficient: WATER_PHYSICS.DRAG_COEFFICIENT * dragScale,
-        frontalArea: WATER_PHYSICS.RAFT_WIDTH * WATER_PHYSICS.RAFT_HEIGHT,
-        sideArea: WATER_PHYSICS.RAFT_LENGTH * WATER_PHYSICS.RAFT_HEIGHT,
-        timeSeconds,
-        turbulenceStrength,
-        turbulenceFrequency,
-      };
-    case 'runner':
-      return {
-        flowSpeed,
-        waterLevel,
-        raftMass: 82,
-        raftVolume: 0.08,
-        dragCoefficient: dragScale,
-        frontalArea: 0.45,
-        sideArea: 0.35,
-        timeSeconds,
-        turbulenceStrength: turbulenceStrength * 0.75,
-        turbulenceFrequency,
-      };
-    case 'kayak':
-      // The kayak reads the field along its keel in its own sim step (#659 B): the bridge only
-      // publishes its water datum.
-      return null;
-    default:
-      return assertNever(vehicleType, 'vehicle kind');
-  }
+  dragScale: number,
+): NativeWaterForceConfig {
+  return {
+    flowSpeed,
+    waterLevel,
+    raftMass: hull.mass,
+    raftVolume: hull.volume,
+    dragCoefficient: hull.dragCoefficient * dragScale,
+    frontalArea: hull.frontalArea,
+    sideArea: hull.sideArea,
+    timeSeconds,
+    turbulenceStrength: turbulenceStrength * hull.turbulenceScale,
+    turbulenceFrequency,
+  };
 }
 
 export function floatingForceConfig(
@@ -118,19 +94,13 @@ export function floatingForceConfig(
   };
 }
 
-const VEHICLE_IMPULSE_SCALE: Record<VehicleKind, number> = {
-  runner: WATER_FORCE_IMPULSE_SCALE,
-  raft: WATER_PHYSICS.RAFT_WATER_IMPULSE_SCALE,
-  // Unused: the bridge gives the kayak no force.
-  kayak: WATER_FORCE_IMPULSE_SCALE,
-};
-
 /**
- * Force (N) → impulse per second for one body: the raft vehicle takes the force at its body / model
- * mass ratio (`RAFT_WATER_IMPULSE_SCALE`), everything else at the shared `WATER_FORCE_IMPULSE_SCALE`.
+ * Force (N) → impulse per second for one body: the vehicle's own scale (the raft takes the force
+ * at its body / model mass ratio), everything else at the shared `WATER_FORCE_IMPULSE_SCALE`.
  */
 export function waterImpulseScale(isVehicle: boolean, vehicleType: VehicleKind): number {
-  return isVehicle ? VEHICLE_IMPULSE_SCALE[vehicleType] : WATER_FORCE_IMPULSE_SCALE;
+  const hull = VEHICLES[vehicleType].waterForces;
+  return isVehicle && hull !== 'own' ? hull.impulseScale : WATER_FORCE_IMPULSE_SCALE;
 }
 
 /** What a force sample is applied to when its result lands: the vehicle (by its rigid body) or a debris body. */
@@ -206,6 +176,7 @@ interface WorkerForceFrame {
  */
 function postWorkerForces(requests: SimForceRequests<ForceTarget>, frame: WorkerForceFrame): void {
   const { bodies, vehicleBody } = frame;
+  const hull = VEHICLES[frame.vehicleType].waterForces;
   const samples = requests.acquire(bodies.length);
   const targets: ForceTarget[] = [];
   for (let i = 0; i < bodies.length && (targets.length + 1) * FORCE_SAMPLE_STRIDE <= samples.length; i += 1) {
@@ -216,19 +187,19 @@ function postWorkerForces(requests: SimForceRequests<ForceTarget>, frame: Worker
       if (!pos || !vel) continue;
       const isVehicle = i === 0 && vehicleBody != null;
       // A vehicle that reads the water itself takes nothing from the bridge.
-      if (isVehicle && VEHICLES[frame.vehicleType].waterForces === 'own') continue;
+      if (isVehicle && hull === 'own') continue;
       const sheet = sampleWaterSheetY(pos.x, pos.z, frame.waterLevel);
       if (sheet === null) continue;
-      const config = isVehicle
+      const config = isVehicle && hull !== 'own'
         ? vehicleForceConfig(
-            frame.vehicleType,
+            hull,
             frame.flowSpeed,
             sheet,
             frame.timeSeconds,
             frame.turbulenceStrength,
             frame.turbulenceFrequency,
             frame.dragScale,
-          )!
+          )
         : floatingForceConfig(
             frame.flowSpeed,
             sheet,
@@ -342,6 +313,7 @@ export function applyWaterForces(frame: WaterForceFrame): {
   });
   publishVehicleDatum(anchor, frame.waterLevel, vehicleFlow);
 
+  const hull = VEHICLES[frame.vehicleType].waterForces;
   for (let i = 0; i < bodies.length; i += 1) {
     const body = bodies[i];
     try {
@@ -350,7 +322,7 @@ export function applyWaterForces(frame: WaterForceFrame): {
       if (!pos || !vel) continue;
 
       const isVehicle = i === 0 && vehicleBody != null;
-      if (isVehicle && VEHICLES[frame.vehicleType].waterForces === 'own') continue;
+      if (isVehicle && hull === 'own') continue;
       const sheet = sampleWaterSheetY(pos.x, pos.z, frame.waterLevel);
       if (sheet === null) continue;
       const flow = isVehicle
@@ -366,16 +338,16 @@ export function applyWaterForces(frame: WaterForceFrame): {
       // Buoyancy reads the *local* surface, so an authored inflowPulse
       // floats the hull higher instead of only moving the mesh (#397).
       const localWaterLevel = stagedWaterLevel(sheet, flow);
-      const config = isVehicle
+      const config = isVehicle && hull !== 'own'
         ? vehicleForceConfig(
-            frame.vehicleType,
+            hull,
             flow.speed,
             localWaterLevel,
             frame.timeSeconds,
             frame.turbulenceStrength,
             frame.turbulenceFrequency,
             frame.dragScale,
-          )!
+          )
         : floatingForceConfig(
             flow.speed,
             localWaterLevel,

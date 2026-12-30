@@ -50,7 +50,6 @@
   "src/sim/headless/segmentWorld.ts",
   "src/sim/headless/stepHeadless.ts",
   "src/sim/headless/vehicle.ts",
-  "src/sim/headless/vehicleRigs.ts",
   "src/sim/headless/verify/pilotRecord.ts",
   "src/sim/headless/verify/recordRoute.ts",
   "src/sim/headless/verify/recordedInput.ts",

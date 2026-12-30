@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useLayoutEffect, useState, forwardRef, useImperativeHandle } from 'react';
+import React, { useRef, useEffect, useMemo, useState, forwardRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { usePhysics } from '../physics/PhysicsStage';
 import type { RapierRigidBody } from '../physics/rapierModule';
@@ -8,10 +8,9 @@ import { COLLISION_PARTICLE_CAPACITY, ParticlePoolMesh } from '../components/Col
 import { ParticlePool } from '../components/particlePool';
 import { createRunnerPhysicsState } from './RunnerVehicle/hooks/runnerPhysicsState';
 import { subscribeRunnerCues } from './RunnerVehicle/runnerCues';
-import { createRunnerSimSystem } from './RunnerVehicle/runnerSimSystem';
-import { syncRunnerCamera } from './RunnerVehicle/runnerCameraSync';
+import { createRunnerRig } from './RunnerVehicle/runnerRig';
 import { updateRunnerFovKick } from './RunnerVehicle/runnerFovKick';
-import { runSimCore } from '../sim/core/SimCore';
+import { useVehicleBody, useVehicleRig } from './useVehicleHost';
 import { useGameStore } from '../systems/GameState';
 import { liveSetPieceAt } from '../systems/map/liveChunkManager';
 import { VEHICLE_FOLLOW_PRIORITY } from '../constants/framePriority';
@@ -41,33 +40,19 @@ function HeadlessPlayerMarker({ bodyRef }: { bodyRef: React.RefObject<RapierRigi
 const fovArgs = {} as Parameters<typeof updateRunnerFovKick>[0];
 
 const RunnerVehicle = forwardRef((props, forwardedRef) => {
-  const bodyRef = useRef<RapierRigidBody>(null);
-  const { camera } = useThree();
-  const { world, rapier, level } = usePhysics();
-  // One body per mount, made at spawn before any effect or ref handle below reads it. Its
-  // `userData` object lives as long: the physics step keeps its boot latches (__terrainReady,
-  // __holdTarget, …) there.
-  useLayoutEffect(() => {
-    const body = createRunnerBody(rapier, world);
-    bodyRef.current = body;
-    const release = level.trackPlayer(body);
-    return () => {
-      release();
-      bodyRef.current = null;
-      world.removeRigidBody(body);
-    };
-  }, [rapier, world, level]);
-
+  const bodyRef = useVehicleBody(createRunnerBody, forwardedRef);
+  const { world, rapier } = usePhysics();
+  // The runner is first-person: R3F's default camera is a PerspectiveCamera.
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const [state] = useState(createRunnerPhysicsState);
+  const rig = useMemo(
+    () => createRunnerRig({ world, rapier, getBody: () => bodyRef.current, camera }, state),
+    [world, rapier, bodyRef, camera, state],
+  );
   const { collisionState } = state;
   // Collision bursts: presentation, fed by the step's `vehicle-impact` cue (#556 A).
   const [particles] = useState(() => new ParticlePool(COLLISION_PARTICLE_CAPACITY));
   useEffect(() => subscribeRunnerCues(particles), [particles]);
-
-  // Waterfall launch-shelf: the one-shot flag (the trigger is on the segment's frame).
-  const shelfLaunchFiredRef = useRef(false);
-
-  useImperativeHandle(forwardedRef, () => bodyRef.current as RapierRigidBody);
 
   useEffect(() => {
     // Footstep timbre follows the biome (audio).
@@ -81,31 +66,15 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
 
   // The step is SimCore's `vehicle-runner` system for this mount (#556 A): it
   // runs at the fixed sim step with the hub's frame, not in a useFrame.
-  useEffect(
-    () =>
-      runSimCore().register(
-        createRunnerSimSystem({
-          world,
-          rapier,
-          getBody: () => bodyRef.current,
-          // The runner is first-person: R3F's default camera is a PerspectiveCamera.
-          camera: camera as THREE.PerspectiveCamera,
-          vehicleState: state,
-          shelfLaunchFiredRef,
-        }),
-      ),
-    [world, rapier, camera, state],
-  );
+  useVehicleRig(rig);
 
   // The camera onto the body and the speed FOV kick, once per frame where the
   // step used to run (and, as there, only after a step that reached its camera stage).
   useFrame((_frame, delta) => {
     const body = bodyRef.current;
-    if (!body || !state.stepScratch.followCamera) return;
-    const cam = camera as THREE.PerspectiveCamera;
-    syncRunnerCamera(cam, body, state);
+    if (!body || !rig.follow(camera)) return;
     const fa = fovArgs;
-    fa.camera = cam;
+    fa.camera = camera;
     fa.vel = body.linvel();
     fa.dt = delta;
     fa.fovState = state.fovState;

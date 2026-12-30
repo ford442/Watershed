@@ -61,7 +61,6 @@ import { createPhysicsHost, disposePhysicsHost } from '../../physics/createPhysi
 import type { LevelPhysicsWorld } from '../../physics/levelWorld/LevelPhysicsWorld';
 import { loadRapier, type Rapier, type RapierPhysicsWorld, type RapierRigidBody } from '../../physics/rapierModule';
 import { createPhysicsEventsSimSystem, createRapierWorldSimSystem } from '../../physics/rapierWorldSimSystem';
-import { createRunnerPhysicsState } from '../../vehicles/RunnerVehicle/hooks/runnerPhysicsState';
 import { createVortexSimSystem } from '../../systems/water/vortexSimSystem';
 import { createVehicleTunerSimSystem, type TunedBody } from '../../systems/vehicle/vehicleTunerSimSystem';
 import { standAtSegmentStart } from '../../systems/map/respawnPoint';
@@ -72,7 +71,10 @@ import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rap
 import { SegmentWorld } from './segmentWorld';
 import { createHeadlessWater, type HeadlessWater } from './headlessWater';
 import { defaultHeadlessVehicle } from './vehicle';
-import { HEADLESS_BODY, mountHeadlessVehicle, type HeadlessVehicle } from './vehicleRigs';
+import { VEHICLE_RIGS } from '../../vehicles/rigs';
+import type { RunnerRig } from '../../vehicles/RunnerVehicle/runnerRig';
+import type { RaftRig } from '../../vehicles/RaftVehicle/raftRig';
+import type { KayakRig } from '../../vehicles/KayakVehicle/kayakRig';
 import type { HeadlessRunOptions } from './headlessRunOptions';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
 import type { InputSource } from '../../input/InputHub';
@@ -105,15 +107,16 @@ export interface HeadlessRun {
   readonly level: LevelPhysicsWorld;
   readonly water: HeadlessWater;
   readonly native: WatershedNativeModule;
-  readonly runnerState: ReturnType<typeof createRunnerPhysicsState>;
+  /** The runner's step state, on a runner run. */
+  readonly runnerState: RunnerRig['state'] | null;
   /** The vehicle this run drives. */
   readonly vehicle: VehicleKind;
   /** The raft's SimCore system (its state: stamina, tipping, buoyancy), on a raft run. */
-  readonly raft: HeadlessVehicle['raft'];
+  readonly raft: RaftRig['raft'] | null;
   /** The kayak's SimCore system (#659; its boulders), on a kayak run. */
-  readonly kayak: HeadlessVehicle['kayak'];
+  readonly kayak: KayakRig['kayak'] | null;
   /** Capsize, swim, reboard, portage (#624 A), on a floating vehicle: the swimmer's body while in the water. */
-  readonly swimmer: HeadlessVehicle['swimmer'];
+  readonly swimmer: RaftRig['swimmer'] | null;
   /** The vehicle's camera follow, once a frame after SimCore. */
   follow(): void;
   /** The page's clock for a stepped run: frames taken, and R3F's `elapsedTime` after the last. */
@@ -208,10 +211,9 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   // --- Physics ------------------------------------------------------------
   const physics = createPhysicsHost(rapier);
   const { world, level } = physics;
-  const body = HEADLESS_BODY[vehicle](rapier, world);
+  const body = VEHICLE_RIGS[vehicle].createBody(rapier, world);
   level.trackPlayer(body);
   const camera = createCamera();
-  const runnerState = createRunnerPhysicsState();
   const segmentWorld = new SegmentWorld();
 
   // --- The treadmill ------------------------------------------------------
@@ -343,7 +345,8 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   sim.register(createRapierWorldSimSystem(physics));
   sim.register(createPhysicsEventsSimSystem(level));
   // One vehicle is mounted at a time (VehicleMount).
-  const rig = mountHeadlessVehicle(vehicle, { sim, world, rapier, body, camera, native, runnerState });
+  const rig = VEHICLE_RIGS[vehicle].createRig({ world, rapier, getBody: () => body, camera });
+  const unmountRig = rig.mount(sim);
   // TrackManager's `useVehicleTunerSim` (#577 A.2): the tuner right after the vehicle step.
   sim.register(
     createVehicleTunerSimSystem({
@@ -380,12 +383,14 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     level,
     water,
     native,
-    runnerState,
+    runnerState: 'state' in rig ? rig.state : null,
     vehicle,
-    raft: rig.raft,
-    kayak: rig.kayak,
-    swimmer: rig.swimmer,
-    follow: rig.follow,
+    raft: 'raft' in rig ? rig.raft : null,
+    kayak: 'kayak' in rig ? rig.kayak : null,
+    swimmer: 'swimmer' in rig ? rig.swimmer : null,
+    follow() {
+      rig.follow(camera);
+    },
     clock: { frame: 0, simTimeSec: 0, elapsed: 0 },
     input: null,
     get activeMapId() {
@@ -421,7 +426,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
       if (ctx.run.disposed) return;
       withRun(ctx.run, () => {
         for (const off of offs) off();
-        rig.dispose();
+        unmountRig();
         water.dispose();
         segmentWorld.dispose();
         chunk.dispose();

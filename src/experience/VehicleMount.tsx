@@ -1,12 +1,10 @@
 import { Suspense, useEffect, useState, type ComponentType, type RefObject } from 'react';
 import RunnerVehicle from '../vehicles/RunnerVehicle';
-import { LazyRaftVehicle, prefetchRaftVehicle } from '../vehicles/raftVehicleChunk';
-import { LazyKayakVehicle } from '../vehicles/kayakVehicleChunk';
+import { VEHICLE_CHUNKS } from '../vehicles/vehicleChunks';
 import { whenIdle } from '../utils/whenIdle';
 import { lazyComponent } from '../utils/lazyComponent';
 import type { VehicleRigidBodyRef } from './types';
 import type { VehicleKind } from '../vehicles/vehicleKind';
-import { assertNever } from '../utils/assertNever';
 import { VEHICLES } from '../vehicles/registry';
 import { queryFlags } from '../config/queryFlags';
 
@@ -27,30 +25,14 @@ interface VehicleMountProps {
 }
 
 function vehicleElement(kind: VehicleKind, ref: RefObject<VehicleRigidBodyRef | null>) {
-  switch (kind) {
-    case 'runner':
-      return queryFlags().simThread ? (
-        <Suspense fallback={null}>
-          <SimThreadRunner ref={ref} />
-        </Suspense>
-      ) : (
-        <RunnerVehicle ref={ref} />
-      );
-    case 'raft':
-      return (
-        <Suspense fallback={null}>
-          <LazyRaftVehicle ref={ref} />
-        </Suspense>
-      );
-    case 'kayak':
-      return (
-        <Suspense fallback={null}>
-          <LazyKayakVehicle ref={ref} />
-        </Suspense>
-      );
-    default:
-      return assertNever(kind, 'vehicle kind');
-  }
+  const chunk = VEHICLE_CHUNKS[kind];
+  if (!chunk && !queryFlags().simThread) return <RunnerVehicle ref={ref} />;
+  const Mount = chunk?.Component ?? SimThreadRunner;
+  return (
+    <Suspense fallback={null}>
+      <Mount ref={ref} />
+    </Suspense>
+  );
 }
 
 /** Runner / raft / kayak / WASM test vehicle swap inside the physics world. */
@@ -85,7 +67,7 @@ export default function VehicleMount({
   useEffect(() => {
     // A kayak session never swaps to the raft (any boat satisfies a segment that wants one).
     if (VEHICLES[vehicleType].floats) return;
-    return whenIdle(prefetchRaftVehicle);
+    return whenIdle(() => VEHICLE_CHUNKS.raft?.preload());
   }, [vehicleType]);
 
   return (

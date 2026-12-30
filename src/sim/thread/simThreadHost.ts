@@ -109,7 +109,7 @@ export async function createSimThreadHost(config: SimThreadConfig, native?: Wate
     row[F.VELOCITY_SEQ] = velocitySeq;
     row[F.POSITION_SEQ] = positionSeq;
     row[F.PREV_SEQ] = previousSeq;
-    const follow = run.runnerState.stepScratch.followCamera ? SimThreadFlag.FOLLOW : 0;
+    const follow = run.runnerState?.stepScratch.followCamera ? SimThreadFlag.FOLLOW : 0;
     const wipeout = run.ctx.sim.ctx.game.state().isWipeout ? SimThreadFlag.WIPEOUT : 0;
     row[F.FLAGS] = follow | wipeout;
   };

@@ -143,7 +143,7 @@ function stepFrames(run: HeadlessRun, frames: number, input: HeadlessInput | und
       sampleSimContext(sim.ctx, sample);
       sim.advance(delta);
 
-      // The rest in the page's order too (constants/framePriority.ts). −50: the vehicle's camera follow (vehicleRigs.ts).
+      // The rest in the page's order too (constants/framePriority.ts). −50: the vehicle's camera follow (vehicles/rigs.ts).
       run.follow();
 
       // −30: the treadmill, on the camera the follow just moved.
