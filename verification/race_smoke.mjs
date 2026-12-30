@@ -250,11 +250,14 @@ async function main() {
     await until('GO of race 2', async () => !/^[1-9]/.test(await host.text('race-countdown')), 15_000);
     await sleep(KILL_AFTER_MS);
     guest.browser.process().kill('SIGKILL');
-    await until('the lost line', async () => (await host.text('race-status')).startsWith('Connection lost'), 45_000);
+    // A dead line is noticed after some 20 s of silence, and the river may end first: the HUD (its
+    // status line and distance) goes with the run, and the results say the line was lost instead.
+    const toldLost = async () =>
+      (await host.text('race-status')).startsWith('Connection lost') || (await host.text('race-results')).includes('connection to your friend was lost');
+    await until('the lost line', toldLost, 45_000);
     await host.shot('6-lost');
     pass('the guest is gone: the host is told');
-    // The river may end first: the HUD (and its distance) goes with the run, and the results say it
-    // finished. Either is the run going on after the friend was gone.
+    // A finished river is the run going on after the friend was gone, as much as a distance that grows.
     const finished = () => host.data('race-results', 'gapMs').then((gap) => gap !== null);
     const before = await host.distance();
     const went = await until('the host’s run going on', async () => {
