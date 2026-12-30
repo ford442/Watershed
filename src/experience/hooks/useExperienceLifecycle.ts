@@ -34,7 +34,7 @@ import type { VehicleRigidBodyRef } from '../types';
 import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
 import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
 import { liveSetPieceAt } from '../../systems/map/liveChunkManager';
-import { setPieceGravity } from '../../systems/map/setPiece';
+import { segmentGravity } from '../../systems/map/setPiece';
 import { debugTapsEnabled, setDebugTap } from '../../debug/debugTaps';
 import { VEHICLES } from '../../vehicles/registry';
 
@@ -212,9 +212,8 @@ export function useExperienceLifecycle({
         const respawnSegment = resolveRespawnSegment(survivalMeta.checkpoints ?? [], index);
         setRespawnSegmentIndex(respawnSegment);
 
+        setWaterfallGravityMultiplier(segmentGravity(detail.gravityMultiplier));
         const { kind } = liveSetPieceAt(index);
-        const gravity = setPieceGravity(kind, detail.gravityMultiplier);
-        if (gravity !== null) setWaterfallGravityMultiplier(gravity);
 
         // Paid on landing in the pool below a fall, once per fall.
         if (kind === 'splash' && !awardedWaterfallSegmentsRef.current?.has(index)) {

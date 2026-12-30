@@ -51,4 +51,18 @@ describe('launch shelf on the segment frame', () => {
     expect(getSegmentShelf(10)?.halfLength).toBe(4);
     expect(getSegmentShelf(11)).toBeNull();
   });
+
+  it('a legacyFrame shelf ignores the path: a fixed tangent over 100 m from the start, launching down -Z', () => {
+    const turning = { getPoint: (t: number) => ({ x: 7 + 40 * t * t, y: 3 - 90 * t, z: -40 * t }) };
+    const legacy = { ...SHELF, legacyFrame: true };
+    const length = Math.hypot(0.92, 0.12);
+    // The rock 25 m along (t = 0.25 of 100 m, whatever the segment's length), the box 1 m past it, 2 m up.
+    const trigger = buildShelfTrigger(turning, 140, legacy);
+    expect(shelfRockT(legacy, 140)).toBeCloseTo(0.25);
+    expect(trigger.center.x).toBeCloseTo(7 - 10);
+    expect(trigger.center.y).toBeCloseTo(3 - (0.92 / length) * 26 + 2);
+    expect(trigger.center.z).toBeCloseTo(-(0.12 / length) * 26);
+    expect(trigger.xAxis).toEqual({ x: 1, y: 0, z: 0 });
+    expect(trigger.downstream).toEqual({ x: 0, y: 0, z: -1 });
+  });
 });

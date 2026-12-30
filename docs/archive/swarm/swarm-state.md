@@ -1061,3 +1061,42 @@ interleaved against their solo runs before proceeding to B.
 **Not verified:** no workflow ran on GitHub, so the PR's CI is the first run of the Node 24 bumps, the `spawn-profile` job and `deploy.yml` (never dispatched, no secret created, nothing uploaded). The "offline smoke fails on main (KTX2)" acceptance line is a CI race that did not reproduce locally. #626 still needs a hardware-GPU render.
 
 **Note:** `scripts/validate-markdown-paths.js` rejects a root `.swarm-state.md`, which the task asked for; the check was run with the file parked, and the validator was not edited.
+
+## [2026-12-30 15:25] #681 set-pieces — stopped, no PR (#689 already covers it)
+
+**Branch:** `set-pieces-681` from main `e3e6e67`, pushed. ford442/Watershed#689 was opened after this work started, so no second PR was opened.
+
+| #681 item | Commit | Path |
+|---|---|---|
+| 0 pin gravity and the meander | `a734804` | `src/sim/headless/meanderRuler.campaign.test.ts` |
+| 1 set-piece profile per segment | `5c07947` | `src/systems/map/setPiece.ts` |
+| 2 definite gravity | `6fa6030` | `src/sim/headless/setPieces.campaign.test.ts`, `src/maps/meander_to_waterfall.ts` |
+| 3 launch shelf from data | `c4f9ab6` | `src/systems/map/shelfTrigger.ts` |
+| 4 presentation reads the profile | `fec79bc` | `src/systems/map/setPieceEffects.ts` |
+| sim fingerprint | `17d21e8` | `src/experience/simTunables.ts` |
+| 5 guard | `422e44f` | `scripts/check-segment-index.mjs` |
+| docs | `082c80a` | `SYSTEMS.md` |
+| 6 baselines and rivals | `d58cfdb` | `verification/campaign-baselines/`, `public/rivals/` |
+
+**Passed at `d58cfdb`:** typecheck, typecheck:test, lint, `pnpm test` (3499), test:perf, build and budget (total JS 5,769 kB), route input smokes, replay smoke.
+
+**Red:** one campaign test, the `--override` case in `src/sim/headless/report/runReport.campaign.test.ts` (1.5 x gravity no longer moves hydro's finish past the 5 % tolerance).
+
+**Not run:** perf-trace, warm-up report, preset walk, director, gamepad and lesson smokes.
+
+**Next step:** the owner decides between this branch and #689. If this one: fix the red test, then open the PR.
+
+## [2026-12-30 17:07] #681 follow-up to #689 — PR from set-pieces-681
+
+#689 merged first and closed #681; main was merged into the branch taking main's tree (`0d20511`), which supersedes the entry above.
+
+| item | Commit | Path |
+|---|---|---|
+| Meander shelf as before #681 (`legacyFrame`) | `18e671e` | `src/systems/map/launchShelf.ts`, `src/maps/meander_to_waterfall.json` |
+| Gravity 1.0 unless authored | `18e671e` | `src/systems/map/setPiece.ts` |
+
+**Passed at `18e671e`:** typecheck, typecheck:test, lint, `pnpm test` (3513), build and budget, test:perf, test:campaign (109), route input smokes, replay smoke. 99 baselines unchanged; `SIM_FINGERPRINT` 74a92b6f.
+
+**Red on main, not touched:** `node scripts/board.mjs --check` (BOARD.md not regenerated when #681 closed).
+
+**Next step:** the owner reviews the PR; playtest the Meander's shelf.

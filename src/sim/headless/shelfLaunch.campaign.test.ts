@@ -86,6 +86,18 @@ describe('the launch shelf, on the segment that authors it', () => {
     expect(crossShelf(await start('glacial', 'raft'), 12)).toBe(1);
   });
 
+  it("the Meander's box is where it was before #681, from the segment's start", async () => {
+    const live = await start('meander');
+    while (live.chunk.getNextSegmentId() <= 14) expect(live.chunk.appendForHarness()).toBe(true);
+    live.commit();
+    const spawn = live.chunk.getSegmentSpawnPoint(14)!;
+    const { center, downstream } = getSegmentShelf(14)!;
+    expect(center.x - spawn.x).toBeCloseTo(-13, 4);
+    expect(center.y - spawn.y).toBeCloseTo(-19.3278, 3);
+    expect(center.z - spawn.z).toBeCloseTo(-2.6515, 3);
+    expect(downstream).toEqual({ x: 0, y: 0, z: -1 });
+  });
+
   it('the Meander reached by hand-off: its fall is not segment 14 there', async () => {
     const live = await start('lumber');
     // Lumber's 16 segments, then the Meander's from its segment 0: its 14 is global 30.

@@ -762,7 +762,11 @@
               "triggerHalfLength": { "type": "number", "minimum": 0.5 },
               "triggerHeight": { "type": "number", "minimum": 0.5 },
               "triggerDownstreamOffset": { "type": "number" },
-              "triggerYOffset": { "type": "number" }
+              "triggerYOffset": { "type": "number" },
+              "legacyFrame": {
+                "type": "boolean",
+                "description": "Place the trigger off a fixed fall tangent over 100 m and launch straight down -Z, instead of off the segment's own path. The Meander's shelf was tuned this way."
+              }
             }
           }
         }

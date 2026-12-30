@@ -317,10 +317,15 @@ neighbours are the approach and the splash pool; a slot is a narrow `slotCanyon`
 hand-offs by global index (`treadmillSetPieces.ts`, cached).
 
 **Consumed by:** `SceneLighting` / `setPieceFx.ts`, the post chain, the FOV kick, `useSegmentAudio`,
-`ReactiveAudio`, `EnhancedSky`, the lifecycle (waterfall gravity and the splash-pool bonus), headless.
+`ReactiveAudio`, `EnhancedSky`, the lifecycle (the splash-pool bonus), headless.
 
 **Beside it:** `launchShelf.ts` turns a segment's `launchShelf` into a trigger box on its published frame
 (`getSegmentShelf`); the runner and raft steps test it (`vehicles/utils/shelfLaunch.ts`). The kayak has none.
+A shelf marked `legacyFrame` (the Meander's) is placed off a fixed tangent over 100 m and launches down -Z, as it
+was tuned; its box is not on the drawn rock.
+
+**Gravity:** `segmentGravity(authored)` is the segment's `physics.gravityMultiplier`, else 1. Page and headless
+apply it on every segment entry, so a value never carries on and no kind of set-piece implies one.
 
 **Boundaries (Do NOT):**
 - Do NOT compare a segment index with a number (`scripts/check-segment-literals.mjs`, in `pnpm typecheck`).
