@@ -24,6 +24,7 @@ import { PLAN_VERSION } from '../physics/levelWorld/planFormat';
 import { RAPIER_BUILD } from '../physics/rapierBuild';
 import { SIM_DT } from '../sim/core/SimCore';
 import { LESSON_TUNING } from '../systems/lessons/lessonMachine';
+import { SET_PIECE_TUNING } from '../systems/map/setPiece';
 import { canonicalJson } from '../utils/canonicalJson';
 import { BOULDER } from '../vehicles/KayakVehicle/kayakBoulders';
 import {
@@ -64,6 +65,8 @@ export const SIM_TUNABLE_TABLES: Readonly<Record<string, TunableTable>> = Object
   KAYAK_BEACHED: KAYAK_BEACHED as unknown as TunableTable,
   KAYAK_EDDY: KAYAK_EDDY as unknown as TunableTable,
   KAYAK_BOULDER: BOULDER as unknown as TunableTable,
+  // Gravity where a level authors none (#681): a record made when it persisted is another sim.
+  SET_PIECE: SET_PIECE_TUNING as unknown as TunableTable,
 });
 
 /**

@@ -37,11 +37,14 @@ export interface SetPieceSource {
   launchShelf?: LaunchShelfConfig | undefined;
 }
 
+/** What the sim reads where a level authors nothing. In SIM_FINGERPRINT. */
+export const SET_PIECE_TUNING = { defaultGravity: 1 };
+
 /** A segment that is nothing in particular, and what is read before one is mounted. */
 export const NO_SET_PIECE: Readonly<SetPiece> = Object.freeze({
   kind: 'none',
   intensity: 0,
-  gravity: 1,
+  gravity: SET_PIECE_TUNING.defaultGravity,
   launchShelf: null,
 });
 
@@ -80,7 +83,7 @@ export function resolveSetPiece(
   const next = sourceAt(index + 1);
   const kind = kindOf(own, previous, next);
   const authored = own.gravityMultiplier;
-  const gravity = authored !== undefined && Number.isFinite(authored) ? authored : 1;
+  const gravity = authored !== undefined && Number.isFinite(authored) ? authored : SET_PIECE_TUNING.defaultGravity;
   const launchShelf = own.launchShelf ?? null;
 
   let intensity = 0;
@@ -89,7 +92,7 @@ export function resolveSetPiece(
   else if (kind === 'splash') intensity = intensityOfFall(previous?.cameraShake);
   else if (kind !== 'none') intensity = 1;
 
-  if (kind === 'none' && gravity === 1 && !launchShelf) return NO_SET_PIECE;
+  if (kind === 'none' && gravity === NO_SET_PIECE.gravity && !launchShelf) return NO_SET_PIECE;
   return Object.freeze({ kind, intensity, gravity, launchShelf });
 }
 
@@ -98,5 +101,5 @@ export function resolveSetPiece(
  * run's alike. A segment the treadmill no longer holds (a teleport's skipped ones) is at 1.
  */
 export function segmentGravity(segment: { readonly setPiece: Readonly<SetPiece> } | undefined): number {
-  return segment?.setPiece.gravity ?? 1;
+  return segment?.setPiece.gravity ?? SET_PIECE_TUNING.defaultGravity;
 }
