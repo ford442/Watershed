@@ -27,6 +27,7 @@
  */
 
 import type { SafeZoneConfig } from './MapSystem.types';
+import { NO_SET_PIECE, type SetPiece } from './setPiece';
 import { defineRunState } from '../../sim/core/runScope';
 
 type Vec3Tuple = readonly [number, number, number];
@@ -55,6 +56,8 @@ export interface SegmentFrame extends ZSpan {
    * (#558 D.1) jumps there. Absent on a segment with no authored gap.
    */
   gapT?: number;
+  /** What the segment is as a set-piece (#681). */
+  setPiece?: Readonly<SetPiece>;
 }
 
 /** The take-off t of a segment's authored gap, or null (see SegmentFrame.gapT). */
@@ -79,6 +82,7 @@ export function buildSegmentFrame(
   curve: CurveLike,
   safeZone?: SafeZoneConfig | null,
   gapT?: number | null,
+  setPiece?: Readonly<SetPiece>,
 ): SegmentFrame {
   const samples: Vec3Tuple[] = [];
   let pathYMin = Infinity;
@@ -98,6 +102,7 @@ export function buildSegmentFrame(
     samples,
     ...(safeZone ? { safeZone } : {}),
     ...(gapT !== null && gapT !== undefined ? { gapT } : {}),
+    ...(setPiece ? { setPiece } : {}),
   };
 }
 
@@ -348,6 +353,15 @@ export function getSegmentFrames(): ReadonlyArray<SegmentFrame> {
 
 export function getSegmentFrame(index: number): SegmentFrame | null {
   return frameRegistry().frames.find((frame) => frame.index === index) ?? null;
+}
+
+/** Segment `index`'s set-piece while it is on the treadmill. Allocates nothing. */
+export function getSetPiece(index: number): Readonly<SetPiece> {
+  const { frames } = frameRegistry();
+  for (let i = 0; i < frames.length; i += 1) {
+    if (frames[i]!.index === index) return frames[i]!.setPiece ?? NO_SET_PIECE;
+  }
+  return NO_SET_PIECE;
 }
 
 /** Bumps on every publish — `useSyncExternalStore` snapshot. */

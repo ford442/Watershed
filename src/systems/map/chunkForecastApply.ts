@@ -18,6 +18,7 @@ import {
   resolveGameplayProfile,
 } from './MapSystem';
 import type { GameplayProfile } from '../gameplay/gameplayProfile';
+import { resolveSetPiece, type SetPiece } from './setPiece';
 import {
   applyForecastToSegmentParams,
   resolveForecastState,
@@ -41,6 +42,8 @@ export interface SegmentData {
   wallProfile: TrackBiomeProfile;
   /** What the segment does to the player (flow cap, surface, cold, wind) — MapSystem-resolved (#521 B). */
   gameplay: Readonly<GameplayProfile>;
+  /** What the segment is as a set-piece (#681): presentation, gravity, launch shelf. */
+  setPiece: Readonly<SetPiece>;
   forwardMomentum?: number | undefined;
   meanderStrength?: number | undefined;
   verticalBias?: number | undefined;
@@ -79,6 +82,7 @@ export function baseChunkToSegmentData(
   chunk: BaseMapChunk,
   progression: SegmentProgressionConfig,
   forecastState: string,
+  setPiece: Readonly<SetPiece> = resolveSetPiece((i) => (i === chunk.index ? progression : null), chunk.index),
 ): SegmentData {
   const biomeProfile = getTrackBiomeProfile(progression.biome);
   const hasBridge = Boolean((chunk.config as { hasBridge?: boolean } | undefined)?.hasBridge);
@@ -115,6 +119,7 @@ export function baseChunkToSegmentData(
     segmentState: applied.segmentState,
     wallProfile: biomeProfile,
     gameplay: resolveGameplayProfile(progression),
+    setPiece,
     forwardMomentum: progression.forwardMomentum,
     meanderStrength: progression.meanderStrength,
     verticalBias: progression.verticalBias,
@@ -187,5 +192,6 @@ export function createSegmentData(
     initialPoints: INITIAL_TREADMILL_POINTS,
     baseSeed: proceduralBaseSeed,
   });
-  return baseChunkToSegmentData(chunk, progression, forecastState);
+  const setPiece = resolveSetPiece((i) => (i === index ? progression : mapManager.getChunkConfig?.(i)), index);
+  return baseChunkToSegmentData(chunk, progression, forecastState, setPiece);
 }

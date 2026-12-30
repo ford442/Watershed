@@ -143,7 +143,7 @@ export class ChunkManager {
       const forecastState = resolveForecastState(this.forecastByIndex, index);
       const segment: SegmentData =
         segments && index >= 0 && segments[reachIdx]
-          ? adaptReachSegment(segments[reachIdx], previousSegment, forecastState)
+          ? adaptReachSegment(segments[reachIdx], previousSegment, forecastState, segments, reachIdx)
           : buildSegment(this.configSource(), index, previousSegment);
 
       pool[i] = { slotIndex: i, active: true, segment };

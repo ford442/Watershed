@@ -242,6 +242,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
           s.segmentPath,
           mapManager.getChunkConfig?.(s.id)?.safeZone,
           authoredGapT(mapManager.getChunkConfig?.(s.id)),
+          s.setPiece,
         )),
     );
   };

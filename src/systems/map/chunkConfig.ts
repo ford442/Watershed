@@ -13,6 +13,19 @@ import {
   type ForecastSegmentParams,
 } from './flowForecast';
 import { type SegmentData, createSegmentData } from './chunkForecastApply';
+import { resolveSetPiece, type SetPieceSource } from './setPiece';
+
+/** A reach manifest segment as authored, for its set-piece. */
+function reachSetPieceSource(seg: NormalizedSegment | undefined): SetPieceSource | null {
+  if (!seg) return null;
+  return {
+    type: seg._forecastBase?.type ?? seg.type,
+    biome: seg.biome,
+    width: seg._forecastBase?.width ?? seg.width,
+    // The normaliser reads an unauthored shake as 0.
+    cameraShake: (seg._forecastBase?.cameraShake ?? seg.cameraShake) || undefined,
+  };
+}
 
 /** What config resolution reads from the manager. */
 export interface ChunkConfigSource {
@@ -32,7 +45,7 @@ ensureContinuity = false
   const forecastState = resolveForecastState(source.forecastByIndex, index);
 
   if (segments && segments[index]) {
-    return adaptReachSegment(segments[index], previousSegment, forecastState);
+    return adaptReachSegment(segments[index], previousSegment, forecastState, segments, index);
   }
 
   return createSegmentData(
@@ -49,6 +62,8 @@ export function adaptReachSegment(
   seg: NormalizedSegment,
   previousSegment: SegmentData | null,
   forecastState: string = FLOW_FORECAST_STATES.NORMAL,
+  segments: readonly NormalizedSegment[] = [seg],
+  at = 0,
 ): SegmentData {
   const forecastBase: ForecastSegmentParams = seg._forecastBase ?? {
     type: seg.type === 'pond' ? 'normal' : seg.type,
@@ -76,6 +91,7 @@ export function adaptReachSegment(
 
   return {
     ...seg,
+    setPiece: resolveSetPiece((i) => reachSetPieceSource(segments[i]), at),
     points,
     segmentPath,
     gameplay: resolveGameplayProfile(seg),
