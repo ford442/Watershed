@@ -761,7 +761,8 @@
               "triggerHalfLength": { "type": "number", "minimum": 0.5 },
               "triggerHeight": { "type": "number", "minimum": 0.5 },
               "triggerDownstreamOffset": { "type": "number" },
-              "triggerYOffset": { "type": "number" }
+              "triggerYOffset": { "type": "number" },
+              "legacyFrame": { "type": "boolean", "default": false, "description": "Keep the meander's tuned frame: a fixed fall tangent and a 100 m length estimate" }
             }
           }
         }

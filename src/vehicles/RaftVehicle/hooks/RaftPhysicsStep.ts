@@ -22,8 +22,8 @@ import {
   tryFireShelfLaunch,
   getShelfDownstreamSpeed,
   isInsideShelfTrigger,
-  type ShelfTrigger,
 } from '../../utils/shelfLaunch';
+import { getShelfTrigger } from '../../../systems/map/segmentFrames';
 import { tickLaunchScoring, hasActiveLaunch, recordLaunchWallContact } from '../../../systems/score/LaunchScoringSession';
 import { gameEvents } from '../../../systems/events/GameEvents';
 import { recordUprightDistance } from '../../../systems/journey/runSession';
@@ -62,7 +62,6 @@ export interface RaftStepArgs {
   /** Impact events on the raft's own sim clock. */
   collisions: CollisionTracker;
   shelfLaunchFiredRef: { current: boolean };
-  shelfTriggerRef: { current: ShelfTrigger | null };
   /** The Rapier worker owns the body this step (it is ready): post impulses, apply none. */
   workerOwnsBody: boolean;
   /**
@@ -128,14 +127,14 @@ function applyRaftSteering(a: RaftStepArgs): void {
   }
 }
 
-/** Waterfall launch-shelf v2: the one-shot launch off the segment-14 shelf. */
+/** The one-shot launch off the current segment's shelf. */
 function tryRaftShelfLaunch(a: RaftStepArgs, pos: Vec3Like, vel: Vec3Like, speed: number): void {
   try {
+    const trigger = getShelfTrigger(a.game.state().currentSegmentIndex);
     const launch = tryFireShelfLaunch({
-      currentSegmentIndex: a.game.state().currentSegmentIndex,
       position: pos,
       velocity: vel,
-      trigger: a.shelfTriggerRef.current,
+      trigger,
       firedRef: a.shelfLaunchFiredRef,
       speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
       vehicleScale: VEHICLE_TUNING.shelfLaunch.raftScale,
@@ -147,7 +146,7 @@ function tryRaftShelfLaunch(a: RaftStepArgs, pos: Vec3Like, vel: Vec3Like, speed
       gameEvents.emit('shelfLaunch', {
         bodyHandle: a.body.handle,
         launchPos: pos,
-        downstreamSpeed: getShelfDownstreamSpeed(vel),
+        downstreamSpeed: getShelfDownstreamSpeed(vel, trigger!.downstream),
       });
     }
   } catch (_e) {
@@ -239,7 +238,7 @@ function tickRaftLaunchScoring(a: RaftStepArgs, pos: Vec3Like, submergedRatio: n
       contactSurface: submergedRatio >= 0.35 ? 'water' : 'airborne',
       vehicle: 'raft',
     });
-    const trigger = a.shelfTriggerRef.current;
+    const trigger = getShelfTrigger(a.game.state().currentSegmentIndex);
     if (!hasActiveLaunch() && trigger && !isInsideShelfTrigger(pos, trigger)) {
       a.shelfLaunchFiredRef.current = false;
     }

@@ -28,6 +28,7 @@
 
 import type { SafeZoneConfig } from './MapSystem.types';
 import { NO_SET_PIECE, type SetPiece } from './setPiece';
+import { buildShelfTrigger, shelfPathT, type ShelfPath, type ShelfTrigger } from './shelfTrigger';
 import { defineRunState } from '../../sim/core/runScope';
 
 type Vec3Tuple = readonly [number, number, number];
@@ -58,16 +59,17 @@ export interface SegmentFrame extends ZSpan {
   gapT?: number;
   /** What the segment is as a set-piece (#681). */
   setPiece?: Readonly<SetPiece>;
+  /** The launch shelf's trigger box, on a segment that authors one. */
+  shelf?: ShelfTrigger;
 }
 
 /** The take-off t of a segment's authored gap, or null (see SegmentFrame.gapT). */
-export function authoredGapT(config: {
-  openFloor?: boolean | undefined;
-  launchShelf?: { rockRef: { localZ: number } } | undefined;
-} | null | undefined): number | null {
+export function authoredGapT(
+  config: { openFloor?: boolean | undefined; launchShelf?: Parameters<typeof shelfPathT>[0] | undefined } | null | undefined,
+  pathLength = 100,
+): number | null {
   if (!config) return null;
-  // The shelf rock sits at t = 0.5 + localZ / 100 (shelfLaunch.ts).
-  if (config.launchShelf) return Math.min(1, Math.max(0, 0.5 + config.launchShelf.rockRef.localZ / 100));
+  if (config.launchShelf) return shelfPathT(config.launchShelf, pathLength);
   if (config.openFloor) return 0;
   return null;
 }
@@ -104,6 +106,32 @@ export function buildSegmentFrame(
     ...(gapT !== null && gapT !== undefined ? { gapT } : {}),
     ...(setPiece ? { setPiece } : {}),
   };
+}
+
+/** What a mounted segment's frame is built from (`SegmentData` has all of it). */
+export interface FrameSegment {
+  id: number;
+  segmentPath: ShelfPath;
+  width: number;
+  waterWidth: number;
+  wallProfile: { id: string; canyonWidth: number };
+  setPiece: Readonly<SetPiece>;
+}
+
+/** A mounted segment's frame, with its authored envelope and gap, its set-piece and its shelf. */
+export function segmentFrameOf(
+  segment: FrameSegment,
+  config: Parameters<typeof authoredGapT>[0] & { safeZone?: SafeZoneConfig | undefined },
+): SegmentFrame {
+  const { segmentPath, setPiece, wallProfile } = segment;
+  const gapT = authoredGapT(config, config?.launchShelf ? segmentPath.getLength() : undefined);
+  const frame = buildSegmentFrame(segment.id, segmentPath, config?.safeZone, gapT, setPiece);
+  if (setPiece.launchShelf) {
+    // The width the segment's rocks are placed in (segmentWorld / TrackSegment).
+    const canyonWidth = wallProfile.id === 'slotCanyon' ? wallProfile.canyonWidth : segment.width;
+    frame.shelf = buildShelfTrigger(setPiece.launchShelf, segmentPath, canyonWidth, segment.waterWidth);
+  }
+  return frame;
 }
 
 /**
@@ -362,6 +390,15 @@ export function getSetPiece(index: number): Readonly<SetPiece> {
     if (frames[i]!.index === index) return frames[i]!.setPiece ?? NO_SET_PIECE;
   }
   return NO_SET_PIECE;
+}
+
+/** Segment `index`'s launch shelf while it is on the treadmill, else null. Allocates nothing. */
+export function getShelfTrigger(index: number): ShelfTrigger | null {
+  const { frames } = frameRegistry();
+  for (let i = 0; i < frames.length; i += 1) {
+    if (frames[i]!.index === index) return frames[i]!.shelf ?? null;
+  }
+  return null;
 }
 
 /** Bumps on every publish — `useSyncExternalStore` snapshot. */

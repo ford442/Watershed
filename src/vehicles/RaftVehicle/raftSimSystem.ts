@@ -18,7 +18,6 @@ import { createInputFrame } from '../../input/InputFrame';
 import { getVehicleMode } from '../vehicleModeRun';
 import { createCollisionTracker, type CollisionTracker } from '../../systems/vehicle/VehicleSystem';
 import type { QuatLike, RapierBody, Vec3Like } from '../../physics/rapierTypes';
-import type { ShelfTrigger } from '../utils/shelfLaunch';
 import { createRaftPhysicsRuntime, type RaftPhysicsRuntime } from './hooks/raftPhysicsRuntime';
 import { NO_RAFT_PARTICLES, type RaftImpulse, type RaftParticleSink } from './hooks/raftRuntimeCtx';
 import { stepRaft, type RaftStepArgs } from './hooks/RaftPhysicsStep';
@@ -45,7 +44,6 @@ export interface RaftSimBinding {
   foamParticles?: RaftParticleSink;
   shedParticles?: RaftParticleSink;
   shelfLaunchFiredRef?: { current: boolean };
-  shelfTriggerRef?: { current: ShelfTrigger | null };
   worker?: RaftWorkerLink | null;
   /** The staged water level over the raft (tests); defaults to vehicleWaterDatum's. */
   sampleWaterLevel?: () => number | null;
@@ -84,7 +82,6 @@ export function createRaftSimSystem(binding: RaftSimBinding): RaftSimSystem {
   });
   const args = {
     shelfLaunchFiredRef: binding.shelfLaunchFiredRef ?? { current: false },
-    shelfTriggerRef: binding.shelfTriggerRef ?? { current: null },
   } as RaftStepArgs;
 
   return {

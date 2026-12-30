@@ -324,6 +324,11 @@ export interface LaunchShelfConfig {
   triggerDownstreamOffset: number;
   /** Vertical offset of the trigger center above the path surface. */
   triggerYOffset: number;
+  /**
+   * Keep the fixed-tangent, 100 m frame the meander's shelf was tuned in, instead of the
+   * segment's own path (shelfTrigger.ts).
+   */
+  legacyFrame?: boolean;
 }
 
 export interface SegmentProgressionConfig {

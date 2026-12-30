@@ -20,7 +20,6 @@ import type * as THREE from 'three';
 import type { SimSystem } from '../../sim/core/SimCore';
 import { createPlayerControls, fillPlayerControls, type PlayerControls } from '../../input/playerControls';
 import type { RapierBody, RapierNamespace, RapierWorld } from '../../physics/rapierTypes';
-import type { ShelfTrigger } from '../utils/shelfLaunch';
 import { updateRunnerPhysics, type RunnerPhysicsStepArgs } from './hooks/RunnerPhysicsStep';
 import type { RunnerPhysicsState } from './hooks/runnerPhysicsState';
 
@@ -36,7 +35,6 @@ export interface RunnerSimBinding {
   camera: THREE.PerspectiveCamera;
   vehicleState: RunnerPhysicsState;
   shelfLaunchFiredRef: { current: boolean };
-  shelfTriggerRef: { current: ShelfTrigger | null };
 }
 
 export function createRunnerSimSystem(binding: RunnerSimBinding): SimSystem {
@@ -62,7 +60,6 @@ export function createRunnerSimSystem(binding: RunnerSimBinding): SimSystem {
       args.controls = controlSource;
       args.vehicleState = binding.vehicleState;
       args.shelfLaunchFiredRef = binding.shelfLaunchFiredRef;
-      args.shelfTriggerRef = binding.shelfTriggerRef;
       updateRunnerPhysics(args);
     },
   };

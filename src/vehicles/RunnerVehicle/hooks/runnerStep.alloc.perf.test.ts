@@ -132,7 +132,6 @@ describe('runner step allocation (#521 D)', () => {
       controls,
       vehicleState,
       shelfLaunchFiredRef: { current: false },
-      shelfTriggerRef: { current: null },
     };
     const step = () => {
       updateRunnerPhysics(args);

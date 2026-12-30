@@ -14,7 +14,6 @@ import { updateRunnerFovKick } from './RunnerVehicle/runnerFovKick';
 import { runSimCore } from '../sim/core/SimCore';
 import { useGameStore } from '../systems/GameState';
 import { VEHICLE_FOLLOW_PRIORITY } from '../constants/framePriority';
-import { computeShelfTrigger } from './utils/shelfLaunch';
 import { gameEvents } from '../systems/events/GameEvents';
 import { queryFlags } from '../config/queryFlags';
 
@@ -64,10 +63,8 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
   const [particles] = useState(() => new ParticlePool(COLLISION_PARTICLE_CAPACITY));
   useEffect(() => subscribeRunnerCues(particles), [particles]);
 
-  // Waterfall launch-shelf v2: cache segment-14 spawn point and one-shot flag.
-  const shelfSpawnPointRef = useRef<{ x: number; y: number; z: number } | null>(null);
+  // The launch shelf's one-shot flag; its trigger is on the segment frames.
   const shelfLaunchFiredRef = useRef(false);
-  const shelfTriggerRef = useRef<ReturnType<typeof computeShelfTrigger>>(null);
 
   useImperativeHandle(forwardedRef, () => bodyRef.current as RapierRigidBody);
 
@@ -77,16 +74,8 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
       collisionState.current.currentBiome = biome;
     });
 
-    const offSegmentSpawn = gameEvents.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
-      if (segmentIndex === 14) {
-        shelfSpawnPointRef.current = spawnPoint;
-        shelfTriggerRef.current = computeShelfTrigger(spawnPoint);
-      }
-    });
-
     return () => {
       offBiomeChange();
-      offSegmentSpawn();
     };
     // collisionState is created once per mount (useRunnerPhysicsState's lazy state).
   }, [collisionState]);
@@ -104,7 +93,6 @@ const RunnerVehicle = forwardRef((props, forwardedRef) => {
           camera: camera as THREE.PerspectiveCamera,
           vehicleState: state,
           shelfLaunchFiredRef,
-          shelfTriggerRef,
         }),
       ),
     [world, rapier, camera, state],

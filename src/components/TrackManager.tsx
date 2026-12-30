@@ -28,8 +28,7 @@ import { ChunkManager } from '../systems/map/ChunkManager';
 import { EMPTY_POOL, snapshotPool, type PoolSnapshot } from './trackPoolSnapshot';
 import { useTrackRockMaterial } from '../hooks/useTrackRockMaterial';
 import {
-  buildSegmentFrame,
-  authoredGapT,
+  segmentFrameOf,
   clearSegmentFrames,
   publishSegmentFrames,
 } from '../systems/map/segmentFrames';
@@ -280,15 +279,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
     const publishFrames = () => {
       const segments = chunkManagerRef.current?.getActiveSegments?.() ?? [];
       publishSegmentFrames(
-        segments.map((segment) =>
-          buildSegmentFrame(
-            segment.id,
-            segment.segmentPath,
-            mapManagerRef.current?.getChunkConfig?.(segment.id)?.safeZone,
-            authoredGapT(mapManagerRef.current?.getChunkConfig?.(segment.id)),
-            segment.setPiece,
-          ),
-        ),
+        segments.map((segment) => segmentFrameOf(segment, mapManagerRef.current?.getChunkConfig?.(segment.id))),
       );
     };
 

@@ -1,56 +1,28 @@
 /**
- * Unit tests for the segment-14 launch-shelf helper.
+ * Unit tests for the launch-shelf helper.
  */
 
 import {
-  getSegment14LaunchShelfConfig,
-  computeShelfTrigger,
   isInsideShelfTrigger,
   getShelfDownstreamSpeed,
   computeShelfLaunchImpulse,
   tryFireShelfLaunch,
-  type Vec3,
-  type ShelfTrigger,
 } from './shelfLaunch';
+import type { ShelfTrigger } from '../../systems/map/shelfTrigger';
 import { VEHICLE_TUNING } from '../../constants/vehicleTuning';
-import { getMapDefinition } from '../../maps/registry';
+
+const box: ShelfTrigger = {
+  center: { x: 0, y: 0, z: 0 },
+  xAxis: { x: 1, y: 0, z: 0 },
+  yAxis: { x: 0, y: 1, z: 0 },
+  zAxis: { x: 0, y: 0, z: 1 },
+  halfWidth: 10,
+  halfHeight: 10,
+  halfLength: 10,
+  downstream: { x: 0, y: 0, z: -1 },
+};
 
 describe('shelfLaunch', () => {
-  const spawnPoint: Vec3 = { x: 10, y: -40, z: -200 };
-  // The shelf is authored on meander; the run-map default is now the campaign's first map.
-  const meander = getMapDefinition('meander');
-
-  describe('getSegment14LaunchShelfConfig', () => {
-    it('returns the authored launchShelf config for segment 14', () => {
-      const config = getSegment14LaunchShelfConfig(meander);
-      expect(config).not.toBeNull();
-      expect(config?.rockRef.localX).toBe(-13);
-      expect(config?.rockRef.localZ).toBe(-35);
-      expect(config?.rockRef.scale).toBe(4.0);
-    });
-  });
-
-  describe('computeShelfTrigger', () => {
-    it('returns null for a null spawn point', () => {
-      expect(computeShelfTrigger(null)).toBeNull();
-    });
-
-    it('returns a trigger whose center is downstream of the spawn point', () => {
-      const trigger = computeShelfTrigger(spawnPoint, meander);
-      expect(trigger).not.toBeNull();
-      // Waterfall tangent points downward and slightly forward (-Z).
-      expect(trigger!.center.z).toBeLessThan(spawnPoint.z);
-      expect(trigger!.center.y).toBeLessThan(spawnPoint.y);
-    });
-
-    it('uses positive half-extents', () => {
-      const trigger = computeShelfTrigger(spawnPoint, meander)!;
-      expect(trigger.halfWidth).toBeGreaterThan(0);
-      expect(trigger.halfHeight).toBeGreaterThan(0);
-      expect(trigger.halfLength).toBeGreaterThan(0);
-    });
-  });
-
   describe('isInsideShelfTrigger', () => {
     const trigger: ShelfTrigger = {
       center: { x: 0, y: 0, z: 0 },
@@ -60,6 +32,7 @@ describe('shelfLaunch', () => {
       halfWidth: 2,
       halfHeight: 2,
       halfLength: 2,
+      downstream: { x: 0, y: 0, z: -1 },
     };
 
     it('returns true for a point at the center', () => {
@@ -113,105 +86,48 @@ describe('shelfLaunch', () => {
   });
 
   describe('tryFireShelfLaunch', () => {
-    const makeTrigger = (): ShelfTrigger => ({
-      center: { x: 0, y: 0, z: 0 },
-      xAxis: { x: 1, y: 0, z: 0 },
-      yAxis: { x: 0, y: 1, z: 0 },
-      zAxis: { x: 0, y: 0, z: 1 },
-      halfWidth: 10,
-      halfHeight: 10,
-      halfLength: 10,
+    const args = (velocity = { x: 0, y: 0, z: -20 }, position = { x: 0, y: 0, z: 0 }) => ({
+      position,
+      velocity,
+      trigger: box as ShelfTrigger | null,
+      firedRef: { current: false },
+      speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
+      vehicleScale: 1,
     });
 
-    it('fires only on segment 14', () => {
-      const firedRef = { current: false };
-      const result = tryFireShelfLaunch({
-        currentSegmentIndex: 13,
-        position: { x: 0, y: 0, z: 0 },
-        velocity: { x: 0, y: 0, z: -20 },
-        trigger: makeTrigger(),
-        firedRef,
-        speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
-        vehicleScale: 1,
-      });
-      expect(result).toBeNull();
-      expect(firedRef.current).toBe(false);
+    it('does nothing on a segment with no shelf', () => {
+      const a = { ...args(), trigger: null };
+      expect(tryFireShelfLaunch(a)).toBeNull();
+      expect(a.firedRef.current).toBe(false);
     });
 
     it('fires only when speed is above threshold', () => {
-      const firedRef = { current: false };
-      const result = tryFireShelfLaunch({
-        currentSegmentIndex: 14,
-        position: { x: 0, y: 0, z: 0 },
-        velocity: { x: 0, y: 0, z: -2 },
-        trigger: makeTrigger(),
-        firedRef,
-        speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
-        vehicleScale: 1,
-      });
-      expect(result).toBeNull();
-      expect(firedRef.current).toBe(false);
+      const a = args({ x: 0, y: 0, z: -2 });
+      expect(tryFireShelfLaunch(a)).toBeNull();
+      expect(a.firedRef.current).toBe(false);
     });
 
     it('fires only when inside the trigger box', () => {
-      const firedRef = { current: false };
-      const result = tryFireShelfLaunch({
-        currentSegmentIndex: 14,
-        position: { x: 100, y: 0, z: 0 },
-        velocity: { x: 0, y: 0, z: -20 },
-        trigger: makeTrigger(),
-        firedRef,
-        speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
-        vehicleScale: 1,
-      });
-      expect(result).toBeNull();
-      expect(firedRef.current).toBe(false);
+      const a = args(undefined, { x: 100, y: 0, z: 0 });
+      expect(tryFireShelfLaunch(a)).toBeNull();
+      expect(a.firedRef.current).toBe(false);
     });
 
-    it('fires and sets the one-shot flag when all conditions are met', () => {
-      const firedRef = { current: false };
-      const result = tryFireShelfLaunch({
-        currentSegmentIndex: 14,
-        position: { x: 0, y: 0, z: 0 },
-        velocity: { x: 0, y: 0, z: -20 },
-        trigger: makeTrigger(),
-        firedRef,
-        speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
-        vehicleScale: 1,
-      });
-      expect(result).not.toBeNull();
-      expect(firedRef.current).toBe(true);
+    it('fires once, and pushes along the shelf downstream', () => {
+      const trigger = { ...box, downstream: { x: -1, y: 0, z: 0 } };
+      const a = { ...args({ x: -20, y: 0, z: 0 }), trigger };
+      const fired = tryFireShelfLaunch(a);
+      expect(fired?.impulse.x).toBeLessThan(0);
+      expect(fired?.impulse.z).toBeCloseTo(0, 6);
+      expect(a.firedRef.current).toBe(true);
+      expect(tryFireShelfLaunch(a)).toBeNull();
     });
 
-    it('is one-shot: second call returns null even when still inside and fast', () => {
-      const firedRef = { current: false };
-      const args = {
-        currentSegmentIndex: 14,
-        position: { x: 0, y: 0, z: 0 },
-        velocity: { x: 0, y: 0, z: -20 },
-        trigger: makeTrigger(),
-        firedRef,
-        speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
-        vehicleScale: 1,
-      };
-      expect(tryFireShelfLaunch(args)).not.toBeNull();
-      expect(tryFireShelfLaunch(args)).toBeNull();
-    });
-
-    it('resets the one-shot flag when leaving segment 14', () => {
-      const firedRef = { current: false };
-      const args = {
-        currentSegmentIndex: 14,
-        position: { x: 0, y: 0, z: 0 },
-        velocity: { x: 0, y: 0, z: -20 },
-        trigger: makeTrigger(),
-        firedRef,
-        speedThreshold: VEHICLE_TUNING.shelfLaunch.speedThreshold,
-        vehicleScale: 1,
-      };
-      expect(tryFireShelfLaunch(args)).not.toBeNull();
-      tryFireShelfLaunch({ ...args, currentSegmentIndex: 15 });
-      expect(firedRef.current).toBe(false);
+    it('re-arms on leaving the shelf segment', () => {
+      const a = args();
+      expect(tryFireShelfLaunch(a)).not.toBeNull();
+      tryFireShelfLaunch({ ...a, trigger: null });
+      expect(a.firedRef.current).toBe(false);
     });
   });
 });

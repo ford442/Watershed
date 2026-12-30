@@ -11,6 +11,7 @@ import type { GeometryBuildContext } from '../segmentMeshBuild';
 import { PlacementAnchor, PlacementAux, ROCK_TYPE_CODES } from './format';
 import type { PlacementOverride } from './inputs';
 import { pathTangent } from './frame';
+import { legacyAuthoredY } from './legacyY';
 import { bankStart, input, type PlacementRngs } from './row';
 import { ANY_GROUND, type PlacementWriter } from './writer';
 
@@ -18,19 +19,6 @@ const rockTypeFlag = (rockType: string | undefined): number => {
   const code = (ROCK_TYPE_CODES as readonly string[]).indexOf(rockType ?? 'auto');
   return (code > 0 ? code : 0) << PlacementAux.ROCK_TYPE_SHIFT;
 };
-
-/** The legacy guessed height of an authored decoration (open-canyon curve), for `snap: false`. */
-function legacyAuthoredY(kind: 'rocks' | 'trees', localX: number, localZ: number, canyonWidth: number, bankStart: number): number {
-  const normalizedDist = Math.abs(localX) / (canyonWidth * 0.45);
-  let yH = Math.pow(Math.max(0, normalizedDist), 2.5) * 12;
-  if (kind === 'trees') {
-    yH += Math.sin(localZ * 0.15) * Math.cos(localX * 0.3) * 1.5;
-    if (yH > 25) yH = 25;
-    return yH - 0.5;
-  }
-  if (Math.abs(localX) < bankStart + 2) yH *= 0.1;
-  return yH;
-}
 
 /**
  * Snap one authored decoration: height and normal from the tile, `localX` /

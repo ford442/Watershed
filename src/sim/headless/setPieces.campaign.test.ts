@@ -4,12 +4,11 @@
  * Each map is walked a segment at a time, on its own and across the campaign's hand-offs. After
  * each segment is entered, the set-piece on its frame and the run store's multiplier are read.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { MapRegistryId } from '../../maps/registry';
-import { performSeamlessMapHandoff } from '../../experience/hooks/seamlessMapHandoff';
 import { useGameStore } from '../../systems/GameState';
 import { getSetPiece } from '../../systems/map/segmentFrames';
-import type { TrackManagerRef } from '../../components/TrackManager';
+import { createCampaignRun, enterSegment } from './walkRiver';
 import { createHeadlessRun, type HeadlessRun } from './createHeadlessRun';
 
 let run: HeadlessRun | null = null;
@@ -26,12 +25,11 @@ interface Walked {
 
 const FALL_KINDS = new Set(['approach', 'waterfall', 'splash']);
 
-/** Enters segments `from`…`to` in order, building the river ahead of each. */
+/** Enters segments `from`…`to` in order. */
 function walk(live: HeadlessRun, from: number, to: number): Walked {
   const walked: Walked = { gravity: [], setPieces: [] };
   for (let index = from; index <= to; index += 1) {
-    while (live.chunk.getNextSegmentId() <= index + 3) expect(live.chunk.appendForHarness()).toBe(true);
-    live.chunk.synthesizeSegmentEnter(index);
+    enterSegment(live, index);
     walked.gravity.push(useGameStore.getState().waterfallGravityMultiplier);
     const { kind, intensity } = getSetPiece(index);
     walked.setPieces.push(FALL_KINDS.has(kind) ? `${kind} ${intensity.toFixed(2)}` : kind);
@@ -118,28 +116,7 @@ describe('set-pieces and gravity, segment by segment', () => {
   }
 
   it('across the campaign: glacial → lumber → meander → hydro → delta, by global segment', async () => {
-    const trackManagerRef = { current: null as TrackManagerRef | null };
-    const seamlessHandoffRef = { current: false };
-    run = await createHeadlessRun({
-      mapId: 'glacial',
-      launchHour: 18,
-      conditions: { temperature: 0, snowpackIndex: 0.3 },
-      onSeamlessHandoff: ({ segmentIndex, fromMapId }) => {
-        performSeamlessMapHandoff(
-          {
-            trackManagerRef,
-            seamlessHandoffRef,
-            resetDefaultMapRun: vi.fn(),
-            setBiomeContext: () => {},
-            setActiveDefaultMapId: () => {},
-            onMapChange: () => {},
-          },
-          fromMapId,
-          segmentIndex,
-        );
-      },
-    });
-    trackManagerRef.current = run as unknown as TrackManagerRef;
+    run = await createCampaignRun({ launchHour: 18, conditions: { temperature: 0, snowpackIndex: 0.3 } });
     const walked = walk(run, 0, 110);
     expect(spans(0, walked.setPieces)).toEqual(EXPECTED_CHAIN_PIECES);
     expect(spans(0, walked.gravity)).toEqual(EXPECTED_CHAIN);
