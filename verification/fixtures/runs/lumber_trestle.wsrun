@@ -4,7 +4,7 @@
   "build": {
     "identity": "headless",
     "abi": 20,
-    "wasm": "05bbf51d848b4f12",
+    "wasm": "5bc5b56f04890ba1",
     "sim": "74a92b6f"
   },
   "setup": {

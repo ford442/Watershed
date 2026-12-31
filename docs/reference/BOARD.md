@@ -18,7 +18,6 @@ Status lives in the issues. Only the remainder table below is hand-written.
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
 | #680 | P0 | Main green and deployable: lesson and race smokes, the sim-step gate, the league intake race, and payload room for the next feature | bug, chore, testing |
-| #682 | P1 | One world for the raft: delete the Rapier worker and turn the last gameplay hooks into SimSystems (sim-thread ADR, B0 and B1) | architecture, physics, raft |
 | #683 | P1 | Graphics: a benchmark that reports from real GPUs, then cascaded shadows and HDR / P3 output (#669 B and C) | enhancement, graphics, performance |
 | #684 | P2 | Expedition: an endless generated river with a choice of channel, proven finishable by the headless pilots | enhancement, gameplay, level-design |
 | #686 | — | Upgrade Emscripten pin from 4.0.23 to emsdk 7.x | enhancement, wasm |

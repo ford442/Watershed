@@ -18,7 +18,7 @@ if (!WebAssembly.validate(wasmBinary)) {
 // must be built for ENVIRONMENT='web,worker'. A 'web'-only glue hard-codes the
 // worker flag to false; a web,worker glue detects it at runtime. Closure renames
 // the variable, so match the probe: emcc 3.x tests `typeof importScripts`,
-// emcc 4.x `globalThis.WorkerGlobalScope` (#554 C).
+// emcc 4.x and later `globalThis.WorkerGlobalScope` (#554 C).
 const glueSource = readFileSync(resolve(publicDir, 'watershed_native.js'), 'utf8');
 if (/ENVIRONMENT_IS_WORKER\s*=\s*false/.test(glueSource)
     || !/typeof importScripts|globalThis\.WorkerGlobalScope/.test(glueSource)) {
