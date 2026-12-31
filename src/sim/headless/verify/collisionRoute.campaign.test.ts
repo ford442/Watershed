@@ -21,7 +21,7 @@ describe('the lumber collision route', () => {
   it('shoves floating logs, breaks a trestle plank, and records the committed run', async () => {
     const speeds: number[] = [];
     let nearest = Infinity;
-    const { text, breaks } = await recordRoute(JSON.parse(read('input/lumber_trestle_run.json')), undefined, (run) => {
+    const { text, breaks } = await recordRoute('lumber', JSON.parse(read('input/lumber_trestle_run.json')), undefined, (run) => {
       const states = run.level.debrisStates();
       if (!states) return;
       const at = run.body.translation();

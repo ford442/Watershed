@@ -7,6 +7,7 @@ export const menu = {
   'map.hydro': 'Hydro-Dam',
   'map.delta': 'River Delta',
   'map.first_descent': 'First Descent',
+  'map.expedition': 'Expedition',
 
   // --- Journey / in-run shell (ExperienceUI) ---
   'journey.continueTo': 'Continue to {map}',
@@ -88,6 +89,7 @@ export const menu = {
   'menu.journey': 'JOURNEY',
   'menu.journey.aria': 'Open the Journey: River Stones and unlocks',
   'menu.history': 'HISTORY',
+  'menu.expedition': 'EXPEDITION',
   'menu.race': 'RACE A FRIEND',
   'menu.race.failed': 'The race room could not be loaded. It needs a connection: try again once you have one.',
   'menu.options': 'OPTIONS',

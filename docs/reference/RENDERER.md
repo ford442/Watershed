@@ -380,10 +380,19 @@ through `src/rendering/threeInternals.ts`. ESLint (`THREE_INTERNALS` in
 | `nativeGpuDevice` | `WebGPUBackend.device` | gpuChores/device (session GPUDevice), gpuLossRecovery |
 | `setWebGlBackendReversedDepth` | `WebGLBackend.state.setReversedDepth` | createRenderer (forward-Z on the WebGL2 fallback) |
 | `rendererPipelineCache` | `Renderer._pipelines.caches` | programCount (warm-up, F3, perf trace) |
+| `freeStateWithInstancedMesh` | `Renderer._objects.createRenderObject`, `Renderer._attributes.delete` | createRenderer (#684): a disposed `InstancedMesh` frees its bindings, node state and instance buffers. three waits for its material and geometry, and those are often every segment's |
+| `forgetFreedBindGroups` | `Bindings._destroyBindings`, the `bindGroups` of `Textures`' data | createRenderer (#684): a texture lists every bind group that ever sampled it, freed ones too |
+| `forgetVertexArraysWithBuffers` | `WebGLBackend.vaoCache` | createRenderer (#684): three never drops a vertex array, and one keeps the memory of its deleted buffers |
+| `keepProgramsLinked` | `Pipelines._releasePipeline` / `._releaseProgram` | createRenderer (#684): a program is linked once, however often the last mesh that uses it goes and another comes |
 | `withRotationSyncPaused` | `Euler` / `Quaternion` `._onChangeCallback` | director/cameraSwap (bit-exact camera restore) |
 
 A new reach (for example `renderer._nodes.nodeFrame` for a frame advance) is a
 new function here plus a line in its test. It is never a cast at the call site.
+
+**What a component builds, it disposes (#684).** R3F disposes what it made from JSX, never an object handed to it as a
+prop, an `args` entry or a `<primitive>`. A geometry or material from a `useMemo` in something a segment mounts takes
+`useDisposeOnReplace` (`src/hooks/useDisposeOnReplace.ts`): until its `dispose()`, three keeps the node graph, the uniform
+buffers and the geometry's arrays of everything it drew. `PERF_TRACE_MAPS=expedition pnpm test:perf-trace` is the gate.
 
 `src/rendering/threeInternals.test.ts` pins the version: `three` and
 `@types/three` exactly `0.185.0` in package.json, the installed package, and

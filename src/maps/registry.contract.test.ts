@@ -96,6 +96,8 @@ describe('map registry contract — (b) menu metadata completeness', () => {
 
   it('`taught` says exactly which levels have lessons (run keys read it without the level)', () => {
     for (const id of mapRegistryIds()) {
+      // An open-ended map's level is drawn by its run, and teaches nothing.
+      if (MAP_REGISTRY[id].openEnded) continue;
       expect(MAP_REGISTRY[id].taught ?? false, id).toBe(Boolean(MAP_REGISTRY[id].levelData.lessons?.length));
     }
   });

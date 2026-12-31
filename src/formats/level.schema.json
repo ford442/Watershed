@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://watershed.game/schemas/level-1.1.0.json",
-  "$comment": "1.1.0 adds lessons[] and segments[].obstacles. Both are optional, so a 1.0.0 document is a valid 1.1.0 document as it stands, and is never rewritten: a player river's content hash keys its bests and ghosts.",
+  "$id": "https://watershed.game/schemas/level-1.2.0.json",
+  "$comment": "1.1.0 adds lessons[] and segments[].obstacles; 1.2.0 adds segments[].grade. All are optional, so a 1.0.0 document is a valid 1.2.0 document as it stands, and is never rewritten: a player river's content hash keys its bests and ghosts.",
   "title": "Watershed Level Format",
   "description": "Schema for Watershed game level definitions",
   "type": "object",
@@ -415,6 +415,12 @@
             "maximum": 0,
             "default": -0.5,
             "description": "Downhill slope factor"
+          },
+          "grade": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Drop per metre of river the segment settles to (0 level, 0.5 thirty degrees down), whatever pitch the last one left. Wins over verticalBias; ignored on a waterfall"
           },
           "forwardMomentum": {
             "type": "number",

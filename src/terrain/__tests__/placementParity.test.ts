@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ProceduralMapManager } from '../../systems/map/MapSystem';
-import { getMapDefinition, mapRegistryIds } from '../../maps/registry';
+import { getMapDefinition, authoredMapIds } from '../../maps/registry';
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
 import type { SimWorkerResponse } from '../../sim/simWorkerProtocol';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
@@ -37,7 +37,7 @@ import {
 import { createTileSample, sampleTile, TerrainBand, TileBranch } from '../terrainTileSample';
 import { LATE_INDEX, walkMap } from './segmentWalk';
 
-const MAPS = mapRegistryIds();
+const MAPS = authoredMapIds();
 const WALKS = new Map(MAPS.map((id) => [id, walkMap(id)]));
 /** Byte identity without a deep-equal walk over 100 kB arrays. */
 const same = (a: ArrayBuffer, b: ArrayBuffer) => Buffer.from(a).equals(Buffer.from(b));

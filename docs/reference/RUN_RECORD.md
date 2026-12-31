@@ -136,7 +136,7 @@ with the baselines:
 ```bash
 pnpm campaign --baselines --write        # re-records the baselines and rewrites SIM_FINGERPRINT
 pnpm campaign --sim-fingerprint --write  # only the fingerprint
-pnpm campaign --record-route --write     # only the committed collision route (the cross-arch CI job's record)
+pnpm campaign --record-route --write     # only the committed routes, lumber and expedition (the cross-arch CI job's records)
 ```
 
 ## Gates
@@ -149,13 +149,15 @@ pnpm campaign --record-route --write     # only the committed collision route (t
   step, and without the mark the run is a mismatch. The racer's lumber finish verifies to the same
   finish step and time.
 - The **Cross-arch verify** CI job (#657 D.3): `verification/fixtures/runs/lumber_trestle.wsrun` verified on x64 and on
-  arm64. Rapier's `-deterministic` build and the WASM SWE give the same bits on both, so a record made on a
+  arm64, and `expedition_forks.wsrun` (#684): a river the generator draws on each machine, past two forks. The
+  record has no field for a fork; the report names the ones the re-simulation came to. Rapier's `-deterministic` build and the WASM SWE give the same bits on both, so a record made on a
   player's machine can be checked on another.
 - `verification/input_script_smoke.mjs` (`pnpm test:input-smoke`, `:gamepad`; the determinism CI
   job). Each browser run's record goes through `pnpm campaign --verify --json` and must be
   `verified` and equal the page's own `getSplits`, `getSplitChecksums`, final SWE checksum and score
   (`INPUT_SMOKE_VERIFY=0` skips). `:lumber` is the collision route (#657 E): the page's run has to
-  hit floating logs and break a trestle plank, and still verify. The records land in `verification/output/input-smoke/`.
+  hit floating logs and break a trestle plank, and still verify. `:expedition` (#684) has to take the forks the
+  committed recording took. The records land in `verification/output/input-smoke/`.
 - The **League service** CI job (#660 D): the same browser records and the lumber fixture, submitted to
   the real service on x64 and arm64, verify; each with one step changed is rejected.
 - `pnpm test:league-smoke`: a run on the run clock, in real time with a pause in it, verifies on the service.

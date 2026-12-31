@@ -18,7 +18,7 @@
 
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { mapRegistryIds } from '../../maps/registry';
+import { authoredMapIds } from '../../maps/registry';
 import { erodeSegmentMeshes, erosionPlaneSize } from '../erosion';
 import { buildSegmentPlacements } from '../placement';
 import { CANYON_VISUAL_SEGMENTS_X, contextFromSpec, segmentMeshSpec, type SegmentMeshBuffers } from '../segmentMeshBuild';
@@ -61,7 +61,7 @@ function erosionPlane(size: number): Float32Array {
 
 function computeGoldens(): Record<string, BufferDigest> {
   const out: Record<string, BufferDigest> = {};
-  for (const mapId of mapRegistryIds()) {
+  for (const mapId of authoredMapIds()) {
     const walk = walkMap(mapId);
     for (const { ctx, input, segment } of [walk[0]!, walk[7]!, walk.at(-1)!]) {
       const key = `${mapId}#${segment.id}`;

@@ -13,7 +13,7 @@ import {
 } from './workshopStore';
 import { levelToEditorSegments } from './editorSegments';
 import { createBlankRiver, levelFromCampaignMap } from './workshopTemplates';
-import { MAP_REGISTRY, type MapRegistryId } from '../maps/registry';
+import { authoredMapIds } from '../maps/registry';
 import type { LevelData } from '../systems/map/MapSystem.types';
 
 let clock = 0;
@@ -243,8 +243,8 @@ describe('editorSegments round trip', () => {
 });
 
 describe('every campaign map opens in the Workshop', () => {
-  it.each(Object.keys(MAP_REGISTRY))('%s: the inspector rows build (pre-roll indices included)', (id) => {
-    s().loadLevel(levelFromCampaignMap(id as MapRegistryId));
+  it.each(authoredMapIds())('%s: the inspector rows build (pre-roll indices included)', (id) => {
+    s().loadLevel(levelFromCampaignMap(id));
     expect(selectSegments(s()).length).toBe(s().level!.segments.length);
   });
 });

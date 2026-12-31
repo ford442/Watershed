@@ -10,7 +10,7 @@ import type { PlainKey } from '../i18n/i18n';
 import { multiplierGrade } from '../systems/settings/access';
 import { getRunAssistBits, subscribeAccess } from '../systems/settings/accessRuntime';
 import { useSettingsStore } from '../systems/settings/useSettingsStore';
-import { CaptionLayer, HazardBanner, JourneyCompleteChunk, JourneyCompleteOverlay, RaftModeHud, RunResultsChunk, WaterReadingHud, CoachHud } from './hud/lazyPanels';
+import { CaptionLayer, HazardBanner, JourneyCompleteChunk, JourneyCompleteOverlay, RaftModeHud, RunResultsChunk, WaterReadingHud, CoachHud, ExpeditionOverlay } from './hud/lazyPanels';
 import {
   HudText,
   selectDistanceKmText,
@@ -51,6 +51,9 @@ interface GameHUDProps {
   /** Final-map journey summary — show ghost best when no continuation. */
   isFinalMap?: boolean;
   ghostBestScore?: number;
+  /** The run is an expedition (#684): its reserves and forks on the HUD, its route in the results. */
+  expedition?: boolean;
+  onNewExpedition?: ((seed: number) => void) | undefined;
 }
 
 export const GameHUD: React.FC<GameHUDProps> = ({
@@ -64,6 +67,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   continueLabel,
   isFinalMap = false,
   ghostBestScore = 0,
+  expedition = false,
+  onNewExpedition,
 }) => {
   const t = useT();
   // The latest `t` for the combo-flash effect, which outlives renders.
@@ -126,7 +131,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   // Over the line is over: a tumble past it does not take the results away.
   if (isWipeout && !isJourneyComplete) {
-    return <WipeoutOverlay onRespawn={onRespawn} />;
+    return <WipeoutOverlay onRespawn={onRespawn} expedition={expedition} />;
+  }
+
+  if (isJourneyComplete && expedition) {
+    return (
+      <Suspense fallback={null}>
+        <ExpeditionOverlay part="results" onAgain={onLoopMap} onNewRiver={onNewExpedition} onReturnToMenu={onReturnToMenu} />
+      </Suspense>
+    );
   }
 
   if (isJourneyComplete) {
@@ -158,7 +171,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   return (
     <>
       <WasmInitBanner native={native} onDismiss={() => setNative((prev) => ({ ...prev, dismissed: true }))} />
-      <div className="hud-biome">
+      <div className={expedition ? 'hud-biome hud-biome--expedition' : 'hud-biome'}>
         <div>{biomeLabel}</div>
         {assisted && (
           <div className="hud-assisted-badge" data-testid="hud-assisted">
@@ -206,6 +219,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       )}
 
       <LaunchPopups />
+
+      {expedition && (
+        <Suspense fallback={null}>
+          <ExpeditionOverlay part="hud" />
+        </Suspense>
+      )}
 
       <div className="hud-best">
         {t('hud.bestLabel')} <strong><HudText select={selectHighScoreText} /></strong>

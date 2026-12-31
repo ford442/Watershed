@@ -5,7 +5,7 @@
  * down. A map of the game is named by id and revision; a player's river sends its level along,
  * which the guest puts through the same validator as a stranger's file (`resolveTerms`).
  */
-import { MAP_REGISTRY, isMapRegistryId, type MapDefinition, type MapRegistryId } from '../maps/registry';
+import { ACTIVE_MAP_ID, MAP_REGISTRY, isMapRegistryId, type MapDefinition, type MapRegistryId } from '../maps/registry';
 import { mapRevisionHash } from '../experience/runRecordFile';
 import type { DailyRiver } from '../systems/daily/dailyRiver';
 import { DEFAULT_RUN_CONDITIONS, type RunConditions } from '../systems/journey/runSessionTypes';
@@ -46,13 +46,17 @@ export function termsFor(pick: RiverPick, assists: Readonly<AssistSettings>): { 
   };
 }
 
+/** A race has a finish: a room opened from a menu on an expedition (#684), which has none, starts on the default map. */
+export const raceableMap = (mapId: MapRegistryId): MapRegistryId => (MAP_REGISTRY[mapId].openEnded ? ACTIVE_MAP_ID : mapId);
+
 const mapOf = (mapId: MapRegistryId, river: UserRiver | null): MapDefinition =>
   river ? userRiverMapDefinition(river, mapId) : MAP_REGISTRY[mapId];
 
 /** What this page has for the terms it was sent: the judge's side of them, and the river to play. */
 export function resolveTerms(terms: RaceTerms, level: string | null, assists: Readonly<AssistSettings>): { side: RaceSide; river: UserRiver | null } {
   const river = level === null ? null : readRiver(level);
-  const map = isMapRegistryId(terms.mapId) && (level === null || river) ? mapOf(terms.mapId, river) : null;
+  const known = isMapRegistryId(terms.mapId) && raceableMap(terms.mapId) === terms.mapId;
+  const map = known && (level === null || river) ? mapOf(terms.mapId as MapRegistryId, river) : null;
   return { river, side: { map, mapRevision: map && mapRevisionHash(map), river: river?.hash ?? null, assists } };
 }
 

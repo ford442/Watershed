@@ -4,6 +4,7 @@
 import { useMemo, useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { NonEmptyInstancedMesh } from '../rendering/instancing/NonEmptyInstancedMesh';
+import { useDisposeOnReplace } from '../hooks/useDisposeOnReplace';
 
 export type IndustrialPropType = 'pipe' | 'railing' | 'catwalk' | 'gate';
 
@@ -53,6 +54,8 @@ export const IndustrialProps: React.FC<IndustrialPropsProps> = ({
       metalness: type === 'pipe' || type === 'gate' ? 0.55 : 0.35,
     });
   }, [type]);
+  useDisposeOnReplace(geometry);
+  useDisposeOnReplace(material);
 
   useEffect(() => {
     const mesh = meshRef.current;

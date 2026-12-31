@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { BufferGeometry } from 'three';
 import type { TrackSegmentGeometries, UseGeometriesParams } from '../types';
 import { isSpareSlot } from '../spareSlot';
 import {
@@ -32,11 +31,7 @@ import {
 import { getRunSession } from '../../../systems/journey/runSession';
 import { useLevelPlan } from './useLevelPlan';
 import { ACTIVE_MAP_ID } from '../../../maps/registry';
-
-/** Dispose a geometry once it is replaced or unmounted (eroded floors are rebuilt every few seconds). */
-function useDisposeOnReplace(geometry: BufferGeometry | null): void {
-  useEffect(() => () => geometry?.dispose(), [geometry]);
-}
+import { useDisposeOnReplace } from '../../../hooks/useDisposeOnReplace';
 
 export function useGeometries({
   active,
@@ -176,6 +171,7 @@ export function useGeometries({
   const canyonGeometry = useMemo(() => geometryFromBuffers(meshes?.canyon ?? null), [meshes?.canyon]);
   const wallShellGeometry = useMemo(() => geometryFromBuffers(meshes?.wallShell ?? null), [meshes?.wallShell]);
   const waterGeometry = useMemo(() => geometryFromBuffers(meshes?.water ?? null), [meshes?.water]);
+  // Eroded floors are rebuilt every few seconds.
   useDisposeOnReplace(canyonGeometry);
   useDisposeOnReplace(wallShellGeometry);
   useDisposeOnReplace(waterGeometry);

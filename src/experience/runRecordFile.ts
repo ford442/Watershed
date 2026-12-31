@@ -54,6 +54,8 @@ import { wallClockEpochMs } from '../utils/wallClock';
  * continuation, where it starts and the biome it opens in. An edit to any of them is another river.
  */
 export function mapRevisionHash(map: MapDefinition): string {
+  // A level drawn from the run's seed is named by the seed and by what drew it.
+  if (map.revision) return fnv1a32(map.revision).toString(16).padStart(8, '0');
   const text = canonicalJson({
     levelData: map.levelData,
     fallbackProgression: map.fallbackProgression,

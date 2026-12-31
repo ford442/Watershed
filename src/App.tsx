@@ -18,7 +18,7 @@ import React, { useEffect, useSyncExternalStore } from 'react';
 import Experience from './Experience';
 import ErrorBoundary from './components/ErrorBoundary';
 import GraphicsUnsupported from './components/GraphicsUnsupported';
-import { SettingsSync } from './ui/SettingsSync';
+import { QualitySync, SettingsSync } from './ui/SettingsSync';
 import { useDebugStages } from './debug/debugStages';
 import { whenIdle } from './utils/whenIdle';
 import { lazyComponent } from './utils/lazyComponent';
@@ -91,6 +91,7 @@ function App({ graphicsBoot }: AppProps = {}) {
   return (
     <ErrorBoundary>
       <>
+          <QualitySync />
           <SettingsSync key={game.runEpoch} />
           <RendererBoot
             boot={boot}
@@ -110,6 +111,7 @@ function App({ graphicsBoot }: AppProps = {}) {
               onMapChange={game.handleSelectMap}
               onReturnToMenu={game.handleReturnToMenu}
               onRestartRun={game.handleRestart}
+              onNewExpedition={game.handleNewExpedition}
               launchHour={game.activeLaunchHour}
             />
           </RendererBoot>

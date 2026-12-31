@@ -205,7 +205,8 @@ interface SegmentConfig {
   
   // Flow characteristics
   meanderStrength?: number; // 0.0 - 3.0 (curviness)
-  verticalBias?: number;    // -3.0 - 0.0 (downhill slope)
+  verticalBias?: number;    // -3.0 - 0.0 (bends the pitch the last segment left)
+  grade?: number;           // 0.0 - 1.0 (the pitch itself: drop per metre; wins over verticalBias)
   forwardMomentum?: number; // 0.1 - 2.0 (current strength)
   
   // Decorations (counts per segment)
@@ -905,6 +906,9 @@ New way in `my-map.wlf.json`:
 ---
 
 ## 10. Changelog
+
+### v1.2.0
+- `segments[].grade`: a segment's own pitch, whatever the one before it left (still water right under a drop)
 
 ### v1.0.0
 - Initial format specification

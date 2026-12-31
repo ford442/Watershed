@@ -59,6 +59,7 @@
 | [`SHARING_AND_HISTORY.md`](./SHARING_AND_HISTORY.md) | Run history, `.wsprofile`, `.wschallenge` / `#challenge=`, bundled racer rivals, run restart, Photo mode |
 | [`GHOST_LEAGUE.md`](./GHOST_LEAGUE.md) | Checkpoint splits, `.wsghost` v3 fairness, rival ghost, `?ghost=` 404-silent (#375 / #391) |
 | [`RUN_RECORD.md`](./RUN_RECORD.md) | `.wsrun` (#642 A): a run's per-step input log + setup + claim, `pnpm campaign --verify` re-simulates it headless; the fixed-clock limit, sizes, the sim fingerprint |
+| [`EXPEDITION.md`](./EXPEDITION.md) | Expedition (#684): the endless generated river — the designer's tables and their version, the fork, the reserves, how it is proven finishable, how far out it still holds |
 | [`RACE.md`](./RACE.md) | Race a friend (#671): two browsers over WebRTC with no server — links, what has to match, the wire, why the sim never sees the friend, `test:race-smoke` |
 | [`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md) | The online Ghost League's service (`server/`, #660): how a run is judged, seasons, routes, settings, turning it on, moderation, what it does not claim |
 | [`LEAGUE_PRIVACY.md`](./LEAGUE_PRIVACY.md) | What the league sends, publishes and keeps, for how long, and erasure (#660 C) |

@@ -5,7 +5,7 @@
  * - Audio: pushes master/music/SFX channel volumes into the AudioManager. Master
  *   is the global listener gain; music/SFX are multipliers ReactiveAudio reads
  *   transiently each frame, coexisting with the biome/speed ducking.
- * - Graphics: maps the settings-panel quality preset onto the existing
+ * - Graphics (`QualitySync`): maps the settings-panel quality preset onto the existing
  *   sessionStore.settings.quality, which already drives LOD + post-processing LIVE
  *   (LODManager syncs from it) — so effect toggles apply with no renderer churn.
  *
@@ -44,13 +44,31 @@ function uiScaleOverride(): number | null {
   return Number.isFinite(v) ? clamp(v, UI_SCALE_MIN, UI_SCALE_MAX) : null;
 }
 
+/**
+ * The player's preset → the session's, when it hydrates and when the player changes it. Apart from
+ * `SettingsSync`, which a restart mounts again for the new run: what this session plays at outlives a
+ * run (a software boot's Low, the last crash's, `?quality=`), and the saved preset must not undo it.
+ */
+export const QualitySync: React.FC = () => {
+  const hasHydrated = useSettingsStore((s) => s._hasHydrated);
+  const quality = useSettingsStore((s) => s.quality);
+  useEffect(() => {
+    if (!hasHydrated) return;
+    const lodQuality = settingsQualityToLOD(quality);
+    const session = useSessionStore.getState();
+    if (session.settings.quality !== lodQuality) {
+      session.setSettings({ quality: lodQuality });
+    }
+  }, [hasHydrated, quality]);
+  return null;
+};
+
 export const SettingsSync: React.FC = () => {
   const hasHydrated = useSettingsStore((s) => s._hasHydrated);
   const masterVolume = useSettingsStore((s) => s.masterVolume);
   const musicVolume = useSettingsStore((s) => s.musicVolume);
   const sfxVolume = useSettingsStore((s) => s.sfxVolume);
   const riverVolume = useSettingsStore((s) => s.riverVolume);
-  const quality = useSettingsStore((s) => s.quality);
   const locale = useSettingsStore((s) => s.locale);
   const uiScale = useSettingsStore((s) => s.uiScale);
   const colorVision = useSettingsStore((s) => s.colorVision);
@@ -85,16 +103,6 @@ export const SettingsSync: React.FC = () => {
     apply();
     return () => cancelAnimationFrame(raf);
   }, [hasHydrated, masterVolume, musicVolume, sfxVolume, riverVolume]);
-
-  // Apply graphics quality through the session store.
-  useEffect(() => {
-    if (!hasHydrated) return;
-    const lodQuality = settingsQualityToLOD(quality);
-    const session = useSessionStore.getState();
-    if (session.settings.quality !== lodQuality) {
-      session.setSettings({ quality: lodQuality });
-    }
-  }, [hasHydrated, quality]);
 
   // Apply the UI language. A failed chunk fetch leaves the current language up.
   useEffect(() => {

@@ -21,8 +21,14 @@
  *   pnpm campaign --sim-fingerprint --write  # refresh the gameplay tables' fingerprint a page's .wsrun
  *                                        # claims (src/experience/simFingerprint.generated.ts; --baselines
  *                                        # --write refreshes it too)
- *   pnpm campaign --record-route --write # re-record verification/fixtures/runs/lumber_trestle.wsrun, the run
- *                                        # the cross-arch CI job verifies (--baselines --write does it too)
+ *   pnpm campaign --record-route --write # re-record verification/fixtures/runs/*.wsrun, the runs the
+ *                                        # cross-arch CI job verifies (--baselines --write does it too)
+ *   pnpm campaign --expedition --seeds 200  # every reach an expedition can draw, on N seeds: the validators over
+ *                                        # all of them, then the novice down one per seed and depth, against the
+ *                                        # finish-rate floors (exit 1 under one; docs/reference/EXPEDITION.md)
+ *   pnpm campaign --expedition --script run.json  # twenty minutes of one, as an input script the page plays
+ *                                        # (verification/perf_trace_expedition.mjs)
+ *   pnpm campaign --expedition --whole --seeds 4  # whole expeditions until warmth or time is gone: how deep they get
  *
  * Options:
  *   --map <ids|all>         maps (default all)
@@ -42,6 +48,11 @@
  *   --baselines [--write]   run / re-record verification/campaign-baselines/
  *   --verify <file.wsrun>   verify one run record (with --json: the verification as JSON); no workers
  *   --river <file.wsriver>  with --verify: the player's river the record names (it holds only the river's hash)
+ *   --expedition            --seeds, --pilot (one; default novice), --vehicle (default all, in turn), --workers, --json, --out
+ *   --from-seed <n>         with --expedition: the first seed (default 0), to run a wide sweep in parts
+ *   --depths <A..B>         with --expedition: the depths to run (default 1..10)
+ *   --whole                 with --expedition: whole runs from the launch, one per seed and vehicle
+ *   --script <file>         with --expedition: record the racer's run for the page; --seconds <n> of it (default 1200)
  *   --sim-fingerprint       print the gameplay tables' fingerprint; with --write, write it for the page
  *
  * TypeScript is loaded with vite-node over the repo's vite config — the loader vitest uses for
@@ -57,8 +68,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const JOB_MODULE = 'src/sim/headless/campaign/campaignJob.ts';
 const BASELINE_DIR = join(root, 'verification/campaign-baselines');
 const SIM_FINGERPRINT_FILE = join(root, 'src/experience/simFingerprint.generated.ts');
-const ROUTE_SCRIPT = join(root, 'verification/fixtures/input/lumber_trestle_run.json');
-const ROUTE_FILE = join(root, 'verification/fixtures/runs/lumber_trestle.wsrun');
+const ROUTE_SCRIPTS = join(root, 'verification/fixtures/input');
+const ROUTE_RECORDS = join(root, 'verification/fixtures/runs');
 
 /** vite-node over the repo's vite config: `import('<ts>')` in plain Node. */
 async function loadTs(path) {
@@ -119,7 +130,7 @@ function parseArgs(argv) {
     switch (a) {
       case '--map': opts.map = next(); break;
       case '--vehicle': opts.vehicle = next(); break;
-      case '--pilot': opts.pilot = next(); break;
+      case '--pilot': opts.pilot = opts.pilotGiven = next(); break;
       case '--hour': opts.hour = Number(next()); break;
       case '--seeds': opts.seeds = Math.max(1, Math.floor(Number(next()))); break;
       case '--max-frames': opts.maxFrames = Math.floor(Number(next())); break;
@@ -133,6 +144,17 @@ function parseArgs(argv) {
       case '--river': opts.river = resolve(next()); break;
       case '--record-route': opts.recordRoute = true; break;
       case '--sim-fingerprint': opts.simFingerprint = true; break;
+      case '--expedition': opts.expedition = true; break;
+      case '--whole': opts.whole = true; break;
+      case '--script': opts.script = resolve(next()); break;
+      case '--seconds': opts.seconds = Math.max(60, Math.floor(Number(next()))); break;
+      case '--from-seed': opts.fromSeed = Math.max(0, Math.floor(Number(next()))); break;
+      case '--depths': {
+        const m = /^(\d+)(?:\.\.(\d+))?$/.exec(next());
+        if (!m) throw new Error('--depths takes A or A..B');
+        opts.depths = [Number(m[1]), Number(m[2] ?? m[1])];
+        break;
+      }
       case '--sweep': {
         const m = /^hour=(\d+)\.\.(\d+)$/.exec(next());
         if (!m) throw new Error('--sweep takes hour=A..B');
@@ -242,12 +264,71 @@ function writeSimFingerprint(job) {
   console.error(`[campaign] SIM_FINGERPRINT ${value}${text === before ? ' (unchanged)' : ' (written)'}`);
 }
 
-/** The collision route's record (#657 D.3): the committed run every CPU must re-simulate to the bit. */
-async function writeRoute(job) {
-  const text = await job.recordRouteJob(JSON.parse(readFileSync(ROUTE_SCRIPT, 'utf8')));
-  mkdirSync(dirname(ROUTE_FILE), { recursive: true });
-  writeFileSync(ROUTE_FILE, text.endsWith('\n') ? text : `${text}\n`);
-  console.error(`[campaign] wrote ${ROUTE_FILE}`);
+function recordRouteText(job, { name, script }) {
+  return job.recordRouteJob(name, JSON.parse(readFileSync(join(ROUTE_SCRIPTS, `${script}.json`), 'utf8')));
+}
+
+/** The routes' records (#657 D.3, #684): the committed runs every CPU must re-simulate to the bit. */
+async function writeRoutes(job) {
+  mkdirSync(ROUTE_RECORDS, { recursive: true });
+  for (const route of job.recordedRoutes()) {
+    const text = await recordRouteText(job, route);
+    const file = join(ROUTE_RECORDS, `${route.record}.wsrun`);
+    writeFileSync(file, text.endsWith('\n') ? text : `${text}\n`);
+    console.error(`[campaign] wrote ${file}`);
+  }
+}
+
+/** `--expedition --script`: a long run the page can play, on the first river its pilot lasts that long on. */
+async function expeditionScript(job, opts) {
+  const seconds = opts.seconds ?? 1200;
+  for (let seed = 1; ; seed += 1) {
+    try {
+      const recorded = await job.expeditionScriptJob(seed, seconds);
+      writeFileSync(opts.script, `${JSON.stringify(recorded)}\n`);
+      console.error(`[campaign] river ${seed}: ${seconds} s to depth ${recorded.depth}, ${recorded.wipeouts} wipeouts → ${opts.script}`);
+      return;
+    } catch (error) {
+      if (seed >= 8) throw error;
+      console.error(`[campaign] ${error.message}`);
+    }
+  }
+}
+
+/** `--expedition`: the sweep over what the generator draws; exit 1 on an invalid reach or a missed floor. */
+async function expedition(job, opts) {
+  const vehicles = opts.vehicle === undefined || opts.vehicle === 'all' ? job.vehicleKinds() : opts.vehicle.split(',');
+  for (const v of vehicles) if (!job.vehicleKinds().includes(v)) throw new Error(`unknown vehicle '${v}' (${job.vehicleKinds().join(', ')}, all)`);
+  const pilot = opts.pilotGiven ?? 'novice';
+  if (!job.isPilotName(pilot)) throw new Error(`--expedition runs one pilot, not '${pilot}'`);
+  const sweep = { seeds: opts.seeds, fromSeed: opts.fromSeed ?? 0, depths: opts.depths ?? [1, 10], vehicles, pilot, whole: opts.whole === true };
+  const { reaches, problems } = job.invalidReaches(sweep);
+  console.error(`[campaign] ${reaches} reaches of ${sweep.seeds} seeds: ${problems.length ? `${problems.length} validator finding(s)` : 'all valid'}`);
+  for (const line of problems) console.error(`  - ${line}`);
+  if (problems.length) process.exitCode = 1;
+
+  const specs = job.expeditionSpecs(sweep);
+  const workers = Math.min(opts.workers ?? availableParallelism(), specs.length);
+  const started = Date.now();
+  let done = 0;
+  const reports = await runPool(specs, workers, (r) => {
+    done += 1;
+    const [first] = r.expedition.reaches;
+    const what = sweep.whole ? `depth ${r.expedition.depth}, ${r.expedition.over ?? r.stop} after ${Math.round(r.steps / 60)}s` : `d${first.depth} ${first.character} ${r.expedition.over ?? r.stop} ${Math.round(r.steps / 60)}s`;
+    console.error(`[campaign] ${done}/${specs.length} s${r.seedIndex} ${r.vehicle} ${what}, ${r.deaths.length} deaths (${r.simPerWall}× real time)`);
+  });
+  const table = sweep.whole ? job.wholeTable(reports, vehicles) : job.expeditionTable(reports, vehicles);
+  const unfinished = sweep.whole ? [] : job.unfinishedReaches(reports);
+  const broken = sweep.whole ? [] : job.brokenFloors(reports);
+  if (opts.out) {
+    mkdirSync(opts.out, { recursive: true });
+    writeFileSync(join(opts.out, 'expedition.json'), `${JSON.stringify(reports, null, 1)}\n`);
+    writeFileSync(join(opts.out, 'summary.md'), `${table}\n`);
+  }
+  if (opts.json) console.log(JSON.stringify(reports, null, 2));
+  else console.log(`\n${table}\n${unfinished.length ? `\nNot finished:\n${unfinished.map((l) => `  - ${l}`).join('\n')}\n` : ''}\n${specs.length} runs in ${((Date.now() - started) / 1000).toFixed(1)} s wall`);
+  for (const line of broken) console.error(`[campaign] ${line}`);
+  if (broken.length) process.exitCode = 1;
 }
 
 /** `--verify`: one record, re-simulated on this thread; exit 1 unless the claim is reproduced. */
@@ -273,20 +354,25 @@ async function main() {
       await verify(job, opts);
       return;
     }
+    if (opts.expedition) {
+      if (opts.script) await expeditionScript(job, opts);
+      else await expedition(job, opts);
+      return;
+    }
     if (opts.simFingerprint) {
       if (opts.write) writeSimFingerprint(job);
       else console.log(job.simFingerprint());
       return;
     }
     if (opts.recordRoute) {
-      if (opts.write) await writeRoute(job);
-      else console.log(await job.recordRouteJob(JSON.parse(readFileSync(ROUTE_SCRIPT, 'utf8'))));
+      if (opts.write) await writeRoutes(job);
+      else for (const route of job.recordedRoutes()) console.log(await recordRouteText(job, route));
       return;
     }
     // A gameplay PR re-records the baselines; the page's claimed fingerprint and the cross-arch route go with them.
     if (opts.baselines && opts.write) {
       writeSimFingerprint(job);
-      await writeRoute(job);
+      await writeRoutes(job);
     }
     let specs;
     let baselines = null;

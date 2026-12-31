@@ -278,6 +278,12 @@ re-simulates it on `ubuntu-24.04` and `ubuntu-24.04-arm`, and both must reach it
 pose exactly. A change to the sim, the WASM pair or the level re-records it with `pnpm campaign --record-route
 --write` (`--baselines --write` does it too). A change that moves the runner off the logs or the plank needs a new script.
 
+**The expedition route (#684).** `verification/fixtures/input/expedition_run.json` is two hundred seconds of a generated
+river (seed 3), right at the first fork and left at the second. `expeditionRoute.campaign.test.ts` records and plays
+it in Node, `pnpm test:input-smoke:expedition` on the page (its own CI step), and its record
+(`expedition_forks.wsrun`) is the cross-arch job's second file. A pilot drove it, so a sim change that moves the
+runner records a new script: `EXPEDITION_ROUTE_WRITE=1 pnpm test:campaign expeditionRoute`, then `--record-route --write`.
+
 What the harness does not do: mount decorations, and the
 raft is not on it yet (its step is on SimCore since #586; the harness builds the runner only).
 
@@ -397,6 +403,11 @@ clock, GPU frame time and the JS heap. See [`TRACE.md`](./TRACE.md).
 `pnpm test:perf-trace` (CI job "Perf trace baseline", needs `pnpm preview`) records the
 scripted meander and fails a sim-step / segment build / mount p95 regression
 against `verification/perf-baselines/`.
+
+`PERF_TRACE_MAPS=expedition pnpm test:perf-trace` (#684, CI job "Perf trace (expedition, twenty minutes)") records twenty minutes
+of the racer on a generated river headless, plays them on the page, and holds the heap, the renderer's textures and
+geometries and the cost of a simulated second at the end to what they were at two minutes. It also requires the page
+to end where the recording did, to the bit. `PERF_TRACE_EXPEDITION_SECONDS=360` is a short look.
 
 `pnpm test:sim-thread` (by hand, about a minute; needs `pnpm preview`) compares today's page with
 `?simThread=1` on a live meander: input-to-photon latency, main-thread frame times, the sim thread's

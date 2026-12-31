@@ -192,6 +192,8 @@ export interface GameEventMap {
   caption: CaptionDetail;
   /** A vehicle or a breaking prop hit a surface hard enough to be heard. */
   'collision-sound': { material: SurfaceMaterial; force: number; point: Vec3Like };
+  /** The expedition's view changed (systems/expedition/expeditionRun): a fork drawn or taken, a cache, a wipeout, the end. */
+  'expedition-view': void;
   'hazard-hit': HazardHitDetail;
   'hazard-phase': HazardPhaseDetail;
   /**

@@ -1,0 +1,190 @@
+{
+  "format": "wsrun",
+  "version": 1,
+  "build": {
+    "identity": "headless",
+    "abi": 20,
+    "wasm": "05bbf51d848b4f12",
+    "sim": "74a92b6f"
+  },
+  "setup": {
+    "mapId": "expedition",
+    "mapRevision": "a2c16da8",
+    "vehicle": "runner",
+    "launchHour": 16,
+    "seed": 3,
+    "quality": "medium",
+    "conditions": {
+      "weatherScript": [
+        {
+          "atReachFraction": 0,
+          "weather": "rain",
+          "intensity": 0.7,
+          "rampSeconds": 0
+        }
+      ],
+      "temperature": 10.6,
+      "snowpackIndex": 0.5
+    },
+    "assists": 0,
+    "journeyMode": "single",
+    "loadoutId": "balanced",
+    "placedCacheIds": [],
+    "river": null
+  },
+  "clock": {
+    "stepMs": 16.666666666666668,
+    "commitEvery": 60
+  },
+  "respawns": [],
+  "inputs": "zVx7lJXVdd93hsvwGkBgYHiDgI5GEAQMCDgjD2MEUimzVBRTjDasFBSNykPwGSsmVSF1RkCHBhUbpFFAqDFLKaaANCABKkk1EBSNRiQ8E22MCP19H3q_8_3Ob2aOd5G1yj_M2t8-5-yz32fvc-4V4__2G5mmbzd5-5oxw7MW_ztcfvJ_q5h85dNb595ete7Rh_6-euLxQ-VXW3bSypU9x1pLG9rhv1ZtyZgV-aCGln2ivP_QpVub2KQdl21rVmDWyLLDSmqqrvzlBfbwhrW_OR0rNbbsprYfbXr6ULF1a7Lk8VXNzDKWXX7BjHkjexXZdbe0nnBPAwlqKrAqPqcY6zh_WnZB-bSpEyu72s5ud457voNZgWXb9fq48sF_zlrLqklPDm1uVmjZpxbPfqV4RqH9-sN-H7UZAqyKzzlhFYta7e2y78Hmtm_Zy2s3N44nKBo69YFXqrI26LLrP5vWPibx_Va7Xuu4rsB-e6LxoilNY6wjt414eMV5d9quyft_9PFdMdb4XjV3XD46Y51ueGP64JIYa-yVQ6tHHSuwX1297NLfYCCwir9_RauKkUV2cNvS6m_2j7FG_9tzj4xdn7HJb4x_aU2XGKv7LZffs2Zsoc3oPXDnmKMxVumMrb_631ebW59R_7O3X7t4Y3vb39115kUZW_ynoSu79Y2xPh3Y-qJz1xfaNT8c98HqljFW358Me-L0ioxdWPyPA34w3ayBZac1_tP2n7zS0LY_tqvnllYxaOk9qwZUjii0R05vXXzbsFh-W3799B9_tyljny5re2JyG7O2lt3c5Gtlh_Z0tW-Mqe5__EAGWuGBIBge2MyfHqQyEY2_EK1VtPCpBoj3hpWYA52SOVr7LMvp0eHynB4dLgeLmN0AsVBAsBAdCxggVgNIk5UFWKxSwBKKJ9STlRlYrPIAsWFo02MDxfRsxsBiYwcWu4TIbD4o2bf59vvWLV_wbM8FJ7o6oHIHJAby9OA9EwEQkwqN5Q3BVfG2MZCZ0yLREKglf4VK8RwwBF6piU8PQMIDBrCuUUIP5mCWwRkyYwHiOTCQV8LemB6API_8hSc8XO5x07GVIMYqR-trMLBYz4U1CAcrLEvYH6ZnKxW2DOVhi8ce2VsAi91LzoFYBaIg-yMwmL0WnBC7OVgUO8MOPghYPLBVsviwIP_ouLuclsXujrcFkIguIgbl5xR1bAxwiiIaC5USTlGrJytxgyQPYO2HdNlWuvkWJYweDoQHwi_x9MKioG1MMkC8MYB4-wAxk0A9sxIgZnijZPssHriuAMsCFoOghQxCisBqA76xcunQjBVYMcE6Vl-AAtIeYLFFAcR2Bz5x9gIQ5ziYflGfA1_r_u2MjTl44uWaSDKJdUIHnht1U_dDa2GzY1eN-jmoBmjOuv0lG98ptAX_8OlVpd-JQRtvntlh01Kzmm99d9dRzAFQzayCYW9Oy1jpuC5Vi_bHoOqZZZO2_bjIBj-6fM2_QrrQpyEXvdZ3Y43Z8VsmXPdGL7Pmlm08c8OrGz7M2M7ndww_cmNM9fceeOLx15_Gnx92eWBiT7MSH5Tz8lbxVX8OqBav5MipSfLnOT7igJSr5K-FydeO_g7hD5kPwGJuQdeYpw51DZM_sQ2WR2RHJEDIlMUMz8LKABCrDAayYgGL1U_n5gGeGErqBauEe-Ir9hYQygDK76wALMEB5hMGhhiNlAxLFQNZ9gCxhoDBrXY3qyw5Wmhj__LmH_pUx6zjFaGLvCJAvCJAvKIT-sPMFL6LtR6pG5tYsW-TSCMKThypWTKr0NZ_9PUXf_BZYeQwL3_j6wM6rcjY2tklW-84M57-_VfeHVSzyGz0nO9vvfBbMWjOff1PlH3Qwo4tfKpo5Lkpg2ic5Hp9mt_eY8jPzO7vvST78N54u7Zj29Uf3pixLfsqe0zoFouhbMjs49MeK7Qnz57_QNNrY26-P-KqR9a-YPZmZZeOg_vEWBuO_35U9R8ytnDg_Or738tEoJHTd331YJXZZ-WLV2_rcZKbZbtO7F5XZNfumTvI5sQDt28umL8aQhp87213vvaVlANFyGgwr-Ox3TdnbNyStzp88p7ZmZZtU_zswOmPFNqURyf2H_fNmE8MgmvkgaCaVwJI0MNUi71FcZU4UJBSC2YZpMuMhQ4w-wFiucG3sXSxOOtASrq5P2EIjAhz4emAxYsCxKQBxBtANsfbjFI34guwmHvAYh4DxJLAQE8zfKliQyz7SKV6_PauypVmXcvOKL3grJixlXu2rH5qfsZ-MXjhe8_-uSgy1KPjG_zLM_CTf1nw_IRnymJ1ePzAraUv7C23kvZPlvWbkDokwqj4KwaIOXglkMj0gESmGli8N8EBJ1xCxZllMBdm7Gk--4HFQgIWixJYLHBwgNVCnyzABEbE9ng6gAL0B1gB-hNFBmJGxHbiHgYKHrMkwkBO6EWWwgKGvTMIChfgpYDFVEf5Ie0NLoA54IQlTMssi4IEMRahhNkPLBYSsFiUALHDAIjdiohUAHE8E8mpo1I5nxofVjliAuQlpX70hcw5RgOLg3rkBDmF9BOEqBBHaQRAAcmiOOqLc71IFoHlHeYt-8mNYzfPm9vCVq_aP-60yP2LY5SsJvORDKCAM7ooXIpauChcijM6sAIKlxiYX-HSsQJRw9RFRi6iRZUpKrUloFxBDprLAzvJ6QNArYLoco5oSTUwRw-8BFMNN_zzed8r3be1g03csvDOTYVm5aKwK49Kuvj616wA6wKzKEMHdJOE_oiOkNDFvAuViOhsI-1qL6tAMgwSE0TJGi0jiIlOUz7Jol4UYGROegH9FnV1UdJiCWFvLEcsztIGlmgniqZjgJ4jbOVXCEe1hDeEtKfWpiNXTxlRdCfCnJC2hgAzAlZAIwVYIWaUcp35WZSowOoYEGBR4CYbBOpWbDZQh4ACZc6xxXotypc8BxSPQVAWHoi0mUEoTwksDsXw3xyw6-5Sun8KxP8P8V93zD3ZF-SKDzOHXn7VeT9ubM2Kdrz5y46hcwp9grBY6yBlBgHLJ8blqkd98rXQQUz-LJBQjXuKZ8gx0YsGX2rG3DR1cKbesV4-p7cq4m99m_PCU32keK67NlI85ycRmyYR_NhjXR9cVdjN_rtFr6XvNYxdETtjhA522bgowSDYOQ_E-ZG9OCKmCKIM6uyD2iaerrTOXC9XZYvL4iJunbIIoK8vBNyu0X4nv9s12h8G3K4BVsDtGmCJOr844IljoOgsiCMlHzzRpeHjaY86O0-Yg0GlyQAETf4Khykq5ALEpCHT4g0gH_POxDK6iU4c9hLAtQaJF5h-aMU5h9t1tA3j1zV6bmTcb-DaAZjBdQeAuDohCqiOd4DZcNED9s6lESzu1eJlABDTaa8ExDqoyiZ84O20SNxZz1_cU9z51oZWsnZo59dPtndEJ4NB0AgGQV4BIDEQIgxYEdwTBR0GITVjEOrmojgkSkgMwiGeQc59NPh41pt2vt4gONRRoXeqWlEn5VSV4wHiel7kU7lN4dcGgZVfOR4gLl9ioKidcikUIC6SYyCX0gHigjsGtvju6NaLMO2la3rvH3kwFmHbu46ub7fZbOoNV_z5xYHxwPunvvbUkovN3pn24EVXXB1jvf3xkonbX8rYrWfOmT8V2wfo2__-eMv1W80WLzqUWTAg1tyLP5n91u6RZi-3ufdn14w_eQ3gxKQXBu0utKMPzdl5_nGutPbuMnnAdaPM3v2bqouXYQBAq49ccu7g9eheN69esaFfXN6Z8tOP2v1wrNnk0oaVbbfHdU8GYXEeiO3y9M4JHTbLpGEW3oDYpmYGswxcZMYCi9kvhAQsIUoWuOjSCOURXRHVMcy3jxf5XDIQiIHNCFhsbJAfmyQEz4YLh8bmjdgoGrjsQBxv0dQpz_mIoHZl6fJmd5-fsY-LamwENCXqYhMd2ABT6-QKcJX8FVTyHOho8F5wivXcnE-i00JDRsres5fvbpXrlpeCQKW4EiOiClf7o_54bRdGrAIOnZMcbJ6TnPY-CEmOuMTgNRFSjSP-OrzOuyzOXUwslt-tIYDquISDbbE8wGaWGgJuQMwTiQo0lgcCxNOLsAzFYqqdjrvo-4iLIZGbIJZFRkvsPtsXCvZWqxRTQhHTiUVFsiXyHNHewsCA213CnzgCxvlTyIlNO7p8Qw5AuDzkSgxqn1IlngP5ccBtBmyAQdGFC3-gly8nN1vqyL-EjwLIa0MG6eBfueFYkCTz_3R0b-sBVQWWaXPGZc8_J5cRqob4wMsIUC1lklR1zLsG5RxIvkTNyTmmeVyqb0YNzdaLKwTyJYZHuXDte9fDXYQ62Z0-_3lORnJTXJ-rlXI-hzuIDWXJzbvzWp9qiAN7rdR4N-BrO98G3JmslYneVX15NuYyD1bwSujaFJJDdNPbN7a5ZHYDmzjm767ve0ZsWRU7pszNvpi1IVXN3rpvUJwicSUKsZPrVTggcFULqZLofjAICQQPbONPj-yFiUBM53KYuEDq1IfEXVLHpbZMHWnFpdOAd1X6xQbvRXROAWK-IA5zMRE75pIj2M6Fyd5Ojz35E2GLEdHU4emi4OYv6lUwnfw1ldqLhnBAZwtYAYIEPwKuzztdMpiDuCccIFhNj6Ca9yY4IAQbFUz8Bw0sCbCd5YVDhdcSTyx51pGj33n1mdus8-9f31hyaZwjMzFYpt3khcPXPDTHGi58p-HiW6UOiJWBxStDU7xeiKyGipds4r3bqew76yazaEUH9J01EUyqbqQHvIpRzeZUaYYlgbxSXJ4IeCCDTJbVAWm0aEXXauxx3h2guTjVMdUIIbxNbOTA-R1v6tespc3d-my__-gUR5Ubzrn3kr2bm9iIWav_s2-jWPG8S1Tyrg8IZ97CzsRTqoAXR9FZov6rMcK-RCu6LNXPyC8ShDkM0aJynKHoLyOkMssgOmY3hMKqLV7DwzWJR63iXSmD1Mv62gpHAVaHRQNed4q3aNHrivovTTlVdCGU6FIygaJXsPXfdQq7UKhfQrPF6IsyYV4z4Dpb4D2coNbrqdwQQOkfgHB9vhsGbvrs_WE9t4-2prO2v7Qe5WYooGj0eb8DkMRZPl3AskS3z_s9AP9AABAfCGCSnLLA_gJSFgwMuSojn1hgu-yXhG8TkUGYQPoFCau-iGfAYtUXrhysCnjJjlIOKyLqoKw8I52SW8KEzql3mjymQ6pMJy6VMmhg0Av6yyQpucUOl0OsbJNdUqVXVvBb5IzOPQlHQMkL_VxOBNZ7T_p9ssVLYfEcHxc7xE8NsBh7YK5s6bulN5faT8ff0Kj_yQftPPCchGqcDUWI8lPRWq_2OJovnL5IB0R-JV58Ayu_J_3iJXr6hYx3ovU9AvSEQeJ6nnAS4kLg6T7VsCLem9N70WVkkYKKE62IjyCJhXKWiNeprJS_4nm7F2OTAbhAzosKV-ZsK9f-iYszQvIM0ljMQ10a8M6ZSejJ75QsflkGbOfQg-SFAxRqCxzG0OpiUHHC2CnyzS2vlHO1VgFZM2lCldPdJt7xV3wQXC2DevugNsm0Pf2vziU0HEL4K0BMJR518l5gqbx5iIxZ1DcVMz2OJ1_L_K_nBj23SccMprIk-Xq9_O0MBp2WDMCm-Wvz5Ou14qu_vuPcEUb468Dk64X-dELSTq8WIYhNBit4d5tTSX1-xSlRMYQDDPhtB2CxAGHCInvkHBP2WsdtNOeSv8hmowoPVd8dqU30i_iiK4wTX3535sReMJB3LPji_HBarurYyH1pLcaIJ_-i2A-OM5VwQ-LnwXjHYALzJXr_TL0S0ScrTJw6fxK_BAH-BLAfKzPJTpSE8-A9wha9tkeiNzn3GKehzEV4qgDH4zz3EuaAOdhoRLoDfRE_uSLeLHAshbxExUuUcTjy35xySJwqnJE6C3CaIYpf0QMgmiPXa7AKPHHj9eG2ApokELd3Z1iWxpx4C5YEcAnBjdcf7VPpuE3UFr1KiShQJSR1TJWHA46J4i2EkxVgMT4AgDvipreoZDEIQUb8wBEfbgDiI1BRYtLiFyX5WBXV3enwBRX26hWy0SJecvbxQY7tgdrP7_7f_cXdfyh2zdkrlh0r7GsHSw6U9CmKTUi8cGMqnaMwDrm8KFyKV0RyCE8dvfL7rTwhRVFqz_9dV-o6ecBRUGf_oqrLhid-cAo9FeHqAnpR4qkXpg97nslPmERxFMpywbzH9vzu02IrH_7QJXvOkwe3SFkI1DrhZnef11CWWo0aQSdV3GfEKP759VoG5YwmrnaIbbGSINIFPNqOKkRUtMBZKaBCJVpHTojGHGwACFje6xjfxMRDHoeROSGcdLaEKB5pO20DsJnXF89lg0u0tb8QratTpwey-1IvovL9VdA6SXXpCnjMqqfPjzng_YySP-48uHzbuicO3vGjykz8QJ7zOvGjVoifARk2phfnVa_FLs864kTEjks8W1UlslTcEi02BsGNiNyIPV306yHkukWFOnoJVH_qAbry7n0LryDepGNRVlPxS9WiZZMuHbLG6rfoPIeoVMMvMj0AMdXwVrw3pIbMgbNShwLR5WIQSr51sDtXqEGdLujhnlPZQcrDX-FLeQ6AeH0QztsSIAz0EpOUfJhbKKfU8XI_d0aPr43zzKJtAqwAfnRPSEItTQRpr5ufqr2yCWGOOkqpTlQXTyPFyUM043O_1RjHJ14f2sIE4zo08wFYDHJ-5DE66teWGB4u75r8-X8",
+  "claim": {
+    "steps": 12000,
+    "finishStep": null,
+    "timeMs": null,
+    "splits": [
+      {
+        "segmentIndex": 0,
+        "tMs": 0,
+        "speed": 0
+      },
+      {
+        "segmentIndex": 1,
+        "tMs": 8200,
+        "speed": 19.01687155160868
+      },
+      {
+        "segmentIndex": 2,
+        "tMs": 16800,
+        "speed": 12.413665615042797
+      },
+      {
+        "segmentIndex": 3,
+        "tMs": 26300,
+        "speed": 12.241566961035984
+      },
+      {
+        "segmentIndex": 4,
+        "tMs": 35600,
+        "speed": 13.688026723044015
+      },
+      {
+        "segmentIndex": 5,
+        "tMs": 44400,
+        "speed": 6.636327126604465
+      },
+      {
+        "segmentIndex": 6,
+        "tMs": 51200,
+        "speed": 16.79571807226056
+      },
+      {
+        "segmentIndex": 7,
+        "tMs": 57800,
+        "speed": 18.2588929118942
+      },
+      {
+        "segmentIndex": 8,
+        "tMs": 66100,
+        "speed": 9.326330086699324
+      },
+      {
+        "segmentIndex": 9,
+        "tMs": 75200,
+        "speed": 12.909571514278493
+      },
+      {
+        "segmentIndex": 10,
+        "tMs": 83000,
+        "speed": 16.11737169326578
+      },
+      {
+        "segmentIndex": 11,
+        "tMs": 91800,
+        "speed": 6.070104453107377
+      },
+      {
+        "segmentIndex": 12,
+        "tMs": 103500,
+        "speed": 7.111890583101752
+      },
+      {
+        "segmentIndex": 13,
+        "tMs": 115900,
+        "speed": 17.864339937424983
+      },
+      {
+        "segmentIndex": 14,
+        "tMs": 126000,
+        "speed": 16.762413179528647
+      },
+      {
+        "segmentIndex": 15,
+        "tMs": 138300,
+        "speed": 7.126106294646355
+      },
+      {
+        "segmentIndex": 16,
+        "tMs": 149100,
+        "speed": 21.12880326425643
+      },
+      {
+        "segmentIndex": 17,
+        "tMs": 157700,
+        "speed": 15.539224879552215
+      },
+      {
+        "segmentIndex": 18,
+        "tMs": 163100,
+        "speed": 12.966909253950913
+      },
+      {
+        "segmentIndex": 19,
+        "tMs": 172500,
+        "speed": 16.204726740424903
+      },
+      {
+        "segmentIndex": 20,
+        "tMs": 184500,
+        "speed": 6.67678597114274
+      },
+      {
+        "segmentIndex": 21,
+        "tMs": 193800,
+        "speed": 12.542728546290832
+      }
+    ],
+    "checksums": [
+      "764da5c5",
+      "dda241de",
+      "8e44f292",
+      "bdcaad0a",
+      "9d4783be",
+      "fc7117ac",
+      "4065d853",
+      "b0708d90",
+      "6505be16",
+      "731b21f0",
+      "e4452903",
+      "630bf59b",
+      "6d359e4b",
+      "36d3c120",
+      "e9e35c40",
+      "57df38dd",
+      "df64fa82",
+      "6e274604",
+      "13e3e2da",
+      "70b7c1f0",
+      "b29627f5",
+      "28ef720c"
+    ],
+    "finalChecksum": "5e9f4124",
+    "pose": [
+      72.86138153076172,
+      -236.87774658203125,
+      -2151.402099609375
+    ],
+    "wipeout": false
+  },
+  "recordedAt": 0
+}

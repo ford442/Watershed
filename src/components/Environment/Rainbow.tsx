@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { RainbowProps } from './types';
 import { createRainbowMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/materialUniformBag';
+import { useDisposeOnReplace } from '../../hooks/useDisposeOnReplace';
 
 export default function Rainbow({
   opacity = 0.4,
@@ -21,6 +22,8 @@ export default function Rainbow({
       }),
     [opacity, sunDirection],
   );
+  useDisposeOnReplace(geometry);
+  useDisposeOnReplace(material);
 
   useFrame((state) => {
     const mat = meshRef.current?.material;

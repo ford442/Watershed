@@ -43,6 +43,8 @@ export interface SimGameView {
   setIsDodging(dodging: boolean): void;
   setRespawnSegmentIndex(index: number): void;
   setWeather(weather: WeatherBroadcast): void;
+  /** The run is over: the store shows its results and pauses the sim. */
+  setJourneyComplete(): void;
 }
 
 export interface SimGamePort {
@@ -97,6 +99,9 @@ export function createPlainSimGame(init: Partial<PlainSimGameFields> = {}): Plai
     },
     setWeather(weather) {
       view.weather = weather;
+    },
+    setJourneyComplete() {
+      view.isPaused = true;
     },
   };
   return { view, state: () => view };

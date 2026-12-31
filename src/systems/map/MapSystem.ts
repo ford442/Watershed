@@ -61,6 +61,7 @@ export {
   ensureTangentContinuity,
   generateSegmentPath,
   INITIAL_TREADMILL_POINTS,
+  treadmillStart,
   type BuildProceduralSegmentOptions,
 } from './MapSystem.generation';
 
@@ -299,6 +300,7 @@ export class JSONMapManager implements MapManager {
       waterWidth: seg.waterWidth ?? base.waterWidth,
       meanderStrength: seg.meanderStrength ?? base.meanderStrength,
       verticalBias: seg.verticalBias ?? base.verticalBias,
+      grade: seg.grade,
       flowSpeed: seg.physics?.waterFlowIntensity ?? base.flowSpeed,
       treeDensity:
         seg.treeDensity ??
@@ -403,6 +405,15 @@ export class ProceduralMapManager implements MapManager {
       widthBlend: options?.widthBlend ?? [],
     });
     this.suppressTerminalComplete = true;
+  }
+
+  get launchDrop(): number {
+    return this.config.launchDrop ?? 0;
+  }
+
+  /** Whether there is a segment `index` yet: an open-ended level ends where its own do. */
+  hasChunk(index: number): boolean {
+    return !this.config.openEnded || index < this.getPrimarySegmentCount();
   }
 
   getChunkConfig(index: number): SegmentProgressionConfig {

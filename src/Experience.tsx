@@ -48,6 +48,7 @@ export default function Experience({
   onMapChange,
   onReturnToMenu,
   onRestartRun,
+  onNewExpedition,
   launchHour,
 }: ExperienceProps) {
   const isDebug = queryFlags().debug;
@@ -94,6 +95,7 @@ export default function Experience({
                 onMapChange={onMapChange}
                 onReturnToMenu={onReturnToMenu}
                 onRestartRun={onRestartRun}
+                onNewExpedition={onNewExpedition}
                 launchHour={launchHour}
               />
               {/* Compiles the run's first-second programs while the menu is up (#466 audit B). */}

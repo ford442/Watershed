@@ -2,9 +2,9 @@ import React from 'react';
 import MenuFocusScope from '../MenuFocusScope';
 import { useT } from '../../i18n/useT';
 import { HudText, selectHighScoreText, selectScoreText } from './HudText';
-import { RunResultsPanel } from './lazyPanels';
+import { ExpeditionOverlay, RunResultsPanel } from './lazyPanels';
 
-export function WipeoutOverlay({ onRespawn }: { onRespawn?: (() => void) | undefined }) {
+export function WipeoutOverlay({ onRespawn, expedition }: { onRespawn?: (() => void) | undefined; expedition: boolean }) {
   const t = useT();
   return (
     <MenuFocusScope className="hud-overlay" onStart={onRespawn}>
@@ -29,7 +29,7 @@ export function WipeoutOverlay({ onRespawn }: { onRespawn?: (() => void) | undef
         </button>
 
         <React.Suspense fallback={null}>
-          <RunResultsPanel outcome="wipeout" />
+          {expedition ? <ExpeditionOverlay part="wipeout" /> : <RunResultsPanel outcome="wipeout" />}
         </React.Suspense>
 
         <p className="hud-overlay__hint">

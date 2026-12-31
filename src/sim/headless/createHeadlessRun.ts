@@ -31,7 +31,7 @@ import * as THREE from 'three';
 import '../../maps/levelsSync';
 import { getMapDefinition } from '../../maps/registry';
 import { setActiveUserRiver, userRiverMapDefinition } from '../../systems/map/userRiverSession';
-import { ProceduralMapManager } from '../../systems/map/MapSystem';
+import { createMapManager } from '../../systems/map/createMapManager';
 import { ChunkManager } from '../../systems/map/ChunkManager';
 import { buildSegmentFrame, authoredGapT, publishSegmentFrames } from '../../systems/map/segmentFrames';
 import { runGameStore } from '../../systems/GameState';
@@ -55,6 +55,9 @@ import { createSimSystems } from '../../experience/simSystems';
 import { listenForSegmentEntry } from '../../experience/segmentEntry';
 import { listenForRunRewards } from '../../experience/runRewards';
 import { listenForPortage } from '../../experience/portageRules';
+import { listenForExpedition } from '../../experience/expeditionRules';
+import { expeditionRuntime } from '../../systems/expedition/expeditionSimSystem';
+import { getExpeditionForecast, getExpeditionView } from '../../systems/expedition/expeditionRun';
 import { attachHandoffContinuation, type HandoffPlan } from '../../systems/journey/journeyContinuity';
 import type { MapRegistryId } from '../../maps/registry';
 import { createPhysicsHost, disposePhysicsHost } from '../../physics/createPhysicsHost';
@@ -163,6 +166,7 @@ export async function createHeadlessRun(options: HeadlessRunOptions): Promise<He
   // Loaded before the build: everything after this is synchronous, inside the run.
   await loadHazardRuntime();
   await loadLessonRuntime();
+  if (options.mapId === 'expedition') await expeditionRuntime.load();
   // A fresh run is a clean state by construction: nothing a previous run left needs resetting.
   const ctx = createRunContext(`headless:${options.mapId}`);
   const run = withRun(ctx.run, () => buildHeadlessRun(ctx, options, native, rapier));
@@ -188,6 +192,9 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   // idempotent; arming is per run, so a run that does not record keeps no log.
   installRunRecorder();
   armRunRecording(options.recordRun ?? false);
+
+  // Its level is drawn from the seed; its day is the caller's (a record holds the one it ran on).
+  if (options.mapId === 'expedition') expeditionRuntime.get()!.beginExpedition(getProceduralBaseSeed(), vehicle, options.expedition);
 
   // --- The run, as handleStart starts it ----------------------------------
   initRunSession({
@@ -217,7 +224,7 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
   const segmentWorld = new SegmentWorld();
 
   // --- The treadmill ------------------------------------------------------
-  const mapManager = new ProceduralMapManager(map.levelData, map.fallbackProgression, {}, map.continuation ?? null);
+  const mapManager = createMapManager(map, map.levelData, map.fallbackProgression);
   let finish: HeadlessFinish | null = null;
   let activeMapId = options.mapId;
   let dirty = false;
@@ -269,7 +276,8 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     mapManager,
     reachSegments: null,
     // The day's 24 h forecast from the launch hour: segment i takes hour i's flow state (FlowForecast → TrackManager).
-    forecastByIndex: samplesToForecastByIndex(
+    // An expedition's channels carry their own.
+    forecastByIndex: getExpeditionForecast() ?? samplesToForecastByIndex(
       buildForecastSamples({
         ...DEFAULT_FORECAST_INPUTS,
         temperature: getActiveConditions().temperature,
@@ -314,6 +322,11 @@ function buildHeadlessRun(ctx: RunContext, options: HeadlessRunOptions, native: 
     listenForSegmentEntry(ctx.run),
     listenForRunRewards(ctx.run),
     listenForPortage(ctx.run),
+    listenForExpedition(ctx.run),
+    // The page pauses on the store's flag alone; a headless run also says where and when.
+    events.on('expedition-view', () => {
+      if (getExpeditionView().over && !finish) finish = { segmentIndex: store.getState().currentSegmentIndex, stepIndex: sim.ctx.stepIndex };
+    }),
     events.on('watershed-run-reset', () => sim.reset()),
     // The page's useLessonHost: a taught reach carries the player back, and finishes on its last beat.
     events.on('lesson-rewind', ({ segmentIndex }) => {

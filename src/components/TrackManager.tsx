@@ -20,6 +20,8 @@ import {
   type SegmentRange,
   type LevelData,
 } from '../systems/map/MapSystem';
+import { createMapManager } from '../systems/map/createMapManager';
+import { getExpeditionForecast } from '../systems/expedition/expeditionRun';
 import { getActiveMap, getMapDefinition, type MapDefinition, type MapRegistryId } from '../maps/registry';
 import { attachHandoffContinuation } from '../systems/journey/journeyContinuity';
 import { getProceduralBaseSeed, getActiveRunKey } from '../utils/runContext';
@@ -119,6 +121,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
   const effectiveLevelData = mapData ?? resolvedMap.levelData;
   const effectiveFallback =
     mapProgression ?? resolvedMap.fallbackProgression;
+  const { continuation, openEnded, launchDrop } = resolvedMap;
 
   const { camera, scene } = useThree();
   const [pool, setPool] = useState<PoolSnapshot>(EMPTY_POOL);
@@ -161,7 +164,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
       const manager =
         live instanceof ProceduralMapManager
           ? live
-          : new ProceduralMapManager(effectiveLevelData, effectiveFallback, {}, null);
+          : createMapManager({ openEnded, launchDrop }, effectiveLevelData, effectiveFallback);
       if (manager !== live) {
         mapManagerRef.current = manager;
         cm.setMapManager(manager);
@@ -186,12 +189,7 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
   onBiomeChangeRef.current = onBiomeChange;
   const weatherWetnessRef = useRef(0);
   const mapManagerRef = useRef<MapManager>(
-    new ProceduralMapManager(
-      effectiveLevelData,
-      effectiveFallback,
-      {},
-      resolvedMap.continuation ?? null,
-    ),
+    createMapManager({ continuation, openEnded, launchDrop }, effectiveLevelData, effectiveFallback),
   );
   const reachSegmentsRef = useRef(reachSegments);
 
@@ -237,7 +235,8 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
   // Forecast updates — ChunkManager.applyLiveForecast remounts only when segment
   // states actually change (via onPoolChange). Do not force a full pool remount here.
   useEffect(() => {
-    const nextForecastMap = samplesToForecastByIndex(forecastSamples);
+    // An expedition's channels carry their own state; everywhere else the day's hours do.
+    const nextForecastMap = getExpeditionForecast() ?? samplesToForecastByIndex(forecastSamples);
     forecastByIndexRef.current = nextForecastMap;
 
     if (chunkManagerRef.current && chunkManagerRef.current.isInitialized()) {
@@ -256,19 +255,14 @@ const TrackManager = forwardRef<TrackManagerRef, TrackManagerProps>(function Tra
       return;
     }
 
-    mapManagerRef.current = new ProceduralMapManager(
-      effectiveLevelData,
-      effectiveFallback,
-      {},
-      resolvedMap.continuation ?? null,
-    );
+    mapManagerRef.current = createMapManager({ continuation, openEnded, launchDrop }, effectiveLevelData, effectiveFallback);
     if (chunkManagerRef.current?.isInitialized()) {
       journeyHandledRef.current.clear();
       chunkManagerRef.current.reset(reachSegmentsRef.current);
       chunkManagerRef.current.initializePool();
       refreshPool();
     }
-  }, [effectiveLevelData, effectiveFallback, resolvedMap.id, resolvedMap.continuation]);
+  }, [effectiveLevelData, effectiveFallback, resolvedMap.id, continuation, openEnded, launchDrop]);
 
   // Initialize ChunkManager when material is ready
   useEffect(() => {

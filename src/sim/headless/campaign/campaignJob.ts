@@ -13,7 +13,7 @@
  * Headless only: never imported by app code (scripts/check-dependency-direction.mjs).
  */
 import '../../../maps/levelsSync';
-import { mapRegistryIds, MAP_REGISTRY, type MapRegistryId } from '../../../maps/registry';
+import { authoredMapIds, mapRegistryIds, MAP_REGISTRY, type MapRegistryId } from '../../../maps/registry';
 import { VEHICLES } from '../../../vehicles/registry';
 import { VEHICLE_KINDS, type VehicleKind } from '../../../vehicles/vehicleKind';
 import { parseRiverText } from '../../../systems/map/userRiverImport';
@@ -24,7 +24,8 @@ import { balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseli
 import { runReport, type RunReport, type RunSpec } from '../report/runReport';
 import { applyTunables, readTunable } from '../report/tunables';
 import { campaignVehicles, defaultHeadlessVehicle } from '../vehicle';
-import { recordRoute } from '../verify/recordRoute';
+import { ROUTES, recordRoute, type RouteName } from '../verify/recordRoute';
+import { recordExpeditionScript, type ExpeditionScript } from './expeditionScript';
 import { verifyRunText, type RunVerification } from '../verify/verifyRun';
 import { simFingerprint } from '../../../experience/simTunables';
 
@@ -49,10 +50,20 @@ export async function verifyJob(text: string, river: string | null = null): Prom
   return verifyRunText(text, { native, ...(river !== null && { river: parseRiverText(river) }) });
 }
 
-/** `pnpm campaign --record-route`: the lumber collision route's `.wsrun` (verify/recordRoute.ts). */
-export async function recordRouteJob(script: unknown): Promise<string> {
+/** The routes with a committed record, and the names of its files. */
+export const recordedRoutes = (): Array<{ name: RouteName; script: string; record: string }> =>
+  (Object.keys(ROUTES) as RouteName[]).map((name) => ({ name, script: ROUTES[name].script, record: ROUTES[name].record }));
+
+/** `pnpm campaign --record-route`: one route's `.wsrun` (verify/recordRoute.ts). */
+export async function recordRouteJob(name: RouteName, script: unknown): Promise<string> {
   native ??= await loadHeadlessNative();
-  return (await recordRoute(script, native)).text;
+  return (await recordRoute(name, script, native)).text;
+}
+
+/** `pnpm campaign --expedition --script`: a long run for the page to play (expeditionScript.ts). */
+export async function expeditionScriptJob(seed: number, seconds: number): Promise<ExpeditionScript> {
+  native ??= await loadHeadlessNative();
+  return recordExpeditionScript(seed, seconds, native);
 }
 
 /** Throws on a `--set` key that names no numeric tunable (checked before any worker starts). */
@@ -65,12 +76,14 @@ export function checkOverrides(overrides: Record<string, number>): Record<string
 
 /** The maps the lab runs by default and baselines: the listed ones (a taught reach is not a balance target). */
 export const campaignMaps = (): MapRegistryId[] => mapRegistryIds().filter((id) => !MAP_REGISTRY[id].menuHidden);
-/** Every map `--map` may name. */
-export const knownMaps = mapRegistryIds;
+/** Every map `--map` may name (an expedition is `--expedition`'s). */
+export const knownMaps = authoredMapIds;
 export const campaignPilots = (): string[] => [...PILOT_NAMES];
 export const vehicleKinds = (): string[] => [...VEHICLE_KINDS];
 export { isPilotName, isSeededPilot, balanceRules, BASELINE_HOURS, baselineName, baselineOf, compareToBaseline, campaignVehicles, defaultHeadlessVehicle };
 export type { Baseline, RunReport, RunSpec, RunVerification };
+
+export * from './expeditionJob';
 
 /** One row of the summary: a (map, vehicle, pilot, hour) cell over its seeds. */
 export interface SummaryRow {
@@ -200,6 +213,10 @@ export function verificationReport(v: RunVerification): string {
       `${which}: finish ${outcome.finishStep === null ? 'not reached' : `step ${outcome.finishStep} = ${ms(outcome.timeMs)}`} · final SWE ${outcome.finalChecksum ?? '—'} · wipeout ${outcome.wipeout ? 'yes' : 'no'}`,
       `pose     ${outcome.pose ? outcome.pose.map((x) => x.toFixed(4)).join(', ') : '—'}`,
     );
+    if (v.expedition) {
+      const forks = v.expedition.slice(1).map((r) => `${r.channel === 0 ? 'left' : 'right'} (${r.character})`);
+      lines.push(`river    depth ${v.expedition.length}${forks.length ? `, by the forks ${forks.join(', ')}` : ''}`);
+    }
     if (outcome.splits.length) {
       lines.push('| segment | time | speed m/s | SWE |', '|---|---|---|---|');
       outcome.splits.forEach((sp, i) => {

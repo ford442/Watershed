@@ -23,7 +23,8 @@ import {
 import { buildForecastSamples, samplesToForecastByIndex } from '../systems/map/flowForecast';
 import { DAM_RELEASE_SCHEDULE } from '../experience/constants';
 import { POSITION_SANE } from '../vehicles/RunnerVehicle/hooks/runnerAirControl';
-import { getMapDefinition, mapRegistryIds, type MapRegistryId } from './registry';
+import type { BundledMapId } from './levelStore';
+import { authoredMapIds, getMapDefinition } from './registry';
 import { EROSION_MAX_DEPTH } from '../terrain/erosion';
 import { buildTerrainTile, packChannelProfile, TerrainProfile } from '../terrain/terrainTile';
 import { getTrackBiomeProfile } from '../configs/TrackBiomes';
@@ -86,7 +87,7 @@ function deepestHullFloor(): number {
 }
 
 /** The set-piece classes #436 requires a zone on (plus delta's beach). */
-const REQUIRED_ZONES: Record<MapRegistryId, number[]> = {
+const REQUIRED_ZONES: Record<BundledMapId, number[]> = {
   glacial: [12, 13],
   lumber: [10, 11],
   meander: [14, 15],
@@ -109,12 +110,12 @@ function forecastByIndexAt(launchHour: number): Map<number, string> {
   );
 }
 
-function authoredSegments(mapId: MapRegistryId): LevelSegment[] {
+function authoredSegments(mapId: BundledMapId): LevelSegment[] {
   return getMapDefinition(mapId).levelData.segments.filter((seg) => seg.safeZone);
 }
 
 /** Drive the treadmill with a camera riding each segment's midpoint; keep every frame. */
-function walkMap(mapId: MapRegistryId, launchHour: number, throughIndex: number): SegmentFrame[] {
+function walkMap(mapId: BundledMapId, launchHour: number, throughIndex: number): SegmentFrame[] {
   const def = getMapDefinition(mapId);
   const manager = new ProceduralMapManager(def.levelData, def.fallbackProgression, {}, def.continuation ?? null);
   const chunks = new ChunkManager({
@@ -163,7 +164,7 @@ function isDropSegment(seg: LevelSegment): boolean {
 const DEEPEST_FLOOR = deepestHullFloor();
 
 describe('authored safeZones cover the #436 set-pieces', () => {
-  it.each(mapRegistryIds())('%s', (mapId) => {
+  it.each(authoredMapIds())('%s', (mapId) => {
     const authored = authoredSegments(mapId).map((seg) => seg.index);
     for (const index of REQUIRED_ZONES[mapId] ?? []) {
       expect(authored, `${mapId} seg ${index} authors a safeZone`).toContain(index);
@@ -171,7 +172,7 @@ describe('authored safeZones cover the #436 set-pieces', () => {
   });
 });
 
-describe.each(mapRegistryIds())('%s safeZones against the generated path', (mapId) => {
+describe.each(authoredMapIds())('%s safeZones against the generated path', (mapId) => {
   const segments = authoredSegments(mapId);
   const throughIndex = Math.max(-Infinity, ...segments.map((seg) => seg.index));
   const walks: Record<number, SegmentFrame[]> | null = segments.length

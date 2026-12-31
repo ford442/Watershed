@@ -53,6 +53,9 @@
  * The Workshop (#658 B.4), suite `workshop`: perf_trace_workshop.mjs opens the River Workshop
  * with its live preview and edits a canyon width; see there for what it gates.
  *
+ * The expedition (#684), suite `expedition`: perf_trace_expedition.mjs plays twenty minutes of one
+ * and holds its memory and frame time to what they were at two; see there.
+ *
  * Recompiles (#620 C.1), run 1 only, after the appends: the quality preset
  * walks PRESET_CYCLE twice (PRESET_DRAWS frames at each) and every program a
  * step adds is listed by label (`__watershed.rendererPrograms`, one number per
@@ -109,6 +112,7 @@ import puppeteer from 'puppeteer';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { traceExpedition } from './perf_trace_expedition.mjs';
 import { traceWaterfall } from './perf_trace_waterfall.mjs';
 import { traceWorkshop } from './perf_trace_workshop.mjs';
 import {
@@ -140,7 +144,7 @@ const MAP_CASES = {
 const MAPS = (() => {
   const raw = (process.env.PERF_TRACE_MAPS ?? 'meander,workshop').trim();
   const list = raw === 'all' ? Object.keys(MAP_CASES) : raw.split(',').map((m) => m.trim()).filter(Boolean);
-  for (const m of list) if (!MAP_CASES[m] && m !== 'workshop') throw new Error(`unknown PERF_TRACE_MAPS entry '${m}' (${Object.keys(MAP_CASES).join(', ')})`);
+  for (const m of list) if (!MAP_CASES[m] && m !== 'workshop' && m !== 'expedition') throw new Error(`unknown PERF_TRACE_MAPS entry '${m}' (${Object.keys(MAP_CASES).join(', ')}, workshop, expedition)`);
   return list;
 })();
 const REQUIRE_BASELINE = process.env.PERF_TRACE_REQUIRE_BASELINE === '1';
@@ -401,13 +405,15 @@ async function waitForWarmup(page) {
  * #620 A.2: the JS heap after a forced GC and what the renderer holds. The GC
  * makes two samples comparable (a run's garbage is not growth).
  */
-async function sampleMemory(page, cdp, label) {
+export async function sampleMemory(page, cdp, label) {
   await cdp.send('HeapProfiler.collectGarbage');
   const heap = await cdp.send('Runtime.getHeapUsage');
   const resources = await page.evaluate(() => window.__watershed?.rendererResources ?? null);
   return {
     label,
     heapMB: round(heap.usedSize / 1_048_576, 2),
+    // Typed arrays, which the heap does not count.
+    arraysMB: round((heap.backingStorageSize ?? 0) / 1_048_576, 2),
     programs: resources?.programs ?? null,
     textures: resources?.textures ?? null,
     geometries: resources?.geometries ?? null,
@@ -771,7 +777,7 @@ async function main() {
   console.log(`[perf-trace] ${SECONDS} sim s × ${RUNS} runs, maps ${MAPS.join(', ')}${UPDATE ? ' (updating baselines)' : ''}`);
   const failures = [];
   for (const map of MAPS) {
-    failures.push(...(map === 'workshop' ? await traceWorkshop(RUNS) : await traceMap(map)));
+    failures.push(...(map === 'workshop' ? await traceWorkshop(RUNS) : map === 'expedition' ? await traceExpedition() : await traceMap(map)));
     if (map === 'meander') failures.push(...(await traceWaterfall()));
   }
 

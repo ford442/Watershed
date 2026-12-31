@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DebugStageController } from '../debug/debugStages';
 import { initPersistence, hydrateStoreForRun } from '../systems/persistence/persistenceBootstrap';
-import { getActiveRunKey, getActiveMapId, setProceduralSeedOverride, setVehicleChoice } from '../utils/runContext';
+import { getActiveRunKey, setProceduralSeedOverride, setVehicleChoice } from '../utils/runContext';
 import { useGameStore } from '../systems/GameState';
 import { MAP_REGISTRY, type MapRegistryId } from '../maps/registry';
 import { setActiveUserRiver, type UserRiver } from '../systems/map/userRiverSession';
@@ -22,6 +22,8 @@ import { resolveInitialVehicle } from '../experience/hooks/useInnerExperience';
 import { VEHICLE_CHUNKS } from '../vehicles/vehicleChunks';
 import { rehydrateSettings } from '../systems/settings/useSettingsStore';
 import { isScriptedInputMode } from '../input/scriptedRun';
+import { expeditionRuntime } from '../systems/expedition/expeditionSimSystem';
+import { beginPageExpedition, bootMap, isExpeditionRun } from './expedition/startExpedition';
 import { LEAGUE_URL } from '../config/league';
 import { isClockedRun, isRaceRun, setRunClock, type RunClockOwner } from '../input/fixedClock';
 import { runStageFor } from '../experience/runClock/runStages';
@@ -50,6 +52,8 @@ export interface StartOptions {
   league?: boolean;
   /** Run it against a friend (#671): on the run clock too, held to the seed the two agreed on. */
   race?: { seed: number };
+  /** The river of an expedition (#684); the map is `expedition`. */
+  expedition?: { seed: number };
 }
 
 export type StartRun = (mapId?: MapRegistryId, options?: StartOptions) => void;
@@ -92,6 +96,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const [journeyOpen, setJourneyOpen] = useState(false);
   /** The History screen (#578) over the start menu. */
   const [historyOpen, setHistoryOpen] = useState(false);
+  /** The Expedition panel (#684) over the start menu. */
+  const [expeditionOpen, setExpeditionOpen] = useState(false);
   const [leagueOpen, setLeagueOpen] = useState(false);
   /** The race room (#671): the lobby over the menu, and over the run until the player leaves it. */
   const [raceOpen, setRaceOpen] = useState(false);
@@ -108,7 +114,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     settingsOpenRef.current = settingsOpen;
   }, [settingsOpen]);
   // The map the page booted on, read once; the pick below starts there and moves.
-  const [bootMapId] = useState<MapRegistryId>(() => getActiveMapId());
+  const [bootMapId] = useState<MapRegistryId>(bootMap);
   const [selectedMapId, setSelectedMapId] = useState<MapRegistryId>(bootMapId);
   /** The last pick from the map list: what the menu returns to after a map that is not on it. */
   const listedMapRef = useRef<MapRegistryId>(MAP_REGISTRY[bootMapId].menuHidden ? 'meander' : bootMapId);
@@ -254,11 +260,13 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
       // Absent (Enter, Daily River, replay) keeps the menu's pick for this map.
       if (options?.vehicle !== undefined) setVehicleChoice(mapId, options.vehicle);
       if (options?.race) setProceduralSeedOverride(options.race.seed);
+      // Its river is drawn here, before anything reads the map; the seed has its own day.
+      const day = mapId === 'expedition' ? beginPageExpedition(options?.expedition?.seed) : options;
       handleSelectMap(mapId);
       initRunSession({
         mapId,
-        launchHour: options?.launchHour,
-        conditions: options?.conditions,
+        launchHour: day?.launchHour,
+        conditions: day?.conditions,
         placedCacheIds: options?.placedCacheIds,
         loadoutId: options?.loadoutId,
         journeyMode: options?.journeyMode ?? 'single',
@@ -266,8 +274,9 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
       // The run key depends on the new session (a Daily River keys by date),
       // so the store's bests hydrate again now that it exists.
       hydrateStoreForRun(getActiveRunKey(mapId, resolveInitialVehicle(mapId)));
-      setActiveLaunchHour(options?.launchHour ?? getLaunchHour());
+      setActiveLaunchHour(day?.launchHour ?? getLaunchHour());
       setPhase('playing');
+      setExpeditionOpen(false);
       if (isTouchInputMode()) void import('../input/handheld').then((m) => m.tryLockLandscape());
       // Defer world mount by two frames so StartMenu can unmount and paint
       // before Rapier + 7 track segments block the main thread.
@@ -284,15 +293,23 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const handleStart = useCallback<StartRun>(
     (mapId = selectedMapId, options) => {
       lastStartRef.current = { mapId, options };
-      if (!clockedOwner(options) && !isClockedRun()) {
+      const fresh = clockedOwner(options) || isClockedRun() || mapId === 'expedition' || isExpeditionRun();
+      if (!fresh) {
         beginRun(mapId, options);
         return;
       }
-      // A clocked run starts from a page run nothing has touched, and the run after one starts
-      // on the page's own clock again: both go through the restart. The pointer lock needs this
-      // click, so it is asked for now.
-      setRestartPending(true);
+      // A clocked run and an expedition start from a page run nothing has touched, and the run after
+      // one starts clear of it: they go through the restart. The pointer lock needs this click, so
+      // it is asked for now.
       requestPointerLockSafely();
+      if (mapId !== 'expedition') setRestartPending(true);
+      // The menu's panel has the runtime in; a page opened on `?map=expedition` may not yet.
+      else {
+        expeditionRuntime.load().then(
+          () => setRestartPending(true),
+          (error: unknown) => console.warn('[App] the expedition chunk failed to load', error),
+        );
+      }
     },
     [beginRun, requestPointerLockSafely, selectedMapId],
   );
@@ -350,6 +367,15 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   const handleQuit = backToMenu;
 
+  /** From an expedition's results: another river, everything else as it was. */
+  const handleNewExpedition = useCallback(
+    (seed: number) => {
+      lastStartRef.current = { mapId: 'expedition', options: { ...lastStartRef.current?.options, expedition: { seed } } };
+      handleRestart();
+    },
+    [handleRestart],
+  );
+
   /** The room outlives the runs raced from it; it is loaded first, so a device that cannot fetch it stays on the menu. */
   const openRace = useCallback(() => {
     setRaceFailed(false);
@@ -396,7 +422,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
 
   // Enter starts from the menu with the selected map.
   useEffect(() => {
-    if (phase !== 'menu' || workshop.open || journeyOpen || historyOpen || leagueOpen || raceOpen) return;
+    if (phase !== 'menu' || workshop.open || journeyOpen || historyOpen || expeditionOpen || leagueOpen || raceOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       if (e.key === 'Enter') {
@@ -407,7 +433,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [bootReady, handleStart, historyOpen, journeyOpen, leagueOpen, phase, raceOpen, selectedMapId, workshop.open]);
+  }, [bootReady, expeditionOpen, handleStart, historyOpen, journeyOpen, leagueOpen, phase, raceOpen, selectedMapId, workshop.open]);
 
   return {
     phase,
@@ -420,6 +446,8 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     setJourneyOpen,
     historyOpen,
     setHistoryOpen,
+    expeditionOpen,
+    setExpeditionOpen,
     leagueOpen,
     setLeagueOpen,
     raceOpen,
@@ -432,6 +460,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
     handleStart,
     handleResume,
     handleRestart,
+    handleNewExpedition,
     runEpoch,
     handleQuit,
     handleReturnToMenu,

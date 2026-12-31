@@ -8,6 +8,7 @@ import { DEFAULT_MAP_CONFIG } from '../systems/map/MapSystem';
 import { buildRunKey, getLastMapId } from '../systems/persistence/PersistenceSystem';
 import { getRunSession } from '../systems/journey/runSession';
 import { getActiveUserRiver, userRiverRunKeyId } from '../systems/map/userRiverSession';
+import { EXPEDITION_VERSION } from '../systems/expedition/expeditionVersion';
 import { queryFlags } from '../config/queryFlags';
 import { getRunAssistBits } from '../systems/settings/accessRuntime';
 import { assistRunKeyTag } from '../systems/settings/access';
@@ -94,19 +95,29 @@ export function dailyRunKey(mapId: MapRegistryId, dateKey: string): string {
 }
 
 /**
+ * An expedition's key (#684): a seed is a river of the generator's version, so a best is too
+ * (`expedition~v1:12345`; `expedition~v1~a3~kayak:12345` with assists and a class of its own).
+ */
+export function expeditionRunKey(vehicle: VehicleKind, seed: number = getProceduralBaseSeed()): string {
+  const { ghostClass } = VEHICLES[vehicle];
+  return buildRunKey(`expedition~v${EXPEDITION_VERSION}${assistRunKeyTag(getRunAssistBits())}${ghostClass ? `~${ghostClass}` : ''}`, seed);
+}
+
+/**
  * Persistence key for the active map + seed (`meander:12345`), the day's key
  * on a Daily River run, or the river's (`river-<hash>:12345`) on a player river.
  * An assisted run (#558 D.2) keys apart (`meander~a3:12345`): its bests, splits
  * and PB ghost never meet an unassisted run's, nor the Daily River card's. So does
  * a vehicle with its own ghost class (`meander~kayak:12345`, #659 A.2), and a
  * taught run — a level with `lessons[]`, which carries the player back and lets
- * them wipe out on purpose (`first_descent~lesson:12345`). Pass the vehicle when
+ * them wipe out on purpose (`first_descent~lesson:12345`). An expedition has its own (`expeditionRunKey`). Pass the vehicle when
  * the run is not built yet and the store still holds the last one's.
  */
 export function getActiveRunKey(
   mapId: MapRegistryId = getActiveMapId(),
   vehicle: VehicleKind = useGameStore.getState().vehicleType,
 ): string {
+  if (mapId === 'expedition') return expeditionRunKey(vehicle);
   const { ghostClass } = VEHICLES[vehicle];
   // A player's river keeps its own bests, keyed by its content hash.
   const river = getActiveUserRiver();

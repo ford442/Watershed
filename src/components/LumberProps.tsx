@@ -5,6 +5,7 @@ import { useRef, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { NonEmptyInstancedMesh } from '../rendering/instancing/NonEmptyInstancedMesh';
+import { useDisposeOnReplace } from '../hooks/useDisposeOnReplace';
 
 interface LumberPropsProps {
   /** Array of positions for debris */
@@ -48,6 +49,9 @@ export const LumberProps: React.FC<LumberPropsProps> = ({
       metalness: 0.1,
     });
   }, [type]);
+
+  useDisposeOnReplace(geometry);
+  useDisposeOnReplace(material);
 
   // Animate drift
   useFrame((state) => {

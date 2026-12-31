@@ -43,6 +43,11 @@ export const INITIAL_TREADMILL_POINTS = [
   new THREE.Vector3(0, -6, 0),
 ];
 
+/** Those points, `drop` metres lower (`MapDefinition.launchDrop`). */
+export function treadmillStart(drop = 0): THREE.Vector3[] {
+  return drop === 0 ? INITIAL_TREADMILL_POINTS : INITIAL_TREADMILL_POINTS.map((p) => p.clone().setY(p.y - drop));
+}
+
 export const DEFAULT_SEGMENT_PROGRESSION: SegmentProgressionConfig = {
   biome: DEFAULT_BIOME_ID,
   type: 'normal',
@@ -59,6 +64,27 @@ export const DEFAULT_SEGMENT_PROGRESSION: SegmentProgressionConfig = {
 // =============================================================================
 // CHUNK GENERATION UTILITIES
 // =============================================================================
+
+/** Share of the way from the pitch it arrives at to its own `grade` a graded segment takes per step (three a segment). */
+const GRADE_SETTLE = 0.65;
+/** Share of its heading off downstream (−Z) a graded segment keeps per step: its river comes back to its course. */
+const GRADE_HEADING_KEPT = 0.8;
+/** How far off downstream a graded segment may head (the sine). */
+const GRADE_HEADING_MAX = 0.8;
+
+/**
+ * One step of a segment that authors a `grade` (#684): `direction` pitched toward it and turned by
+ * `turn`. `verticalBias` bends the pitch the last segment left, so a pool under a fall is a ramp for
+ * a hundred metres; a grade is the pitch itself, whatever came before.
+ */
+function stepGraded(direction: THREE.Vector3, grade: number, turn: number): void {
+  const flat = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+  const heading = (flat > 1e-6 ? direction.x / flat : 0) * GRADE_HEADING_KEPT + turn;
+  const x = Math.min(GRADE_HEADING_MAX, Math.max(-GRADE_HEADING_MAX, heading));
+  const y = direction.y + (-grade - direction.y) * GRADE_SETTLE;
+  const run = Math.sqrt(Math.max(0, 1 - y * y));
+  direction.set(x * run, y, -Math.sqrt(1 - x * x) * run);
+}
 
 /**
  * Generate a river path for a single treadmill segment.
@@ -95,22 +121,28 @@ export function generateSegmentPath(
 
   for (let step = 0; step < stepCount; step += 1) {
     const turnFactor = Math.sin(index * 0.5 + step) * meanderStrength;
-    direction.x += turnFactor * 0.3 + (rng() - 0.5) * 0.2;
-    direction.y += rng() * 0.2 + verticalBias * 0.2;
-
-    const maxUpward = type === 'pond' ? -0.01 : -0.1;
-    if (direction.y > maxUpward) direction.y = maxUpward;
-
-    direction.normalize();
-
-    if (type !== 'waterfall') {
-      if (direction.z > -0.5) direction.z = -0.5;
+    const turn = turnFactor * 0.3 + (rng() - 0.5) * 0.2;
+    const rise = rng() * 0.2;
+    if (progression.grade !== undefined && type !== 'waterfall') {
+      stepGraded(direction, progression.grade, turn);
     } else {
-      direction.z = -0.12;
-      direction.y = Math.min(direction.y, -0.92);
-    }
+      direction.x += turn;
+      direction.y += rise + verticalBias * 0.2;
 
-    direction.normalize();
+      const maxUpward = type === 'pond' ? -0.01 : -0.1;
+      if (direction.y > maxUpward) direction.y = maxUpward;
+
+      direction.normalize();
+
+      if (type !== 'waterfall') {
+        if (direction.z > -0.5) direction.z = -0.5;
+      } else {
+        direction.z = -0.12;
+        direction.y = Math.min(direction.y, -0.92);
+      }
+
+      direction.normalize();
+    }
 
     const distance = stepDistanceMin + rng() * (stepDistanceMax - stepDistanceMin);
     currentPos.add(direction.clone().multiplyScalar(distance));

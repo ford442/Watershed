@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { ChunkManager } from './ChunkManager';
 import { DEFAULT_MAP_CONFIG, ProceduralMapManager } from './MapSystem';
 import { buildSegmentFrame, resolveSegmentAnchor, resolveSegmentEnvelope, type SegmentFrame } from './segmentFrames';
-import { getMapDefinition, mapRegistryIds, type MapRegistryId } from '../../maps/registry';
+import { getMapDefinition, authoredMapIds, type MapRegistryId } from '../../maps/registry';
 import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
 import { POSITION_SANE } from '../../vehicles/RunnerVehicle/hooks/runnerAirControl';
 
@@ -64,7 +64,7 @@ function walkMap(mapId: MapRegistryId, seed: number = DEFAULT_MAP_CONFIG.seed, m
 
 const SEEDS = [DEFAULT_MAP_CONFIG.seed, 777];
 
-describe.each(mapRegistryIds())('%s treadmill envelopes', (mapId) => {
+describe.each(authoredMapIds())('%s treadmill envelopes', (mapId) => {
   it.each(SEEDS)('never flags a runner on the centreline as out of bounds (seed %i)', (seed) => {
     const { frames } = walkMap(mapId, seed);
     for (const frame of frames) {
@@ -79,7 +79,7 @@ describe.each(mapRegistryIds())('%s treadmill envelopes', (mapId) => {
 
 describe('the track descends past any fixed y clip', () => {
   it('every map drops below the old absolute y = -80 wipeout line within its authored run', () => {
-    for (const mapId of mapRegistryIds()) {
+    for (const mapId of authoredMapIds()) {
       const { frames } = walkMap(mapId, DEFAULT_MAP_CONFIG.seed, 22);
       const lowest = Math.min(...frames.map((frame) => frame.pathYMin));
       expect(lowest, mapId).toBeLessThan(POSITION_SANE.yMin);

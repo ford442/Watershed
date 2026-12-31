@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { IceSprayProps } from './types';
 import { createRng } from '../../math/random';
+import { useDisposeOnReplace } from '../../hooks/useDisposeOnReplace';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
 const random = createRng(0x5c7db341);
@@ -52,6 +53,9 @@ export default function IceSpray({ origin, intensityRef, activeRef }: IceSprayPr
     mesh.instanceMatrix.needsUpdate = true;
     return mesh;
   }, [dummy]);
+  // Its geometry is the module's.
+  useDisposeOnReplace(instancedMesh);
+  useDisposeOnReplace(instancedMesh.material as THREE.Material);
 
   const lastIntensity = useRef(-1);
   const spawnBurst = (count: number, spawnOrigin: THREE.Vector3) => {

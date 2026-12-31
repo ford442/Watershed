@@ -110,6 +110,8 @@ export interface LevelSegment {
   lengthMultiplier?: number;
   meanderStrength?: number;
   verticalBias?: number;
+  /** Drop per metre of river, 0–1 (the sine of the pitch). Wins over `verticalBias`. */
+  grade?: number;
   forwardMomentum?: number;
   decorations?: Record<string, number | DecorationPlacement[]>;
   physics?: {
@@ -297,6 +299,10 @@ export interface MapConfig {
   maxSlope: number;
   /** Seed for reproducible generation */
   seed: number;
+  /** The level ends where its segments do, and may be given more (`MapDefinition.openEnded`). */
+  openEnded?: boolean;
+  /** Metres the river's first point lies under the player spawn's usual one (`MapDefinition.launchDrop`). */
+  launchDrop?: number;
 }
 
 // =============================================================================
@@ -338,6 +344,11 @@ export interface SegmentProgressionConfig {
   waterWidth: number;
   meanderStrength: number;
   verticalBias: number;
+  /**
+   * The pitch the segment settles to, as drop per metre of river (0 level, 0.5 thirty degrees down),
+   * whatever pitch the last one left (`verticalBias` bends that one). Ignored on a waterfall.
+   */
+  grade?: number | undefined;
   flowSpeed: number;
   treeDensity: number;
   rockDensity: 'low' | 'medium' | 'high';
@@ -420,4 +431,11 @@ export interface MapManager {
    * biome, type, width, meander, etc. for each generated segment.
    */
   getChunkConfig(index: number): SegmentProgressionConfig;
+  /**
+   * Whether the river has a segment `index` yet; absent = always. On an open-ended level the
+   * treadmill waits here for a channel to be chosen (#684).
+   */
+  hasChunk?(index: number): boolean;
+  /** Metres segment 0 starts lower than `INITIAL_TREADMILL_POINTS`; absent = 0. */
+  readonly launchDrop?: number;
 }

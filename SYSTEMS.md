@@ -676,7 +676,7 @@ to dormant each time (`SimCoreTick.test.tsx`).
 **Systems (order bands):** 10 `weather-director` · 20 `sky-clock` · 30 `chunk-biome` (ChunkManager's
 biome detection and its 0.4 s sim-time debounce, which also commits the segment's `GameplayProfile`)
 · 35 `gameplay-profile` (publishes the active profile) · 40 `survival` (`stepRunSurvival`) · 45 `hazards`
-(the map's `hazards[]`, below) · 46 `lessons` (the map's `lessons[]`, below) · 90 `score` (score + the ghost's 10 Hz sample
+(the map's `hazards[]`, below) · 46 `lessons` (the map's `lessons[]`, below) · 47 `expedition` (warmth, time and the fork, below) · 90 `score` (score + the ghost's 10 Hz sample
 clock, which splits are read off) · 92 `physics-world` (`physics/rapierWorldSimSystem.ts`:
 bring the level's window up to date, `world.step`, drain the `EventQueue`, crack and shatter) · 93
 `physics-events` (what broke, onto `gameEvents`: `trestleBreak`, `pillarBreak`); both registered by
@@ -919,6 +919,33 @@ renders.
 **Boundaries (Do NOT):**
 - Do NOT step a lesson from a component, or let the coach write to the run.
 - Do NOT name a key in a prompt string: add the control to `controlTable.ts`.
+
+---
+
+### `src/systems/expedition/` — a river with no end (#684)
+
+**Purpose:** A river drawn from a seed as it is run, with a choice of channel at the end of every
+reach. The whole of it, and how to change the rivers, is in
+[`docs/reference/EXPEDITION.md`](./docs/reference/EXPEDITION.md).
+
+`generateReach(seed, depth, channel) → LevelData` is pure and reads one table
+(`expeditionTables.ts`). `expeditionRoute.ts` splices the reaches taken into one growing level that
+the treadmill, hazards, router and respawn read as the run's map.
+
+**Runs in:** SimCore's `expedition` system (order 47, `expeditionSimSystem.ts`; the rules and the
+generator are a lazy chunk, loaded before a run starts). It has no `reset`: what a wipeout cost has to
+stand. State in the `expedition` run slot; `expedition-view` on the run's bus says when it changed.
+
+**Depends on:** `createRng` / `forkSeed`, the segment frames, survival's core temperature, the
+portage caches. **Read by:** `TrackManager` / `SegmentWorld` (`openEnded`: append nothing past the
+level's end), the HUD, the results, the verifier's report.
+
+**Boundaries (Do NOT):**
+- Do NOT change a number in `expeditionTables.ts` without bumping `EXPEDITION_VERSION`: an old seed
+  must not come to mean another river (`generateReach.test.ts` holds a digest).
+- Do NOT keep a choice anywhere but in where the vehicle crossed the line, or a `.wsrun` stops verifying.
+- Do NOT generate in a segment mount or a step: both channels are drawn in idle time as a reach is entered.
+- Do NOT replace the route's level object: change its lists. A new object rebuilds the river under the player.
 
 ---
 

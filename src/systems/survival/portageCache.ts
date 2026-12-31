@@ -119,6 +119,13 @@ function cloneState(state: PortageCacheRunState): PortageCacheRunState {
   };
 }
 
+/** A state whose caches are all stashed already: the first pass picks one up. */
+export function createStashedCaches(cacheSlots: ReadonlyArray<CacheSlotDefinition>): PortageCacheRunState {
+  const state = createPortageCacheRunState({ cacheSlots });
+  for (const slot of state.cacheSlots) slot.status = 'placed';
+  return state;
+}
+
 export function createPortageCacheRunState(options: {
   cacheSlots?: ReadonlyArray<CacheSlotDefinition> | undefined;
   portageRoutes?: ReadonlyArray<PortageRouteDefinition> | undefined;

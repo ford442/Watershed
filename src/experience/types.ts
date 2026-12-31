@@ -30,6 +30,8 @@ export interface InnerExperienceProps {
   onMapChange?: ((mapId: import('../maps/registry').MapRegistryId) => void) | undefined;
   /** Start the same run again on a fresh page run (Pause → Restart). */
   onRestartRun?: (() => void) | undefined;
+  /** An expedition's results → another river (#684). */
+  onNewExpedition?: ((seed: number) => void) | undefined;
   /** Journey-complete → return to StartMenu. */
   onReturnToMenu?: (() => void) | undefined;
   /** Frozen launch hour selected pre-run (0–23). */

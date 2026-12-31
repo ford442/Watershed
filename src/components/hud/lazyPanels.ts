@@ -20,3 +20,5 @@ export const ForecastHudChunk = lazyComponent(() => import('../ForecastHUD'));
 export const ForecastHUD = ForecastHudChunk.Component;
 export const JourneyCompleteChunk = lazyComponent(() => import('./JourneyCompleteOverlay'));
 export const JourneyCompleteOverlay = JourneyCompleteChunk.Component;
+// An expedition's HUD, what a wipeout on it cost, and its results (#684): one chunk, for that mode only.
+export const ExpeditionOverlay = lazyComponent(() => import('../../ui/expedition/ExpeditionOverlay')).Component;

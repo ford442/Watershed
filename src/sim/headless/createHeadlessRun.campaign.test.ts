@@ -27,6 +27,7 @@ describe('createHeadlessRun', () => {
       'survival',
       'hazards',
       'lessons',
+      'expedition',
       'score',
       'physics-world',
       'physics-events',

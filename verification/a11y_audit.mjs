@@ -236,6 +236,12 @@ async function menuScreens(browser, scale) {
   await audit(page, `${tag}_history`);
   await page.evaluate(() => document.querySelector('.history-panel .journey-close-btn').click());
   await page.waitForSelector('.start-menu-start-btn', { timeout: 10_000 });
+  // The Expedition panel (#684): the river's number, its day, the vehicle; Back returns.
+  await page.evaluate(() => document.querySelector('.start-menu-expedition-btn').click());
+  await page.waitForSelector('.xp-panel [data-testid="expedition-launch"]:not([disabled])', { timeout: 60_000 });
+  await audit(page, `${tag}_expedition`);
+  await page.evaluate(() => document.querySelector('.xp-panel__footer .journey-btn').click());
+  await page.waitForSelector('.start-menu-start-btn', { timeout: 10_000 });
   // The race room (#671): empty, then with an invite out (link, QR code, the paste field); Leave returns.
   await page.waitForSelector('.start-menu-race-btn', { timeout: 20_000 });
   await page.evaluate(() => document.querySelector('.start-menu-race-btn').click());

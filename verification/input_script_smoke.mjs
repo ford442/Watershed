@@ -45,6 +45,10 @@
  * headless ↔ browser pin: the raft down the delta's first reach, its `.wsrun` re-simulated in Node to the same splits and
  * SWE checksums.
  *
+ * `pnpm test:input-smoke:expedition` (#684, part of `pnpm test:input-smoke`) is a river the generator
+ * draws, past two forks: the page takes the channels the headless recording took (the same record as
+ * verification/fixtures/runs/expedition_forks.wsrun), and its HUD says so.
+ *
  * Usage:
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173
  *   WATERSHED_URL=http://127.0.0.1:4173 pnpm test:input-smoke
@@ -57,6 +61,7 @@
  *   INPUT_SMOKE_QUALITY        `?quality=` (default: the page's own)
  *   INPUT_SMOKE_QUERY          Extra query, e.g. `vehicle=raft`
  *   INPUT_SMOKE_BREAKS         1 requires a broken trestle plank (default 0)
+ *   INPUT_SMOKE_DEPTH          The depth an expedition's HUD must read at the end
  *   INPUT_SMOKE_SECONDS        Sim seconds to run (default 40)
  *   INPUT_SMOKE_SPLIT_SEGMENT  Segment whose split must land (default 3)
  *   INPUT_SMOKE_RUNS           Runs compared for determinism (default 2)
@@ -83,6 +88,7 @@ const MAP = process.env.INPUT_SMOKE_MAP ?? 'meander';
 const QUALITY = process.env.INPUT_SMOKE_QUALITY ?? '';
 const EXTRA_QUERY = (process.env.INPUT_SMOKE_QUERY ?? '').replace(/^[?&]/, '');
 const NEED_BREAK = process.env.INPUT_SMOKE_BREAKS === '1';
+const DEPTH = process.env.INPUT_SMOKE_DEPTH ?? '';
 const SCORE_PINS = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'verification/fixtures/headless/score_pins.json'), 'utf8')).pins;
 const VERIFY = process.env.INPUT_SMOKE_VERIFY !== '0';
 /** What the prompts must say for the lesson route, per device (ui/coach/controlTable.ts). */
@@ -222,6 +228,8 @@ async function runOnce(runIdx) {
     for (let s = 1; s <= SIM_SECONDS; s += 1) {
       const stepped = await page.evaluate((n) => window.__watershedScreenshot.stepScripted(n), FRAMES_PER_SECOND);
       if (stepped !== FRAMES_PER_SECOND) throw new Error(`stepScripted advanced ${stepped}/${FRAMES_PER_SECOND} frames`);
+      // A long route has more seconds in which React can be late with a segment.
+      if (DEPTH) await page.waitForFunction(() => window.__watershedScreenshot.isTreadmillSettled(), { timeout: 30_000, polling: 20 });
       ({ telemetry, splits } = await page.evaluate(() => ({
         telemetry: window.__watershedScreenshot.getScriptedTelemetry(),
         splits: window.__watershedScreenshot.getSplits(),
@@ -249,6 +257,7 @@ async function runOnce(runIdx) {
       }
     }
     const stepMs = Date.now() - stepStart;
+    const depth = DEPTH ? await page.evaluate(() => document.querySelector('.xp-hud__depth')?.textContent ?? '') : null;
     const lessons = LESSON ? await page.evaluate(() => window.__watershedScreenshot.getLessonTally()) : null;
     // The run as the page recorded it, and the page's own SWE checksums to hold the verifier to.
     const { runRecord, checksums, finalChecksum, planksBroken } = await page.evaluate(() => {
@@ -260,7 +269,7 @@ async function runOnce(runIdx) {
       `  stepped ${telemetry.simTimeSec.toFixed(1)} sim s in ${(stepMs / 1000).toFixed(1)} s wall; ` +
         `hub tick ${(telemetry.hubTickMeanMs * 1000).toFixed(1)} µs/frame over ${telemetry.hubTicks} ticks`,
     );
-    return { ok: true, splits, gateSplits: splitsAtBail ?? splits, lessons, complete, prompts, checksums, finalChecksum, runRecord, planksBroken, telemetry, vehicle: runRecord ? JSON.parse(runRecord).setup.vehicle : null, pageErrors, bootMs, stepMs };
+    return { ok: true, splits, gateSplits: splitsAtBail ?? splits, lessons, depth, complete, prompts, checksums, finalChecksum, runRecord, planksBroken, telemetry, vehicle: runRecord ? JSON.parse(runRecord).setup.vehicle : null, pageErrors, bootMs, stepMs };
   } catch (err) {
     return { ok: false, reason: String(err?.message || err), pageErrors };
   } finally {
@@ -385,6 +394,12 @@ async function main() {
   else if (gate.tMs >= SIM_SECONDS * 1000) failures.push(`segment ${SPLIT_SEGMENT} split ${gate.tMs} ms ≥ ${SIM_SECONDS * 1000} ms`);
   for (const s of first.splits) {
     if (s.tMs > 0 && !(s.speed > 0)) failures.push(`non-positive speed ${s.speed} at segment ${s.segmentIndex}`);
+  }
+
+  if (DEPTH) {
+    results.forEach((r, k) => {
+      if (r.depth !== `Depth ${DEPTH}`) failures.push(`run ${k + 1}: the HUD reads ${JSON.stringify(r.depth)}, not Depth ${DEPTH}`);
+    });
   }
 
   if (NEED_BREAK) {

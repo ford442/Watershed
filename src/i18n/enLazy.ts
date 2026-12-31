@@ -5,6 +5,7 @@
  */
 import type { captions } from './en/lazy/captions';
 import type { coach } from './en/lazy/coach';
+import type { expedition } from './en/lazy/expedition';
 import type { hazards } from './en/lazy/hazards';
 import type { history } from './en/lazy/history';
 import type { inputNames } from './en/lazy/inputNames';
@@ -25,6 +26,7 @@ import type { workshop } from './en/lazy/workshop';
 
 export type LazyEnglish = typeof captions &
   typeof coach &
+  typeof expedition &
   typeof inputNames &
   typeof hazards &
   typeof history &

@@ -23,7 +23,7 @@ import { MAP_REGISTRY, type MapDefinition, type MapRegistryId } from './registry
  * assertions below fail `pnpm typecheck` if this list and `MapRegistryId`
  * and `MAP_REGISTRY`'s keys ever disagree in either direction.
  */
-export const CANONICAL_MAP_REGISTRY_IDS = ['glacial', 'lumber', 'meander', 'hydro', 'delta', 'first_descent'] as const;
+export const CANONICAL_MAP_REGISTRY_IDS = ['glacial', 'lumber', 'meander', 'hydro', 'delta', 'first_descent', 'expedition'] as const;
 
 export type CanonicalMapRegistryId = (typeof CANONICAL_MAP_REGISTRY_IDS)[number];
 
@@ -89,11 +89,12 @@ export function menuMetadataViolation(def: MapDefinition): string | null {
   return null;
 }
 
-/** Every authored `LevelData` reachable from the registry, keyed for reporting. */
+/** Every authored `LevelData` reachable from the registry, keyed for reporting (an open-ended map's is drawn by its run: generateReach.test.ts). */
 export function registeredLevelDataEntries(): Array<{ label: string; levelData: unknown }> {
   const entries: Array<{ label: string; levelData: unknown }> = [];
   for (const id of CANONICAL_MAP_REGISTRY_IDS) {
     const def = MAP_REGISTRY[id];
+    if (def.openEnded) continue;
     entries.push({ label: id, levelData: def.levelData });
     if (def.continuation) {
       entries.push({ label: `${id}.continuation`, levelData: def.continuation.levelData });

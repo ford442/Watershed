@@ -10,6 +10,7 @@ import { ErrorDisplay, LoadingDisplay } from '../systems/map/LevelLoadStatus';
 import type { FlowForecastSample, DamReleaseEntry } from '../components/FlowForecast';
 import { useGameStore } from '../systems/GameState';
 import { getRunMapId, resolveRunMap } from '../systems/journey/runSession';
+import { getExpeditionView } from '../systems/expedition/expeditionRun';
 import { parseHydroEvents } from '../systems/water/hydroEvents';
 import { getActiveUserRiver, subscribeUserRiver } from '../systems/map/userRiverSession';
 import type { MapRegistryId } from '../maps/registry';
@@ -35,6 +36,14 @@ const screenOrigin = (_obj: unknown, _camera: unknown, size: { width: number; he
 const keepHudVisible = () => {};
 
 /**
+ * One z-index at any distance. drei runs the range out over the camera's near to far planes by how
+ * far the camera is from the Html's object (the world origin), and works it out when the HUD's place
+ * on the screen changes: with `[100, 0]`, turning a phone, going fullscreen or closing photo mode a
+ * kilometre down the river put the HUD below zero, and the canvas was drawn over it.
+ */
+const HUD_Z_INDEX: [number, number] = [100, 100];
+
+/**
  * `transform` on the wrapper makes it the containing block for the HUD's
  * `position: fixed` elements. Without it they anchor to drei's zero-size root
  * and the right- and bottom-anchored ones land mid-screen.
@@ -54,6 +63,8 @@ interface ExperienceUIProps {
   onLoopMap: () => void;
   onContinueJourney?: (() => void) | undefined;
   onReturnToMenu?: () => void;
+  /** An expedition's results: another river. */
+  onNewExpedition?: ((seed: number) => void) | undefined;
   /** The run's campaign map; a player's river shows its own name instead. */
   mapId: MapRegistryId;
   /** Where Continue goes, when the journey continues. */
@@ -83,6 +94,7 @@ export default function ExperienceUI({
   onLoopMap,
   onContinueJourney,
   onReturnToMenu,
+  onNewExpedition,
   mapId,
   continueMapId,
   isFinalMap = false,
@@ -122,18 +134,20 @@ export default function ExperienceUI({
   useEffect(() => ForecastHudChunk.preload(), []);
   // Photo mode (E.1): the frame is clean, no HUD, forecast or banners.
   const photoOpen = usePhotoOpen();
+  // Its channels have their own water, whatever the hour: the day's forecast is not this river's.
+  const expedition = getExpeditionView().seed !== null;
 
   if (!enabled || photoOpen) return null;
 
   return (
     <Html
       fullscreen
-      zIndexRange={[100, 0]}
+      zIndexRange={HUD_Z_INDEX}
       calculatePosition={screenOrigin}
       onOcclude={keepHudVisible}
       style={HUD_WRAPPER_STYLE}
     >
-      {!cleanTest && (
+      {!cleanTest && !expedition && (
         <Suspense fallback={null}>
           <ForecastHUD
             samples={forecastSamples}
@@ -153,6 +167,8 @@ export default function ExperienceUI({
           onLoopMap={onLoopMap}
           onContinueJourney={onContinueJourney}
           onReturnToMenu={onReturnToMenu}
+          expedition={expedition}
+          onNewExpedition={onNewExpedition}
           mapLabel={runLabel}
           continueLabel={continueLabel}
           isFinalMap={isFinalMap}
@@ -161,7 +177,7 @@ export default function ExperienceUI({
       </div>
 
       {/* A race has its own rival and its own gap (src/race/RaceHud.tsx): the ghosts' banner and delta stay out of it. */}
-      {!cleanTest && !isRaceRun() && !isWipeout && !isJourneyComplete && <GhostFairnessBanner mapLabel={runLabel} />}
+      {!cleanTest && !isRaceRun() && !expedition && !isWipeout && !isJourneyComplete && <GhostFairnessBanner mapLabel={runLabel} />}
 
       {!cleanTest && !isRaceRun() && lastSplitDelta && (
         <GhostTimeDelta key={lastSplitDelta.id} deltaSeconds={lastSplitDelta.deltaSeconds} />

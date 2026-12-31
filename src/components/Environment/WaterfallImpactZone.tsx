@@ -8,6 +8,7 @@ import {
 } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/materialUniformBag';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { useDisposeOnReplace } from '../../hooks/useDisposeOnReplace';
 
 const MAX_DROPLETS = 180;
 const ZERO_VELOCITY = { current: 0 } as const;
@@ -66,6 +67,13 @@ export default function WaterfallImpactZone({
       }),
     [],
   );
+
+  useDisposeOnReplace(plumeGeometry);
+  useDisposeOnReplace(plumeMaterial);
+  useDisposeOnReplace(foamGeometry);
+  useDisposeOnReplace(foamMaterial);
+  useDisposeOnReplace(dropletGeometry);
+  useDisposeOnReplace(dropletMaterial);
 
   const plumeInstances = useMemo(() => {
     const count = 10;

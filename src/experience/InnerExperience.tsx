@@ -38,6 +38,7 @@ import { isScriptedRunLive } from '../input/scriptedRun';
 import { clockedRunOwner, isRaceRun } from '../input/fixedClock';
 import { runStageFor } from './runClock/runStages';
 import { useHazardsUp } from '../hooks/useHazardsUp';
+import { getExpeditionView } from '../systems/expedition/expeditionRun';
 import { usePhotoOpen } from '../systems/photo/photoOpen';
 
 // #485 C: step-time instrumentation for the DebugPanel and `pnpm profile:physics`
@@ -58,6 +59,9 @@ const HazardTelegraph = lazy(() => import('../components/Hazards/HazardTelegraph
 // Photo mode's free camera and capture (E.1): its own chunk, mounted only while Photo mode is open.
 const PhotoStage = lazy(() => import('../components/PhotoStage'));
 
+// The fork's gates, and what the page keeps of an expedition (#684): its own chunk, for that mode only.
+const ExpeditionStage = lazy(() => import('./expedition/ExpeditionStage'));
+
 /**
  * InnerExperience — game scene composition (providers are mounted in Experience.tsx).
  */
@@ -71,6 +75,7 @@ export default function InnerExperience({
   onMapChange,
   onReturnToMenu,
   onRestartRun,
+  onNewExpedition,
   launchHour,
 }: InnerExperienceProps) {
   const state = useInnerExperience({
@@ -96,6 +101,10 @@ export default function InnerExperience({
   // A clocked run's frames come from its own clock (#660 C, #671). Loaded before such a run can start (useGamePhase).
   const clockedFor = clockedRunOwner();
   const RunStage = clockedFor && runStageFor(clockedFor);
+  // An expedition (#684) starts under its own mount of this scene, so whether this is one never changes.
+  const expedition = getExpeditionView().seed !== null;
+  // Either is one run: again means a new one, not this one put back to its start.
+  const again = (clockedFor || expedition) && onRestartRun ? onRestartRun : null;
 
   return (
     <>
@@ -168,6 +177,11 @@ export default function InnerExperience({
           {hazardsUp && (
             <Suspense fallback={null}>
               <HazardTelegraph />
+            </Suspense>
+          )}
+          {expedition && (
+            <Suspense fallback={null}>
+              <ExpeditionStage vehicleRef={state.vehicleRef} />
             </Suspense>
           )}
           {photoOpen && (
@@ -277,9 +291,10 @@ export default function InnerExperience({
         isWipeout={state.isWipeout}
         isJourneyComplete={state.isJourneyComplete}
         onRespawn={state.handleRespawn}
-        // A clocked run is one run on one clock: again means a new one, and nothing continues from it.
-        onRestartJourney={clockedFor && onRestartRun ? onRestartRun : state.handleDefaultJourneyAction}
-        onLoopMap={clockedFor && onRestartRun ? onRestartRun : state.handleLoopCurrentMap}
+        // A clocked run is one run on one clock, and nothing continues from it.
+        onRestartJourney={again ?? state.handleDefaultJourneyAction}
+        onLoopMap={again ?? state.handleLoopCurrentMap}
+        onNewExpedition={onNewExpedition}
         onContinueJourney={state.canContinueDefaultMap && !clockedFor ? state.handleContinueJourney : undefined}
         onReturnToMenu={state.handleReturnToMenu}
         mapId={state.activeDefaultMapId}

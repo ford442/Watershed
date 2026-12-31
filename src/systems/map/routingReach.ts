@@ -23,6 +23,7 @@ import type * as THREE from 'three';
 import { buildCampaignStack } from '../../maps/campaign';
 import { getMapDefinition, type MapRegistryId } from '../../maps/registry';
 import { DEFAULT_MAP_CONFIG, ProceduralMapManager, buildProceduralSegment } from './MapSystem';
+import { expeditionReachIndex } from '../expedition/expeditionRun';
 import type { LevelTide } from './MapSystem.types';
 
 export interface RoutingSegmentRef {
@@ -63,8 +64,27 @@ function lastAuthoredIndex(mapId: MapRegistryId): number {
   return last;
 }
 
+/**
+ * The chain of a river with no end: a plain reach, the longest an expedition draws, that every one
+ * of its reaches is routed on in turn (`routingChainIndex`). The routing gives a window the
+ * hour's stage and carries a release downstream; it wants neither the river's exact shape nor,
+ * here, a length that grows.
+ */
+function openEndedReach(mapId: MapRegistryId): RoutingReach {
+  const n = OPEN_ENDED.segments;
+  return {
+    mapIds: [mapId],
+    segments: Array.from({ length: n }, (_, index) => ({ mapId, index })),
+    lengths: new Float32Array(n).fill(OPEN_ENDED.length),
+    slopes: new Float32Array(n).fill(OPEN_ENDED.slope),
+    widths: new Float32Array(n).fill(OPEN_ENDED.width),
+    tides: new Array<null>(n).fill(null),
+  };
+}
+
 /** Build the chain from `head` to the end of the campaign. */
 export function buildRoutingReach(head: MapRegistryId = 'glacial'): RoutingReach {
+  if (getMapDefinition(head).openEnded) return openEndedReach(head);
   const mapIds = buildCampaignStack(head);
   const segments: RoutingSegmentRef[] = [];
   const lengths: number[] = [];
@@ -109,6 +129,8 @@ export function buildRoutingReach(head: MapRegistryId = 'glacial'): RoutingReach
   };
 }
 
+const OPEN_ENDED = { segments: 12, length: 105, slope: 0.12, width: 12 } as const;
+
 // run-state: cache — keyed by map; a pure function of the authored chain
 const reachCache = new Map<MapRegistryId, RoutingReach>();
 
@@ -130,8 +152,10 @@ export function getRoutingReach(head: MapRegistryId = 'glacial'): RoutingReach {
 export function routingChainIndex(
   reach: RoutingReach,
   mapId: MapRegistryId,
-  segmentIndex: number,
+  treadmillIndex: number,
 ): number | null {
+  // An open-ended river is routed reach by reach: where on its own reach the segment lies.
+  const segmentIndex = getMapDefinition(mapId).openEnded ? expeditionReachIndex(treadmillIndex) : treadmillIndex;
   let first = -1;
   let lastPos = -1;
   for (let k = 0; k < reach.segments.length; k += 1) {
