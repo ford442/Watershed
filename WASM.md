@@ -58,7 +58,7 @@ emscripten/
 ├── watershed_native.symbols # `N:name` symbol map of the committed wasm (build.sh; never in public/)
 ├── watershed_voice.symbols  # the same for the committed voice module
 ├── build.sh          # Thin WASM wrapper (flags live in CMake); enforces the emcc pin
-├── EMCC_VERSION      # The pinned emcc (4.0.23) — read by build.sh and scripts/emsdk-pinned.sh
+├── EMCC_VERSION      # The pinned emcc (7.0.5) — read by build.sh and scripts/emsdk-pinned.sh
 └── CMakeLists.txt    # Compute static lib + WASM exe + host smoke; compile_commands ON
 
 src/systems/water/
@@ -103,18 +103,18 @@ public/               # COMMITTED build artefacts — the shipped pair
 
 ### Toolchain pin (#467)
 
-The shipped pair must come from the emcc named in `emscripten/EMCC_VERSION` (**4.0.23**,
+The shipped pair must come from the emcc named in `emscripten/EMCC_VERSION` (**7.0.5**,
 the same version CI's `setup-emsdk` installs). Install it once, into the repo-local
 (git-ignored) `./emsdk`, without touching any system emsdk:
 
 ```bash
 bash scripts/emsdk-pinned.sh                                   # → ./emsdk
-WATERSHED_EMSDK_DIR=/opt/emsdk-4.0.23 bash scripts/emsdk-pinned.sh   # or anywhere else
+WATERSHED_EMSDK_DIR=/opt/emsdk-7.0.5 bash scripts/emsdk-pinned.sh   # or anywhere else
 ```
 
 `build.sh` uses an `emcc` already on `PATH` if it is at the pin; otherwise it sources the
 first emsdk **at the pin** among `./emsdk`, `~/emsdk`, `/usr/local/emsdk`, `/opt/emsdk`,
-`/root/emsdk`. A box whose only emsdk is 6.x therefore cannot silently rebuild the shipped
+`/root/emsdk`. A box whose only emsdk is another version therefore cannot silently rebuild the shipped
 pair:
 
 | Situation | Result |
@@ -128,13 +128,14 @@ pair:
 Rebuilding unchanged sources at the pin reproduces the committed pair byte for byte (CI
 asserts this with `git diff --exit-code`), so a matching stamp is good evidence the
 toolchain is right. Since the plain C ABI (ABI 12) the pin is a **reproducibility** choice,
-not a crash guard: any emcc ≥ 3.1.56 (6.x included) builds the same `_ws_*` export list, and
+not a crash guard: any emcc ≥ 3.1.56 (4.x, 6.x and 7.x included) builds the same `_ws_*` export list, and
 CI's informational *WASM exports on current emsdk* job checks that on every PR.
 
 | Pin | Pair stamp (wasm sha) | wasm / glue bytes | Notes |
 |-----|-----------------------|-------------------|-------|
 | 3.1.56 | `da29e1786a1939b6` (`191f66957cab62cc`) | 38,733 / 4,764 | libc++ 17: Debug hardening spelled `_LIBCPP_ENABLE_DEBUG_MODE=1` |
-| **4.0.23** (#554 C, 2026-11-11) | `1e884f8a06b365f5` (`02de0f1a8c20811e`) | 38,041 / 3,058 | Debug hardening → `_LIBCPP_HARDENING_MODE_EXTENSIVE`. Every `-s` flag passes `STRICT=1` unchanged, no warnings. The glue detects a worker with `globalThis.WorkerGlobalScope` instead of `typeof importScripts` (`smoke_test.mjs` accepts both) and still reads `wasmBinary` (named in `INCOMING_MODULE_JS_API`), so the loader's verified bytes are the ones that run. `nativeDigest.integration.test.ts` and `host_smoke` goldens unchanged: no FP flag moved a bit. |
+| 4.0.23 (#554 C, 2026-11-11) | `1e884f8a06b365f5` (`02de0f1a8c20811e`) | 38,041 / 3,058 | Debug hardening → `_LIBCPP_HARDENING_MODE_EXTENSIVE`. Every `-s` flag passes `STRICT=1` unchanged, no warnings. The glue detects a worker with `globalThis.WorkerGlobalScope` instead of `typeof importScripts` (`smoke_test.mjs` accepts both) and still reads `wasmBinary` (named in `INCOMING_MODULE_JS_API`), so the loader's verified bytes are the ones that run. `nativeDigest.integration.test.ts` and `host_smoke` goldens unchanged: no FP flag moved a bit. |
+| **7.0.5** (#686, 2026-12-31) | `d5f9359f28b9722e` (`5bc5b56f04890ba1`) | 36,092 / 2,884 | Same sources on 4.0.23 (stamp `3fa8047c07ff7b57`): 37,075 / 2,971. LLVM 24 / libc++ 23 / musl 1.2.6; no source change needed. `-s WASM_BIGINT=1` dropped: deprecated since 6.0.8 and always on, the pair is byte-identical without it. The voice module (`8c64605569d5f22f`) grows 15,684 → 16,494 B: the vectoriser takes more of its loops, still no imports and no relaxed SIMD. `native_digest.h`, `voice_digest.h`, the host goldens and every headless run's SWE checksums are unchanged. emcc 7 targets Chrome 93 / Firefox 92 / Safari 15.4 by default, below what SIMD128 and the `es2022` build already ask for. |
 
 ### pnpm scripts
 
@@ -574,11 +575,11 @@ cannot see. One number, checked for equality, says what the table says. Chore ke
 `emscripten/chores.cpp` and are **not** SWE.
 
 > **`public/watershed_native.{js,wasm}` are committed build artifacts.** Rebuild
-> both from the same pinned emcc (**4.0.23**, matching CI) via `pnpm build:wasm`
+> both from the same pinned emcc (**7.0.5**, matching CI) via `pnpm build:wasm`
 > (`build.sh` refuses any other emcc)
 > and commit the pair together plus `src/systems/water/wasmArtifactStamp.ts`.
 > Under Embind (ABI ≤ 11), mixing glue and wasm from different emcc versions threw at
-> `__embind_register_value_object_field`. The C ABI removed that coupling — 3.1.56 and 6.x
+> `__embind_register_value_object_field`. The C ABI removed that coupling — 3.1.56 to 7.x
 > build the same export list — but closure still minifies the wasm's import/export names per
 > build, so a glue and wasm from different builds still cannot run together. The loader
 > rejects such a pair by hash before instantiating it.
