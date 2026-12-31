@@ -218,6 +218,11 @@
   margin: 0.25rem 0;
 }
 
+/* The overlay's own hint grey is too dark to read over this much night. */
+.xp-results .hud-overlay__hint {
+  color: #a1a1aa;
+}
+
 .xp-results__facts {
   display: flex;
   flex-wrap: wrap;

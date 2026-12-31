@@ -13,6 +13,8 @@ const MID = 52;
 /** How far a channel bows from the middle, and how much of the lens the way not taken is drawn for. */
 const BOW = 30;
 const STUB = 0.62;
+/** Of a reach, between its mark and the cross where the run ended. */
+const END_CLEAR = 0.3;
 
 const up = (channel: 0 | 1) => (channel === 0 ? -1 : 1);
 
@@ -55,7 +57,8 @@ export function RouteLine({ reaches, progress }: { reaches: readonly ReachTaken[
             const { colour } = CHANNEL_LOOK[reach.character];
             const [ex, ey] = arcAt(x0, sign, to);
             const [ox, oy] = arcAt(x0, -sign, 0.5);
-            const [mx, my] = arcAt(x0, sign, 0.5);
+            // The mark sits in the middle of its reach, or as far back as leaves the run's end clear.
+            const [mx, my] = arcAt(x0, sign, i === last ? Math.min(0.5, to - END_CLEAR) : 0.5);
             return (
               <g key={reach.start}>
                 {reach.other && <path d={arc(x0, -sign, STUB)} stroke={CHANNEL_LOOK[reach.other.character].colour} strokeWidth={2} strokeDasharray="3 5" opacity={0.45} fill="none" />}

@@ -40,7 +40,7 @@ export function ExpeditionResults({ onAgain, onNewRiver, onReturnToMenu }: Exped
 
         <RouteLine reaches={reaches} progress={progress} />
 
-        <div className="hud-overlay__line hud-overlay__line--dim xp-results__facts">
+        <div className="hud-overlay__line xp-results__facts">
           <span>{t('expedition.results.river', { seed: String(view.seed) })}</span>
           <span>{t('expedition.results.length', { km: formatFixed(sum('length') / 1000, 1) })}</span>
           <span>{t('expedition.results.drop', { metres: formatNumber(Math.round(sum('drop'))) })}</span>

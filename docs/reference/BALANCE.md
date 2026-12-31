@@ -305,6 +305,62 @@ Finish times, before → after.
 
 The kayak pays most, because it floats in the pull. The racer no longer dies at 14:00 there.
 
+## Expedition: can every river be run? (#684)
+
+An expedition's rivers are drawn, not authored, so the lab answers for all of them at once: which
+rule makes which river is in [`EXPEDITION.md`](./EXPEDITION.md).
+
+```bash
+pnpm campaign --expedition --seeds 200                      # both channels of every fork through the validators, the novice down one per seed and depth
+pnpm campaign --expedition --seeds 10 --from-seed 190       # a part of that sweep
+pnpm campaign --expedition --seeds 20 --depths 7..10 --vehicle raft
+pnpm campaign --expedition --whole --seeds 4                # whole expeditions, until warmth or time is gone
+pnpm campaign --expedition --script run.json --seconds 1200 # the racer's run as an input script, for the page's twenty-minute gate
+```
+
+A run is one reach, started as the mode starts it at that depth and finished when the vehicle
+crosses the next fork with warmth and time left. The vehicles go in turn. The sweep exits 1 on a
+reach the validators refuse or a depth under its floor (`FINISH_FLOORS`): 95 % at depths 1–3, 90 %
+at 4–6, 80 % from 7.
+
+200 seeds, 2,000 runs, rules version 1. Every one of the 3,800 rivers behind them passed the
+validators; 1,941 runs finished (97 %). *Warmth left* and *time left* are at the fork, of the full
+reserves a run alone starts with.
+
+| depth | finished        | floor | runner | raft  | kayak | time | wipeouts | warmth left | time left |
+|-------|-----------------|-------|--------|-------|-------|------|----------|-------------|-----------|
+| 1     | 200/200 (100 %) | 95 %  | 66/66  | 67/67 | 67/67 | 5:13 | 0.01     | 0.51        | 132 s     |
+| 2     | 199/200 (100 %) | 95 %  | 66/67  | 66/66 | 67/67 | 4:01 | 0.02     | 0.91        | 114 s     |
+| 3     | 195/200 (98 %)  | 95 %  | 67/67  | 62/67 | 66/66 | 4:01 | 0.04     | 0.75        | 99 s      |
+| 4     | 197/200 (99 %)  | 90 %  | 65/66  | 66/67 | 66/67 | 3:54 | 0.02     | 0.94        | 96 s      |
+| 5     | 191/200 (96 %)  | 90 %  | 64/67  | 60/66 | 67/67 | 3:56 | 0.07     | 0.84        | 82 s      |
+| 6     | 198/200 (99 %)  | 90 %  | 66/67  | 66/67 | 66/66 | 3:57 | 0.01     | 0.93        | 84 s      |
+| 7     | 196/200 (98 %)  | 80 %  | 66/66  | 63/67 | 67/67 | 3:59 | 0.01     | 0.49        | 74 s      |
+| 8     | 189/200 (95 %)  | 80 %  | 62/67  | 60/66 | 67/67 | 4:00 | 0.04     | 0.87        | 69 s      |
+| 9     | 188/200 (94 %)  | 80 %  | 61/67  | 61/67 | 66/66 | 4:05 | 0.06     | 0.73        | 64 s      |
+| 10    | 188/200 (94 %)  | 80 %  | 55/66  | 67/67 | 66/67 | 4:00 | 0.02     | 0.87        | 70 s      |
+
+Of the 59 that did not finish, 57 ran out of time and 2 of warmth (a raft in the narrows at depth 3,
+three wipeouts each); 42 were in the reach's last two segments. They are 28 runners, 29 rafts and 2
+kayaks, most in the long way and the narrows (17 each). What a raft loses its time to is the swim: a
+capsize at a chute throws the player clear, and in 21 of the 667 raft runs they were over a minute
+in the water in all, 12 of which did not finish. A hundred runs took about ten and a half minutes on
+two workers.
+
+Whole expeditions, the novice alone at both the river and the choice of channel, on four seeds. The
+sweep above starts each reach fresh; here what is spent stays spent.
+
+| vehicle | runs | depth min / median / max | length | wipeouts | cold | out of time | cut |
+|---------|------|--------------------------|--------|----------|------|-------------|-----|
+| runner  | 4    | 3 / 9 / 12               | 19:24  | 0.0      | 1    | 3           | 0   |
+| raft    | 4    | 14 / 16 / 16             | 90:00  | 0.0      | 0    | 0           | 4   |
+| kayak   | 4    | 15 / 18 / 22             | 65:22  | 0.0      | 1    | 3           | 0   |
+
+*Cut* is the 90-minute cap: the novice's raft had warmth and time to spare on every seed when it was
+stopped, so a raft expedition is as long as its player likes. What would shorten it is
+`RESERVES.time.pace.raft` (EXPEDITION.md). The runner at depth 3 (seed 1) took the ice twice running
+and froze: the launch reach is glacial already.
+
 ## The Workshop's Verify river (#611 B, inline since #658 C)
 
 Verify runs the same harness on the river being edited: `createHeadlessRun` takes `river` (a
