@@ -376,6 +376,8 @@ export const es = {
   "settings.controls.sensitivity": "Sensibilidad del ratón",
   "settings.degrees": "{value}°",
   "settings.dialog": "Ajustes",
+  "settings.graphics.bench": "Hacer prueba de rendimiento",
+  "settings.graphics.benchNote": "Unos 90 segundos: dibuja cuatro escenas exigentes en cada calidad y recomienda una. La página se recarga, así que una carrera en curso termina.",
   "settings.graphics.note": "Los efectos se aplican al instante. Los cambios de resolución se aplican al cargar el siguiente mapa. El desplazamiento de la superficie del agua se desactiva en Baja.",
   "settings.graphics.quality": "Calidad",
   "settings.graphics.section": "Gráficos",

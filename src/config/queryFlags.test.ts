@@ -30,6 +30,10 @@ describe('queryFlags (#521 E)', () => {
   it('reserves adaptive resolution for an explicitly scripted valve sweep', () => {
     expect(parseQueryFlags('?renderScaleSweep=1').renderScaleSweep).toBe(true);
     expect(parseQueryFlags('?renderScaleSweep=0').renderScaleSweep).toBe(false);
+    // The benchmark holds both itself.
+    expect(parseQueryFlags('?bench=1')).toMatchObject({ bench: true, renderScaleSweep: true });
+    expect(parseQueryFlags('?bench=quick').bench).toBe(true);
+    expect(parseQueryFlags('?bench=0').bench).toBe(false);
   });
 
   it('keeps ?simThread= off unless it names something (#661 A)', () => {

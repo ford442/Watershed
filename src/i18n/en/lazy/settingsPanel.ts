@@ -64,6 +64,9 @@ export const settingsPanel = {
   'settings.quality.high': 'High',
   'settings.graphics.note':
     'Effect toggles apply immediately. Resolution changes apply on next map load. Water surface displacement is off on Low.',
+  'settings.graphics.bench': 'Run benchmark',
+  'settings.graphics.benchNote':
+    'About 90 seconds: it draws four heavy scenes at every quality and recommends one. The page reloads, so a run in progress ends.',
 
   'settings.comfort.section': 'Comfort',
   'settings.comfort.fov': 'Field of view',

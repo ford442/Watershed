@@ -73,11 +73,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = join(root, 'src');
 
 const RULES = [
-  { from: 'terrain', banned: ['components', 'vehicles', 'experience', 'hooks', 'ui', 'director', 'race'] },
-  { from: 'systems', banned: ['components', 'vehicles', 'director', 'race'] },
-  { from: 'physics', banned: ['components', 'vehicles', 'experience', 'director', 'race'] },
-  { from: 'sim', banned: ['components', 'vehicles', 'experience', 'director', 'race'] },
-  { from: 'vehicles', banned: ['director', 'race'] },
+  { from: 'terrain', banned: ['components', 'vehicles', 'experience', 'hooks', 'ui', 'director', 'race', 'bench'] },
+  { from: 'systems', banned: ['components', 'vehicles', 'director', 'race', 'bench'] },
+  { from: 'physics', banned: ['components', 'vehicles', 'experience', 'director', 'race', 'bench'] },
+  { from: 'sim', banned: ['components', 'vehicles', 'experience', 'director', 'race', 'bench'] },
+  { from: 'vehicles', banned: ['director', 'race', 'bench'] },
   { from: 'assets', banned: ['components', 'vehicles', 'experience', 'ui'] },
   { from: 'math', onlyWithin: ['math'] },
   { from: 'constants', onlyWithin: ['constants', 'configs'] },

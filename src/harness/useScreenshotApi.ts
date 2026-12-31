@@ -25,6 +25,12 @@ export function useScreenshotApi({
   setCurrentSegmentIndex,
   setRespawnSegmentIndex,
 }: ScreenshotApiContext): void {
+  // The benchmark flies the run's own body (src/bench/benchStage.ts).
+  useEffect(() => {
+    // useHarnessAutostart answers for the chunk not loading.
+    if (queryFlags().bench) import('../bench/benchmark').then((m) => m.setBenchVehicle(vehicleRef), () => undefined);
+  }, [vehicleRef]);
+
   useEffect(() => {
     if (typeof window === 'undefined' || !queryFlags().screenshot) {
       return undefined;

@@ -43,7 +43,7 @@ export const PRECACHE_GLOBS = [
  * Lazy chunks left to the runtime cache, by Rollup chunk name (`[name]-[hash]`): the
  * opt-in GPU backends, the Workshop's Verify river worker (a click away inside a
  * screen most players never open), Director mode, the trace recorder's session and the
- * `.wsrun` writer (developer tools behind their own flags), and the race room (it needs a friend online). A device that opts in caches them on first use. Each pattern
+ * `.wsrun` writer (developer tools behind their own flags), the graphics benchmark, and the race room (it needs a friend online). A device that opts in caches them on first use. Each pattern
  * must still match a chunk (`precacheTransform` warns otherwise), so a rename cannot
  * silently move a backend into the precache.
  *
@@ -67,6 +67,8 @@ export const PRECACHE_OPT_IN = [
   // The `.wsrun` writer (#642 A): the run recorder, its codec and the gameplay tables'
   // fingerprint, fetched only by the `?screenshot=1` harness (harness/runRecordHarness.ts).
   /^runRecordHarness-/,
+  // The graphics benchmark (#683 A): a page of its own, on a click in Options.
+  /^benchmark-/,
   // The race room (#671): two players over the network, so there is nothing to open offline.
   /^raceRoom-/,
 ];

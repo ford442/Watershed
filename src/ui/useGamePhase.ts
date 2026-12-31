@@ -61,6 +61,9 @@ export interface WorkshopPhase {
   seed: LevelData | null;
 }
 
+/** A scripted run or the benchmark: nobody holds the pointer or pauses. */
+const isUnattended = (): boolean => isScriptedInputMode() || queryFlags().bench;
+
 const isTypingTarget = (target: EventTarget | null) => {
   const el = target as HTMLElement | null;
   if (!el) return false;
@@ -171,7 +174,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   // below does the pausing). Resume is each menu's own job.
   useEffect(() => {
     const pause = () => {
-      if (isScriptedInputMode()) return;
+      if (isUnattended()) return;
       if (document.pointerLockElement) document.exitPointerLock();
       stopHaptics();
       setPhase((prev) => (prev === 'playing' ? 'paused' : prev));
@@ -205,7 +208,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
             if (
               !locked &&
               prev === 'playing' &&
-              !isScriptedInputMode() &&
+              !isUnattended() &&
               useInputStore.getState().activeSourceId !== 'touch'
             ) {
               return 'paused';
@@ -228,7 +231,7 @@ export function useGamePhase(debug: DebugStageController, bootReady: boolean) {
   const requestPointerLockSafely = useCallback(() => {
     // Touch has no pointer to lock (iOS has no Pointer Lock at all): the start
     // button works on a plain tap.
-    if (queryFlags().noPointerLock || isScriptedInputMode() || isTouchInputMode()) return;
+    if (queryFlags().noPointerLock || isUnattended() || isTouchInputMode()) return;
     // Canvas may already be locked (e.g. PointerLockControls' own lockOnClick
     // handler beat us to it), or detached/swapped (renderer preference change
     // remounts the Canvas with a new key). Guard both to avoid the

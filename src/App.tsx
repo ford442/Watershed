@@ -29,6 +29,7 @@ import { MenuShell, TouchLayer, preloadOverlays } from './ui/MenuShell';
 import { useGamePhase } from './ui/useGamePhase';
 import { useDevToggles } from './harness/useDevToggles';
 import { useHarnessAutostart } from './harness/useHarnessAutostart';
+import { queryFlags } from './config/queryFlags';
 import { levelsReady, subscribeLevels } from './maps/levelStore';
 import './style.css';
 
@@ -72,7 +73,7 @@ function App({ graphicsBoot }: AppProps = {}) {
   const bootReady = boot.bootReady && levelsIn;
   const game = useGamePhase(debug, bootReady);
   const dev = useDevToggles(debug);
-  useHarnessAutostart(game.handleStart, game.selectedMapId, bootReady);
+  useHarnessAutostart(game, bootReady);
 
   // No WebGL2 by any attempt: render static DOM and mount nothing. R3F, Rapier's
   // WASM world, the treadmill, and audio all assume a renderer exists, and
@@ -117,7 +118,7 @@ function App({ graphicsBoot }: AppProps = {}) {
           <RendererBootNotices boot={boot} cleanTest={dev.cleanTest} />
           <MenuShell
             game={game}
-            overlaysEnabled={debug.isStageEnabled('uiOverlay')}
+            overlaysEnabled={debug.isStageEnabled('uiOverlay') && !queryFlags().bench}
             skipLoader={dev.skipLoader}
             canvasReady={boot.canvasReady}
             bootReady={bootReady}

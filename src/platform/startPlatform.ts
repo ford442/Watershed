@@ -4,10 +4,12 @@
  * fetches the registration chunk (workbox-window, the update toast) only when it has
  * work to do: a player's production page registers, a harness or dev page does nothing.
  */
-import { queryParam } from '../config/queryFlags';
+import { queryFlags, queryParam } from '../config/queryFlags';
 import { decideServiceWorker } from './swPolicy';
 
 export function startPlatform(): void {
+  // Filling the precache would be in the benchmark's numbers; the next page does it.
+  if (queryFlags().bench) return;
   const decision = decideServiceWorker({
     prod: import.meta.env.PROD,
     hasServiceWorker: typeof navigator !== 'undefined' && 'serviceWorker' in navigator,

@@ -376,6 +376,8 @@ export const fr = {
   "settings.controls.sensitivity": "Sensibilité de la souris",
   "settings.degrees": "{value}°",
   "settings.dialog": "Réglages",
+  "settings.graphics.bench": "Lancer le test de performances",
+  "settings.graphics.benchNote": "Environ 90 secondes : il dessine quatre scènes exigeantes dans chaque qualité et en recommande une. La page se recharge, donc une descente en cours se termine.",
   "settings.graphics.note": "Les effets s’appliquent immédiatement. Les changements de résolution s’appliquent au chargement de la carte suivante. Le déplacement de la surface de l’eau est désactivé en Basse.",
   "settings.graphics.quality": "Qualité",
   "settings.graphics.section": "Graphismes",
