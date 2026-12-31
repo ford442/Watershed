@@ -135,6 +135,8 @@ function freshState(): StoreState {
 
 // run-state: session — the device's saved data outlives every run
 let state: StoreState = freshState();
+// run-state: session — a benchmark page's hold on saving
+let writesHeld = false;
 
 function pageLocalStorage(): Storage | null {
   if (typeof window === 'undefined') return null;
@@ -180,7 +182,21 @@ export function storeRemove(key: StoreKey): void {
   write(key, null);
 }
 
+/**
+ * While on, writes stay in this page's memory: reads see them, the device does not. For a page
+ * whose runs are not the player's (the benchmark, #683).
+ */
+export function holdStoreWrites(on: boolean): void {
+  writesHeld = on;
+}
+
 function write(key: StoreKey, value: string | null): void {
+  if (writesHeld) {
+    // `localStorage` mode reads null as "removed"; the others hold no such row.
+    if (value === null && state.mode !== 'localStorage') state.values.delete(key);
+    else state.values.set(key, value);
+    return;
+  }
   if (state.mode === 'indexeddb') {
     if (value === null) state.values.delete(key);
     else state.values.set(key, value);
@@ -349,4 +365,5 @@ export function storeBootReport(): StoreBootReport | null {
 /** Test helper — back to the unbooted `localStorage` passthrough. */
 export function resetStoreForTests(): void {
   state = freshState();
+  writesHeld = false;
 }

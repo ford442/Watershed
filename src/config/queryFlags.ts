@@ -64,7 +64,12 @@ export interface QueryFlags {
   readonly seed: string | null;
   /** `?spawnProfile=1` — segment-mount timing marks. */
   readonly spawnProfile: boolean;
-  /** `?renderScaleSweep=1` — hold adaptive resolution for a scripted valve sweep. */
+  /**
+   * `?bench=1` — the graphics benchmark (#683 A, src/bench/): it starts by itself, in place of the
+   * menu, and saves nothing. `?bench=quick` is the smoke's, a few frames per cell.
+   */
+  readonly bench: boolean;
+  /** `?renderScaleSweep=1` — hold adaptive quality and resolution for a scripted valve sweep (and the benchmark's). */
   readonly renderScaleSweep: boolean;
   /**
    * `?trace=1` — record the one timeline from boot (#559 D, `debug/trace/`):
@@ -133,6 +138,7 @@ export function parseQueryFlags(search: string): QueryFlags {
   const debug = isOnValue(p.get('debug'));
   const physicsDebug = isOnValue(p.get('physicsDebug'));
   const screenshot = p.get('screenshot') === '1';
+  const bench = presence(p, 'bench');
   return Object.freeze({
     debug,
     map: p.get('map'),
@@ -152,7 +158,8 @@ export function parseQueryFlags(search: string): QueryFlags {
     river: p.get('river'),
     seed: p.get('seed'),
     spawnProfile: p.get('spawnProfile') === '1',
-    renderScaleSweep: p.get('renderScaleSweep') === '1',
+    bench,
+    renderScaleSweep: p.get('renderScaleSweep') === '1' || bench,
     trace: isOnValue(p.get('trace')),
     warmup: p.get('warmup') === '1',
     debugGlobals: debug || physicsDebug || screenshot,

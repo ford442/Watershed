@@ -60,6 +60,7 @@
     "test:input-smoke:gamepad": "INPUT_SCRIPT=/verification/fixtures/input/meander_run_gamepad.json node verification/input_script_smoke.mjs",
     "test:replay-smoke": "node verification/replay_smoke.mjs",
     "test:director-smoke": "node verification/director_smoke.mjs",
+    "test:bench-smoke": "node verification/bench_smoke.mjs",
     "test:a11y": "node verification/a11y_audit.mjs",
     "test:offline-smoke": "node verification/offline_smoke.mjs",
     "test:race-smoke": "node verification/race_smoke.mjs",

@@ -8,6 +8,7 @@ import {
   STORE_OBJECT_STORE,
   bootStore,
   flushStore,
+  holdStoreWrites,
   isStoreKey,
   resetStoreForTests,
   storeBootReport,
@@ -166,6 +167,34 @@ describe('bootStore — IndexedDB', () => {
     resetStoreForTests();
     await bootStore();
     expect(storeGet(STORE_KEYS.save)).toBe('c');
+  });
+});
+
+describe('holdStoreWrites (the benchmark page, #683)', () => {
+  it('IndexedDB: held writes are read back here and never reach the device', async () => {
+    await set(STORE_KEYS.settings, 'mine', createStore(STORE_DB_NAME, STORE_OBJECT_STORE));
+    await bootStore();
+    holdStoreWrites(true);
+    storeSet(STORE_KEYS.settings, 'benchmark');
+    storeSet(STORE_KEYS.save, 'its run');
+    await flushStore();
+    expect(storeGet(STORE_KEYS.settings)).toBe('benchmark');
+    expect((await idbRows()).get(STORE_KEYS.settings)).toBe('mine');
+    // Released: the next write saves, and brings none of the held ones with it.
+    holdStoreWrites(false);
+    storeSet(STORE_KEYS.settings, 'accepted');
+    await flushStore();
+    const rows = await idbRows();
+    expect(rows.get(STORE_KEYS.settings)).toBe('accepted');
+    expect(rows.has(STORE_KEYS.save)).toBe(false);
+  });
+
+  it('localStorage: the same, removals included', () => {
+    window.localStorage.setItem(STORE_KEYS.settings, 'mine');
+    holdStoreWrites(true);
+    storeRemove(STORE_KEYS.settings);
+    expect(storeGet(STORE_KEYS.settings)).toBeNull();
+    expect(window.localStorage.getItem(STORE_KEYS.settings)).toBe('mine');
   });
 });
 

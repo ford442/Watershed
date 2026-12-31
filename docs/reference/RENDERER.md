@@ -226,6 +226,45 @@ Resolution gives first because it is the cheap, reversible trade; the preset cha
 
 The current position is visible in the `?debug=1` panel's Renderer section (`0.80x · DPR ≤ 1.6 (high)`), amber whenever the valve is closed.
 
+## Benchmark (#683 A)
+
+CI draws on a software renderer, so no job can say how fast a real GPU is. The game can: Options → Graphics →
+**Run benchmark** reloads the page as `?bench=1`, which runs by itself (60 to 90 s where every preset holds; longer
+where the scale has to close), ends in a report to copy, and offers a preset. Code in `src/bench/`, a lazy chunk that is
+not precached; `pnpm test:bench-smoke` walks it in CI as `?bench=quick`, whose numbers mean nothing.
+
+For a report from each backend, open `?bench=1&renderer=webgpu` and `?bench=1&renderer=webgl`.
+
+**What is drawn.** `benchPlan.ts`: the waterfall seen from its splash pool, a storm over the pond, the slot canyon and
+the delta's open water. The camera flies the centreline out and back at 12 m/s, by the clock, so every preset and build
+meets the same view. Map, seed, launch hour, weather, vehicle and field of view are fixed; the camera shake is left out.
+A change to any of this makes old reports incomparable: bump `BENCH_VERSION`.
+
+**It is an ordinary run**, not a scripted one (which steps the water on the main thread and would report a CPU cost no
+player pays) and not `?screenshot=1` (which pins the backend and turns temporal AA off). Only the body and the camera are
+held (`benchStage.ts`). The player's own comfort settings stay: reduced motion turns temporal AA off, and the AA column
+shows it.
+
+**What is measured**, per pose and preset (`benchRun.ts`):
+
+| Column | |
+|--------|--|
+| FPS, 1% low, Frame ms | Frames as shown, at render scale 1.0. Never above the display's rate, so compare GPU ms between builds |
+| GPU ms | The renderer's own timestamps (`gpuTimer.ts`); `n/a` where the browser gives none |
+| CPU ms | Main-thread work per frame (`frameWork.ts`) |
+| Scale held | The render scale at which the valve would come to rest, by the valve's own reading of a frame window (*What "frame time" means*); `<0.5`: not even at its floor, and the presets above are then skipped at that pose |
+| AA, Size | The tier the post chain committed to, and the drawing buffer |
+
+Frames count only once the preset has stopped compiling programs; a cell during which the tab was hidden is taken again.
+
+**The recommendation** is the best of Low / Medium / High that holds a render scale of at least 0.8 in every pose. Ultra
+is measured and never recommended: it is the ladder's, not a setting.
+
+**The report stays with the player.** Nothing is sent; it names the graphics adapter and the size of the picture and
+nothing else of the machine. The page saves nothing its runs do (`holdStoreWrites`), only the preset if it is accepted.
+
+**The waterfall's frame rate** on a real GPU is still to be filled in here from a report; the target is ≥ 55 FPS.
+
 ## Depth precision: reversed-Z on native WebGPU (#609)
 
 **Logarithmic depth stays off** — it needs log-depth chunks in every material and defeats early-Z. The `LOGARITHMIC_DEPTH_BUFFER_ENABLED` constant is gone; nothing sets the flag.

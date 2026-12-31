@@ -41,7 +41,7 @@ table above. The 2026-12-09 walk is [`BOARD_AUDIT.md`](./BOARD_AUDIT.md), now su
 
 | From | Remainder | Now owned by |
 |---|---|---|
-| #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)); the waterfall's ≥ 55 FPS target is unverified: `test:perf-trace` reports its frame time and does not gate it (CI has no GPU) | #683 |
+| #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)); the waterfall's ≥ 55 FPS target is unverified until a real-GPU benchmark report (`?bench=1`) is written into RENDERER.md | #683 |
 | #661 | phases B2–D (the whole run on the sim worker): need COOP / COEP on the live site, an owner decision ([`ADR_SIM_THREAD.md`](./ADR_SIM_THREAD.md)) | none |
 | #671 | stage B: shared-water lockstep and the tandem raft; waits for #661's phases | none |
 | #660 | hosting the league service and setting `VITE_LEAGUE_URL` ([`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md)) | the owner |

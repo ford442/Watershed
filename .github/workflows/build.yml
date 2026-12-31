@@ -274,7 +274,14 @@ jobs:
         run: pnpm test:offline-smoke
         timeout-minutes: 10
 
-      - name: Upload a11y + offline smoke reports
+      # #683 A: `?bench=quick` walks the whole benchmark (four poses, four presets) to its
+      # report, saves only the preset accepted, and returns to the menu.
+      - name: Graphics benchmark smoke
+        if: success() || failure()
+        run: pnpm test:bench-smoke
+        timeout-minutes: 12
+
+      - name: Upload a11y + offline + benchmark smoke reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -282,6 +289,7 @@ jobs:
           path: |
             verification/output/a11y/
             verification/output/offline-smoke/
+            verification/output/bench/
           if-no-files-found: warn
           retention-days: 14
 
