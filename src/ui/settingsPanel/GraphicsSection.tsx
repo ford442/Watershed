@@ -4,7 +4,16 @@
 import React from 'react';
 import { useT } from '../../i18n/useT';
 import { useSettingsStore } from '../../systems/settings/useSettingsStore';
+import { editQuery } from '../../config/queryFlags';
+import { flushStore } from '../../systems/persistence/store';
 import { QUALITY_LABELS, type SettingsQuality } from '../../systems/settings/settingsDerive';
+
+/** The benchmark (src/bench/) is a page of its own: this one reloads as it. */
+async function openBenchmark(): Promise<void> {
+  await flushStore();
+  editQuery((params) => params.set('bench', '1'));
+  window.location.reload();
+}
 
 export const GraphicsSection: React.FC = () => {
   const t = useT();
@@ -31,6 +40,12 @@ export const GraphicsSection: React.FC = () => {
         </div>
       </div>
       <p className="settings-panel-note">{t('settings.graphics.note')}</p>
+      <div className="settings-panel-row">
+        <button type="button" className="settings-panel-binding-btn" onClick={() => void openBenchmark()}>
+          {t('settings.graphics.bench')}
+        </button>
+      </div>
+      <p className="settings-panel-note">{t('settings.graphics.benchNote')}</p>
     </section>
   );
 };
