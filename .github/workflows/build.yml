@@ -953,7 +953,7 @@ jobs:
       - name: Set up Emscripten
         uses: emscripten-core/setup-emsdk@v16
         with:
-          version: 4.0.23
+          version: 7.0.5
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -1033,7 +1033,7 @@ jobs:
       - name: Set up Emscripten
         uses: emscripten-core/setup-emsdk@v16
         with:
-          version: 4.0.23
+          version: 7.0.5
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

@@ -3,12 +3,12 @@
 2:_emscripten_runtime_keepalive_clear
 3:_abort_js
 4:__wasi_proc_exit
-5:std::__2::vector<float, std::__2::allocator<float>>::assign(unsigned long, float const&)
+5:std::__2::vector<float, std::__2::allocator<float>>::assign[abi:nqn230103](unsigned long, float const&)
 6:powf
 7:__sindf
 8:__cosdf
 9:ws_freeGrid
-10:std::__2::vector<float, std::__2::allocator<float>>::__throw_length_error[abi:nn200100]()
+10:std::__2::vector<float, std::__2::allocator<float>>::__throw_length_error[abi:nqn230103]()
 11:scalbn
 12:expf
 13:(anonymous namespace)::scrollPlane(std::__2::span<float, 4294967295ul>, std::__2::span<float, 4294967295ul>, int, int, int, int, float, bool)
@@ -16,7 +16,7 @@
 15:attempt_allocate
 16:(anonymous namespace)::stepShallowWaterImpl(unsigned long, unsigned long, unsigned long, unsigned long, int, int, float, float, float, float, bool, float, bool, float)
 17:(anonymous namespace)::reconstructedFlux(float, float, float, float, float, float, float, float, float)
-18:std::__2::vector<float, std::__2::allocator<float>>::__append(unsigned long)
+18:std::__2::vector<float, std::__2::allocator<float>>::resize[abi:nqn230103](unsigned long)
 19:routeReachLateral(unsigned long, unsigned long, unsigned long, int, float, unsigned long, float, unsigned long, unsigned long)
 20:emmalloc_memalign
 21:claim_more_memory

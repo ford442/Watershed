@@ -228,7 +228,6 @@ if(EMSCRIPTEN)
     # deprecated and a no-op from emcc 3.1.56: its setErrNo library is gone.)
     target_link_options(watershed_native PRIVATE
         "SHELL:${EM_OPT_FLAGS}"
-        "SHELL:-s WASM_BIGINT=1"
         "SHELL:-s FILESYSTEM=0"
         "SHELL:-s DYNAMIC_EXECUTION=0"
         "SHELL:-s SUPPORT_LONGJMP=0"
