@@ -17,7 +17,7 @@ type Listener = (thread: string, connect: TraceConnector) => void;
 const connectors = new Map<string, TraceConnector>();
 let listener: Listener | null = null;
 
-/** Register a worker under a thread label ('sim worker', 'rapier worker'). Returns the unregister. */
+/** Register a worker under a thread label ('sim worker'). Returns the unregister. */
 export function registerTraceWorker(thread: string, connect: TraceConnector): () => void {
   connectors.set(thread, connect);
   listener?.(thread, connect);

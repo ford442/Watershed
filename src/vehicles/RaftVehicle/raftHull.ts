@@ -5,8 +5,7 @@
  * assets/src/core/), or, until that pack lands or if it never does, the primitive boxes the
  * raft has always drawn. The colliders are neither: they are declared here, explicitly,
  * as the two cuboids that bound those primitive boxes, one per box. So the
- * main-thread body has the same shapes, order and offsets whichever visual is mounted, and
- * the worker body keeps its own half-extents (`RaftVehicle` → startRaftWorkerSession).
+ * body has the same shapes, order and offsets whichever visual is mounted.
  */
 import * as THREE from 'three';
 import { WATER_PHYSICS } from '../../constants/waterPhysics';

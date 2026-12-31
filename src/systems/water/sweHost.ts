@@ -97,7 +97,7 @@ function erodeUnder(state: SweHostState, grid: SweSim, originX: number, originZ:
   accumulateFieldErosion(view, dt);
 }
 
-/** Seconds of slack in the step-rate compare (see sweHostFrame). */
+/** Seconds of slack in the step-rate compare (see stepSweHost). */
 const SWE_STEP_EPSILON = 1e-6;
 
 
@@ -132,7 +132,10 @@ export interface SweHostState {
   surge: WeatherSurgeState;
   /** The field as the erosion integrator reads it (#487 E); reused every step. */
   erosion: ErosionFieldView | null;
+  /** The field version the textures hold (`presentSweHost`). */
   uploadedVersion: number;
+  /** The worker field version the erosion integrator has read. */
+  erodedVersion: number;
   /** Bed refresh bookkeeping: re-rasterize only when the window slides a cell or the treadmill changes. */
   bed: BedState;
   router: RouterState;
@@ -158,6 +161,7 @@ export function createSweHostState({ page = true }: { page?: boolean } = {}): Sw
     surge: createWeatherSurgeState(),
     erosion: null,
     uploadedVersion: -1,
+    erodedVersion: -1,
     bed: { valid: false, revision: -1, originX: 0, originZ: 0 },
     router: { router: null, session: null, launchHour: Number.NaN },
     workerRouter: { proxy: null, session: null, launchHour: Number.NaN, reach: null },
@@ -170,6 +174,7 @@ export function resetSweHostForGrid(state: SweHostState): void {
   state.fieldDebt = 0;
   resetWeatherSurge(state.surge);
   state.uploadedVersion = -1;
+  state.erodedVersion = -1;
   state.bed = { valid: false, revision: -1, originX: 0, originZ: 0 };
   state.window = null;
 }
@@ -242,12 +247,6 @@ export function disposeSweHostRouters(state: SweHostState): void {
   setSweStageWindow(null);
 }
 
-/**
- * One frame of the field: place the window on the vehicle, scroll, refresh the
- * bed, step at the budget's rate, upload. Returns the window origin every
- * consumer reads this frame (never the raw anchor) and whether SWE is live.
- * `wasm` is the main-thread module (null on sim-worker / WGSL boots).
- */
 /** Height over the water assumed where no segment's sheet covers the listener (m): far above it. */
 const VOICE_UNCOVERED_HEIGHT = 20;
 
@@ -273,7 +272,14 @@ function voiceListenerForStep(): SimVoiceListener | null {
   };
 }
 
-export function sweHostFrame(
+/**
+ * One sim step of the field: place the window on the vehicle, scroll, refresh
+ * the bed, step at the budget's rate. Returns the window origin every consumer
+ * reads (never the raw anchor) and whether SWE is live. `wasm` is the
+ * main-thread module (null on sim-worker / WGSL boots). Draws nothing: a page
+ * puts the field in its textures with `presentSweHost`.
+ */
+export function stepSweHost(
   state: SweHostState,
   budget: SWEBudget,
   wasm: WatershedNativeModule | null,
@@ -288,8 +294,8 @@ export function sweHostFrame(
   const originX = sweWindow?.originX ?? anchor.x - (budget.width * budget.cellSize) * 0.5;
   const originZ = sweWindow?.originZ ?? anchor.z - (budget.height * budget.cellSize) * 0.5;
 
-  const { grid, texture, flowTexture } = state;
-  if (budget.enabled && grid && texture && flowTexture) {
+  const { grid } = state;
+  if (budget.enabled && grid) {
     // Carry the previous step's field into the new window's index frame BEFORE
     // the bed is rewritten and the solver runs. The solver is origin-blind and
     // the rasterizer only rewrites `b`, so without this h/u/w would stay in
@@ -308,9 +314,9 @@ export function sweHostFrame(
       if (remote) {
         const route = { chainIndex };
         if (state.window === null) {
-          remote.scrollRouted(grid.width, 0, route, true, originX, originZ);
+          remote.scrollRouted(grid.width, 0, route, true);
         } else if (advance.shiftX !== 0 || advance.shiftZ !== 0) {
-          remote.scrollRouted(advance.shiftX, advance.shiftZ, route, false, originX, originZ);
+          remote.scrollRouted(advance.shiftX, advance.shiftZ, route, false);
         }
       } else if (state.window === null && routed) {
         // A fresh window starts as the river it sits in, so the routed stage
@@ -321,7 +327,6 @@ export function sweHostFrame(
       }
       state.window = advance.window;
     }
-    remote?.setOrigin(originX, originZ);
 
     refreshBed(grid, originX, originZ, budget, state.bed);
 
@@ -433,20 +438,32 @@ export function sweHostFrame(
       // stepped; a worker's lands a message later, below.
       if (!remote) erodeUnder(state, grid, originX, originZ, stepDt);
     }
-    if (remote && grid.fieldVersion !== state.uploadedVersion) erodeUnder(state, grid, originX, originZ, sweStepInterval(budget));
-    // WASM bumps fieldVersion inside step(); WGSL when its readback lands.
-    if (grid.fieldVersion !== state.uploadedVersion) {
-      state.uploadedVersion = grid.fieldVersion;
-      uploadHeightTexture(grid, texture, flowTexture, originX, originZ, budget);
-      if (state.page) runHeightfieldChores(grid.h, grid.width, grid.height);
-    } else {
-      // Grid didn't step, but the player moved — keep the sampling window
-      // anchored so the displacement doesn't lag behind the camera.
-      updateSWEHeightFieldSnapshot({ originX, originZ });
+    if (remote && grid.fieldVersion !== state.erodedVersion) {
+      state.erodedVersion = grid.fieldVersion;
+      erodeUnder(state, grid, originX, originZ, sweStepInterval(budget));
     }
   }
 
   setSweChecksumGrid(budget.enabled ? grid : null);
   setSweStageWindow(budget.enabled ? grid : null, originX, originZ);
   return { originX, originZ, sweEnabled: Boolean(budget.enabled && grid) };
+}
+
+/**
+ * The field into the textures FlowingWater displaces by: once a rendered frame,
+ * whatever steps it held. Nothing to do before the first step placed the window.
+ */
+export function presentSweHost(state: SweHostState, budget: SWEBudget): void {
+  const { grid, texture, flowTexture, window: placed } = state;
+  if (!budget.enabled || !grid || !texture || !flowTexture || !placed) return;
+  const { originX, originZ } = placed;
+  // WASM bumps fieldVersion inside step(); WGSL when its readback lands.
+  if (grid.fieldVersion !== state.uploadedVersion) {
+    state.uploadedVersion = grid.fieldVersion;
+    uploadHeightTexture(grid, texture, flowTexture, originX, originZ, budget);
+    if (state.page) runHeightfieldChores(grid.h, grid.width, grid.height);
+  } else {
+    // The field did not change, but the window may have moved.
+    updateSWEHeightFieldSnapshot({ originX, originZ });
+  }
 }

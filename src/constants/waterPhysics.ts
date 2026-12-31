@@ -2,16 +2,14 @@
  * waterPhysics.ts — the raft's buoyancy / drag / tipping constants (#503 E).
  *
  * In constants/, not vehicles/RaftVehicle/, because the water-force bridge
- * (systems/water) and the physics worker config (physics/) read them too, and
- * neither may import vehicles/. No absolute water level: the surface a raft
+ * (systems/water) reads them too, and may not import vehicles/. No absolute water level: the surface a raft
  * floats on is the staged sheet over it (vehicleWaterDatum.ts).
  */
 import { PHYSICS, RAFT } from './game';
 
 /**
  * What the raft's rigid body weighs: the hull and deck cuboids (raftHull.ts) at Rapier's default
- * density 1, 2.568 kg — on the page's main-thread body, the Rapier worker's and the headless
- * harness's alike.
+ * density 1, 2.568 kg, page and headless alike.
  */
 const RAFT_DECK_VOLUME = RAFT.WIDTH * 0.8 * 0.2 * RAFT.LENGTH * 0.8;
 const RAFT_BODY_MASS = RAFT.WIDTH * RAFT.HEIGHT * RAFT.LENGTH + RAFT_DECK_VOLUME;

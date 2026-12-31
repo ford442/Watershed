@@ -27,7 +27,6 @@ import { DisplaySection } from './settingsPanel/DisplaySection';
 import { AudioSection } from './settingsPanel/AudioSection';
 import { ControlsSection } from './settingsPanel/ControlsSection';
 import { GraphicsSection } from './settingsPanel/GraphicsSection';
-import { PhysicsSection } from './settingsPanel/PhysicsSection';
 import { ComfortSection } from './settingsPanel/ComfortSection';
 import { TouchSection } from './settingsPanel/TouchSection';
 import { GamepadSection } from './settingsPanel/GamepadSection';
@@ -99,7 +98,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
           <AudioSection />
           <ControlsSection capture={capture} />
           <GraphicsSection />
-          <PhysicsSection />
           <DataSection />
           <CoachSection />
           {leagueChunks && (

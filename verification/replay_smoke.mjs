@@ -67,15 +67,13 @@ const RUN_CASES = {
   // The script: the headless cautious paddler's own inputs down the delta's first reach
   // (strokes, one-sided turns, A / D), deciding on the ghost's 100 ms windows (every 6th frame) and
   // holding each decision for the window, strokes too: the ghost keeps one time-weighted input row
-  // per window, so a one-frame stroke would replay as a sixth of a stroke held for six frames. On
-  // the main-thread raft (`physicsWorker=0`), the one the scripted clock steps: the Rapier worker's
-  // raft takes one step per round trip, so a `stepScripted(60)` batch gives it a step or two.
+  // per window, so a one-frame stroke would replay as a sixth of a stroke held for six frames.
   'delta-raft': {
     map: 'delta',
     script: '/verification/fixtures/input/delta_raft_run.json',
     seconds: 60,
     splitSegment: 1,
-    query: 'physicsWorker=0&simWorker=0',
+    query: 'simWorker=0',
   },
 };
 const RUNS = (process.env.REPLAY_SMOKE_RUNS ?? 'meander,delta-raft').split(',').map((s) => s.trim()).filter(Boolean);

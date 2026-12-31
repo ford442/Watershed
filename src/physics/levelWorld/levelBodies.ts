@@ -2,8 +2,7 @@
  * levelBodies.ts — a `LevelPhysicsPlan` as Rapier bodies (#657 B).
  *
  * The only code that turns a plan into bodies. `LevelPhysicsWorld` (the page, a
- * headless run) adds the run's rules on top; the raft's Rapier worker uses this
- * alone, as a mirror of the main thread's level.
+ * headless run) adds the run's rules on top.
  */
 import type { Rapier, RapierCollider, RapierColliderDesc, RapierPhysicsWorld, RapierRigidBody } from '../rapierModule';
 import { scaledHullPoints } from './hullShapes';
@@ -98,16 +97,3 @@ export function removeSegmentBodies(world: RapierPhysicsWorld, segment: SegmentB
 
 /** Floats per body in a debris state array: segment id, record index, position 3, rotation 4, linear and angular velocity 6. */
 export const DEBRIS_STATE_STRIDE = 15;
-
-/** Set a mirror's debris to the states its owner sent (`LevelPhysicsWorld.debrisStates`). */
-export function writeDebrisStates(segments: ReadonlyMap<number, SegmentBodies>, states: Float32Array): void {
-  for (let o = 0; o + DEBRIS_STATE_STRIDE <= states.length; o += DEBRIS_STATE_STRIDE) {
-    const at = (i: number): number => states[o + i]!;
-    const body = segments.get(at(0))?.bodies[at(1)];
-    if (!body) continue;
-    body.setTranslation({ x: at(2), y: at(3), z: at(4) }, true);
-    body.setRotation({ x: at(5), y: at(6), z: at(7), w: at(8) }, true);
-    body.setLinvel({ x: at(9), y: at(10), z: at(11) }, true);
-    body.setAngvel({ x: at(12), y: at(13), z: at(14) }, true);
-  }
-}

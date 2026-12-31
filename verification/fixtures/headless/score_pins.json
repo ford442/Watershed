@@ -1,0 +1,9 @@
+{
+  "what": "The page's score at the end of each input smoke route (pnpm test:input-smoke:routes, launch hour 6), one route per vehicle at least. Pinned headless by src/sim/headless/score.campaign.test.ts, and on the page by verification/input_script_smoke.mjs.",
+  "pins": [
+    { "map": "meander", "vehicle": "runner", "quality": "high", "script": "meander_run.json", "seconds": 24, "score": 7282.926435111961 },
+    { "map": "lumber", "vehicle": "runner", "quality": "medium", "script": "lumber_trestle_run.json", "seconds": 109, "score": 8550.8960440077 },
+    { "map": "delta", "vehicle": "raft", "quality": "medium", "script": "delta_raft_run.json", "seconds": 53, "score": 609.3446204414538 },
+    { "map": "delta", "vehicle": "kayak", "quality": "medium", "script": "delta_raft_run.json", "seconds": 53, "score": 1206.4308030822167 }
+  ]
+}

@@ -201,6 +201,7 @@ export function installScreenshotApi({
         speed: game.currentSpeed,
         segmentIndex: game.currentSegmentIndex,
         isWipeout: game.isWipeout,
+        score: game.score,
         envelope: envelope ? { segmentIndex: envelope.segmentIndex, yMin: envelope.yMin, yMax: envelope.yMax } : null,
         simTimeSec: getScriptedSimTimeSec(),
         ghostElapsedMs: getGhostElapsedMs(),

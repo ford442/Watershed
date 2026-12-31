@@ -10,7 +10,7 @@ time-delta.
 Splits and the finish time are both read off the **ghost recorder's own
 sample clock** (`GhostRecorder.getGhostElapsedMs()` — `sampleCount / 10 Hz`),
 not a separate wall-clock timer. Recording freezes on wipeout/pause (see
-`useExperienceLifecycle`'s `tickGhostRecording` gate), so a split or finish
+the `score` SimSystem's `tickGhostRecording` gate), so a split or finish
 time read any time after a run ends is stable without extra bookkeeping.
 Precision is one sample interval (100 ms).
 

@@ -11,7 +11,7 @@
  *     1 kg body (it sat on the bed), a blunt-body drag coefficient (0.47: every riffle and slack
  *     held it), Rapier damping 2.0 and a gripping hull (it stuck to the gravel of a riffle);
  *   - it tracks the page: under the same script, the body stays within a centimetre of the
- *     positions the page's main-thread raft (`?physicsWorker=0`) printed, second by second
+ *     positions the page's raft printed, second by second
  *     (verification/fixtures/headless/delta_raft_probe.json, `verification/raft_probe_trace.mjs`).
  *     Not `===` like the runner's pin: the body's small settling steps land up to a second apart.
  *     The probe is the raft's first 15 s, in free water: at 16 s it reaches the bank, and from a

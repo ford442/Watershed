@@ -14,12 +14,15 @@ import { createWeatherSimSystem } from '../systems/weather/weatherSimSystem';
 import { createSkySimSystem } from '../systems/sky/skySimSystem';
 import { createHazardSimSystem } from '../systems/hazards/hazardSimSystem';
 import { createLessonSimSystem } from '../systems/lessons/lessonSimSystem';
+import { createOutOfBoundsSimSystem, type PlayerBody } from './outOfBoundsSimSystem';
 import { createScoreSimSystem } from './scoreSimSystem';
+import { createWaypointSimSystem } from './waypointSimSystem';
 
 /** What the systems ask of the debug stages: whether `stateManagement` runs, and where a failure goes. */
 export type SimDebugStages = Pick<DebugStageController, 'isStageEnabled' | 'setStageFailure'>;
 
-export function createSimSystems(debug: SimDebugStages): SimSystem[] {
+/** `getBody`: the vehicle being played, or null between mounts. */
+export function createSimSystems(debug: SimDebugStages, getBody: () => PlayerBody | null): SimSystem[] {
   return [
     createWeatherSimSystem(),
     createSkySimSystem(),
@@ -29,5 +32,7 @@ export function createSimSystems(debug: SimDebugStages): SimSystem[] {
     createHazardSimSystem(),
     createLessonSimSystem(),
     createScoreSimSystem(debug),
+    createWaypointSimSystem(getBody),
+    createOutOfBoundsSimSystem(debug, getBody),
   ];
 }

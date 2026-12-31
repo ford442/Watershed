@@ -110,6 +110,9 @@ const SIM_CLOSURE_ENTRIES = [
   'src/vehicles/RaftVehicle/raftCameraSync.ts',
   'src/systems/vehicle/vehicleTunerSimSystem.ts',
   'src/systems/water/vortexSimSystem.ts',
+  // Not waterSimSystem.ts yet: sweHostRouting.ts reads the player's segment from the store, not ctx.
+  'src/systems/water/splashSimSystem.ts',
+  'src/experience/outOfBoundsSimSystem.ts',
   'src/systems/weather/weatherSimSystem.ts',
   'src/systems/sky/skySimSystem.ts',
   'src/systems/map/chunkBiomeSystem.ts',

@@ -27,7 +27,6 @@ exporter are lazy chunks, and a worker loads its side only on `TRACE_CONNECT`.
 | `main: assets` | `parse-glb` (a pack's GLTF decode; the sim worker's `PARSE_GLB` when #536 B moves it) |
 | `main: longtask` | `longtask` entries (Chromium) |
 | `sim worker` | One span per command: `STEP`, `BUILD_TILE`, `SCROLL`, `FORCES`, `CHORES`, … |
-| `rapier worker` | `STEP` and its `world.step` (raft runs with the physics worker) |
 | `sim thread` | `?simThread=` only (#661 A): `sim-thread row` (one page frame answered), its `sim-step` → `sim:<system id>`, and `sim-thread mount`. It runs on the sim worker's thread, so it interleaves with that track. Counters `sim-thread sent` / `sim-thread shown`: the input sent this frame, and the newest one the drawn pose shows |
 | `preview worker` | The Workshop's live preview (#658 B): the same commands on its own sim worker. `workshop/preview frame` is its share of the main thread |
 | counters | `gpu frame ms` (`gpuTimer.ts`, resolved 2–4 frames late), `js heap MB` (Chromium; a drop is a GC — a page cannot observe GC events, only DevTools can), `renderer draw calls` (the whole frame's draws, every pass, from `frameRenderInfo.ts`; `drawCalls` on the node renderer; gated as a raw count by `pnpm test:perf-trace`, #595 B.3) |
@@ -88,7 +87,7 @@ a map with no committed baseline is reported until its candidate is committed:
   in `tolerance.json` (19 on the meander, 31 on the delta: the count plus one), target 0.
 - **Live phase:** a free-running raft at 480×270 (a scripted run steps the SWE
   on the main thread for determinism, so it has no worker tracks). This gates
-  that the main, sim-worker and Rapier-worker tracks are present and aligned
+  that the main and sim-worker tracks are present and aligned
   within 1 ms.
 
 `pnpm perf:compare swe|spawn <report.json>` diffs `profile:swe` /

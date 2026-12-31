@@ -2,7 +2,7 @@
  * traceProbe — the always-loaded half of the one timeline (#559 D).
  *
  * Instrumented code (the frame bracket, the input hub, SimCore, the post chain,
- * segment mounts, the sim and Rapier workers) calls these functions on every
+ * segment mounts, the sim worker) calls these functions on every
  * frame. With no recording they are a null check: `traceStart()` does not read
  * the clock and nothing allocates. A recording (`traceSession.ts`, lazy behind
  * `?trace=1` / `?debug=1`) installs a sink — the preallocated ring in
@@ -15,8 +15,8 @@
  * anything that can overlap the frame — a segment mount, an async pack load —
  * names its own track.
  *
- * Worker-safe and dependency-free: the sim worker and the Rapier worker load
- * their own copy of this module (each thread has its own registry and sink),
+ * Worker-safe and dependency-free: the sim worker loads
+ * its own copy of this module (each thread has its own registry and sink),
  * and so does the Node campaign harness, where it stays off.
  */
 

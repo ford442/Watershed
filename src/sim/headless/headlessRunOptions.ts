@@ -30,9 +30,7 @@ export interface HeadlessRunOptions {
   river?: UserRiver | undefined;
   /**
    * The vehicle (default: the map's own when it allows only one — the delta's raft — else the
-   * runner). The raft runs main-thread physics, the page's `?physicsWorker=0` path: the page's
-   * default hands the body to the Rapier worker, which steps the same raft system and water force
-   * one frame behind (RaftVehicle.tsx).
+   * runner).
    */
   vehicle?: VehicleKind | undefined;
   /** The survival loadout (the Start menu's pick; default the page default). */

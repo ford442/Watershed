@@ -22,8 +22,7 @@
  *
  * Phase B: the router lives in the worker, so the frame loop routes through
  * `scrollRouted` / `stepRouted` (the chain index rides along; the worker derives
- * the edge and the entering-cell state) and places the window with `setOrigin`
- * so the worker's force lookups use the frame's origin.
+ * the edge and the entering-cell state).
  */
 import type { SweSim, SweStepInput } from '../systems/water/sweSim';
 import { SWE_REST_INFLOW, scrollField, scrollTexels, type SweInflow } from '../systems/water/sweScroll';
@@ -40,21 +39,11 @@ export interface WorkerSweSim extends SweSim {
   readonly gridId: number;
   /**
    * `scroll()` with the routed fill evaluated in the worker. `requireRouted`
-   * scrolls only when a routed state exists (a freshly placed window). The
-   * new window origin rides on the same message.
+   * scrolls only when a routed state exists (a freshly placed window).
    */
-  scrollRouted(
-    shiftX: number,
-    shiftZ: number,
-    route: SimRoute,
-    requireRouted: boolean,
-    originX: number,
-    originZ: number,
-  ): void;
+  scrollRouted(shiftX: number, shiftZ: number, route: SimRoute, requireRouted: boolean): void;
   /** `step()` with `edgeEta` (and on a tidal segment `downEta`) from the worker's router, which then advances by `input.dt`. */
   stepRouted(input: SweStepInput, route: SimRoute, listener?: SimVoiceListener | null): void;
-  /** Tell the worker where cell (0, 0) is; posts only on change. */
-  setOrigin(originX: number, originZ: number): void;
 }
 
 export function isWorkerSweSim(sim: SweSim | null): sim is WorkerSweSim {
@@ -85,8 +74,6 @@ export function createWorkerSweSim(
   let disposed = false;
   // The routed entering-cell state the worker last reported (mirror fill only).
   let reportedInflow: SweInflow | null = null;
-  let placedX = Number.NaN;
-  let placedZ = Number.NaN;
 
   const takeSurface = () => {
     const ops = surface;
@@ -120,14 +107,8 @@ export function createWorkerSweSim(
     return sx === 0 && sz === 0 ? null : [sx, sz];
   };
 
-  const postScroll = (
-    sx: number,
-    sz: number,
-    fill: SimScrollFill,
-    mirrorFill: SweInflow | null,
-    origin?: { x: number; z: number },
-  ) => {
-    proxy.post({ type: 'SCROLL', gridId, surface: takeSurface(), shiftX: sx, shiftZ: sz, fill, origin });
+  const postScroll = (sx: number, sz: number, fill: SimScrollFill, mirrorFill: SweInflow | null) => {
+    proxy.post({ type: 'SCROLL', gridId, surface: takeSurface(), shiftX: sx, shiftZ: sz, fill });
     // The mirror moves at once; the next frame (same epoch) replaces all of it,
     // so the fill here is only what shows until then.
     if (mirrorFill) {
@@ -180,26 +161,17 @@ export function createWorkerSweSim(
       const fill = { eta: inflow.eta, u: inflow.u, w: inflow.w };
       postScroll(shift[0], shift[1], { kind: 'inflow', inflow: fill }, fill);
     },
-    scrollRouted(shiftX, shiftZ, route, requireRouted, originX, originZ) {
+    scrollRouted(shiftX, shiftZ, route, requireRouted) {
       if (disposed) return;
       const shift = clampShift(shiftX, shiftZ);
       if (!shift) return;
-      placedX = originX;
-      placedZ = originZ;
       const mirrorFill = reportedInflow ?? (requireRouted ? null : SWE_REST_INFLOW);
       postScroll(
         shift[0],
         shift[1],
         { kind: 'routed', route: { chainIndex: route.chainIndex }, requireRouted },
         mirrorFill,
-        { x: originX, z: originZ },
       );
-    },
-    setOrigin(originX, originZ) {
-      if (disposed || (Object.is(originX, placedX) && Object.is(originZ, placedZ))) return;
-      placedX = originX;
-      placedZ = originZ;
-      proxy.post({ type: 'ORIGIN', gridId, originX, originZ });
     },
     step(input: SweStepInput) {
       if (disposed) return;

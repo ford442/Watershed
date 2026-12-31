@@ -182,8 +182,9 @@ regression.** Four things stacked up, each hidden behind the one before:
    parent thread. The world mount blocked that thread for 8.4–8.9 s under
    SwiftShader, so INIT reached the worker 10 s after it was posted, past the
    8 s deadline. The worker then answered in 18 ms. Any device whose mount
-   blocks that long lost worker physics for the run. `rapierWorkerSpawn.ts`
-   now spawns the thread at Start, while the menu is idle.
+   blocks that long lost worker physics for the run. The fix spawned the
+   thread at Start. Neither exists now: #682 B0 deleted the worker, and every
+   raft run steps its hull in the page's own world, as this trace always did.
 4. **The page was never quiet.** The default (high) preset draws the live raft
    at ~0.5 fps on SwiftShader, so a 10 s wall-clock settle saw about four run
    frames (textures still loading into the sweep). No SYNC round found an idle

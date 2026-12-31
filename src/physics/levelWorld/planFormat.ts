@@ -5,8 +5,8 @@
  * (rocks, logs, slot boulders, trestle planks, floating debris, pillars) with
  * everything needed to create them. Built once from the segment's tile and
  * placement buffer (`planBuilder.ts`), on the sim worker or on the main thread,
- * byte for byte the same; applied by one `LevelPhysicsWorld` in the page, in the
- * raft's Rapier worker and in a headless run.
+ * byte for byte the same; applied by one `LevelPhysicsWorld` in the page and in a
+ * headless run.
  *
  * Buffer layout (one ArrayBuffer, so it transfers as one):
  *

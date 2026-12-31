@@ -21,7 +21,6 @@ export interface WatershedDebugApi {
   readonly physicsDebug: DebugTaps['physicsDebug'];
   readonly physicsPerf: DebugTaps['physicsPerf'];
   readonly waterForce: DebugTaps['waterForce'];
-  readonly physicsWorker: DebugTaps['physicsWorker'];
   readonly simThread: DebugTaps['simThread'];
   readonly cameraDiag: DebugTaps['cameraDiag'];
   readonly wasmWaterTest: DebugTaps['wasmWaterTest'];
@@ -64,7 +63,6 @@ export function createDebugApi(): WatershedDebugApi {
     get physicsDebug() { return getDebugTap('physicsDebug'); },
     get physicsPerf() { return getDebugTap('physicsPerf'); },
     get waterForce() { return getDebugTap('waterForce'); },
-    get physicsWorker() { return getDebugTap('physicsWorker'); },
     get simThread() { return getDebugTap('simThread'); },
     get postAaTier() { return getDebugTap('postAaTier'); },
     get cameraDiag() { return getDebugTap('cameraDiag'); },

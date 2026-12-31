@@ -108,14 +108,14 @@ describe('headless run vs the browser', () => {
     for (const row of trace.rows) {
       stepHeadless(run, trace.every, input, { commitEvery: 60 });
       const p = run.body.translation();
-      const flow = run.water.lastFlow;
+      const water = run.water.last;
       const at = `frame ${row.frame}`;
       expect({ at, pos: [p.x, p.y, p.z] }).toEqual({ at, pos: row.pos });
       expect({ at, speed: useGameStore.getState().currentSpeed }).toEqual({ at, speed: row.speed });
       expect({ at, segment: useGameStore.getState().currentSegmentIndex }).toEqual({ at, segment: row.segment });
       expect({
         at,
-        flow: flow && { originX: run.water.lastOrigin.x, originZ: run.water.lastOrigin.z, speed: flow.speed, stage: flow.surfaceOffset },
+        flow: water && { originX: water.originX, originZ: water.originZ, speed: water.flow.speed, stage: water.flow.surfaceOffset },
       }).toEqual({ at, flow: row.flow });
       seen.push(row.frame);
     }

@@ -8,7 +8,7 @@
  *   wasm-main   — the same stepper on the main thread. `?simWorker=0`, no
  *                 `Worker`, the sim worker failed its handshake, or a
  *                 scripted / replay run (`?input=script:`, `?replay=`): its
- *                 field, worker tiles and hull link then land on the frame
+ *                 field, forces and worker tiles then land on the frame
  *                 clock, not a message later at wall-clock time, so two runs
  *                 of one script step the same world.
  *   wgsl        — the WGSL twin (swe.wgsl / WgslSweSim.ts) on the renderer's

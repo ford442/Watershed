@@ -67,7 +67,7 @@ export interface GameState {
   currentSpeed: number;
   currentBiome: BiomeId;
   isPaused: boolean;
-  /** Whole metres downstream; written once per frame by useExperienceLifecycle. */
+  /** Whole metres downstream; written once per frame by publishVehicleReadout. */
   distance: number;
   score: number;
   multiplier: number;

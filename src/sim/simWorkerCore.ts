@@ -10,9 +10,8 @@
  * - the river router (`createRiverRouter` on this module): STEP / SCROLL carry
  *   the player's chain index, the worker evaluates the routed edge before
  *   advancing, like the main-thread frame;
- * - water forces (`simForces.ts`), for the main thread's bodies (FORCES) and
- *   for the Rapier worker's hull over its MessagePort (HULL), both sampled on
- *   the live grid at the origin the main thread last placed it at.
+ * - water forces (`simForces.ts`) for the main thread's bodies (FORCES), sampled
+ *   on the live grid.
  */
 import { telemetryNowMs } from '../utils/wallClock';
 import type { WatershedNativeModule } from '../systems/water/wasmAbi';
@@ -28,7 +27,6 @@ import {
   createSimForceBatch,
   type SimForceBatch,
 } from './simForces';
-import type { HullLinkPort, HullLinkToPhysics, HullLinkToSim } from './hullLinkProtocol';
 import {
   type SimRoute,
   type SimWorkerCommand,
@@ -60,8 +58,6 @@ export interface SimWorkerCore {
   dispose(): void;
 }
 
-type PhysicsPort = HullLinkPort<HullLinkToSim, HullLinkToPhysics>;
-
 interface RouterState {
   router: RiverRouter | null;
   H: number;
@@ -81,15 +77,11 @@ export function createSimWorkerCore(
   let bedDirty = true;
   let frameIndex = 0;
   let frameBytes = 0;
-  // World XZ of the live grid's cell (0, 0); NaN until the main thread places it.
-  let originX = Number.NaN;
-  let originZ = Number.NaN;
   const pool: ArrayBuffer[] = [];
   const routing: RouterState = { router: null, H: 1, g: 9.80665 };
   let lastInflow: SweInflow | null = null;
   let forceBatch: SimForceBatch | null = null;
   let forceScratch = new Float64Array(0);
-  let physicsPort: PhysicsPort | null = null;
   // The river voice's frame channel (CONNECT_VOICE): its other end is on the audio thread.
   let voicePort: MessagePort | null = null;
   const voiceFrame = createVoiceFrame();
@@ -131,26 +123,6 @@ export function createSimWorkerCore(
     const stats = computeSimForces(wasm, forceBatch, grid, samples, n, forceScratch, now);
     samples.set(forceScratch.subarray(0, n * FORCE_RESULT_STRIDE));
     return { n, ...stats };
-  };
-
-  const onHull = (event: MessageEvent<HullLinkToSim>) => {
-    const message = event.data;
-    if (message?.type !== 'HULL' || !physicsPort) return;
-    try {
-      const { computeMicros } = forcesInPlace(flowGridAt(originX, originZ), message.sample, 1);
-      physicsPort.postMessage(
-        { type: 'HULL_FORCE', seq: message.seq, result: message.sample, computeMicros },
-        [message.sample.buffer],
-      );
-    } catch (error) {
-      post({ type: 'ERROR', error: error instanceof Error ? error.message : String(error), fatal: true });
-    }
-  };
-
-  const disconnectPhysics = () => {
-    physicsPort?.removeEventListener('message', onHull);
-    physicsPort?.close?.();
-    physicsPort = null;
   };
 
   const publish = (grid: SweSim, computeMicros: number, meanDepth: number) => {
@@ -223,8 +195,6 @@ export function createSimWorkerCore(
   const disposeGrid = () => {
     sim?.dispose();
     sim = null;
-    originX = Number.NaN;
-    originZ = Number.NaN;
   };
 
   const disposeRouter = () => {
@@ -342,11 +312,6 @@ export function createSimWorkerCore(
           epoch += 1;
           return;
         }
-        case 'ORIGIN':
-          if (!live(command.gridId)) return;
-          originX = command.originX;
-          originZ = command.originZ;
-          return;
         case 'SCROLL': {
           const grid = live(command.gridId);
           if (!grid) return;
@@ -358,10 +323,6 @@ export function createSimWorkerCore(
             if (routed || !command.fill.requireRouted) {
               grid.scroll(command.shiftX, command.shiftZ, routed?.inflow ?? SWE_REST_INFLOW);
             }
-          }
-          if (command.origin) {
-            originX = command.origin.x;
-            originZ = command.origin.z;
           }
           // Always: the mirror advanced its epoch when it posted this.
           epoch += 1;
@@ -430,12 +391,6 @@ export function createSimWorkerCore(
         case 'DISCONNECT_VOICE':
           disconnectVoice();
           return;
-        case 'CONNECT_PHYSICS':
-          disconnectPhysics();
-          physicsPort = command.port as unknown as PhysicsPort;
-          physicsPort.addEventListener('message', onHull);
-          physicsPort.start?.();
-          return;
         case 'BUILD_TILE':
           buildTile(command);
           return;
@@ -464,7 +419,6 @@ export function createSimWorkerCore(
     dispose() {
       disposeGrid();
       disposeRouter();
-      disconnectPhysics();
       disconnectVoice();
       forceBatch?.dispose();
       forceBatch = null;

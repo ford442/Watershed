@@ -6,9 +6,6 @@
  * paddle puts impulses in at the blade; the balance / roll machine (kayakRoll.ts) decides whether
  * the hull stays up. A missed roll hands the player to the #624 swim flow through
  * `takeOverboard` (the swimmer system, order 96, the same step).
- *
- * It runs on the thread that steps SimCore, not in the Rapier worker: the worker answers a step
- * per round trip, and a kayak run has to replay step for step.
  */
 import { PHYSICS } from '../../constants/game';
 import type { SimContext, SimSystem } from '../../sim/core/SimCore';

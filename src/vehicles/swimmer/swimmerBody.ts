@@ -10,8 +10,7 @@
  *
  * Collision groups (Rapier `(membership << 16) | filter`): the hull is a member of RAFT_GROUP
  * only, the swimmer of SWIMMER_GROUP and filters RAFT_GROUP out, so the capsule never shoves the
- * raft it is climbing onto (on the page's Rapier-worker path the raft here is a mirror, whose pose
- * the worker overwrites each step). Every other collider keeps Rapier's default all-groups, so
+ * raft it is climbing onto. Every other collider keeps Rapier's default all-groups, so
  * the hull still meets everything it met before, and the swimmer meets the canyon.
  */
 import type { Rapier, RapierPhysicsWorld, RapierRigidBody } from '../../physics/rapierModule';

@@ -55,7 +55,6 @@ function runtimeFor(tipping: TippingState) {
         paddleLeftAxis: 0, paddleRightAxis: 0, stroke: false, climb: false, isPointerLocked: true,
       }),
     },
-    stepWorkerProxy: () => {},
     sampleWaterLevel: () => SHEET,
   };
   return createRaftPhysicsRuntime(deps);

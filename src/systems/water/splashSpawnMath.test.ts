@@ -5,9 +5,9 @@ import {
   cruiseSplashCount,
   detectWaterContactEdge,
   entryExitSplashCount,
+  isFoamEligible,
   mistSpawnCount,
   raftSubmergedRatio,
-  resolveSplashFrameEvents,
 } from './splashSpawnMath';
 
 describe('detectWaterContactEdge', () => {
@@ -54,33 +54,13 @@ describe('mistSpawnCount', () => {
   });
 });
 
-describe('resolveSplashFrameEvents', () => {
-  it('lets an entry win the frame: no cruise, no foam', () => {
-    expect(resolveSplashFrameEvents(false, true, true, 9, 10, 1, 1, 0)).toEqual({
-      edge: 'entry',
-      entrySplash: true,
-      exitSplash: false,
-      cruiseCount: 0,
-      foamEligible: false,
-    });
-  });
-
-  it('lets an exit win the frame', () => {
-    const events = resolveSplashFrameEvents(true, false, true, 9, 10, 1, 1, 0);
-    expect(events.exitSplash).toBe(true);
-    expect(events.cruiseCount).toBe(0);
-  });
-
-  it('cruises in contact only when the cooldown has run out', () => {
-    expect(resolveSplashFrameEvents(true, true, true, 10, 10, 1, 1, 0).cruiseCount).toBe(CRUISE_MAX_COUNT);
-    expect(resolveSplashFrameEvents(true, true, true, 10, 10, 1, 1, 0.01).cruiseCount).toBe(0);
-    expect(resolveSplashFrameEvents(true, true, false, 10, 10, 1, 1, 0).cruiseCount).toBe(0);
-  });
-
-  it('foams in the water above the foam speed', () => {
-    expect(resolveSplashFrameEvents(true, true, true, 2.5, 10, 1, 1, 1).foamEligible).toBe(true);
-    expect(resolveSplashFrameEvents(true, true, true, 2, 10, 1, 1, 1).foamEligible).toBe(false);
-    expect(resolveSplashFrameEvents(false, false, true, 9, 10, 1, 1, 1).foamEligible).toBe(false);
+describe('isFoamEligible', () => {
+  it.each([
+    [true, 2.5, true],
+    [true, 2, false], // at the foam speed (strict >)
+    [false, 9, false],
+  ])('in water %s, speed %f → %s', (inWater, speed, foams) => {
+    expect(isFoamEligible(inWater, speed)).toBe(foams);
   });
 });
 

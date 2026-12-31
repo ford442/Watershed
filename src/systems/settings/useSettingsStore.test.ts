@@ -300,7 +300,7 @@ describe('migration v1 → v2', () => {
 
   it('persists under the same key with the version bumped and rehydrates a v1 blob', async () => {
     const { rehydrateSettings, SETTINGS_VERSION } = await import('./useSettingsStore');
-    expect(SETTINGS_VERSION).toBe(4);
+    expect(SETTINGS_VERSION).toBe(5);
     window.localStorage.setItem(
       'watershed-settings',
       JSON.stringify({ state: { masterVolume: 0.2, quality: 'med' }, version: 1 }),
@@ -322,13 +322,30 @@ describe('migration v1 → v2', () => {
     expect(migrateSettings({ locale: 'klingon' }, 3).locale).toBe('system');
   });
 
+  it('v5 drops a saved physicsWorker choice, whatever it was, and keeps the rest', async () => {
+    const { rehydrateSettings } = await import('./useSettingsStore');
+    for (const physicsWorker of ['auto', 'on', 'off']) {
+      window.localStorage.setItem(
+        'watershed-settings',
+        JSON.stringify({ state: { masterVolume: 0.3, physicsWorker }, version: 4 }),
+      );
+      rehydrateSettings();
+      await Promise.resolve();
+      expect(useSettingsStore.getState().masterVolume).toBe(0.3);
+      expect(useSettingsStore.getState()).not.toHaveProperty('physicsWorker');
+    }
+    useSettingsStore.getState().setFov(80);
+    expect(window.localStorage.getItem('watershed-settings')).not.toContain('physicsWorker');
+    window.localStorage.removeItem('watershed-settings');
+  });
+
   it('persists the new fields (partialize) without the hydration flag', () => {
     useSettingsStore.getState().setFov(95);
     useSettingsStore.getState().setLeftHanded(true);
     const raw = window.localStorage.getItem('watershed-settings');
     expect(raw).toBeTruthy();
     const parsed = JSON.parse(raw as string);
-    expect(parsed.version).toBe(4);
+    expect(parsed.version).toBe(5);
     expect(parsed.state.fov).toBe(95);
     expect(parsed.state.leftHanded).toBe(true);
     expect(parsed.state._hasHydrated).toBeUndefined();

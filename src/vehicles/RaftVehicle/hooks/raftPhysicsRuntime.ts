@@ -16,7 +16,7 @@ import { createRng } from '../../../math/random';
 import { getVehicleWaterLevel } from '../../../systems/water/vehicleWaterDatum';
 import {
   RAFT_RNG_SEED, FLOATING_SUBMERGED_RATIO, bodyQuaternion, IDENTITY_ROTATION, _euler, _forward, _right, _quat,
-  type RaftImpulse, type RaftPhysicsRuntimeDeps, type RaftRuntimeCtx,
+  type RaftPhysicsRuntimeDeps, type RaftRuntimeCtx,
 } from './raftRuntimeCtx';
 import { spawnFoamParticle, spawnShedParticle, spawnContactBurst } from './raftParticles';
 
@@ -92,19 +92,15 @@ function applyTippingForce(rt: RaftRuntimeCtx, body: RapierBody, submergedRatio:
  * vertical velocity loses `HEAVE_DAMPING` per second (full grip from `HEAVE_GRIP_RATIO` submerged
  * down). Buoyancy is a stiff spring — the full force over one step turns a 5 m/s drop into a
  * 4 m/s rebound — and drag barely touches vertical motion, so without this a raft on calm water
- * bounced like a ball. Returns the impulse's y (the worker path posts it).
+ * bounced like a ball.
  */
 const HEAVE_GRIP_RATIO = 0.1;
-function heaveImpulse(body: RapierBody, submergedRatio: number, delta: number): number {
-  if (submergedRatio <= 0) return 0;
+function dampenHeave(body: RapierBody, submergedRatio: number, delta: number) {
+  if (submergedRatio <= 0) return;
   const vy = body.linvel().y;
   const grip = Math.min(1, submergedRatio / HEAVE_GRIP_RATIO);
   const keep = Math.min(1, WATER_PHYSICS.HEAVE_DAMPING * grip * delta);
-  return -vy * keep * WATER_PHYSICS.RAFT_BODY_MASS;
-}
-
-function dampenHeave(body: RapierBody, submergedRatio: number, delta: number) {
-  const y = heaveImpulse(body, submergedRatio, delta);
+  const y = -vy * keep * WATER_PHYSICS.RAFT_BODY_MASS;
   if (y !== 0) body.applyImpulse({ x: 0, y, z: 0 }, true);
 }
 
@@ -399,64 +395,6 @@ function resetRaft(rt: RaftRuntimeCtx, body: RapierBody) {
   rt.deps.tippingState.current.isTipped = false;
 }
 
-function updateWorkerPhysicsFrame(rt: RaftRuntimeCtx, body: RapierBody, delta: number) {
-  const controls = rt.deps.controls.getControls();
-  const { paddleLeft, paddleRight, forward } = controls;
-  const { strokeLeft, strokeRight, strokeBoth } = paddleStrokeScales(controls);
-  rt.deps.paddleState.current.leftPaddle = paddleLeft;
-  rt.deps.paddleState.current.rightPaddle = paddleRight;
-
-  const rot = bodyQuaternion(body);
-  const forwardDir = _forward.set(0, 0, -1).applyQuaternion(rot);
-  const rightDir = _right.set(1, 0, 0).applyQuaternion(rot);
-  // Posted to the worker (structured clone), so a fresh small array per step.
-  const impulses: RaftImpulse[] = [];
-
-  if ((paddleLeft && paddleRight) || forward) {
-    const power = consumeStamina(rt) * strokeBoth;
-    if (power > 0) {
-      impulses.push([
-        forwardDir.x * PADDLE.THRUST_FORCE * power * delta,
-        forwardDir.y * PADDLE.THRUST_FORCE * power * delta,
-        forwardDir.z * PADDLE.THRUST_FORCE * power * delta,
-      ]);
-    }
-  } else if (paddleLeft) {
-    const power = consumeStamina(rt) * strokeLeft;
-    if (power > 0) {
-      impulses.push([
-        forwardDir.x * PADDLE.THRUST_FORCE * 0.7 * power * delta,
-        forwardDir.y * PADDLE.THRUST_FORCE * 0.7 * power * delta,
-        forwardDir.z * PADDLE.THRUST_FORCE * 0.7 * power * delta,
-      ]);
-      impulses.push([
-        rightDir.x * PADDLE.THRUST_FORCE * 0.5 * power * delta,
-        rightDir.y * PADDLE.THRUST_FORCE * 0.5 * power * delta,
-        rightDir.z * PADDLE.THRUST_FORCE * 0.5 * power * delta,
-      ]);
-    }
-  } else if (paddleRight) {
-    const power = consumeStamina(rt) * strokeRight;
-    if (power > 0) {
-      impulses.push([
-        forwardDir.x * PADDLE.THRUST_FORCE * 0.7 * power * delta,
-        forwardDir.y * PADDLE.THRUST_FORCE * 0.7 * power * delta,
-        forwardDir.z * PADDLE.THRUST_FORCE * 0.7 * power * delta,
-      ]);
-      impulses.push([
-        -rightDir.x * PADDLE.THRUST_FORCE * 0.5 * power * delta,
-        -rightDir.y * PADDLE.THRUST_FORCE * 0.5 * power * delta,
-        -rightDir.z * PADDLE.THRUST_FORCE * 0.5 * power * delta,
-      ]);
-    }
-  }
-
-  const heave = heaveImpulse(body, rt.deps.buoyancyState.current.submergedRatio, delta);
-  if (heave !== 0) impulses.push([0, heave, 0]);
-
-  rt.deps.stepWorkerProxy(body, delta, impulses);
-}
-
 /** Refresh the buoyancy state from the staged datum; returns the submerged ratio. */
 function updateBuoyancy(rt: RaftRuntimeCtx, raftY: number): number {
   const submergedRatio = calculateSubmergedRatio(rt, raftY);
@@ -499,7 +437,6 @@ export function createRaftPhysicsRuntime(deps: RaftPhysicsRuntimeDeps) {
     resetStream: () => {
       rt.random = createRng(RAFT_RNG_SEED);
     },
-    updateWorkerPhysicsFrame: (body: RapierBody, delta: number) => updateWorkerPhysicsFrame(rt, body, delta),
   };
 }
 

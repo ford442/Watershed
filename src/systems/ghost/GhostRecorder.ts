@@ -72,7 +72,7 @@ export function getGhostSampleCount(): number {
  * Elapsed run time, in ms, derived from the sample clock — the same clock
  * driving playback (getGhostDurationSec). Accurate to one sample interval
  * (100 ms at 10 Hz); recording freezes on wipeout/pause (see
- * useExperienceLifecycle's tickGhostRecording gate), so this is stable once a
+ * the `score` system's tickGhostRecording gate), so this is stable once a
  * run ends without needing a separate wall-clock timer.
  */
 export function getGhostElapsedMs(): number {

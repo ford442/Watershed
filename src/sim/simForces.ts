@@ -31,8 +31,7 @@
  * the main thread. Folding speed/stage into one call for all bodies
  * would need a per-sample-config export (an ABI bump) — out of scope here.
  *
- * This module is imported by the Rapier worker and the main thread for the wire
- * helpers only; the batch half needs a module and runs only in the sim worker.
+ * The main thread imports this module for the wire helpers only; the batch half needs a module and runs only in the sim worker.
  */
 import { telemetryNowMs } from '../utils/wallClock';
 import { WATER_FORCE_INPUT_STRIDE, WATER_FORCE_OUTPUT_STRIDE, WS_OK, WS_PARTIAL, allocateGrids, heapF32, warnRejected, type F32, type Kilograms, type Metres, type MetresPerSecond, type NativeWaterForceConfig, type NativeWaterForceResult, type Ptr, type WatershedNativeModule } from '../systems/water/wasmAbi';
@@ -101,8 +100,7 @@ export function writeForceSample(
 
 /*
  * The result readers take a row the caller posted: `index` below the count it
- * sent (waterForceBridge) or row 0 of a one-sample result (the Rapier worker),
- * so the whole row is inside `results`.
+ * sent (waterForceBridge), so the whole row is inside `results`.
  */
 
 export function readForceResult(results: Float64Array, index: number): NativeWaterForceResult {

@@ -153,7 +153,7 @@ pnpm campaign --record-route --write     # only the committed collision route (t
   player's machine can be checked on another.
 - `verification/input_script_smoke.mjs` (`pnpm test:input-smoke`, `:gamepad`; the determinism CI
   job). Each browser run's record goes through `pnpm campaign --verify --json` and must be
-  `verified` and equal the page's own `getSplits`, `getSplitChecksums` and final SWE checksum
+  `verified` and equal the page's own `getSplits`, `getSplitChecksums`, final SWE checksum and score
   (`INPUT_SMOKE_VERIFY=0` skips). `:lumber` is the collision route (#657 E): the page's run has to
   hit floating logs and break a trestle plank, and still verify. The records land in `verification/output/input-smoke/`.
 - The **League service** CI job (#660 D): the same browser records and the lumber fixture, submitted to

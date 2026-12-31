@@ -14,7 +14,9 @@
  *     (the determinism contract a `?replay=` needs; both tables print on failure)
  *   - each run's `.wsrun` (`getRunRecord`, #642 A) verifies headless: `pnpm campaign --verify`
  *     re-simulates it in Node from its step log alone and must reach this page's own splits,
- *     split SWE checksums and final SWE checksum, verdict `verified` (INPUT_SMOKE_VERIFY=0 skips)
+ *     split SWE checksums, final SWE checksum and score, verdict `verified` (INPUT_SMOKE_VERIFY=0 skips)
+ *   - on a route in fixtures/headless/score_pins.json, the score is the pinned one, which
+ *     score.campaign.test.ts reads headless too (#682): one run per vehicle
  *
  *   - INPUT_SMOKE_BREAKS=1: a trestle plank broke (`getPlanksBroken`)
  *
@@ -40,8 +42,7 @@
  * device's bindings, and the record (respawn included) verified headless.
  *
  * `pnpm test:input-smoke:raft` (#668 C, part of `pnpm test:input-smoke`) is the delta raft's
- * headless ↔ browser pin: the main-thread raft (`physicsWorker=0`, the one the scripted clock
- * steps) down the delta's first reach, its `.wsrun` re-simulated in Node to the same splits and
+ * headless ↔ browser pin: the raft down the delta's first reach, its `.wsrun` re-simulated in Node to the same splits and
  * SWE checksums.
  *
  * Usage:
@@ -54,7 +55,7 @@
  *                              (default /verification/fixtures/input/meander_run.json)
  *   INPUT_SMOKE_MAP            Map to run (default meander)
  *   INPUT_SMOKE_QUALITY        `?quality=` (default: the page's own)
- *   INPUT_SMOKE_QUERY          Extra query, e.g. `vehicle=raft&physicsWorker=0`
+ *   INPUT_SMOKE_QUERY          Extra query, e.g. `vehicle=raft`
  *   INPUT_SMOKE_BREAKS         1 requires a broken trestle plank (default 0)
  *   INPUT_SMOKE_SECONDS        Sim seconds to run (default 40)
  *   INPUT_SMOKE_SPLIT_SEGMENT  Segment whose split must land (default 3)
@@ -82,6 +83,7 @@ const MAP = process.env.INPUT_SMOKE_MAP ?? 'meander';
 const QUALITY = process.env.INPUT_SMOKE_QUALITY ?? '';
 const EXTRA_QUERY = (process.env.INPUT_SMOKE_QUERY ?? '').replace(/^[?&]/, '');
 const NEED_BREAK = process.env.INPUT_SMOKE_BREAKS === '1';
+const SCORE_PINS = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'verification/fixtures/headless/score_pins.json'), 'utf8')).pins;
 const VERIFY = process.env.INPUT_SMOKE_VERIFY !== '0';
 /** What the prompts must say for the lesson route, per device (ui/coach/controlTable.ts). */
 const PROMPTS = {
@@ -258,7 +260,7 @@ async function runOnce(runIdx) {
       `  stepped ${telemetry.simTimeSec.toFixed(1)} sim s in ${(stepMs / 1000).toFixed(1)} s wall; ` +
         `hub tick ${(telemetry.hubTickMeanMs * 1000).toFixed(1)} µs/frame over ${telemetry.hubTicks} ticks`,
     );
-    return { ok: true, splits, gateSplits: splitsAtBail ?? splits, lessons, complete, prompts, checksums, finalChecksum, runRecord, planksBroken, telemetry, pageErrors, bootMs, stepMs };
+    return { ok: true, splits, gateSplits: splitsAtBail ?? splits, lessons, complete, prompts, checksums, finalChecksum, runRecord, planksBroken, telemetry, vehicle: runRecord ? JSON.parse(runRecord).setup.vehicle : null, pageErrors, bootMs, stepMs };
   } catch (err) {
     return { ok: false, reason: String(err?.message || err), pageErrors };
   } finally {
@@ -276,8 +278,8 @@ function verifyRecord(i, r) {
   const failures = [];
   if (!r.runRecord) return [`run ${i}: the page kept no run record (getRunRecord returned null)`];
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  // Named by its script: the league job verifies every one of them on x86 and ARM (#660 D).
-  const file = path.join(OUT_DIR, `${path.basename(SCRIPT_PATH, '.json')}-run${i}.wsrun`);
+  // Named by its script and vehicle: the league job verifies every one of them on x86 and ARM (#660 D).
+  const file = path.join(OUT_DIR, `${path.basename(SCRIPT_PATH, '.json')}-${r.vehicle}-run${i}.wsrun`);
   fs.writeFileSync(file, r.runRecord);
   const started = Date.now();
   let out;
@@ -307,6 +309,7 @@ function verifyRecord(i, r) {
     if (JSON.stringify(found.checksums) !== JSON.stringify(r.checksums)) {
       failures.push(`run ${i}: verified split checksums ${JSON.stringify(found.checksums)} ≠ the page's ${JSON.stringify(r.checksums)}`);
     }
+    if (v.score !== r.telemetry.score) failures.push(`run ${i}: headless score ${v.score} ≠ the page's ${r.telemetry.score}`);
     if (found.finalChecksum !== r.finalChecksum) failures.push(`run ${i}: verified final SWE ${found.finalChecksum} ≠ the page's ${r.finalChecksum}`);
   }
   return failures;
@@ -399,6 +402,17 @@ async function main() {
       printSplits('run 1', first.splits);
       printSplits(`run ${i + 1}`, results[i].splits);
     }
+  }
+
+  const pin = SCORE_PINS.find((p) => p.map === MAP && p.script === path.basename(SCRIPT_PATH) && p.vehicle === first.vehicle);
+  if (pin) {
+    results.forEach((r, k) => {
+      const seconds = Math.round(r.telemetry.simTimeSec);
+      console.log(`  run ${k + 1}: score ${r.telemetry.score} after ${seconds} s`);
+      if (seconds !== pin.seconds || r.telemetry.score !== pin.score) {
+        failures.push(`run ${k + 1}: score ${r.telemetry.score} after ${seconds} s ≠ the pinned ${pin.score} after ${pin.seconds} s (score_pins.json)`);
+      }
+    });
   }
 
   if (VERIFY) {

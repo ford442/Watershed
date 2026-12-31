@@ -226,26 +226,26 @@ export function applyPortageFailPenalty(): void {
   applySurvivalPenalty(PORTAGE_FAIL_PENALTY, 'score.portageFailed');
 }
 
-/** Commit journey-end score to per-run persistence. */
-export function commitJourneyScore(): void {
+/** The journey's end pays for every metre the raft stayed upright. */
+export function awardUprightBonus(): void {
   const sc = scoreState();
   const summary = getJourneyResultsSummary();
-  if (summary && summary.uprightDistanceMeters > 0) {
-    const uprightBonus = Math.floor(summary.uprightDistanceMeters * UPRIGHT_DISTANCE_SCORE_PER_METER);
-    if (uprightBonus > 0) {
-      addScoreBonus(uprightBonus);
-      useGameStore.setState({
-        latestReward: {
-          tier: 'UprightRun',
-          score: uprightBonus,
-          clean: true,
-          id: sc.nextNotificationId++,
-          labelKey: 'score.uprightRun',
-        },
-      });
-    }
-  }
+  const bonus = Math.floor((summary?.uprightDistanceMeters ?? 0) * UPRIGHT_DISTANCE_SCORE_PER_METER);
+  if (bonus <= 0) return;
+  addScoreBonus(bonus);
+  useGameStore.setState({
+    latestReward: {
+      tier: 'UprightRun',
+      score: bonus,
+      clean: true,
+      id: sc.nextNotificationId++,
+      labelKey: 'score.uprightRun',
+    },
+  });
+}
 
+/** Commit the finished run's score to its best. */
+export function commitJourneyScore(): void {
   const { score, highScore } = useGameStore.getState();
   const floored = Math.floor(score);
   if (floored > highScore) {

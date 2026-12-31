@@ -1,6 +1,6 @@
 /**
  * simWorkerProtocol — typed messages between the main thread and the sim
- * worker (#455). Same style as physics/rapierWorkerProtocol.ts.
+ * worker (#455).
  *
  * Phase A: the worker owns the SWE grid and its WASM instance. The main thread
  * still decides *when* to step and with what (dt, events), so the command
@@ -9,8 +9,7 @@
  *
  * Phase B: the worker also owns the river router (ROUTER; STEP / SCROLL name
  * the player's chain segment and the worker derives the routed edge and the
- * entering-cell inflow) and the water forces (FORCES from the main thread;
- * HULL over a MessagePort from the Rapier worker — hullLinkProtocol.ts).
+ * entering-cell inflow) and the water forces (FORCES).
  *
  * Phase C (one module per session): the heightfield chores (CHORES) run here
  * too, so a WebGL session never instantiates `watershed_native` on the main
@@ -125,8 +124,6 @@ export type SimWorkerCommand =
     }
   | { type: 'CONFIGURE'; gridId: number; width: number; height: number; dx: number }
   | { type: 'COMMIT_BED'; gridId: number; b: Float32Array }
-  /** World XZ of cell (0, 0). Rides on SCROLL too, so a hull lookup never pairs the new index frame with the old origin. */
-  | { type: 'ORIGIN'; gridId: number; originX: number; originZ: number }
   | {
       type: 'SCROLL';
       gridId: number;
@@ -134,7 +131,6 @@ export type SimWorkerCommand =
       shiftX: number;
       shiftZ: number;
       fill: SimScrollFill;
-      origin?: { x: number; z: number } | undefined;
     }
   | {
       type: 'STEP';
@@ -175,8 +171,6 @@ export type SimWorkerCommand =
       count: number;
       samples: Float64Array;
     }
-  /** One end of the Rapier worker's hull link (hullLinkProtocol.ts). */
-  | { type: 'CONNECT_PHYSICS'; port: MessagePort }
   /**
    * One end of the river voice's frame channel; the other is the AudioWorklet's
    * (riverVoiceWorklet.ts). After each STEP that carries a listener the worker

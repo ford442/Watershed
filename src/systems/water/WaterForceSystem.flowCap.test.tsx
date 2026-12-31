@@ -2,25 +2,20 @@
  * #521 B acceptance: the current pushing the hull comes from the segment's
  * GameplayProfile, never from a biome palette.
  *
- * Mounts the real WaterForceSystem, captures its `useFrame`, and reads the flow
- * cap it hands the force bridge. The profile is produced the way the game does:
- * MapSystem resolves the segment's profile, the treadmill commits it, the
- * SimCore `gameplay-profile` system steps it in, then the frame runs.
+ * Mounts the real WaterForceSystem, steps the run's SimCore, and reads the flow
+ * cap its `water` system hands the force bridge. The profile is produced the way
+ * the game does: MapSystem resolves the segment's profile, the treadmill commits
+ * it, the `gameplay-profile` system steps it in ahead of the water.
  */
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { render } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
-  frame: null as null | ((state: { clock: { elapsedTime: number } }, delta: number) => void),
   flowSpeeds: [] as number[],
   segmentGameplay: null as unknown,
 }));
 
-vi.mock('@react-three/fiber', () => ({
-  useFrame: (cb: typeof h.frame) => {
-    h.frame = cb;
-  },
-}));
+vi.mock('@react-three/fiber', () => ({ useFrame: () => {} }));
 
 vi.mock('../session/sessionStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../session/sessionStore')>()),
@@ -65,7 +60,7 @@ vi.mock('../map/ChunkManager', async (importOriginal) => ({
 }));
 
 import { getBiomePalette } from '../../configs/BiomePalettes';
-import { SimCore } from '../../sim/core/SimCore';
+import { runSimCore } from '../../sim/core/SimCore';
 import { createGameplayProfileSimSystem } from '../gameplay/gameplaySimSystem';
 import { useGameStore } from '../GameState';
 import { resolveGameplayProfile } from '../map/MapSystem';
@@ -79,15 +74,12 @@ const vehicle = {
   applyImpulse: () => {},
 };
 
-/** One sim step, then one water-force frame. */
-function frameFlowCap(core: SimCore): number {
-  core.step();
-  act(() => h.frame!({ clock: { elapsedTime: 1 } }, 1 / 60));
+function stepFlowCap(): number {
+  runSimCore().step();
   return h.flowSpeeds[h.flowSpeeds.length - 1];
 }
 
 describe('WaterForceSystem flow cap (#521 B)', () => {
-  let core: SimCore;
   const summer = getBiomePalette('canyonSummer');
   const paletteFlow = summer.flowSpeed;
 
@@ -97,8 +89,7 @@ describe('WaterForceSystem flow cap (#521 B)', () => {
     clearFloatingWaterBodies();
     useGameStore.setState({ currentBiome: 'canyonSummer' });
     h.segmentGameplay = resolveGameplayProfile({ biome: 'canyonSummer' });
-    core = new SimCore();
-    core.register(createGameplayProfileSimSystem());
+    runSimCore().register(createGameplayProfileSimSystem());
     render(<WaterForceSystem vehicleRef={{ current: vehicle as never }} />);
   });
 
@@ -107,18 +98,18 @@ describe('WaterForceSystem flow cap (#521 B)', () => {
   });
 
   it('is the segment profile flow cap', () => {
-    expect(frameFlowCap(core)).toBe(1.0);
+    expect(stepFlowCap()).toBe(1.0);
   });
 
   it('does not change when the biome palette flowSpeed changes', () => {
-    const before = frameFlowCap(core);
+    const before = stepFlowCap();
     summer.flowSpeed = paletteFlow * 4;
-    expect(frameFlowCap(core)).toBe(before);
+    expect(stepFlowCap()).toBe(before);
   });
 
   it('changes when the segment GameplayProfile changes', () => {
-    expect(frameFlowCap(core)).toBe(1.0);
+    expect(stepFlowCap()).toBe(1.0);
     h.segmentGameplay = resolveGameplayProfile({ biome: 'canyonSummer', gameplay: { flowCap: 2.5 } });
-    expect(frameFlowCap(core)).toBe(2.5);
+    expect(stepFlowCap()).toBe(2.5);
   });
 });

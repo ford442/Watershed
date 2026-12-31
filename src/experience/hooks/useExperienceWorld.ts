@@ -42,7 +42,6 @@ interface UseExperienceWorldOptions {
   debug: DebugStageController;
   vehicleRef: RefObject<VehicleRigidBodyRef | null>;
   trackManagerRef: RefObject<TrackManagerRef | null>;
-  awardedWaterfallSegmentsRef: RefObject<Set<number>>;
   /** Controlled map id from App / StartMenu (URL parity). */
   mapId?: MapRegistryId | undefined;
   onMapChange?: ((mapId: MapRegistryId) => void) | undefined;
@@ -68,7 +67,6 @@ export function useExperienceWorld({
   debug: controller,
   vehicleRef,
   trackManagerRef,
-  awardedWaterfallSegmentsRef,
   mapId: controlledMapId,
   onMapChange,
   onReturnToMenu,
@@ -312,13 +310,12 @@ export function useExperienceWorld({
         vehicleRef.current.setTranslation(target, true);
         vehicleRef.current.setLinvel({ x: 0, y: 0, z: 0 }, true);
         vehicleRef.current.setAngvel({ x: 0, y: 0, z: 0 }, true);
-        awardedWaterfallSegmentsRef.current?.clear();
         resetScoreSystemState();
       }
     } catch (error) {
       debug.setStageFailure('stateManagement', error);
     }
-  }, [awardedWaterfallSegmentsRef, debug, respawnSegmentIndex, setIsWipeout, spawnPoints, vehicleRef]);
+  }, [debug, respawnSegmentIndex, setIsWipeout, spawnPoints, vehicleRef]);
 
   const teleportVehicleToStart = useCallback(() => {
     if (!vehicleRef.current) return;
@@ -379,7 +376,6 @@ export function useExperienceWorld({
         snapBiomeContext(targetMap.initialBiome);
         useGameStore.setState({ currentBiome: targetMap.initialBiome, isPaused: false });
         setForecastSamples(buildDefaultForecastSamples(runHour));
-        awardedWaterfallSegmentsRef.current?.clear();
         resetScoreSystemState();
         resetRunSession({
           biome: targetMap.initialBiome,
@@ -396,7 +392,6 @@ export function useExperienceWorld({
       }
     },
     [
-      awardedWaterfallSegmentsRef,
       debug,
       levelUrl,
       onMapChange,

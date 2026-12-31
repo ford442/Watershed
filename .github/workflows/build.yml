@@ -402,7 +402,7 @@ jobs:
   # verification/perf-baselines/meander.json: sim step, segment build and mount
   # fail past tolerance.json, calibration-normalised; render / post spans are
   # reported only (SwiftShader). A live raft phase gates the timeline itself —
-  # main, sim-worker and Rapier-worker tracks aligned within 1 ms. The traces
+  # main and sim-worker tracks aligned within 1 ms. The traces
   # and this runner's candidate baselines are uploaded either way. The
   # baselines are recorded on this job's runner class, not a dev box
   # (verification/perf-baselines/README.md: why, and how to refresh them).

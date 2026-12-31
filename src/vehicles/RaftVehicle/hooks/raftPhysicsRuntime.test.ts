@@ -22,7 +22,6 @@ function makeDeps(sampleWaterLevel?: () => number | null): RaftPhysicsRuntimeDep
     foamParticles: { spawn: () => {} },
     shedParticles: { spawn: () => {} },
     controls: { getControls: () => ({}) as never },
-    stepWorkerProxy: () => {},
     ...(sampleWaterLevel ? { sampleWaterLevel } : {}),
   };
 }

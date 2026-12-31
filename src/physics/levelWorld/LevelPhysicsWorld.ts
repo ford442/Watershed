@@ -50,13 +50,6 @@ export type LevelEvent =
   | { type: 'plank'; segmentId: number; index: number; point: Vec3Like; speed: number; washout: number }
   | { type: 'pillar'; segmentId: number; index: number; point: Vec3Like; speed: number; fragments: number };
 
-/** A change to the live set, for a mirror of this world (the raft's Rapier worker). */
-export type LevelChange =
-  | { type: 'add'; plan: LevelPhysicsPlan; floor: LevelFloor | null }
-  | { type: 'remove'; segmentId: number }
-  | { type: 'floor'; segmentId: number; floor: LevelFloor | null }
-  | { type: 'drop'; segmentId: number; index: number };
-
 /** What a breakable or floating record is doing. Absent: intact. */
 interface Loose {
   readonly segment: LiveSegment;
@@ -115,7 +108,6 @@ export class LevelPhysicsWorld {
   private readonly hits: Hit[] = [];
   private readonly planks: Loose[] = [];
   private readonly cracking: Loose[] = [];
-  private readonly listeners = new Set<(change: LevelChange) => void>();
   private front = Number.NEGATIVE_INFINITY;
   /** The highest segment id a sync has already been due. */
   private dueThrough = Number.NEGATIVE_INFINITY;
@@ -133,16 +125,6 @@ export class LevelPhysicsWorld {
       const at = this.players.indexOf(entry);
       if (at >= 0) this.players.splice(at, 1);
     };
-  }
-
-  /** Follow the live set; the listener first gets it as it stands. */
-  subscribe(listener: (change: LevelChange) => void): () => void {
-    for (const segment of this.live.values()) {
-      listener({ type: 'add', plan: segment.plan, floor: segment.floor });
-      for (const index of segment.broken) listener({ type: 'drop', segmentId: segment.plan.segmentId, index });
-    }
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
   }
 
   /** Before the world step: bring the live set up to `segmentIndex`, then age and nudge what moves. */
@@ -193,7 +175,7 @@ export class LevelPhysicsWorld {
 
   /**
    * Every live debris body's state, `DEBRIS_STATE_STRIDE` floats each (segment id, record index,
-   * position, rotation, velocities); null with none afloat. What the raft worker sets its copies to.
+   * position, rotation, velocities); null with none afloat. What a check compares two runs by.
    */
   debrisStates(): Float32Array | null {
     let count = 0;
@@ -244,10 +226,6 @@ export class LevelPhysicsWorld {
     return this.cracking.find((c) => c.index === index && this.samePlan(c.segment.plan, plan))?.age ?? null;
   }
 
-  private emit(change: LevelChange): void {
-    this.listeners.forEach((listener) => listener(change));
-  }
-
   // --- The live window ----------------------------------------------------
 
   private samePlan(a: LevelPhysicsPlan, b: LevelPhysicsPlan): boolean {
@@ -279,7 +257,6 @@ export class LevelPhysicsWorld {
       } else if (next.floor !== segment.floor) {
         segment.floor = next.floor;
         setSegmentFloor(this.rapier, this.world, segment, next.floor);
-        this.emit({ type: 'floor', segmentId: id, floor: next.floor });
       }
     }
     this.dueThrough = Math.max(this.dueThrough, last);
@@ -296,7 +273,6 @@ export class LevelPhysicsWorld {
       }
       if (planValue(plan, index, P.BREAK_SPEED) > 0) this.breakables.set(body.collider(0).handle, { segment, index });
     });
-    this.emit({ type: 'add', plan, floor });
   }
 
   private deactivate(id: number): void {
@@ -314,7 +290,6 @@ export class LevelPhysicsWorld {
       for (let i = list.length - 1; i >= 0; i -= 1) if (list[i]!.segment === segment) list.splice(i, 1);
     }
     removeSegmentBodies(this.world, segment);
-    this.emit({ type: 'remove', segmentId: id });
   }
 
   // --- Breaking -----------------------------------------------------------
@@ -359,7 +334,6 @@ export class LevelPhysicsWorld {
     }
     this.planks.push(loose);
     this.events.push({ type: 'plank', segmentId, index: planValue(segment.plan, index, P.INDEX), point, speed, washout });
-    this.emit({ type: 'drop', segmentId, index });
   }
 
   private stepPlanks(dt: number): void {
@@ -407,7 +381,6 @@ export class LevelPhysicsWorld {
       this.fragments.push({ body, scale, age: 0 });
     }
     this.events.push({ type: 'pillar', segmentId, index: pillar, point, speed, fragments: count });
-    this.emit({ type: 'drop', segmentId, index });
   }
 
   private stepFragments(dt: number): void {

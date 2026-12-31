@@ -14,7 +14,7 @@
 import { readTraceEvent, TRACE_KIND_COUNTER, TRACE_KIND_INSTANT, type TraceRingSnapshot } from './traceBuffer';
 
 export interface TraceThreadInput {
-  /** Thread label: 'main', 'sim worker', 'rapier worker'. */
+  /** Thread label: 'main', 'sim worker'. */
   thread: string;
   snapshot: TraceRingSnapshot;
   /** This thread's clock minus the main thread's (ms); 0 for main. */
@@ -61,7 +61,7 @@ export interface PerfettoTrace {
 
 const PID = 1;
 /** Fixed tids for the threads' main rows, so a trace reads the same way every time. */
-const THREAD_TID: Record<string, number> = { main: 1, 'sim worker': 2, 'rapier worker': 3 };
+const THREAD_TID: Record<string, number> = { main: 1, 'sim worker': 2 };
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 

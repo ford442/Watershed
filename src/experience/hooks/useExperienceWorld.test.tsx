@@ -43,12 +43,10 @@ function Probe({ launchHour, onWorld }: { launchHour: number; onWorld: (w: World
   // Stable refs, as InnerExperience holds them (fresh objects would be new deps).
   const vehicleRef = React.useRef(null);
   const trackManagerRef = React.useRef(null);
-  const awardedWaterfallSegmentsRef = React.useRef(new Set<number>());
   const world = useExperienceWorld({
     debug,
     vehicleRef,
     trackManagerRef,
-    awardedWaterfallSegmentsRef,
     mapId: 'meander',
     launchHour,
   });

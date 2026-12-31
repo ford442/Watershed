@@ -71,7 +71,7 @@ Per-run: one value per run, made on first read, gone with the run.
 | `sim-core` | `sim/core/SimCore.ts` (`runSimCore`) | Fixed-step clock, run stream, system registry, `SimContext` | `SimCoreTick` (page), `stepHeadless` | Every SimSystem |
 | `game-events` | `systems/events/GameEvents.ts` (`runEvents`; `gameEvents` resolves it) | The event bus and its listeners | Systems, the vehicle step, hosts | Recorders, HUD, audio cues, hosts |
 | `input-hub` | `input/InputHub.ts` (`runInputHub`; `inputHub` resolves it) | Input sources, the frame, the ghost latch (sources disposed with the run) | Input sources, `InputHubTick`, `stepHeadless` | SimCore sample, ghost recorder |
-| `game-store` | `systems/GameState.ts` (`runGameStore`; `useGameStore` resolves it) | The run's Zustand store (segment, speed, wipeout, score, weather, vehicle, the river's best) + the frame throttle | Hosts (`useExperienceLifecycle`, `TrackManager`), `ctx.game` setters, the headless lifecycle | HUD, `ctx.game`, recorders |
+| `game-store` | `systems/GameState.ts` (`runGameStore`; `useGameStore` resolves it) | The run's Zustand store (segment, speed, wipeout, score, weather, vehicle, the river's best) + the frame throttle | `ctx.game` setters, the run's listeners (`segmentEntry`, `runRewards`, `portageRules`), `publishVehicleReadout` | HUD, `ctx.game`, recorders |
 | `run-quality` | `systems/session/sessionStore.ts` | A preset pinned for this run apart from the player's | `createHeadlessRun` | Ghost fairness, `.wsrun` setup |
 | `run-session` | `systems/journey/runSession.ts` | The session snapshot, awarded caches, run ids, the raft's float | `initRunSession`, journey hand-off, survival | Everything that asks "which map / hour / conditions" |
 | `run-overrides` | `utils/runContext.ts` | Pinned seed and vehicle (`?replay=`, a headless run) | Replay boot, `createHeadlessRun` | Procedural seed, vehicle pick |
@@ -82,10 +82,10 @@ Per-run: one value per run, made on first read, gone with the run.
 | `bathymetry-registry` | `systems/water/bathymetrySampler.ts` | Segment beds under the SWE field | Segment mounts, `SegmentWorld` | SWE bed raster, water sheet |
 | `erosion-field` | `systems/water/erosionField.ts` | Hull erosion planes, listeners, the refresh clock | SWE host | Segment hull remesh |
 | `segment-flow` | `systems/water/segmentFlow.ts` | The entered segment's flow multiplier and slipperiness | Segment enter | Runner shallow-water push |
-| `swe-height-field` | `systems/water/SWEHeightField.ts` | Active SWE budget, queued disturbances, the render snapshot | `WaterForceSystem`, splash | SWE host, water shader |
+| `swe-height-field` | `systems/water/SWEHeightField.ts` | Active SWE budget, queued disturbances, the render snapshot | `water` and `splash` systems, the page's `presentSweHost` (snapshot) | SWE host, water shader |
 | `swe-stage-window` | `systems/water/sweStageProbe.ts` | The SWE window for stage reads | SWE host | Hazards (`ctx.water.stageAt`) |
 | `swe-checksum` | `systems/water/sweChecksum.ts` | The live grid for the split checksum | SWE host | Split recorder |
-| `water-force-registry` | `systems/water/WaterForceRegistry.ts` | Vehicle + floating bodies, SWE readiness | `WaterForceSystem`, floating objects | Water forces, scripted readiness |
+| `water-force-registry` | `systems/water/WaterForceRegistry.ts` | Vehicle + floating bodies, SWE readiness | `water` system, floating objects | Water forces, scripted readiness |
 | `vehicle-water-datum` | `systems/water/vehicleWaterDatum.ts` | The water level over the vehicle | Water forces | Raft float / tip |
 | `active-gameplay-profile` | `systems/gameplay/activeGameplayProfile.ts` | The gameplay profile under the player | `gameplay-profile` system | Water forces, survival, impacts |
 | `weather-director` | `systems/weather/weatherDirector.ts` | The run's weather director | `weather-director` system, session | River / visual weather |
@@ -115,7 +115,7 @@ declared, one of:
 
 | Annotation | Means | Examples |
 |------------|-------|----------|
-| `// run-state: session — …` | Outlives every run: one per page / process | Settings (`useSettingsStore`, `accessRuntime`, `comfortRuntime`), persistence, the WASM module and loaders, the page's sim / physics workers, worker-local globals, audio, debug readouts, `runScope` itself |
+| `// run-state: session — …` | Outlives every run: one per page / process | Settings (`useSettingsStore`, `accessRuntime`, `comfortRuntime`), persistence, the WASM module and loaders, the page's sim worker, worker-local globals, audio, debug readouts, `runScope` itself |
 | `// run-state: cache — …` | A memo of a pure function, keyed so any run reads a right answer | `routingReach` chains, `sweHost` hydro-event parse, per-object `WeakMap`s |
 | `// run-state: scratch — …` | Reused inside one call, never read before it is written | `THREE.Vector3` temporaries, reused argument records |
 | `// run-state: #<issue> — …` | Per-run state not yet in a slot: **debt**, the list only shrinks | None at present |

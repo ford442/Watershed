@@ -67,7 +67,7 @@
  * replies would land at wall-clock time and break determinism), so it has no
  * worker tracks. A second, live phase records a free-running raft on the same
  * map (`?vehicle=raft&trace=1`, a small viewport) for PERF_TRACE_LIVE_MS and
- * gates the timeline itself: main, sim-worker and Rapier-worker tracks present,
+ * gates the timeline itself: main and sim-worker tracks present,
  * each worker within 1 ms of where the threads' `performance.timeOrigin`s put it.
  * Its spans are reported, never gated. The phase waits for the menu's shader
  * warm-up and an armed Start, lets the run settle (renderer resources flat for
@@ -135,7 +135,7 @@ const MAP_CASES = {
   meander: { script: '/verification/fixtures/input/meander_run.json', query: '' },
   hydro: { script: '/verification/fixtures/input/meander_run.json', query: '' },
   // The main-thread raft, the one the scripted clock steps (replay_smoke.mjs `delta-raft`).
-  delta: { script: '/verification/fixtures/input/delta_raft_run.json', query: 'vehicle=raft&physicsWorker=0' },
+  delta: { script: '/verification/fixtures/input/delta_raft_run.json', query: 'vehicle=raft' },
 };
 const MAPS = (() => {
   const raw = (process.env.PERF_TRACE_MAPS ?? 'meander,workshop').trim();
@@ -172,7 +172,7 @@ const UPDATE = process.env.UPDATE_PERF_BASELINE === '1';
 const LIVE_MS = Math.max(0, Number(process.env.PERF_TRACE_LIVE_MS ?? '30000'));
 const LIVE_QUERY =
   'map=meander&cleanTest=1&renderer=webgl&screenshot=1&taa=1&renderScaleSweep=1&vehicle=raft&trace=1';
-const LIVE_TRACKS = ['main', 'sim worker', 'rapier worker'];
+const LIVE_TRACKS = ['main', 'sim worker'];
 const RENDER_SCALE_SWEEP = [1, 0.5, 1];
 const RENDER_SCALE_HOLD_MS = Math.max(500, Number(process.env.PERF_TRACE_SCALE_HOLD_MS ?? '1500'));
 /** And at least this many drawn frames per scale, so a slow renderer still draws each one. */
@@ -507,7 +507,7 @@ async function settleRun(page) {
   );
 }
 
-/** The live phase: a free-running raft, so the sim and Rapier workers both step. */
+/** The live phase: a free-running raft, so the sim worker steps. */
 async function liveRun() {
   const browser = await launch();
   const pageErrors = [];

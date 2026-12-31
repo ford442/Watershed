@@ -58,7 +58,6 @@ export function useInnerExperience({
   const vehicleRef = useRef<VehicleRigidBodyRef | null>(null);
   const trackManagerRef = useRef<TrackManagerRef | null>(null);
   const playerVelocityRef = useRef(0);
-  const awardedWaterfallSegmentsRef = useRef(new Set<number>());
   const urlVehicleOverrideRef = useRef(readVehicleTypeFromUrl() !== null || getVehicleOverride() !== null);
 
   const isDebug = queryFlags().debug;
@@ -120,14 +119,12 @@ export function useInnerExperience({
     debug,
     vehicleRef,
     playerVelocityRef,
-    awardedWaterfallSegmentsRef,
   });
 
   const world = useExperienceWorld({
     debug,
     vehicleRef,
     trackManagerRef,
-    awardedWaterfallSegmentsRef,
     mapId,
     onMapChange,
     onReturnToMenu,

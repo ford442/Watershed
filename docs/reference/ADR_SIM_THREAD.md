@@ -1,12 +1,14 @@
 # ADR: One sim thread
 
-Status: **proposed** (#661, Phase A). The spike is in the tree behind `?simThread=1`, off by
-default; nothing a player sees has changed. Phases B–D wait on this document.
+Status: **B0 done** (#682); the spike (#661, Phase A) is in the tree behind `?simThread=1`, off by
+default. Phases B2–D wait on an owner decision (COOP / COEP, *Protocol*). The sections below describe
+the tree as the spike found it; *Migration* says what has changed since.
 
 ## Context
 
 A headless run steps everything on one thread: SimCore, one Rapier world, the shallow-water field,
-the treadmill. The page spreads the same work over three:
+the treadmill. When this was written the page spread the same work over three (the Rapier worker is
+gone since #682):
 
 | Thread | Steps |
 |---|---|
@@ -141,7 +143,7 @@ the page whole.
 | `physics-world` (92) | level plans published by React mounts | every body's pose → `LevelBodies` | splits: the world moves, the page keeps the plans it draws from |
 | `physics-events` (93) | — | `trestleBreak`, `pillarBreak` | moves; events |
 | `vehicle-runner` (95) | **camera orientation**, assists | cues; `followCamera`; the camera's position | splits: the step moves, `syncRunnerCamera` and the FOV kick stay |
-| `vehicle-raft` (95) | the Rapier worker link, particle sinks | cues, foam bursts, the hull's pose | moves, once the link is gone (B0) |
+| `vehicle-raft` (95) | particle sinks | cues, foam bursts, the hull's pose | moves (the Rapier worker link went in B0) |
 | `vehicle-kayak` (95) | the segment's bathymetry | cues, the hull's pose, boulders | moves |
 | `vehicle-swimmer` (96) | live hazards, the run's map | `vehicle-mode`, `portage-offer`, the swimmer's pose | moves |
 | `vehicle-tuner` (96) | `vehicleType` | `vehicle-surge`, `boost-triggered` | moves |
@@ -151,21 +153,21 @@ makes this table short.
 
 ### Gameplay that is not a SimSystem
 
-These decide a run from a React `useFrame` or an event handler, so they would be left behind. The
-first three have a hand-written copy in the headless entry; **the last three do not, so a headless
-run and the page already disagree there.**
+**Done (B1: #674 for the vortex, #682 for the rest).** These decided a run from a React `useFrame` or an
+event handler. The first three had a hand-written copy in the headless entry; the last three did not, so
+a headless run and the page disagreed there. Each is now one SimSystem, or one bus listener that lives
+with the run, registered by the page and by a headless run.
 
-| Where | What it decides | Headless |
-|---|---|---|
-| `WaterForceSystem` | steps the SWE window, applies buoyancy and drag | copied (`headlessWater.ts`) |
-| `SplashSystem` | the disturbances a body makes in the field (particles stay on the page) | copied |
-| `TrackManager`, `useExperienceLifecycle` | segment entry, spawn points, out-of-bounds wipeout, gravity multiplier | copied |
-| `VortexForceSystem` | the authored vortex's pull, where no live hydro event owns the water (`hydro_dam` segments 5 and 6; 5 is live at 13–15 h) | **missing** |
-| `useExperienceLifecycle` | flood-survival, waterfall and near-miss bonuses | **missing** |
-| `useExperienceLifecycle` | portage and cache transitions, the skipped-portage penalty | **missing** |
+| Where it was | What it decides | Headless had | Now |
+|---|---|---|---|
+| `WaterForceSystem` | steps the SWE window, applies buoyancy and drag | a copy | `water` (100) |
+| `SplashSystem` | the disturbances a body makes in the field (particles stay on the page) | a copy | `splash` (101) |
+| `TrackManager`, `useExperienceLifecycle` | segment entry, spawn points, out-of-bounds wipeout, gravity multiplier | a copy | `segmentEntry.ts`, `out-of-bounds` (110) |
+| `VortexForceSystem` | the authored vortex's pull, where no live hydro event owns the water (`hydro_dam` segments 5 and 6; 5 is live at 13–15 h) | nothing | `vortex` (97) |
+| `useExperienceLifecycle` | flood-survival, waterfall and near-miss bonuses | nothing | `runRewards.ts` |
+| `useExperienceLifecycle` | portage and cache transitions, the skipped-portage penalty | nothing | `portageRules.ts`, `waypoints` (105) |
 
-Phase B starts by making these six SimSystems (or bus listeners that live with the run). It is worth
-doing even if nothing else here is.
+The treadmill (`ChunkManager.update`) is still a page `useFrame`, and the harness steps the same class.
 
 ## Protocol
 
@@ -225,8 +227,8 @@ late run is a dropped frame.
 
 | Phase | Work | Done when |
 |---|---|---|
-| **B0** | The raft steps in the main world, as the kayak does. Delete the Rapier worker, `levelMirror`, the hull link, `hullMirrorForce`, `?physicsWorker` / `?raftWorker`. | the raft's smokes and `delta` baselines hold; `grep -rn "rapier.worker\|physicsWorker" src` is empty |
-| **B1** | The six stray pieces above become SimSystems; delete the headless copies. | `pnpm campaign --baselines`, re-recorded where the page and headless disagreed (`hydro_dam`, scores) |
+| **B0** ✅ #682 | The raft steps in the main world, as the kayak does. Delete the Rapier worker, `levelMirror`, the hull link, `hullMirrorForce`, `?physicsWorker` / `?raftWorker`. | the raft's smokes and `delta` baselines hold; `grep -rn "rapier.worker\|physicsWorker" src` is empty |
+| **B1** ✅ #674, #682 | The six stray pieces above become SimSystems; delete the headless copies. | `pnpm campaign --baselines`, re-recorded where the page and headless disagreed (`hydro_dam`, scores) |
 | **B2** | The in-frame answer (shared memory, so COOP / COEP); `SimFrame` and the event batch; the page's store becomes a mirror written from the row; the contact sweep for the fallback. | `SIM_THREAD_HZ=30 pnpm test:sim-thread` is no worse than today; the runner is playable under the flag with sound, score and hazards |
 | **C** | Default on, runner first, then kayak and raft; `?simThread=0` stays. Vehicle swaps become commands. | input, replay and director smokes identical; a real-time run's `.wsrun` verifies |
 | **D** | Delete the main-thread tick, `wasm-main`, `?simThread`. Rewrite `SYSTEMS.md` and `RUN_CONTEXT.md`. | acceptance in #661 |
@@ -252,7 +254,7 @@ authority and verifiability; if smoother frames are the goal, the mounts are the
   survival, hazards and score still run, fed by the drawn pose, for the HUD and the ghost.
 - The page's debris, planks and pillars stand still: the world that moves them is in the worker.
 - Assists other than game speed are not sent.
-- The raft was not measured. Its Rapier worker already adds a round trip, so its baseline differs.
+- The raft was not measured: it still had its own worker then.
 - If the run cannot start within 30 s the ordinary runner mounts; if it fails later, it stops.
 
 ## Reproducing

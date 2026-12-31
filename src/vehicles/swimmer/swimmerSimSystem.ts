@@ -56,11 +56,6 @@ export interface SwimmerSimBinding {
   spawnSwimmer(at: Vec3Like, vel: Vec3Like): RapierBody;
   /** Remove the body `spawnSwimmer` made. */
   removeSwimmer(body: RapierBody): void;
-  /**
-   * Put the hull at a pose, still (default: the body). The page's Rapier-worker raft posts it to
-   * the worker as well, which owns the body there.
-   */
-  setRaftPose?(body: RapierBody, pos: Vec3Like, rot: QuatLike): void;
   /** The live segment frame (default: segmentFrames.getSegmentFrame). */
   frameOf?(index: number): SegmentFrame | null;
   /**
@@ -80,8 +75,8 @@ export interface SwimmerSimSystem extends SimSystem {
 
 const ZERO: Vec3Like = { x: 0, y: 0, z: 0 };
 
-/** The default `setRaftPose`: the body, still. */
-export function poseRaftBody(body: RapierBody, pos: Vec3Like, rot: QuatLike): void {
+/** Put the hull at a pose, still. */
+function setRaftPose(body: RapierBody, pos: Vec3Like, rot: QuatLike): void {
   body.setTranslation(pos, true);
   body.setRotation(rot, true);
   body.setLinvel(ZERO, true);
@@ -146,7 +141,6 @@ function yawQuatInto(q: QuatLike, flipped: boolean, out: QuatLike): QuatLike {
 
 export function createSwimmerSimSystem(binding: SwimmerSimBinding): SwimmerSimSystem {
   const frameOf = binding.frameOf ?? getSegmentFrame;
-  const setRaftPose = binding.setRaftPose ?? poseRaftBody;
   const controls: PlayerControls = createPlayerControls();
   const inputs = createVehicleModeInputs();
   const result: VehicleModeStepResult = { transition: null, cueRaised: false };

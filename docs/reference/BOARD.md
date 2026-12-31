@@ -18,11 +18,11 @@ Status lives in the issues. Only the remainder table below is hand-written.
 | Issue | Priority | Title | Labels |
 |---|---|---|---|
 | #680 | P0 | Main green and deployable: lesson and race smokes, the sim-step gate, the league intake race, and payload room for the next feature | bug, chore, testing |
-| #681 | P1 | Set-pieces come from the map, not from segment 14: launch shelf, waterfall effects, slot light, authored camera shake | bug, gameplay, map |
 | #682 | P1 | One world for the raft: delete the Rapier worker and turn the last gameplay hooks into SimSystems (sim-thread ADR, B0 and B1) | architecture, physics, raft |
 | #683 | P1 | Graphics: a benchmark that reports from real GPUs, then cascaded shadows and HDR / P3 output (#669 B and C) | enhancement, graphics, performance |
 | #684 | P2 | Expedition: an endless generated river with a choice of channel, proven finishable by the headless pilots | enhancement, gameplay, level-design |
 | #686 | — | Upgrade Emscripten pin from 4.0.23 to emsdk 7.x | enhancement, wasm |
+| #690 | — | A run longer than 5 minutes is recorded as 5:00: separate the run's clock from the ghost buffer |  |
 
 <!-- board:issues:end -->
 
@@ -42,9 +42,8 @@ table above. The 2026-12-09 walk is [`BOARD_AUDIT.md`](./BOARD_AUDIT.md), now su
 | From | Remainder | Now owned by |
 |---|---|---|
 | #595 | GPU indirect cull (blocked on three, [`RENDERER.md`](./RENDERER.md)); the waterfall's ≥ 55 FPS target is unverified: `test:perf-trace` reports its frame time and does not gate it (CI has no GPU) | #683 |
-| #659 | adding a vehicle still needs cases outside the registry and its own folder (`VehicleMount.tsx`, `useGamePhase.ts`, `waterForceBridge.ts`, `sim/headless/vehicleRigs.ts`) | #682 |
-| #661 | phases B2–D (the whole run on the sim worker): need COOP / COEP on the live site, an owner decision ([`ADR_SIM_THREAD.md`](./ADR_SIM_THREAD.md)) | none; after #682 |
-| #671 | stage B: shared-water lockstep and the tandem raft; waits for #661's phases | none; after #682 |
+| #661 | phases B2–D (the whole run on the sim worker): need COOP / COEP on the live site, an owner decision ([`ADR_SIM_THREAD.md`](./ADR_SIM_THREAD.md)) | none |
+| #671 | stage B: shared-water lockstep and the tandem raft; waits for #661's phases | none |
 | #660 | hosting the league service and setting `VITE_LEAGUE_URL` ([`LEAGUE_SERVICE.md`](./LEAGUE_SERVICE.md)) | the owner |
 
 #680 settled the two rows that had no issue of their own. The Workshop now has the 24 h launch-hour axis

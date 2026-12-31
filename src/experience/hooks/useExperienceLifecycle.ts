@@ -4,108 +4,37 @@ import { LIFECYCLE_FRAME_PRIORITY } from '../../constants/framePriority';
 import { useSegmentAudio } from '../../hooks/useSegmentAudio';
 import { useCanyonAcoustics } from '../../hooks/useCanyonAcoustics';
 import { initAudio, getAudioManager } from '../../systems/audio/AudioSystem';
-import {
-  awardDodgeBonus,
-  awardWaterfallBonus,
-  awardFloodSurviveBonus,
-  awardCacheRetrievalBonus,
-  applyCacheLostPenalty,
-  applyPortageFailPenalty,
-  resetScoreSystemState,
-} from '../../systems/score/ScoreSystem';
-import { useGameStore, batchFrameUpdate } from '../../systems/GameState';
-import {
-  resolveActiveEnvelopeInto,
-  resolveActiveRaftEnvelope,
-  triggerOutOfBoundsWipeout,
-} from '../../vehicles/RunnerVehicle/hooks/runnerAirControl';
-import { getVehicleWaterLevel } from '../../systems/water/vehicleWaterDatum';
-import { isElevatedRisk } from '../../systems/map/flowForecast';
-import { getMapSurvivalMetadata } from '../../maps/survivalMetadata';
-import {
-  countLostCaches,
-  portageRouteStatus,
-  requiresPortageForSegment,
-} from '../../systems/survival/portageCache';
-import { dispatchPortageCacheEvent, getRunSession } from '../../systems/journey/runSession';
-import { resolveRespawnSegment } from '../../systems/survival';
+import { resetScoreSystemState } from '../../systems/score/ScoreSystem';
+import { useGameStore } from '../../systems/GameState';
+import { publishVehicleReadout } from '../vehicleReadout';
 import { useStageActions, type DebugStageController } from '../../debug/debugStages';
 import type { VehicleRigidBodyRef } from '../types';
-import { gameEvents, type SegmentEnterDetail } from '../../systems/events/GameEvents';
-import type { SegmentEnvelope } from '../../systems/map/segmentFrames';
-import { liveSetPieceAt } from '../../systems/map/liveChunkManager';
-import { segmentGravity } from '../../systems/map/setPiece';
+import { gameEvents } from '../../systems/events/GameEvents';
 import { debugTapsEnabled, setDebugTap } from '../../debug/debugTaps';
-import { VEHICLES } from '../../vehicles/registry';
-
-/** The vehicle's runner envelope, rewritten each frame (no per-frame object, #521 D). */
-const lifecycleEnvelope: SegmentEnvelope = { yMin: 0, yMax: 0, segmentIndex: null, authored: false };
 
 interface UseExperienceLifecycleOptions {
   debug: DebugStageController;
   vehicleRef: RefObject<VehicleRigidBodyRef | null>;
   playerVelocityRef: RefObject<number>;
-  awardedWaterfallSegmentsRef: RefObject<Set<number>>;
 }
 
 export function useExperienceLifecycle({
   debug: controller,
   vehicleRef,
   playerVelocityRef,
-  awardedWaterfallSegmentsRef,
 }: UseExperienceLifecycleOptions) {
   const debug = useStageActions(controller);
   const { camera } = useThree();
 
   const currentSegmentIndex = useGameStore((s) => s.currentSegmentIndex);
-  const isWipeout = useGameStore((s) => s.isWipeout);
-  const setCurrentSegmentIndex = useGameStore((s) => s.setCurrentSegmentIndex);
-  const setRespawnSegmentIndex = useGameStore((s) => s.setRespawnSegmentIndex);
-  const setWaterfallGravityMultiplier = useGameStore((s) => s.setWaterfallGravityMultiplier);
-  const setSpawnPoint = useGameStore((s) => s.setSpawnPoint);
-  const setSpawnPoints = useGameStore((s) => s.setSpawnPoints);
 
   const slowFrameCount = useRef(0);
   const warnedSlowFrames = useRef(false);
-  const previousRiskRef = useRef<{
-    segmentIndex: number;
-    state: string;
-    surviveBonus: number;
-    requiresPortage: boolean;
-  } | null>(null);
 
   useSegmentAudio(currentSegmentIndex);
 
   useEffect(() => {
-    if (!isWipeout) return;
-    const session = getRunSession();
-    const segmentIndex = useGameStore.getState().currentSegmentIndex;
-    if (session) {
-      const beforeLost = countLostCaches(session.portageCache);
-      const survivalMeta = getMapSurvivalMetadata(session.mapId);
-      const segmentState = previousRiskRef.current?.state ?? 'Normal';
-      const requiresPortage = requiresPortageForSegment(
-        survivalMeta.portageRoutes ?? [],
-        segmentIndex,
-        segmentState,
-      );
-      dispatchPortageCacheEvent({ type: 'WIPEOUT', segmentIndex });
-      const afterSession = getRunSession();
-      const afterLost = afterSession ? countLostCaches(afterSession.portageCache) : beforeLost;
-      const newlyLost = afterLost - beforeLost;
-      if (newlyLost > 0) {
-        applyCacheLostPenalty(newlyLost);
-      }
-      if (requiresPortage || previousRiskRef.current?.requiresPortage) {
-        applyPortageFailPenalty();
-      }
-    }
-    previousRiskRef.current = null;
-  }, [isWipeout]);
-
-  useEffect(() => {
     resetScoreSystemState();
-    previousRiskRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -147,113 +76,12 @@ export function useExperienceLifecycle({
     }
   });
 
+  // The stage's work is the run's own (SimCoreTick registers it); this reports it.
   useEffect(() => {
     if (!debug.isStageEnabled('stateManagement')) return;
-    try {
-      debug.setStageLoading('stateManagement');
-
-      const handleSegmentEnter = (detail: SegmentEnterDetail) => {
-        const index = detail.segmentIndex;
-        const segmentState = detail.segmentState;
-        const surviveBonus = detail.surviveBonus;
-        const session = getRunSession();
-        const survivalMeta = session ? getMapSurvivalMetadata(session.mapId) : {};
-        const requiresPortage = requiresPortageForSegment(
-          survivalMeta.portageRoutes ?? [],
-          index,
-          segmentState,
-        );
-
-        // Award flood-survive bonus when cleanly exiting an elevated-risk segment.
-        const previous = previousRiskRef.current;
-        if (
-          previous &&
-          previous.segmentIndex !== index &&
-          isElevatedRisk(previous.state) &&
-          previous.surviveBonus > 0 &&
-          !useGameStore.getState().isWipeout
-        ) {
-          awardFloodSurviveBonus(previous.surviveBonus, previous.state);
-        }
-        if (previous && previous.segmentIndex !== index) {
-          const afterExit = dispatchPortageCacheEvent({
-            type: 'EXIT_SEGMENT',
-            segmentIndex: previous.segmentIndex,
-            survived: !useGameStore.getState().isWipeout,
-          });
-          // A required portage fails by being skipped, not only by wiping out —
-          // running the flooded line instead of walking around it is the choice
-          // the penalty is pricing.
-          const routeStatus = afterExit
-            ? portageRouteStatus(afterExit, previous.segmentIndex)
-            : null;
-          if (previous.requiresPortage && routeStatus === 'failed') {
-            applyPortageFailPenalty();
-          }
-        }
-
-        if (session) {
-          dispatchPortageCacheEvent({
-            type: 'ENTER_SEGMENT',
-            segmentIndex: index,
-            requiresPortage,
-          });
-          awardCacheRetrievalBonus(index);
-        }
-
-        previousRiskRef.current = {
-          segmentIndex: index,
-          state: segmentState,
-          surviveBonus,
-          requiresPortage,
-        };
-
-        setCurrentSegmentIndex(index);
-        const respawnSegment = resolveRespawnSegment(survivalMeta.checkpoints ?? [], index);
-        setRespawnSegmentIndex(respawnSegment);
-
-        setWaterfallGravityMultiplier(segmentGravity(detail.gravityMultiplier));
-        const { kind } = liveSetPieceAt(index);
-
-        // Paid on landing in the pool below a fall, once per fall.
-        if (kind === 'splash' && !awardedWaterfallSegmentsRef.current?.has(index)) {
-          awardedWaterfallSegmentsRef.current?.add(index);
-          awardWaterfallBonus();
-        }
-      };
-
-      const offs = [
-        gameEvents.on('segment-enter', handleSegmentEnter),
-        gameEvents.on('segment-spawn', ({ segmentIndex, spawnPoint }) => {
-          setSpawnPoint(segmentIndex, spawnPoint);
-        }),
-        gameEvents.on('segment-spawns', ({ points }) => {
-          if (Object.keys(points).length > 0) setSpawnPoints(points);
-        }),
-      ];
-      debug.setStageSuccess('stateManagement');
-      return () => {
-        for (const off of offs) off();
-      };
-    } catch (error) {
-      debug.setStageFailure('stateManagement', error);
-      return undefined;
-    }
-  }, [
-    awardedWaterfallSegmentsRef,
-    debug,
-    setCurrentSegmentIndex,
-    setRespawnSegmentIndex,
-    setSpawnPoint,
-    setSpawnPoints,
-    setWaterfallGravityMultiplier,
-  ]);
-
-  useEffect(() => {
-    return gameEvents.on('player-near-miss', () => {
-      if (!useGameStore.getState().isWipeout) awardDodgeBonus();
-    });
-  }, []);
+    debug.setStageLoading('stateManagement');
+    debug.setStageSuccess('stateManagement');
+  }, [debug]);
 
   // Collision audio (#503 C): VehicleSystem.processCollision and pillar breaks
   // emitted this for months with nothing listening. One `collide_<material>`
@@ -280,42 +108,8 @@ export function useExperienceLifecycle({
         slowFrameCount.current = Math.max(0, slowFrameCount.current - 1);
       }
 
-      if (vehicleRef.current) {
-        const vel = vehicleRef.current.linvel?.();
-        const pos = vehicleRef.current.translation?.();
-
-        const velOk = vel && Number.isFinite(vel.x) && Number.isFinite(vel.z);
-        const posOk = pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z);
-
-        if (velOk) {
-          const speed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
-          playerVelocityRef.current = speed;
-
-          const downstream = posOk ? Math.abs(pos.z) : 0;
-          const meters = Math.floor(downstream * 0.5);
-          batchFrameUpdate(
-            { x: posOk ? pos.x : 0, y: posOk ? pos.y : 0, z: posOk ? pos.z : 0 },
-            speed,
-            useGameStore.getState().currentSegmentIndex,
-          );
-          // Transient write (no hook subscription here); setDistance only notifies
-          // when the whole metre changes, and the HUD / F3 leaves that show it are
-          // the only readers (#574 E.3).
-          useGameStore.getState().setDistance(meters);
-        }
-
-        if (posOk && !isWipeout) {
-          // Segment-relative envelope (authored safeZone, else POSITION_SANE
-          // margins) for the segment actually under the vehicle; a raft's is
-          // depth under the surface it floats on instead.
-          const envelope = VEHICLES[useGameStore.getState().vehicleType].floats
-              ? resolveActiveRaftEnvelope(pos, getVehicleWaterLevel())
-              : resolveActiveEnvelopeInto(lifecycleEnvelope, pos);
-          if (pos.y < envelope.yMin || pos.y > envelope.yMax) {
-            triggerOutOfBoundsWipeout(useGameStore.getState(), envelope);
-          }
-        }
-      }
+      const speed = vehicleRef.current && publishVehicleReadout(vehicleRef.current);
+      if (speed !== null) playerVelocityRef.current = speed;
     } catch (error) {
       debug.setStageFailure('stateManagement', error);
     }

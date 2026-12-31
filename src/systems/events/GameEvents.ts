@@ -233,6 +233,13 @@ export interface GameEventMap {
   'vehicle-surge': { kind: 'boost' | 'wall' };
   /** The vehicle came inside an authored whirlpool's reach (vortexSimSystem.ts). The host plays its roar. */
   'vortex-enter': { strength: number };
+  /** The run's portage / cache state was replaced (journey/runSession.ts `getPortageCacheState`). */
+  'portage-cache': void;
+  /**
+   * A body and the water (splashSimSystem.ts): went in, came out, or left a patch of foam behind
+   * it. The field is already disturbed; the host draws the splash.
+   */
+  'water-contact': { kind: 'entry' | 'exit' | 'foam'; x: number; z: number };
   'raft-paddle': { side: 'left' | 'right' };
   'raft-splash': { intensity: number };
   'raft-tip': void;

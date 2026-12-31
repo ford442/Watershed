@@ -2,11 +2,11 @@
  * WaterForceSystem × window scroll — the frame wiring, on the real component.
  *
  * The pure pieces (advanceSweWindow, scrollField) and the solver-side kernels
- * have their own tests. This one mounts WaterForceSystem, captures its
- * `useFrame` callback and drives it with a moving vehicle, to pin what only the
- * component can get wrong: the order of a frame (scroll → bed refresh → step),
- * that the height texture is re-uploaded on a scroll frame even when no step is
- * due, and that texture data and window origin always describe the same world.
+ * have their own tests. This one mounts WaterForceSystem and drives its
+ * `water` system and its `useFrame` upload with a moving vehicle, to pin what
+ * only the wiring can get wrong: the order of a step (scroll → bed refresh →
+ * solver), that a frame holding no step still draws a consistent field, and that
+ * texture data and window origin always describe the same world.
  * The wasm module is a heap stub whose scroll is the TypeScript twin.
  */
 import React from 'react';
@@ -17,7 +17,7 @@ import { scrollField } from './sweScroll';
 import { packSurfaceFieldStub } from '../../testing/sweSurfacePack';
 
 const h = vi.hoisted(() => ({
-  frame: null as null | ((state: { clock: { elapsedTime: number } }, delta: number) => void),
+  frame: null as null | (() => void),
   calls: [] as string[],
 }));
 
@@ -58,6 +58,7 @@ import { getSWEHeightFieldSnapshot } from './SWEHeightField';
 import { SWE_BUDGETS } from './sweQuality';
 import { WaterForceSystem } from './WaterForceSystem';
 import { getDebugTap } from '../../debug/debugTaps';
+import { runSimCore } from '../../sim/core/SimCore';
 
 const BUDGET = SWE_BUDGETS.high; // 48 x 32 at 0.5 m
 const COUNT = BUDGET.width * BUDGET.height;
@@ -112,14 +113,13 @@ function vehicle() {
   return { pos, ref };
 }
 
-const STEP = 1 / 30; // one SWE step is due this frame
-const NO_STEP = 0.004; // well under the 60 Hz interval: no step this frame
+const STEP = true; // the frame's delta held a sim step (one SWE step at 60 Hz)
+const NO_STEP = false; // a frame between two steps
 
-let clock = 0;
-function frame(delta: number) {
-  clock += delta;
+function frame(steps: boolean) {
   act(() => {
-    h.frame!({ clock: { elapsedTime: clock } }, delta);
+    if (steps) runSimCore().step();
+    h.frame!();
   });
 }
 
@@ -172,7 +172,6 @@ describe('WaterForceSystem window scroll', () => {
   beforeEach(() => {
     h.calls.length = 0;
     h.frame = null;
-    clock = 0;
   });
 
   it('scrolls before the bed refresh and the step, with the header sign', async () => {
