@@ -12,6 +12,7 @@ import { PooledInstances } from '../../rendering/instancing/InstancePools';
 import { type PooledItem, type PoolSpec } from '../../rendering/instancing/instancePoolTypes';
 import { createRng } from '../../math/random';
 import { useGameStore } from '../../systems/GameState';
+import { useDisposeOnReplace } from '../../hooks/useDisposeOnReplace';
 
 /** This module's seeded stream (#503 A): draws are reproducible run to run. */
 const random = createRng(0xdd9ac591);
@@ -224,6 +225,8 @@ export default function SunShafts({
       }),
     [flowSpeed, isSlotCanyon],
   );
+  useDisposeOnReplace(moteGeometry);
+  useDisposeOnReplace(moteMaterial);
   // Instanced point sprites (materials/particles.ts).
   const moteObject = useMemo(() => {
     if (!moteGeometry) return null;

@@ -53,7 +53,8 @@ export const STORE_KEYS = {
 
 /**
  * Keys only lazy chunks read and write — Director mode's (src/director/; the results
- * screen hands it a ghost), the league's (systems/league/: the device, the submit queue)
+ * screen hands it a ghost), the league's (systems/league/: the device, the submit queue),
+ * an expedition's (systems/expedition/: how deep each river has been run)
  * and the coach's (systems/coach/: what has been said and taught):
  * the same namespace, listed by type so their strings stay out of the entry. New since
  * the IndexedDB move, so there is nothing to migrate.
@@ -63,6 +64,7 @@ export type LazyStoreKey =
   | 'watershed.director.ghost'
   | 'watershed.league'
   | 'watershed.league.queue'
+  | 'watershed.expedition'
   | 'watershed.coach';
 
 export type StoreKey = (typeof STORE_KEYS)[keyof typeof STORE_KEYS] | LazyStoreKey;

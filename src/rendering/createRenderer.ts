@@ -18,7 +18,14 @@ import {
   webGLContextAttributesFor,
   type RendererSurface,
 } from './contextAttributes';
-import { isNativeWebGpuBackend, setWebGlBackendReversedDepth } from './threeInternals';
+import {
+  forgetFreedBindGroups,
+  forgetVertexArraysWithBuffers,
+  freeStateWithInstancedMesh,
+  isNativeWebGpuBackend,
+  keepProgramsLinked,
+  setWebGlBackendReversedDepth,
+} from './threeInternals';
 
 export interface GameRendererOptions {
   preference: RendererPreference;
@@ -296,6 +303,11 @@ async function createNodeRenderer(
     // Every InstancedMesh shares its material's program instead of compiling
     // its own (instance matrices as attributes, not a per-mesh uniform block).
     shareInstancePrograms(renderer);
+    // What a run no longer draws is freed, whoever owns the material; the programs stay for its return.
+    freeStateWithInstancedMesh(renderer);
+    forgetFreedBindGroups(renderer);
+    forgetVertexArraysWithBuffers(renderer);
+    keepProgramsLinked(renderer);
 
     applyRendererContextOptions(renderer, request.contextOptions);
     if (request.surface === 'game') {

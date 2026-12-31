@@ -6,6 +6,7 @@ import { createPondFogMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/materialUniformBag';
 import { WATER_LEVEL } from '../../constants/game';
 import { useGameStore } from '../../systems/GameState';
+import { useDisposeOnReplace } from '../../hooks/useDisposeOnReplace';
 
 const POND_FOG_COLOR = new THREE.Color('#c8d8d0');
 const POND_NIGHT_COLOR = new THREE.Color('#7e8fb0');
@@ -59,6 +60,7 @@ export default function PondFog({ segmentCenter, waterLevel = WATER_LEVEL }: Pon
     () => createPondFogMaterial({ tintColor: new THREE.Color('#c8d8d0') }),
     [],
   );
+  useDisposeOnReplace(groundMistMaterial);
 
   useFrame((state) => {
     const fog = scene.fog as THREE.Fog | null;

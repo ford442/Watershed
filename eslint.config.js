@@ -90,7 +90,7 @@ const OWNED_GLOBALS_BUT_STORAGE = OWNED_GLOBALS.filter((rule) => rule !== STORAG
 const THREE_INTERNALS_MESSAGE =
   "three's private / unstable renderer surface goes through src/rendering/threeInternals.ts (#623 C; bump procedure: docs/reference/RENDERER.md).";
 const THREE_INTERNALS = [
-  { selector: "MemberExpression[property.name=/^_(nodes|pipelines|onChangeCallback)$/]", message: THREE_INTERNALS_MESSAGE },
+  { selector: "MemberExpression[property.name=/^_(nodes|pipelines|objects|attributes|bindings|destroyBindings|release(Pipeline|Program)|onChangeCallback)$/]", message: THREE_INTERNALS_MESSAGE },
   {
     selector: "MemberExpression[object.property.name='backend'][property.name=/^(state|device|isWebGPUBackend)$/]",
     message: THREE_INTERNALS_MESSAGE,

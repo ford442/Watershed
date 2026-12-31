@@ -72,6 +72,9 @@ interface StartMenuProps {
   /** The History screen (#578). */
   onOpenHistory?: () => void;
   onPreloadHistory?: () => void;
+  /** Expedition (#684): the river with no end. */
+  onOpenExpedition?: () => void;
+  onPreloadExpedition?: () => void;
   /** The Ghost League's boards (#660), in a build that has them. */
   onOpenLeague?: () => void;
   /** The race room (#671), fetched on the click; `raceFailed` when it could not be. */
@@ -104,6 +107,8 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   onPreloadJourney,
   onOpenHistory,
   onPreloadHistory,
+  onOpenExpedition,
+  onPreloadExpedition,
   onOpenLeague,
   onOpenRace,
   raceFailed = false,
@@ -396,6 +401,18 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             <Suspense fallback={null}>
               <FirstDescentChunk.Component slot="button" bootReady={bootReady} vehicle={vehicle} loadoutId={loadoutId} onStart={onStart} />
             </Suspense>
+
+            {onOpenExpedition && (
+              <button
+                type="button"
+                className="start-menu-settings-btn start-menu-expedition-btn"
+                onClick={onOpenExpedition}
+                onPointerEnter={onPreloadExpedition}
+                onFocus={onPreloadExpedition}
+              >
+                {t('menu.expedition')}
+              </button>
+            )}
 
             {onOpenWorkshop && (
               <button

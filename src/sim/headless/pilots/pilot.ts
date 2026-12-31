@@ -26,6 +26,7 @@ import { getSegmentFrames, type SegmentFrame } from '../../../systems/map/segmen
 import { useGameStore } from '../../../systems/GameState';
 import { getLiveHazards, type LiveHazard } from '../../../systems/hazards/hazardLive';
 import type { HeadlessRun } from '../createHeadlessRun';
+import { createForkSight } from './forkSight';
 import type { HeadlessInput } from '../stepHeadless';
 import { getVehicleModeView } from '../../../vehicles/vehicleModeRun';
 import { VEHICLE_MODE_TUNING } from '../../../vehicles/vehicleMode';
@@ -190,6 +191,7 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
   };
   // A prompt on the HUD is followed by every pilot; with none up this changes nothing.
   const followLesson = createLessonFollower();
+  const sight = createForkSight(run);
   const command: PilotCommand = { moveX: 0, moveY: 0, buttons: 0, yaw: 0, pitch: 0 };
   const look: [number, number] = [0, 0];
 
@@ -218,7 +220,7 @@ export function createPilot(run: HeadlessRun, name: string, policy: PilotPolicy)
       view.stamina = store.sprintStamina;
       view.segmentIndex = store.currentSegmentIndex;
       view.frame = run.clock.frame;
-      view.frames = getSegmentFrames();
+      view.frames = sight(getSegmentFrames());
       const sample = run.water.last?.flow;
       const flow = view.flow;
       flow.wet = sample?.wet ?? false;

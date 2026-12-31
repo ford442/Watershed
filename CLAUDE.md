@@ -126,6 +126,7 @@ src/
 │   ├── biome/BiomeSystem.tsx    # Biome look only: per-provider store (useBiomeStore / useBiomeSelector / useBiomeId / useBiomeTimeOfDay) + useBiomeSetters
 │   ├── hazards/                 # Map set-piece hazards (#522): hazards[] → dormant/armed/telegraph/active/spent on SimCore, reads ctx.water
 │   ├── gameplay/                # ★ GameplayProfile per segment (flow cap, surface, cold, wind) — gameplay never reads a palette (#521 B)
+│   ├── expedition/              # Expedition (#684): the endless generated river. expeditionTables.ts is what a designer edits (bump EXPEDITION_VERSION with it), generateReach.ts pure (seed, depth, channel) → LevelData, the fork and the reserves on SimCore (lazy) — docs/reference/EXPEDITION.md
 │   ├── lessons/                 # A taught reach's beats (map `lessons[]`) on SimCore; coach/ keeps what the player has been told (SYSTEMS.md)
 │   ├── journey/                 # River Stones + unlocks (#611 A): stones.ts (pure: run → stones), journeyLedger (STORE_KEYS.journey), cosmetics / skyVariants, cosmeticsRuntime; cosmetic or access only, never stats
 │   ├── league/                  # Ghost League client (#660 C): opt-in device key, submit queue, boards. Only in a build with VITE_LEAGUE_URL (`config/league.ts`: everything league hangs off that constant); screens in `ui/league/`
@@ -147,7 +148,7 @@ src/
 ├── maps/                        # Authored map JSON + registry.ts (menu metadata; `levelData` comes from the lazy levels.ts chunk via levelStore.ts — Node entries and the Workshop import levelsSync.ts)
 ├── configs/                     # biomes.ts (BiomeId, WATER_PROFILES, HUD labels), BiomePalettes.ts, TrackBiomes.ts
 ├── constants/                   # game.ts, weather.ts, waterFlow.ts, …
-├── hooks/                       # useVehicleTunerSim, … (no barrel)
+├── hooks/                       # useVehicleTunerSim, useDisposeOnReplace (★ any geometry / material a component builds itself: R3F never disposes it), … (no barrel)
 ├── materials/                   # Node materials + the hosts the scene calls (`requireNodeMaterials()`, nodeMaterials.ts)
 │   ├── water/                   # ★ Water material host + node material
 │   ├── river/ canyon/           # Surface hosts (RiverNodeMaterial / CanyonNodeMaterial, #256 path A)
@@ -365,6 +366,7 @@ pnpm test                         # unit tests (Vitest), behaviour only
 pnpm test:perf                    # wall-time / heap budgets, retried (*.perf.test.ts)
 pnpm test:campaign                # headless runs in Node (SimCore + Rapier + the shipped WASM) pinned to the browser's splits / SWE checksums (*.campaign.test.ts)
 pnpm campaign --baselines         # every map × cautious / racer / novice vs verification/campaign-baselines/ (a gameplay PR re-records them with --write, which also refreshes SIM_FINGERPRINT and the cross-arch run record, `--record-route --write`)
+pnpm campaign --expedition --seeds 200  # every reach the expedition draws through the validators, the novice down one per seed and depth against the finish floors (#684; CI runs 3 seeds; BALANCE.md, Expedition)
 pnpm campaign --verify run.wsrun  # re-simulate a `.wsrun` (#642 A: per-step input log + claim) headless; exit 1 unless verified (docs/reference/RUN_RECORD.md)
 pnpm test:league                  # the league service against a real Postgres (`LEAGUE_TEST_DATABASE_URL`): records verified, tampered ones rejected, seasons, limits (#660)
 pnpm test:league-smoke            # a league run in Chromium in real time against that service: join, race, outage, ranked, leave (needs a build made with VITE_LEAGUE_URL)
@@ -375,6 +377,7 @@ pnpm test:visual-smoke            # headless WebGL pixel gate (needs `pnpm previ
 pnpm test:warmup-report           # boot shader warm-up: programs the first 3 s of a run still compiled (`WARMUP_RUNS` boots, worst-run gate; needs `pnpm preview`)
 pnpm test:input-smoke             # scripted keyboard-shaped run reaches segment 3, deterministic, and its `.wsrun` verifies headless to the page's splits + SWE checksums (needs `pnpm preview`); then `:lumber`, the collision route (#657 E): logs hit, a trestle plank broken, verified headless too; then `:raft` and `:kayak`, the delta in each boat, verified headless too, scores included
 pnpm test:input-smoke:gamepad     # the same with a gamepad-shaped (analog) script
+pnpm test:input-smoke:expedition  # 200 s of a generated river (#684), two forks: the page takes the channels the headless recording took, its record verified (part of test:input-smoke)
 pnpm test:input-smoke:lesson      # First Descent from a new profile's offer card, keyboard / gamepad / touch scripts: all lessons done, each device's bindings named, verified headless (part of test:input-smoke)
 pnpm test:replay-smoke            # that run and a delta raft run saved as .wsghosts, each ?replay= twice and once with ?waterField=0: identical splits + SWE checksums (needs `pnpm preview`)
 pnpm test:director-smoke          # the same ghost exported by Director mode: frame N's splits + SWE checksums = the replay's; a playable 1080p60 MP4 (needs `pnpm preview`)
@@ -385,7 +388,7 @@ pnpm test:race-smoke              # two Chromium processes over loopback WebRTC:
 pnpm test:a11y                    # axe-core on every menu screen + clipped-control check at 100–200 % UI scale, and the race HUD over a two-browser race (nothing may lie over it) (needs `pnpm preview`)
 pnpm test:bench-smoke             # `?bench=quick`: the benchmark's whole matrix to its report on a software renderer, only the accepted preset saved, back to the menu (needs `pnpm preview`)
 pnpm test:offline-smoke           # installable + boots and starts a run with the server gone after one visit (its own preview of build/; needs `pnpm build`)
-pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles, the waterfall pose; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop to pick (needs `pnpm preview`)
+pnpm test:perf-trace              # scripted meander under ?trace=1: sim-step / segment build / mount p95 vs verification/perf-baselines/, heap + renderer-resource flatness, preset-walk recompiles, the waterfall pose; and the Workshop's live preview (edit → flood line ≤ 1 s); PERF_TRACE_MAPS=<map>|all|workshop|expedition to pick (`expedition`: twenty minutes, memory and frame cost as at two) (needs `pnpm preview`)
 pnpm test:sim-thread              # today's page vs ?simThread=1 (#661 A): input-to-photon latency and thread times, reported; the scripted run on the sim thread must be the pinned one (needs `pnpm preview`)
 ```
 
@@ -479,6 +482,8 @@ The league service is its own deploy (`server/Dockerfile`), before the site's on
 | `src/workshop/verify/verifyRiver.worker.ts` | Verify river: `runReport` (novice) on the edited river in a lazy, non-precached worker — the one page module that imports `sim/headless/` |
 | `src/workshop/preview/previewSession.ts` | Live reach preview (#658 B): a scoped run (`withRun`) with SWE, router and hazards, no vehicle; an edit is debounced 250 ms, rebuilds only the tiles whose build key changed and warm-restarts the window. May not import `sim/headless/`. `PERF_TRACE_MAPS=workshop pnpm test:perf-trace` gates edit → flood line at 1 s |
 | `server/src/seasons/seasons.ts` / `server/src/verify/dispatcher.ts` | A sim change never re-ranks a board: a new build re-verifies the open boards' best runs and joins the season or closes it (#660 D) |
+| `src/systems/expedition/expeditionTables.ts` | Every rule of the endless river: difficulty curve, biomes, beats, channel kinds, hazards, a seed's day, warmth and time. A change is a new `EXPEDITION_VERSION` |
+| `src/ui/expedition/` / `src/experience/expedition/ExpeditionStage.tsx` | Expedition's panel, reserves, fork cards, results; the gates (all lazy) |
 | `src/systems/journey/stones.ts` / `unlocks.ts` | River Stones per run (splits, hazards survived, no assists, daily streak) and the unlock catalog; the Journey screen is `src/ui/JourneyPanel.tsx` |
 | `src/bench/benchPlan.ts` / `benchRun.ts` | The benchmark's poses and timings (a change bumps `BENCH_VERSION`), and the walk over an injected host; `benchStage.ts` is its hands on the live game |
 | `src/director/DirectorStage.tsx` / `exportRun.ts` | Director mode: the stage on the R3F frame loop (camera lent for the render, restored bit for bit — `cameraSwap.ts`), the offline 60 Hz export loop; `docs/reference/DIRECTOR.md` |

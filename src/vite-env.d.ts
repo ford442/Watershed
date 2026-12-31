@@ -32,6 +32,8 @@ interface Window {
     stepScripted: (n: number) => number;
     /** True once the scripted source is loaded and the run is live. */
     isScriptedReady: () => boolean;
+    /** Whether React has mounted every segment the steps so far appended. */
+    isTreadmillSettled: () => boolean;
     /** isScriptedReady's parts, for a harness to say which one never arrived. */
     getScriptedReadiness: () => {
       scripted: boolean;

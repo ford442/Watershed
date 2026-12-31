@@ -27,9 +27,11 @@ type Vec3 = { x: number; y: number; z: number };
  * segment's centreline (the track descends hundreds of metres, so an absolute
  * `y < -80` clip fired a few segments into every map); they are absolute only
  * before the treadmill has published any segment. `xzMax`/`speedMax` are
- * absolute.
+ * absolute: `xzMax` is there for a body the solver has thrown out of the world, so it is past any
+ * river that is run (an expedition is 1 km a reach, #684), and short of where a float's step
+ * would show (4 mm at 60 km).
  */
-export const POSITION_SANE = { yMin: -80, yMax: 250, xzMax: 6000, speedMax: 100 };
+export const POSITION_SANE = { yMin: -80, yMax: 250, xzMax: 60_000, speedMax: 100 };
 
 /**
  * World-space vertical envelope for the player at `pos`: the authored

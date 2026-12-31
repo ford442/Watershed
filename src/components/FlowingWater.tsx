@@ -15,6 +15,7 @@ import {
   updateFlowingWaterUniforms,
   type WaterMaterial,
 } from './waterUniforms';
+import { useDisposeOnReplace } from '../hooks/useDisposeOnReplace';
 
 /** Guard flag: FlowingWater samples planar reflectionTexture (XOR with unmounted pass). */
 export const FLOWING_WATER_SAMPLES_REFLECTION = true;
@@ -138,6 +139,7 @@ export default function FlowingWater({
     vortexRadius,
     vortexIntensity,
   ]);
+  useDisposeOnReplace(material);
 
   // Update uniforms with strong guards
   useFrame((state, delta) => {

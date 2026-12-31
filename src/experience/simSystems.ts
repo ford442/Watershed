@@ -14,6 +14,7 @@ import { createWeatherSimSystem } from '../systems/weather/weatherSimSystem';
 import { createSkySimSystem } from '../systems/sky/skySimSystem';
 import { createHazardSimSystem } from '../systems/hazards/hazardSimSystem';
 import { createLessonSimSystem } from '../systems/lessons/lessonSimSystem';
+import { createExpeditionSimSystem } from '../systems/expedition/expeditionSimSystem';
 import { createOutOfBoundsSimSystem, type PlayerBody } from './outOfBoundsSimSystem';
 import { createScoreSimSystem } from './scoreSimSystem';
 import { createWaypointSimSystem } from './waypointSimSystem';
@@ -31,6 +32,7 @@ export function createSimSystems(debug: SimDebugStages, getBody: () => PlayerBod
     createSurvivalSimSystem(),
     createHazardSimSystem(),
     createLessonSimSystem(),
+    createExpeditionSimSystem(),
     createScoreSimSystem(debug),
     createWaypointSimSystem(getBody),
     createOutOfBoundsSimSystem(debug, getBody),

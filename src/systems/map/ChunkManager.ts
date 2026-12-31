@@ -311,7 +311,8 @@ export class ChunkManager {
     // ---- Generation threshold: create new segment ahead ----
     // The newest segment's end z (its cached span: no curve evaluation per frame).
     if (cameraZ - zSpanOf(activeSegments[activeSegments.length - 1]).zEnd < GENERATION_THRESHOLD) {
-      poolChanged = this.appendSegment(activeSegments);
+      // Not past the end of an open-ended river (a fork not yet taken).
+      if (this.mapManager.hasChunk?.(this.nextSegmentId) !== false) poolChanged = this.appendSegment(activeSegments);
     }
 
     // ---- Segment entry: the segment the camera is actually on ----
@@ -329,9 +330,7 @@ export class ChunkManager {
       }
     }
 
-    // Recycling needs no check here: the oldest slot is reused by the next
-    // append (generation block above) once it is behind the player.
-
+    // Recycling needs no check here: the next append reuses the oldest slot, behind the player.
     if (poolChanged) {
       this.callbacks.onPoolChange?.();
     }

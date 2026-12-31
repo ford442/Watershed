@@ -9,6 +9,7 @@
 
 import type { LocaleCatalog } from '../i18n';
 import { esCoach } from './es.coach';
+import { esExpedition } from './es.expedition';
 import { esTouch } from './es.touch';
 import { esJourney } from './es.journey';
 import { esHistory } from './es.history';
@@ -172,6 +173,7 @@ export const es = {
   "locale.fr": "Français",
   "locale.system": "Según el navegador",
   "map.delta": "Delta del Río",
+  "map.expedition": "Expedición",
   "map.first_descent": "Primer descenso",
   "map.glacial": "Fuente Glaciar",
   "map.hydro": "Presa Hidroeléctrica",
@@ -540,6 +542,7 @@ export const es = {
   ...esHistory,
   ...esLeague,
   ...esPhoto,
+  ...esExpedition,
   ...esRace,
   ...esUserRivers,
   ...esWorkshop,

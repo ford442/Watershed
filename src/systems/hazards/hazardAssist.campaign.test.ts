@@ -18,7 +18,7 @@
  * bridge is met at 18:00 here (iceBridge.campaign.test.ts covers its 14:00 melt).
  */
 import { describe, expect, it } from 'vitest';
-import { MAP_REGISTRY, type MapRegistryId } from '../../maps/registry';
+import { authoredMapIds, MAP_REGISTRY, type MapRegistryId } from '../../maps/registry';
 import { runReport } from '../../sim/headless/report/runReport';
 import { ASSIST_NON_LETHAL } from '../settings/access';
 import { parseHazards } from './parseHazards';
@@ -39,7 +39,7 @@ const CASES: Case[] = [
 
 describe('a novice under the non-lethal assist on every hazard map (#610)', () => {
   it('covers every map that authors a hazard, and every declared kind', () => {
-    const authoring = (Object.keys(MAP_REGISTRY) as MapRegistryId[]).filter(
+    const authoring = authoredMapIds().filter(
       (id) => parseHazards(MAP_REGISTRY[id].levelData.hazards).length > 0,
     );
     expect(CASES.map((c) => c.map).sort()).toEqual([...authoring].sort());

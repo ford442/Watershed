@@ -17,9 +17,11 @@ import {
 } from '../map/forecastCachePlacement';
 import {
   createPortageCacheRunState,
+  createStashedCaches,
   placeCache,
   reducePortageCacheState,
   totalCacheRetrievalBonus,
+  type CacheSlotDefinition,
   type PortageCacheEvent,
   type PortageCacheRunState,
   DEFAULT_MAX_CACHE_PLACEMENTS,
@@ -58,6 +60,7 @@ import {
   DEFAULT_RUN_CONDITIONS,
   type JourneyCheckpoint,
   type JourneyMode,
+  type JourneyResultsSummary,
   type RunConditions,
   type RunSessionSnapshot,
 } from './runSessionTypes';
@@ -342,7 +345,6 @@ export function shockRunSurvival(shock: { wetness?: number; chill?: number }): S
   return survival;
 }
 
-
 /** The raft's last-published `inWater` (see `publishRaftSurvival`). */
 export function getPublishedRaftInWater(): boolean {
   const rs = runState();
@@ -371,16 +373,6 @@ export function recordUprightDistance(meters: number): void {
     ...rs.session,
     uprightDistanceMeters: rs.session.uprightDistanceMeters + meters,
   };
-}
-
-export interface JourneyResultsSummary {
-  mapId: MapRegistryId;
-  launchHour: number;
-  peakWetness: number;
-  uprightDistanceMeters: number;
-  cachesRetrieved: number;
-  cachesLost: number;
-  cacheRetrievalBonus: number;
 }
 
 export function getJourneyResultsSummary(): JourneyResultsSummary | null {
@@ -438,6 +430,13 @@ export function dispatchPortageCacheEvent(event: PortageCacheEvent): PortageCach
   };
   gameEvents.emit('portage-cache', undefined);
   return rs.session.portageCache;
+}
+
+/** The river goes on into a reach with caches of its own (an expedition's): these are the run's now, ready to pick up. */
+export function replaceRunCaches(cacheSlots: readonly CacheSlotDefinition[]): void {
+  const rs = runState();
+  if (rs.session) rs.session = { ...rs.session, portageCache: createStashedCaches(cacheSlots) };
+  gameEvents.emit('portage-cache', undefined);
 }
 
 export function markCacheBonusAwarded(segmentIndex: number): boolean {

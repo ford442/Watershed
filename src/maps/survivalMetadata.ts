@@ -185,8 +185,16 @@ const SURVIVAL_BY_MAP: Partial<Record<MapRegistryId, MapSurvivalMetadata>> = {
   },
 };
 
+// run-state: cache — how to ask for the active run's own, set once by the module that draws it
+const liveSurvival = new Map<MapRegistryId, () => MapSurvivalMetadata>();
+
+/** `mapId`'s checkpoints and caches are the active run's: `read` answers with them (systems/expedition/). */
+export function provideLiveSurvival(mapId: MapRegistryId, read: () => MapSurvivalMetadata): void {
+  liveSurvival.set(mapId, read);
+}
+
 export function getMapSurvivalMetadata(mapId: MapRegistryId): MapSurvivalMetadata {
-  return SURVIVAL_BY_MAP[mapId] ?? {};
+  return liveSurvival.get(mapId)?.() ?? SURVIVAL_BY_MAP[mapId] ?? {};
 }
 
 export function mapHasSurvivalFeatures(mapId: MapRegistryId): boolean {

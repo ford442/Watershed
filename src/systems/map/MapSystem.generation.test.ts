@@ -12,6 +12,7 @@ import {
   generateSegmentPath,
   INITIAL_TREADMILL_POINTS,
   ProceduralMapManager,
+  treadmillStart,
   type LevelData,
   type SegmentProgressionConfig,
 } from './MapSystem';
@@ -79,6 +80,61 @@ describe('generateSegmentPath', () => {
     const drop = points[0].y - points[3].y;
     const run = Math.abs(points[0].z - points[3].z);
     expect(drop).toBeGreaterThan(run * 3);
+  });
+});
+
+describe('a segment that authors its grade (#684)', () => {
+  /** Ten segments end to end; the pitch (metres down per metre along) of each. */
+  const pitches = (over: Partial<SegmentProgressionConfig>, seed: number) => {
+    let from = START.clone();
+    let direction = FORWARD.clone();
+    return Array.from({ length: 10 }, (_, i) => {
+      const points = generateSegmentPath(i, from, direction, progression(over), seed + i);
+      const last = points.at(-1)!;
+      const run = points.reduce((sum, p, k) => (k === 0 ? 0 : sum + p.distanceTo(points[k - 1]!)), 0);
+      const pitch = (from.y - last.y) / run;
+      direction = last.clone().sub(points.at(-2)!).normalize();
+      from = last.clone();
+      return pitch;
+    });
+  };
+
+  it.each([0, 0.04, 0.12, 0.3])('settles on %s and stays there, whatever the turns', (grade) => {
+    for (const seed of [1, 5000, 90_000]) {
+      const settled = pitches({ grade, meanderStrength: 1.4 }, seed).slice(2);
+      for (const pitch of settled) expect(pitch).toBeCloseTo(grade, 2);
+    }
+  });
+
+  it('keeps heading downstream', () => {
+    for (const seed of [1, 5000, 90_000]) {
+      let at = START.clone();
+      let direction = FORWARD.clone();
+      for (let i = 0; i < 40; i += 1) {
+        const points = generateSegmentPath(i, at, direction, progression({ grade: 0.08, meanderStrength: 1.6 }), seed + i * 1000);
+        for (let k = 1; k < points.length; k += 1) expect(points[k]!.z).toBeLessThan(points[k - 1]!.z);
+        direction = points.at(-1)!.clone().sub(points.at(-2)!).normalize();
+        at = points.at(-1)!.clone();
+      }
+    }
+  });
+
+  it('leaves a segment without one as it was', () => {
+    const plain = generateSegmentPath(3, START, FORWARD, progression(), 42);
+    const { grade: _none, ...rest } = progression({ grade: 0.1 });
+    expect(generateSegmentPath(3, START, FORWARD, rest as SegmentProgressionConfig, 42)).toEqual(plain);
+    expect(generateSegmentPath(3, START, FORWARD, progression({ grade: 0.1 }), 42)).not.toEqual(plain);
+  });
+});
+
+describe('treadmillStart (#684)', () => {
+  it('lowers the launch by a map’s drop, and by nothing on every other map', () => {
+    expect(treadmillStart()).toBe(INITIAL_TREADMILL_POINTS);
+    const lowered = treadmillStart(1.5);
+    lowered.forEach((p, i) => {
+      const { x, y, z } = INITIAL_TREADMILL_POINTS[i]!;
+      expect([p.x, p.y, p.z]).toEqual([x, y - 1.5, z]);
+    });
   });
 });
 

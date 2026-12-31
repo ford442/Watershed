@@ -31,10 +31,11 @@ import {
 } from './hydro_dam';
 import { VEHICLE_KINDS, type VehicleKind } from '../vehicles/vehicleKind';
 import { VEHICLES } from '../vehicles/registry';
-import { bundledLevel } from './levelStore';
+import { EXPEDITION_VERSION } from '../systems/expedition/expeditionVersion';
+import { bundledLevel, type BundledMapId } from './levelStore';
 
 /** Stable registry keys — declared early so MapDefinition can reference them. */
-export type MapRegistryId = 'glacial' | 'lumber' | 'meander' | 'hydro' | 'delta' | 'first_descent';
+export type MapRegistryId = 'glacial' | 'lumber' | 'meander' | 'hydro' | 'delta' | 'first_descent' | 'expedition';
 
 export interface MapContinuation {
   /** Campaign target map when this map's journey completes (or for UI labels). */
@@ -93,6 +94,22 @@ export interface MapDefinition {
   menuHidden?: boolean;
   /** The level has `lessons[]`: known to the menu (run keys) without the level. */
   taught?: boolean;
+  /**
+   * The level grows as it is run (an expedition's, #684): it ends where its segments do, and the
+   * treadmill waits there until there are more. No procedural tail, no continuation.
+   */
+  openEnded?: boolean;
+  /**
+   * Metres the river starts under its usual height. Every vehicle is put in at one point
+   * (`PLAYER_SPAWN`); a river gentle enough to have its bed at that height there would start it
+   * inside the ground.
+   */
+  launchDrop?: number;
+  /**
+   * What makes this map the one a run record names, where its level cannot say so: a level drawn
+   * from a seed is the generator's version (`mapRevisionHash`).
+   */
+  revision?: string;
 }
 
 export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
@@ -209,6 +226,22 @@ export const MAP_REGISTRY: Record<MapRegistryId, MapDefinition> = {
     menuHidden: true,
     taught: true,
   },
+  // The river with no end (systems/expedition/): its level is drawn from the run's seed.
+  expedition: {
+    id: 'expedition',
+    labelKey: 'map.expedition',
+    label: 'Expedition',
+    get levelData() {
+      return bundledLevel('expedition');
+    },
+    fallbackProgression: [],
+    startIndex: 0,
+    initialBiome: 'glacialMelt',
+    menuHidden: true,
+    openEnded: true,
+    launchDrop: 1.5,
+    revision: `expedition-v${EXPEDITION_VERSION}`,
+  },
 };
 
 /**
@@ -224,6 +257,11 @@ export const ACTIVE_MAP_ID: MapRegistryId = 'glacial';
  */
 export function mapRegistryIds(): MapRegistryId[] {
   return Object.keys(MAP_REGISTRY) as Array<keyof typeof MAP_REGISTRY>;
+}
+
+/** The maps whose level is a file: every one but an expedition's, which is drawn as it is run. */
+export function authoredMapIds(): BundledMapId[] {
+  return mapRegistryIds().filter((id): id is BundledMapId => !MAP_REGISTRY[id].openEnded);
 }
 
 /** True when `value` is a key of MAP_REGISTRY. */

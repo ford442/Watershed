@@ -6,6 +6,7 @@ import type { CanyonDustProps } from './types';
 import { createCanyonDustMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/materialUniformBag';
 import { NonEmptyInstancedMesh } from '../../rendering/instancing/NonEmptyInstancedMesh';
+import { useDisposeOnReplace } from '../../hooks/useDisposeOnReplace';
 
 const DUMMY_OBJ = new THREE.Object3D();
 
@@ -48,6 +49,8 @@ export default function CanyonDust({
       }),
     [flowSpeed],
   );
+  useDisposeOnReplace(geometry);
+  useDisposeOnReplace(material);
 
   useFrame((state) => {
     const mesh = meshRef.current;

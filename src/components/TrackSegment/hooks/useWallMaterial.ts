@@ -6,6 +6,7 @@ import {
     updateRiverSurfaceMaterial,
 } from '../../../materials/river/createRiverSurfaceMaterial';
 import { wallSurfaceOptions } from '../../../materials/river/surfaceRecipes';
+import { useDisposeOnReplace } from '../../../hooks/useDisposeOnReplace';
 import { sweStageRise } from './sweStageRise';
 import {
     createCanyonSurfaceMaterial,
@@ -97,14 +98,7 @@ export function useWallMaterial({
         }
     });
 
-    // Cleanup cloned material on unmount
-    useMemo(() => {
-        return () => {
-            if (wallMaterialRef.current) {
-                wallMaterialRef.current.dispose();
-            }
-        };
-    }, []);
+    useDisposeOnReplace(wallMaterial);
 
     return { wallMaterial };
 }

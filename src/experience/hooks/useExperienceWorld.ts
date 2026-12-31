@@ -33,6 +33,7 @@ import {
   isJourneyMode,
 } from '../../systems/journey/runSession';
 import { getLaunchHour, loadErosionPlane, saveErosionPlane } from '../../systems/persistence/PersistenceSystem';
+import { getExpeditionView } from '../../systems/expedition/expeditionRun';
 import { getActiveUserRiver, subscribeUserRiver, userRiverMapDefinition } from '../../systems/map/userRiverSession';
 import { queryParams } from '../../config/queryFlags';
 import { useScreenshotApi } from '../../harness/useScreenshotApi';
@@ -131,7 +132,8 @@ export function useExperienceWorld({
   // eroded and save theirs as they leave. A scripted, replay or league run starts on
   // the built floor and writes nothing, so two runs of one script meet one river.
   useEffect(() => {
-    if (isFixedClockRun()) return undefined;
+    // An expedition's too: segment 7 of one seed is not segment 7 of the next.
+    if (isFixedClockRun() || getExpeditionView().seed !== null) return undefined;
     setErosionStore({ load: loadErosionPlane, save: saveErosionPlane });
     window.addEventListener('pagehide', flushErosion);
     return () => {
@@ -259,9 +261,10 @@ export function useExperienceWorld({
   useEffect(() => {
     if (!isJourneyComplete) return;
     // A player's river finishes without unlocking the campaign map behind it.
-    if (!getActiveUserRiver()) markMapCompleted(activeDefaultMapId);
+    // Neither does an expedition, which has no end to reach.
+    if (!getActiveUserRiver() && !activeDefaultMap.openEnded) markMapCompleted(activeDefaultMapId);
     commitJourneyScore();
-  }, [isJourneyComplete, activeDefaultMapId]);
+  }, [isJourneyComplete, activeDefaultMap, activeDefaultMapId]);
 
   const handleLevelLoad = useCallback(
     (levelState: { biome?: { baseType?: string } } | null) => {
@@ -457,10 +460,10 @@ export function useExperienceWorld({
   }, [activeDefaultMapId, handleContinueJourney, resetDefaultMapRun]);
 
   const handleReturnToMenu = useCallback(() => {
-    setLastMapId(activeDefaultMapId);
+    if (!activeDefaultMap.openEnded) setLastMapId(activeDefaultMapId);
     useGameStore.getState().resetGameState();
     onReturnToMenu?.();
-  }, [activeDefaultMapId, onReturnToMenu]);
+  }, [activeDefaultMap, activeDefaultMapId, onReturnToMenu]);
 
   useEffect(() => {
     const trackedStages = ['physics', 'visualization', 'worldSystems', 'postProcessing', 'uiOverlay'] as const;

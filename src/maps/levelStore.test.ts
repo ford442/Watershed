@@ -22,7 +22,7 @@ describe('levelStore (#680 D)', () => {
     off();
     expect(told).toHaveBeenCalledTimes(1);
     expect(store.levelsReady()).toBe(true);
-    for (const id of registry.mapRegistryIds()) {
+    for (const id of registry.authoredMapIds()) {
       expect(registry.MAP_REGISTRY[id].levelData.segments.length, id).toBeGreaterThan(0);
     }
     expect(registry.MAP_REGISTRY.glacial.continuation?.levelData).toBe(registry.MAP_REGISTRY.lumber.levelData);

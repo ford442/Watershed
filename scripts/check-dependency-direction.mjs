@@ -130,9 +130,13 @@ const CLOSURE_ALLOW = new Map([
   ],
 ]);
 
-/** Pilot policies: src/sim/headless/pilots/ minus the plumbing that builds the view and drives the run. */
+/**
+ * Pilot policies: src/sim/headless/pilots/ minus the plumbing that builds the view and drives the
+ * run. `forkSight.ts` is part of the view: it bends the pool a pilot sees toward the gate the run's
+ * own list names, and gives the policy nothing of the channels behind either (#684).
+ */
 const PILOTS_DIR = 'src/sim/headless/pilots/';
-const PILOT_PLUMBING = new Set(['pilot.ts', 'runUntil.ts', 'ghost.ts', 'registry.ts']);
+const PILOT_PLUMBING = new Set(['pilot.ts', 'forkSight.ts', 'runUntil.ts', 'ghost.ts', 'registry.ts']);
 /** What a policy may import (repo-relative prefixes or files). */
 const PILOT_ALLOWED = [
   PILOTS_DIR,

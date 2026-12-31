@@ -9,7 +9,7 @@ import type { BiomeId } from '../../configs/biomes';
 import {
   type MapManager,
   buildProceduralSegment,
-  INITIAL_TREADMILL_POINTS,
+  treadmillStart,
   type BaseMapChunk,
   type DecorationPlacement,
   type SpawnData,
@@ -184,7 +184,7 @@ export function createSegmentData(
   const previousPoints = previousSegment?.points ?? null;
   const { chunk, progression } = buildProceduralSegment(index, previousPoints, mapManager, {
     ensureContinuity: ensureContinuity && !!previousSegment?.points,
-    initialPoints: INITIAL_TREADMILL_POINTS,
+    initialPoints: treadmillStart(mapManager.launchDrop),
     baseSeed: proceduralBaseSeed,
   });
   return baseChunkToSegmentData(chunk, progression, forecastState);

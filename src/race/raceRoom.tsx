@@ -19,7 +19,7 @@ import { race, useRace } from './pageRace';
 import { raceFragment } from './raceLink';
 import { RaceHud } from './RaceHud';
 import { pickOf, RaceLobby, setRiver } from './RaceLobby';
-import { startOptionsFor } from './raceRiver';
+import { raceableMap, startOptionsFor } from './raceRiver';
 import '../styles/race.css';
 
 registerEnglish(raceEnglish);
@@ -71,7 +71,7 @@ export function RaceRoom({ game, bootReady }: RaceRoomProps) {
 
   // A room starts on the river the menu was on.
   useEffect(() => {
-    if (!terms && state.role !== 'guest') setRiver({ kind: 'map', mapId: selectedMapId });
+    if (!terms && state.role !== 'guest') setRiver({ kind: 'map', mapId: raceableMap(selectedMapId) });
   }, [selectedMapId, state.role, terms]);
 
   // Assists are part of the terms: the host's are sent again, the guest's judged again.

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { captions } from './en/lazy/captions';
 import { coach } from './en/lazy/coach';
+import { expedition } from './en/lazy/expedition';
 import { hazards } from './en/lazy/hazards';
 import { history } from './en/lazy/history';
 import { inputNames } from './en/lazy/inputNames';
@@ -25,7 +26,7 @@ import { touchControls } from './en/lazy/touchControls';
 import { userRivers } from './en/lazy/userRivers';
 import { workshop } from './en/lazy/workshop';
 
-const lazy = { captions, coach, inputNames, hazards, history, journey, league, pauseMenu, photo, platform, raftHud, readWater, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
+const lazy = { captions, coach, expedition, inputNames, hazards, history, journey, league, pauseMenu, photo, platform, raftHud, readWater, runResults, settingsPanel, todaysRiver, touchControls, userRivers, workshop };
 
 /** `alsoUnder`: a folder of modules only the owner imports, so they ride in its chunk (#559 C). */
 const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; alsoUnder?: string | string[] }> = {
@@ -36,6 +37,8 @@ const OWNER: Record<keyof typeof lazy, { file: string; alsoNames?: string[]; als
     alsoNames: ['src/components/PauseMenu.tsx'],
     alsoUnder: 'src/ui/coach/',
   },
+  // The panel, the HUD and the results each import it: whichever chunk is first in registers it.
+  expedition: { file: 'src/ui/expedition/expeditionStrings.ts', alsoUnder: 'src/ui/expedition/' },
   inputNames: { file: 'src/ui/settingsPanel/bindingLabel.ts' },
   hazards: { file: 'src/components/HazardBanner.tsx' },
   history: {

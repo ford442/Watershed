@@ -19,7 +19,7 @@
 
 import type { RootState } from '@react-three/fiber';
 import { INPUT_FIXED_DT_MS } from './InputFrame';
-import { isGhostRecording } from '../systems/ghost/GhostRecorder';
+import { isRunUnderway } from '../systems/ghost/GhostRecorder';
 import { runSimCore } from '../sim/core/SimCore';
 import { currentSearch } from '../config/queryFlags';
 
@@ -78,7 +78,7 @@ export function isScriptedInputMode(search?: string): boolean {
  * first sim frame for which this holds.
  */
 export function isScriptedRunLive(vehicleBody: unknown): boolean {
-  return isGhostRecording() && vehicleBody != null;
+  return isRunUnderway() && vehicleBody != null;
 }
 
 /** The devices a script can be shaped like. */

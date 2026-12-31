@@ -32,6 +32,9 @@ import type { WatershedNativeModule } from '../../../systems/water/wasmAbi';
 import { createNamedPilot, type PilotName } from '../pilots/registry';
 import { runUntil, type WipeoutCause } from '../pilots/runUntil';
 import { respawnHeadless } from '../respawnHeadless';
+import type { Channel } from '../../../systems/expedition/channelPlan';
+import type { ExpeditionStart } from '../../../systems/expedition/expeditionRoute';
+import { getExpeditionView, type ExpeditionEnd, type ExpeditionView, type ReachTaken } from '../../../systems/expedition/expeditionRun';
 import { getLessonView } from '../../../systems/lessons/lessonRun';
 import { getLiveAssists, getRunAssistBits, setLiveAssists } from '../../../systems/settings/accessRuntime';
 import { NO_ASSISTS, type AssistSettings } from '../../../systems/settings/access';
@@ -83,6 +86,11 @@ export interface RunSpec {
    * the Workshop's Verify draws it (#658 C). Off for baselines, whose reports it would only swell.
    */
   tracePath?: boolean;
+  /**
+   * The expedition (#684): the reach the run starts at, and how many it is to run before the report
+   * calls it finished (default: none, it goes on until its warmth or its time is gone).
+   */
+  expedition?: ExpeditionSpec;
   /** A player's river to run over `map` as its backing map (the Workshop's Verify river, #611 B). */
   river?: UserRiver;
 }
@@ -99,7 +107,25 @@ export const REPORT_DEFAULTS: Readonly<SpecDefaults> = Object.freeze({
   stallSec: 90,
 });
 
-/** `stalled`: no new segment for `stallSec` (wedged, or respawned somewhere it cannot leave). */
+export interface ExpeditionSpec extends ExpeditionStart {
+  reaches?: number;
+  forks?: readonly Channel[];
+}
+
+/** An expedition's side of the report. */
+export interface ReportExpedition {
+  depth: number;
+  reaches: Array<Pick<ReachTaken, 'depth' | 'channel' | 'character' | 'biome' | 'forecast' | 'segments'>>;
+  warmth: number;
+  /** Seconds left on the clock. */
+  time: number;
+  /** The least warmth and time the run was down to (a fork gives some of each back). */
+  low: { warmth: number; time: number };
+  caches: number;
+  over: ExpeditionEnd | null;
+}
+
+/** `gave-up`: too many deaths, or an expedition whose warmth or time is gone (`expedition.over`). `stalled`: no new segment for `stallSec` (wedged, or respawned somewhere it cannot leave). */
 export type ReportStop = 'finished' | 'gave-up' | 'stalled' | 'maxFrames';
 
 export interface ReportDeath {
@@ -206,6 +232,7 @@ export interface RunReport {
    * taken, seconds in the water. All 0 on a runner run.
    */
   vehicleModes: ReportVehicleModes;
+  expedition?: ReportExpedition;
   /** The taught beats (systems/lessons), on a map that has them: passed without a skip, of all. */
   lessons?: { done: number; total: number; skipped: number; learned: boolean };
   /** Sim frames stepped. */
@@ -257,6 +284,7 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
       quality: cfg.quality,
       vehicle: cfg.vehicle,
       native,
+      expedition: spec.expedition,
       ...(spec.river ? { river: spec.river } : {}),
     });
     const report = drive(run, cfg, overrides);
@@ -273,6 +301,16 @@ export async function runReport(spec: RunSpec, native?: WatershedNativeModule): 
     setLiveAssists(assistsBefore);
   }
 }
+
+const expeditionReport = (view: Readonly<ExpeditionView>, low: ReportExpedition['low']): ReportExpedition => ({
+  depth: view.depth,
+  reaches: view.reaches.map(({ depth, channel, character, biome, forecast, segments }) => ({ depth, channel, character, biome, forecast, segments })),
+  warmth: round(view.warmth),
+  time: round(view.time, 1),
+  low: { warmth: round(low.warmth), time: round(low.time, 1) },
+  caches: view.caches,
+  over: view.over,
+});
 
 type ResolvedSpec = RunSpec & SpecDefaults;
 
@@ -350,7 +388,13 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
     return lastPoint;
   };
   const here = () => riverPoint(run.body.translation());
+  const expedition = () => getExpeditionView(run.ctx.run);
+  const reachesAsked = cfg.expedition?.reaches ?? Infinity;
+  const ranReaches = () => expedition().reaches.length > reachesAsked;
+  const low = { warmth: 1, time: Infinity };
   const sample = (r: HeadlessRun, frames: number) => {
+    const { warmth, time } = expedition();
+    if (!ranReaches()) Object.assign(low, { warmth: Math.min(low.warmth, warmth), time: Math.min(low.time, time) });
     if (trace && batches++ % TRACE_BATCHES === 0) trace.legs[trace.legs.length - 1]!.push(here());
     if (r.swimmer?.swimmer()) swimFrames += frames;
     const flow = r.water.last?.flow;
@@ -372,10 +416,10 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
         maxFrames: left,
         batch: SAMPLE_FRAMES,
         onBatch: sample,
-        until: (r) => r.clock.frame - progressFrame > stallFrames,
+        until: (r) => r.clock.frame - progressFrame > stallFrames || ranReaches(),
       });
-      if (result.finished) {
-        stop = 'finished';
+      if (result.finished || ranReaches()) {
+        stop = expedition().over ? 'gave-up' : 'finished';
         break;
       }
       if (result.stop === 'until') {
@@ -460,6 +504,7 @@ function drive(run: HeadlessRun, cfg: ResolvedSpec, overrides: Record<string, nu
           },
         }
       : {}),
+    ...(cfg.map === 'expedition' ? { expedition: expeditionReport(expedition(), low) } : {}),
     ...(trace ? { trace } : {}),
     steps: run.clock.frame,
     wallMs: 0,

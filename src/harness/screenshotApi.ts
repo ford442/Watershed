@@ -24,6 +24,7 @@ import { currentRunFairness } from '../systems/ghost/raceFairness';
 import { runDigest } from '../sim/core/runDigest';
 import { getBrowserRun } from '../sim/core/runScope';
 import { runEvents } from '../systems/events/GameEvents';
+import { isTreadmillSettled } from '../experience/runClock/treadmillSettled';
 import { inputHub } from '../input/InputHub';
 import { setAaTierHold } from '../components/postProcessing/postFrameParams';
 import { getScriptedSimTimeSec, isScriptedRunLive, stepScripted } from '../input/scriptedRun';
@@ -147,6 +148,9 @@ export function installScreenshotApi({
       isLessonRuntimeSettled() &&
       // So is the run recorder (#642 A): frame 0 waits for it, so the record holds every step.
       recorderInstalled,
+    // After a `stepScripted`: React has mounted what those frames appended (a harness that steps on
+    // sooner has segments a second later than a headless run does).
+    isTreadmillSettled: () => isTreadmillSettled(),
     getScriptedReadiness: () => ({
       scripted: inputHub.hasSource('scripted'),
       live: isScriptedRunLive(vehicleRef.current),

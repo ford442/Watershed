@@ -21,6 +21,7 @@ import { setRunGhostData, updatePBGhost } from '../persistence/PersistenceSystem
 import { inputHub } from '../../input/InputHub';
 import { createInputFrame, encodeInputFrame, GHOST_BUTTON_MASK } from '../../input/InputFrame';
 import { defineRunState } from '../../sim/core/runScope';
+import { getExpeditionView } from '../expedition/expeditionRun';
 
 export { GHOST_SAMPLE_HZ, GHOST_SAMPLE_INTERVAL };
 export const GHOST_MAX_SAMPLES = 3000; // ~5 minutes at 10 Hz
@@ -61,6 +62,12 @@ export function resetGhostRecording(): void {
 export function isGhostRecording(): boolean {
   const rec = ghostRec();
   return rec.recording;
+}
+
+/** A run is being timed, or has gone on past what the buffer holds (an expedition's does). */
+export function isRunUnderway(): boolean {
+  const rec = ghostRec();
+  return rec.recording || rec.writeIndex >= GHOST_MAX_SAMPLES;
 }
 
 export function getGhostSampleCount(): number {
@@ -140,6 +147,8 @@ export function persistGhostRecording(
 ): boolean {
   const rec = ghostRec();
   if (rec.writeIndex <= 0) return false;
+  // Two runs of one expedition part at the first fork: its ghost would race a river that is not there.
+  if (getExpeditionView().seed !== null) return false;
 
   const encoded = encodeGhostBuffer(rec.buffer, rec.writeIndex, rec.edges);
   const payload = encodeGhostToBase64(encoded);

@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import type { WaterfallSheetProps } from './types';
 import { createWaterfallSheetMaterial } from '../../materials/vfx/createVfxMaterials';
 import { materialUniformBag } from '../../materials/materialUniformBag';
+import { useDisposeOnReplace } from '../../hooks/useDisposeOnReplace';
 
 interface SheetColors {
   waterColor: THREE.Color;
@@ -72,6 +73,9 @@ export default function WaterfallSheet({
     () => makeSheetMaterial(flowSpeed, sheetColors, 1.45, 0.34, 1.7),
     [flowSpeed, sheetColors],
   );
+  useDisposeOnReplace(geometry);
+  useDisposeOnReplace(coreMaterial);
+  useDisposeOnReplace(overlayMaterial);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;

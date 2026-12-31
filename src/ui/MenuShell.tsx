@@ -36,6 +36,9 @@ const JourneyPanelChunk = lazyComponent(() => import('./JourneyPanel'));
 const JourneyPanel = JourneyPanelChunk.Component;
 // The History screen (#578): the last runs per map, charted; its aggregates load with it.
 const HistoryPanelChunk = lazyComponent(() => import('./HistoryPanel'));
+// The Expedition panel (#684): the river's number and its day, from the generator, so that rides with it.
+const ExpeditionPanelChunk = lazyComponent(() => import('./expedition/ExpeditionPanel'));
+const ExpeditionPanel = ExpeditionPanelChunk.Component;
 // Photo mode (E.1): opened from the Pause menu, so its chunk waits for that.
 const PhotoPanelChunk = lazyComponent(() => import('./PhotoPanel'));
 const PhotoPanel = PhotoPanelChunk.Component;
@@ -76,12 +79,13 @@ interface MenuShellProps {
 }
 
 export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, bootReady }: MenuShellProps) {
-  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, historyOpen, setHistoryOpen, leagueOpen, setLeagueOpen, worldEnabled, workshop } = game;
+  const { phase, settingsOpen, setSettingsOpen, journeyOpen, setJourneyOpen, historyOpen, setHistoryOpen, expeditionOpen, setExpeditionOpen, leagueOpen, setLeagueOpen, worldEnabled, workshop } = game;
   const t = useT();
   if (!overlaysEnabled) return null;
   const workshopOpen = workshop.open && phase === 'menu';
   const journeyShown = journeyOpen && phase === 'menu' && !settingsOpen && !workshopOpen;
   const historyShown = historyOpen && phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown;
+  const expeditionShown = expeditionOpen && phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown;
   const Boards = leagueOpen && phase === 'menu' && !settingsOpen && !workshopOpen ? leagueChunks?.Boards.Component : undefined;
   // The race room (#671) is loaded before it opens (useGamePhase), and stays up over the run raced from it.
   const RaceRoom = game.raceOpen ? raceRoom.get()?.RaceRoom : undefined;
@@ -96,7 +100,7 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
       )}
 
       {/* Goal 4: Start Menu — shown before first run */}
-      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown && !Boards && !RaceRoom && (
+      {phase === 'menu' && !settingsOpen && !workshopOpen && !journeyShown && !historyShown && !expeditionShown && !Boards && !RaceRoom && (
         <StartMenu
           onStart={game.handleStart}
           selectedMapId={game.selectedMapId}
@@ -108,6 +112,8 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
           onPreloadJourney={JourneyPanelChunk.preload}
           onOpenHistory={() => setHistoryOpen(true)}
           onPreloadHistory={HistoryPanelChunk.preload}
+          onOpenExpedition={() => setExpeditionOpen(true)}
+          onPreloadExpedition={ExpeditionPanelChunk.preload}
           onOpenLeague={() => setLeagueOpen(true)}
           onOpenRace={game.openRace}
           raceFailed={game.raceFailed}
@@ -127,6 +133,14 @@ export function MenuShell({ game, overlaysEnabled, skipLoader, canvasReady, boot
         <React.Suspense fallback={null}>
           <HistoryPanel onClose={() => setHistoryOpen(false)} />
         </React.Suspense>
+      )}
+      {/* Expedition (#684), in the start menu's place */}
+      {expeditionShown && (
+        <div className="settings-panel-overlay">
+          <React.Suspense fallback={null}>
+            <ExpeditionPanel onClose={() => setExpeditionOpen(false)} onStart={game.handleStart} bootReady={bootReady} />
+          </React.Suspense>
+        </div>
       )}
       {/* The Ghost League's boards (#660), in the start menu's place */}
       {Boards && (

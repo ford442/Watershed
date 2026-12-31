@@ -93,3 +93,14 @@ export interface RunSessionSnapshot {
   /** Last autosave at a reach/map boundary. */
   lastCheckpoint: JourneyCheckpoint | null;
 }
+
+/** What the results screen says of a run. */
+export interface JourneyResultsSummary {
+  mapId: MapRegistryId;
+  launchHour: number;
+  peakWetness: number;
+  uprightDistanceMeters: number;
+  cachesRetrieved: number;
+  cachesLost: number;
+  cacheRetrievalBonus: number;
+}

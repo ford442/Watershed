@@ -77,6 +77,7 @@ Per-run: one value per run, made on first read, gone with the run.
 | `run-overrides` | `utils/runContext.ts` | Pinned seed and vehicle (`?replay=`, a headless run) | Replay boot, `createHeadlessRun` | Procedural seed, vehicle pick |
 | `run-assists` | `systems/settings/accessRuntime.ts` | Assist bits that were on at any point of the run | `beginRunAssists`, `setLiveAssists` | Run key, ghost fairness |
 | `user-river` | `systems/map/userRiverSession.ts` | The player's river as the run's map | Workshop / river import | `getRunMap`, run key |
+| `expedition` | `systems/expedition/expeditionRun.ts` | An expedition's view (seed, depth, reaches, the fork ahead, warmth, time, how it ended) and its route (the level that grows) | `expedition` system, `beginExpedition` | HUD, results, treadmill, river router, `getRunMap`, `.wsrun` verify report |
 | `segment-frames` | `systems/map/segmentFrames.ts` | The live segment frames (OOB, safe zones) | `TrackManager`, the headless treadmill | Lifecycle OOB, survival, pilots |
 | `live-chunk-manager` | `systems/map/ChunkManager.ts` | The mounted treadmill | `ChunkManager.initializePool` / `dispose` | `chunk-biome` system |
 | `bathymetry-registry` | `systems/water/bathymetrySampler.ts` | Segment beds under the SWE field | Segment mounts, `SegmentWorld` | SWE bed raster, water sheet |

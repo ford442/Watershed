@@ -7,14 +7,14 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { PALETTE_ONLY_BIOMES, TRACK_BIOMES } from './TrackBiomes';
 import { BIOME_HUD_LABELS, LEGACY_BIOME_ALIASES, normalizeBiomeId, type BiomeId } from './biomes';
-import { MAP_REGISTRY, mapRegistryIds } from '../maps/registry';
+import { MAP_REGISTRY, authoredMapIds } from '../maps/registry';
 import { BiomeSelector } from '../workshop/BiomeSelector';
 import levelSchema from '../formats/level.schema.json';
 import reachSchema from '../formats/reach.schema.json';
 
 function shippedBiomes(): Set<BiomeId> {
   const biomes = new Set<BiomeId>();
-  for (const id of mapRegistryIds()) {
+  for (const id of authoredMapIds()) {
     for (const segment of MAP_REGISTRY[id].levelData.segments) {
       if (segment.biomeOverride) biomes.add(normalizeBiomeId(segment.biomeOverride));
     }

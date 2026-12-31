@@ -355,6 +355,13 @@ jobs:
         run: pnpm test:input-smoke:lesson
         timeout-minutes: 10
 
+      # #684: 200 s of a generated river. The page must take both forks where the headless
+      # recording did, and its .wsrun must verify.
+      - name: Expedition smoke
+        if: success() || failure()
+        run: pnpm test:input-smoke:expedition
+        timeout-minutes: 15
+
       # #486 B: the same run, gamepad-shaped (analog stick, RB sprint).
       - name: Scripted input smoke (gamepad)
         run: pnpm test:input-smoke:gamepad
@@ -544,6 +551,36 @@ jobs:
           path: verification/output/perf-trace/
           if-no-files-found: ignore
 
+  # #684: twenty minutes down a river with no end, in the page: heap, renderer resources and the
+  # cost of a simulated second at the end against the second minute, and the same place as the
+  # headless recording after every minute. Against itself, so it has no baseline file.
+  perf-trace-expedition:
+    name: Perf trace (expedition, twenty minutes)
+    needs: build-without-emscripten
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+      WATERSHED_URL: http://127.0.0.1:4173
+      PERF_TRACE_MAPS: expedition
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Browser suite setup
+        uses: ./.github/actions/browser-suite
+
+      - name: Twenty minutes of an expedition
+        run: pnpm test:perf-trace
+        timeout-minutes: 50
+
+      - name: Upload the samples
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-trace-expedition
+          path: verification/output/perf-trace/
+          if-no-files-found: ignore
+
   # #556 B: whole runs through SimCore in Node — the page's systems list, a
   # Rapier world, the treadmill and the committed watershed_native pair, no
   # browser, no Emscripten, no build. headless.campaign.test.ts pins a headless
@@ -591,6 +628,19 @@ jobs:
       - name: Balance baselines
         run: pnpm campaign --baselines --out campaign-reports
         timeout-minutes: 10
+
+      # #684 A: a sample of what the expedition's generator draws: every reach of three seeds to
+      # depth 10 through the validators, and the novice down one per seed and depth, against the
+      # finish-rate floors. The 200-seed sweep is run by hand (BALANCE.md, Expedition).
+      - name: Expedition sample
+        run: pnpm campaign --expedition --seeds 3 --out expedition-reports
+        timeout-minutes: 10
+
+      - name: Expedition summary
+        if: always()
+        run: |
+          [ -f expedition-reports/summary.md ] || exit 0
+          { echo '### Expedition: three seeds to depth 10'; echo; cat expedition-reports/summary.md; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Balance summary
         if: always()
@@ -690,6 +740,8 @@ jobs:
         run: |
           uname -m
           pnpm campaign --verify verification/fixtures/runs/lumber_trestle.wsrun
+          # #684: a river the generator draws, past two forks. The same seed is the same river on both.
+          pnpm campaign --verify verification/fixtures/runs/expedition_forks.wsrun
         timeout-minutes: 5
 
   # #660 D.1: the Ghost League's service, whole: this checkout's verifier bundle in worker

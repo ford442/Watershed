@@ -13,7 +13,17 @@
 import type { LevelData } from '../systems/map/MapSystem.types';
 import type { MapRegistryId } from './registry';
 
-export type BundledLevels = Readonly<Record<MapRegistryId, LevelData>>;
+/** An expedition's level is drawn as it is run (systems/expedition/): it ships with no file. */
+export type BundledMapId = Exclude<MapRegistryId, 'expedition'>;
+export type BundledLevels = Readonly<Record<BundledMapId, LevelData>>;
+
+// run-state: cache — how to ask for the active run's own level, set once by the module that draws it
+const liveLevels = new Map<MapRegistryId, () => LevelData>();
+
+/** `mapId` has no shipped level: `read` answers with the active run's. */
+export function provideLiveLevel(mapId: Exclude<MapRegistryId, BundledMapId>, read: () => LevelData): void {
+  liveLevels.set(mapId, read);
+}
 
 // run-state: cache — the shipped data, the same for every run
 let levels: BundledLevels | null = null;
@@ -53,6 +63,11 @@ export function loadLevels(): Promise<void> {
 export const withLevels = <T,>(chunk: Promise<T>): Promise<T> => Promise.all([chunk, loadLevels()]).then(([mod]) => mod);
 
 export function bundledLevel(mapId: MapRegistryId): LevelData {
+  if (mapId === 'expedition') {
+    const live = liveLevels.get(mapId);
+    if (!live) throw new Error(`[levelStore] ${mapId}'s level was read before its runtime loaded`);
+    return live();
+  }
   if (!levels) throw new Error(`[levelStore] ${mapId}'s level was read before loadLevels() resolved`);
   return levels[mapId];
 }

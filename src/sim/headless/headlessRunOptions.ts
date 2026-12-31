@@ -9,6 +9,8 @@ import type { QualityPreset } from '../../systems/session/sessionStore';
 import type { RunConditions } from '../../systems/journey/runSessionTypes';
 import type { UserRiver } from '../../systems/map/userRiverSession';
 import type { WatershedNativeModule } from '../../systems/water/wasmAbi';
+import type { Channel } from '../../systems/expedition/channelPlan';
+import type { ExpeditionStart } from '../../systems/expedition/expeditionRoute';
 import type { VehicleKind } from '../../vehicles/vehicleKind';
 
 export interface HeadlessRunOptions {
@@ -17,6 +19,11 @@ export interface HeadlessRunOptions {
   launchHour?: number | undefined;
   /** The day's conditions (weather script, melt); missing fields take the defaults. */
   conditions?: Partial<RunConditions> | undefined;
+  /**
+   * On the expedition: the reach it starts at (a sweep runs each alone; default the launch, as a
+   * player does), and the channels its pilot steers for, fork by fork (pilots/forkSight.ts).
+   */
+  expedition?: (ExpeditionStart & { forks?: readonly Channel[] }) | undefined;
   /** Procedural base seed (`?seed=`; a replay's ghost carries one). */
   seed?: number | undefined;
   /** SWE budget preset (`?quality=`); the page default is medium. */

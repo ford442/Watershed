@@ -23,6 +23,7 @@ import { createHeadlessRun, type HeadlessRun } from './createHeadlessRun';
 import { createNamedPilot } from './pilots/registry';
 import { runUntil } from './pilots/runUntil';
 import { respawnHeadless } from './respawnHeadless';
+import { recordScript, scriptText, type ScriptRow } from './scriptRecorder';
 import { readHeadless, scriptedHeadlessInput, type HeadlessInput } from './stepHeadless';
 
 const WRITE = process.env['LESSON_ROUTES_WRITE'] === '1';
@@ -30,45 +31,6 @@ const DEVICES: readonly ScriptedDevice[] = ['keyboard-mouse', 'gamepad', 'touch'
 
 const fixture = (device: ScriptedDevice): string =>
   fileURLToPath(new URL(`../../../verification/fixtures/input/first_descent_${device === 'keyboard-mouse' ? 'keyboard' : device}.json`, import.meta.url));
-
-/** A key is all or nothing; a pad's stick and a thumb's are not. */
-const SHAPE: Readonly<Record<ScriptedDevice, { x: number; y: number }>> = {
-  'keyboard-mouse': { x: 1, y: 1 },
-  gamepad: { x: 0.78, y: 0.86 },
-  touch: { x: 0.7, y: 0.92 },
-};
-
-type Row = number[];
-
-const round = (v: number, step: number): number => Math.round(v / step) * step;
-const tidy = (v: number): number => Number(v.toFixed(3));
-
-/** The student over the cautious pilot, its stick shaped like `device`, every change written down. */
-function recording(run: HeadlessRun, device: ScriptedDevice, rows: Row[]): HeadlessInput {
-  const pilot = createNamedPilot('cautious', run);
-  const shape = SHAPE[device];
-  const look: [number, number] = [0, 0];
-  let frame = 0;
-  return {
-    source: {
-      id: 'scripted',
-      poll(out, frameIdx, dtMs) {
-        pilot.source.poll(out, frameIdx, dtMs);
-        out.moveX = tidy(out.moveX * shape.x);
-        out.moveY = tidy(out.moveY * shape.y);
-        const [yaw, pitch] = pilot.look()!;
-        look[0] = tidy(round(yaw, 0.02));
-        look[1] = tidy(round(pitch, 0.02));
-        const row = [frame, out.moveX, out.moveY, out.paddleL, out.paddleR, out.buttons, look[0], look[1]];
-        const last = rows[rows.length - 1];
-        if (!last || row.some((v, i) => i > 0 && v !== last[i])) rows.push(row);
-        frame += 1;
-      },
-      dispose() {},
-    },
-    look: () => look,
-  };
-}
 
 async function descend(makeInput: (run: HeadlessRun) => HeadlessInput) {
   const run = await createHeadlessRun({ mapId: 'first_descent', quality: 'medium', vehicle: 'runner', launchHour: FIRST_DESCENT_LAUNCH_HOUR });
@@ -95,11 +57,9 @@ const taught = VEHICLES.runner.lessons;
 describe('First Descent, the input scripts', () => {
   it.each(DEVICES)('%s: the script does every lesson and finishes', async (device) => {
     if (WRITE) {
-      const rows: Row[] = [];
-      await descend((run) => recording(run, device, rows));
-      // One row a line: a re-record reads as the frames that changed.
-      const head = `{\n  "version": 1,\n  "dtMs": 16.6667,\n  "device": "${device}",\n  "frames": [\n`;
-      writeFileSync(fixture(device), `${head}${rows.map((r) => `    ${JSON.stringify(r)}`).join(',\n')}\n  ]\n}\n`);
+      const rows: ScriptRow[] = [];
+      await descend((run) => recordScript(createNamedPilot('cautious', run), device, rows));
+      writeFileSync(fixture(device), scriptText(device, rows));
     }
     const script = parseInputScript(JSON.parse(readFileSync(fixture(device), 'utf8')));
     expect(script.device).toBe(device);

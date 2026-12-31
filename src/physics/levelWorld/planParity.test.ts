@@ -6,7 +6,7 @@
 import { TRESTLE_DECK_HEIGHT } from '../../systems/lumber/trestleSpan';
 import { WATER_LEVEL } from '../../constants/game';
 import { getTrackBiomeProfile } from '../../configs/TrackBiomes';
-import { mapRegistryIds } from '../../maps/registry';
+import { authoredMapIds } from '../../maps/registry';
 import { segmentBuildContext } from '../../sim/headless/segmentWorld';
 import { createSimWorkerCore } from '../../sim/simWorkerCore';
 import type { SimWorkerResponse } from '../../sim/simWorkerProtocol';
@@ -49,7 +49,7 @@ function buildOnWorker(ctx: GeometryBuildContext): ArrayBuffer | null {
 }
 
 describe('one physics plan per segment, wherever it is built', () => {
-  it.each(mapRegistryIds())('%s: worker = main thread = headless over the first 40 segments', (mapId) => {
+  it.each(authoredMapIds())('%s: worker = main thread = headless over the first 40 segments', (mapId) => {
     const walked = walkSegments(mapId, (seen) => seen.size >= SEGMENTS);
     const segments = [...walked.values()].sort((a, b) => a.id - b.id).slice(0, SEGMENTS);
     expect(segments).toHaveLength(SEGMENTS);
